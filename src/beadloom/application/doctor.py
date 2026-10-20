@@ -239,12 +239,24 @@ def _check_symbol_drift(conn: sqlite3.Connection) -> list[Check]:
     return drifted
 
 
+#: What ``sync-check`` adds that ``doctor`` cannot: the reasons only the computation
+#: knows (``untracked_files``, ``missing_modules``) until a check records them.
+_SYNC_CHECK_COMPUTES = "`beadloom sync-check` computes the current verdict"
+
+
 def _check_stale_sync(conn: sqlite3.Connection) -> list[Check]:
-    """Report sync_state entries that are not fresh — stale OR missing.
+    """Report the pairs the index RECORDS as not fresh — stale OR missing.
 
     ``missing`` is included because a pair whose doc file is gone is not a pair
-    with nothing to report: "No stale sync entries" over a deleted document is
-    the same false green the verdict was introduced to end (BDL-UX #174).
+    with nothing to report: a clean line over a deleted document is the same false
+    green the verdict was introduced to end (BDL-UX #174).
+
+    The status is the one the last ``sync-check`` wrote into ``sync_state``, and a
+    full reindex resets it. ``doctor`` printed ``No stale sync entries`` on a tree
+    where ``sync-check`` reported two stale pairs (BDL-UX #362). By the owner's
+    ruling of 2026-10-20 (``beadloom-r9t5``, Rule B), ``doctor`` does not run the
+    computation: every line says ``recorded``, and the check names the command that
+    computes the current verdict.
     """
     try:
         rows = conn.execute(
@@ -255,16 +267,30 @@ def _check_stale_sync(conn: sqlite3.Connection) -> list[Check]:
         return [Check("stale_sync", Severity.OK, "sync_state not available — skipping.")]
 
     if not rows:
-        return [Check("stale_sync", Severity.OK, "No stale sync entries.")]
+        return [
+            Check(
+                "stale_sync",
+                Severity.OK,
+                "No pair is recorded stale or missing in the index; "
+                f"{_SYNC_CHECK_COMPUTES}.",
+            )
+        ]
 
     return [
+        *(
+            Check(
+                "stale_sync",
+                Severity.WARNING,
+                f"Pair recorded {r['status']} for '{r['ref_id']}': "
+                f"doc={r['doc_path']}, code={r['code_path']}",
+            )
+            for r in rows
+        ),
         Check(
             "stale_sync",
-            Severity.WARNING,
-            f"Sync {r['status']} for '{r['ref_id']}': "
-            f"doc={r['doc_path']}, code={r['code_path']}",
-        )
-        for r in rows
+            Severity.INFO,
+            f"These are the verdicts the index holds; {_SYNC_CHECK_COMPUTES}.",
+        ),
     ]
 
 

@@ -117,7 +117,8 @@ def _format_prime_markdown(
         arch_str = ", ".join(parts) if parts else "no nodes"
         lines.append(f"Architecture: {arch_str} | {dynamic['symbols']} symbols")
 
-        # A count of PAIRS: one ``sync_state`` row per document AND code file.
+        # A count of PAIRS: one ``sync_state`` row per document AND code file, read
+        # from the index, so the verdict the last check recorded (`beadloom-r9t5`).
         stale_count = len(dynamic.get("stale_docs", []))
         violations_count = len(dynamic.get("violations", []))
         last_reindex = dynamic.get("last_reindex", "never")
@@ -129,7 +130,7 @@ def _format_prime_markdown(
             f", {phrase}" for phrase in dynamic.get("layer_populations", [])
         )
         lines.append(
-            f"Health: {stale_count} stale pair(s),"
+            f"Health: {stale_count} recorded stale pair(s),"
             f" {violations_count} lint violations{populations}"
             f" | Last reindex: {last_reindex}"
         )
@@ -180,7 +181,7 @@ def _format_prime_markdown(
                 _listed(
                     [_pair_line(row) for row in stale],
                     total=len(stale),
-                    noun="stale pair(s)",
+                    noun="recorded stale pair(s)",
                     command="beadloom sync-check",
                 )
             )

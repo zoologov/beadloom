@@ -71,7 +71,8 @@ class StatusBarWidget(Static):
         # nothing saying what it counted — while the notification beside it said
         # pairs (BDL-069 `beadloom-rqma.5`). Both now ask the same class for the
         # sentence.
-        tally = StaleCount.of_pairs(self._stale_count)
+        # Computed: the count comes from `check_sync`, which the sync provider runs.
+        tally = StaleCount.of_pairs(self._stale_count, recorded=False)
         style = "bold red" if tally.count > 0 else "green"
         text.append(f"  {tally.phrase}", style=style)
 

@@ -81,12 +81,18 @@ Detects nodes where code symbols have changed since the last documentation sync.
 
 #### 6. `_check_stale_sync`
 
-Reports `sync_state` entries that are already marked as stale.
+Reports the pairs the index RECORDS as not fresh, stale or missing. The status is the one the
+last `sync-check` wrote into `sync_state`, and a full reindex resets it, so `doctor` does not
+see a reason only the computation knows (`untracked_files`, `missing_modules`) until a check
+has recorded it. On one state of the monorepo fixture `doctor` printed `No stale sync
+entries.` while `sync-check` reported two stale pairs (BDL-UX #362). By the owner's ruling
+of 2026-10-20 (`beadloom-r9t5`, Rule B), `doctor` does not run the computation: every line
+says `recorded`, and the check names the command that computes the current verdict.
 
-- **Query**: `SELECT ref_id, doc_path, code_path FROM sync_state WHERE status = 'stale'`
+- **Query**: `SELECT ref_id, doc_path, code_path, status FROM sync_state WHERE status IN ('stale', 'missing')`
 - **On missing table**: Returns `[Check("stale_sync", Severity.OK, "sync_state not available — skipping.")]`
-- **On no stale entries**: Returns `[Check("stale_sync", Severity.OK, "No stale sync entries.")]`
-- **On stale entries**: Returns one `Check` per stale entry with `Severity.WARNING` and message `"Sync stale for '<ref_id>': doc=<doc_path>, code=<code_path>"`
+- **On no recorded pair**: Returns one `OK` check, `"No pair is recorded stale or missing in the index; `beadloom sync-check` computes the current verdict."`
+- **On recorded pairs**: Returns one `WARNING` per pair, `"Pair recorded <status> for '<ref_id>': doc=<doc_path>, code=<code_path>"`, then one `INFO` check, `"These are the verdicts the index holds; `beadloom sync-check` computes the current verdict."` The `INFO` line does not change the exit code.
 
 #### 7. `_check_index_separator`
 
@@ -287,7 +293,7 @@ Tests should cover the following scenarios:
 - **Isolated nodes**: Insert nodes with no edges; verify `INFO` checks.
 - **Symbol drift**: Modify code symbols after establishing a baseline `symbols_hash`; verify `WARNING` checks are returned for drifted nodes.
 - **Symbol drift graceful degradation**: Verify that missing `symbols_hash` column returns OK with skip message.
-- **Stale sync entries**: Insert `sync_state` rows with `status = 'stale'`; verify `WARNING` checks.
+- **Recorded stale or missing pairs**: Insert `sync_state` rows with `status = 'stale'` or `'missing'`; verify one `WARNING` per pair saying `recorded`, then the `INFO` line naming `beadloom sync-check`.
 - **Source coverage gaps**: Create nodes with source directories containing untracked files; verify `WARNING` checks.
 - **Source coverage graceful degradation**: Verify that errors in determining project root return OK with skip message.
 - **Agent instructions version drift**: Create a CLAUDE.md with a mismatched version claim; verify `WARNING` for `agent_instructions_version`.

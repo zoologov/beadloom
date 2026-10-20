@@ -522,7 +522,10 @@ Returns compact project context. Static layer (config, rules, AGENTS.md) always 
   before the change on a repository with one README over three stale pairs: `Health: 3 stale
   docs` above three identical lines naming the README alone. The cut note says `stale pair(s)`
   for the same reason. `fmt="json"` is unchanged: `health.stale_docs` already carried
-  `doc_path`, `code_path` and `ref_id` per pair
+  `doc_path`, `code_path` and `ref_id` per pair. Since `beadloom-r9t5` (BDL-UX #362, the
+  owner's ruling of 2026-10-20) the health line reads `N recorded stale pair(s)` and the cut
+  note `recorded stale pair(s)`: the pairs are read from the index, so the number is the
+  verdict the last `sync-check` recorded there
 - **The health line states what the violation count was taken over** (BDL-070 A4). `N lint
   violations` says the same words whether the layer rule judged 357 of 365 live `depends_on`
   edges or all 365, so the line carries a clause per declared layer rule:

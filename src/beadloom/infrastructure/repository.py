@@ -228,30 +228,106 @@ def get_docs_for_ref(conn: sqlite3.Connection, ref_id: str) -> list[tuple[str, s
 # four were called "stale docs" (BDL-069 `beadloom-rqma.5`). The count and the
 # word for it are therefore produced HERE, together, and a population that is not
 # pairs is a differently named function — never an argument to the same one.
+#
+# The owner's ruling of 2026-10-20 on BDL-UX #362 (BDL-083 `beadloom-r9t5`) fixed
+# the four names (Rule A): ``N stale pair(s)``, ``N pair(s) not fresh (S stale, M
+# missing)``, ``N node(s) with a stale pair``, and ``N document(s) with a stale
+# pair``, which no surface counts yet and is reserved. And it fixed when a verdict
+# was decided (Rule B): a number read from ``sync_state`` is the verdict the last
+# ``sync-check`` recorded there, which a full reindex resets, so it carries the word
+# ``recorded``; a number ``check_sync`` has just computed does not. A site that
+# builds a count from a number it already holds states which of the two it is.
+
+#: The noun of a pair count — one ``sync_state`` row each.
+_PAIR = "pair"
+#: The noun of a node count — one node per ``ref_id`` with a stale pair.
+_NODE = "node"
+
+
+def _recorded(recorded: bool) -> str:
+    """The word Rule B puts before ``stale``, or nothing for a computed verdict."""
+    return "recorded " if recorded else ""
 
 
 @dataclass(frozen=True)
 class StaleCount:
-    """A count of stale things together with the noun for what was counted.
+    """A count of stale things together with the name of what was counted.
 
-    Built through :meth:`of_pairs` rather than directly, so the number and the
-    word for it cannot be separated at a call site: a surface that has the count
-    already (the gate's result list, the TUI's sync provider) asks the same class
-    for the sentence as a surface that queried for it.
+    Built through :meth:`of_pairs` or :meth:`of_nodes` rather than directly, so the
+    number and the word for it cannot be separated at a call site: a surface that
+    has the count already (the gate's result list, the TUI's sync provider) asks the
+    same class for the sentence as a surface that queried for it, and says whether
+    the number was recorded in the index or computed now.
     """
 
     count: int
     noun: str
+    recorded: bool
 
     @classmethod
-    def of_pairs(cls, count: int) -> StaleCount:
+    def of_pairs(cls, count: int, *, recorded: bool) -> StaleCount:
         """*count* doc-code PAIRS — one ``sync_state`` row each."""
-        return cls(count=count, noun="pair")
+        return cls(count=count, noun=_PAIR, recorded=recorded)
+
+    @classmethod
+    def of_nodes(cls, count: int, *, recorded: bool) -> StaleCount:
+        """*count* NODES, each owning at least one stale pair."""
+        return cls(count=count, noun=_NODE, recorded=recorded)
+
+    @property
+    def stale_word(self) -> str:
+        """``stale``, or ``recorded stale`` for a verdict read from the index."""
+        return f"{_recorded(self.recorded)}stale"
 
     @property
     def phrase(self) -> str:
-        """``3 stale pair(s)`` — the one spelling every surface prints."""
-        return f"{self.count} stale {self.noun}(s)"
+        """``3 stale pair(s)``, ``3 recorded stale pair(s)``, ``2 node(s) with a stale pair``."""
+        if self.noun == _NODE:
+            return f"{self.count} node(s) with a {self.stale_word} pair"
+        return f"{self.count} {self.stale_word} {self.noun}(s)"
+
+    @property
+    def label(self) -> str:
+        """The name without its number: ``stale pairs``, ``recorded stale pairs``."""
+        if self.noun == _NODE:
+            return f"nodes with a {self.stale_word} pair"
+        return f"{self.stale_word} {self.noun}s"
+
+
+@dataclass(frozen=True)
+class UnfreshCount:
+    """The pairs that are not fresh — stale OR missing — with the split printed.
+
+    Name 2 of the owner's Rule A. A missing pair is a failure of its own (the
+    document or the code file is gone, BDL-UX #174), so a count that includes it
+    says how many of each it holds rather than calling all of them stale.
+    """
+
+    stale: int
+    missing: int
+    recorded: bool
+
+    @property
+    def count(self) -> int:
+        return self.stale + self.missing
+
+    @property
+    def phrase(self) -> str:
+        """``3 recorded pair(s) not fresh (2 stale, 1 missing)``."""
+        return (
+            f"{self.count} {_recorded(self.recorded)}pair(s) not fresh "
+            f"({self.stale} stale, {self.missing} missing)"
+        )
+
+    @property
+    def stale_label(self) -> str:
+        """The stale half as a row name: ``recorded stale pairs``."""
+        return f"{_recorded(self.recorded)}stale pairs"
+
+    @property
+    def missing_label(self) -> str:
+        """The missing half as a row name: ``recorded missing pairs``."""
+        return f"{_recorded(self.recorded)}missing pairs"
 
 
 def count_stale_pairs(
@@ -262,14 +338,14 @@ def count_stale_pairs(
     *ref_ids* narrows the count to those nodes. ``None`` means every node; an
     EMPTY collection counts nothing, because a caller asking about no node
     (``beadloom why`` on a node with no dependents) is not asking about all of
-    them.
+    them. The count is read from the index, so it is a recorded one.
     """
     if ref_ids is None:
         row = conn.execute(
             "SELECT count(*) FROM sync_state WHERE status = 'stale'"
         ).fetchone()
     elif not ref_ids:
-        return StaleCount.of_pairs(0)
+        return StaleCount.of_pairs(0, recorded=True)
     else:
         placeholders = ",".join("?" for _ in ref_ids)
         row = conn.execute(
@@ -277,7 +353,25 @@ def count_stale_pairs(
             f"WHERE ref_id IN ({placeholders}) AND status = 'stale'",
             tuple(ref_ids),
         ).fetchone()
-    return StaleCount.of_pairs(int(row[0]) if row is not None else 0)
+    return StaleCount.of_pairs(int(row[0]) if row is not None else 0, recorded=True)
+
+
+def count_unfresh_pairs(conn: sqlite3.Connection) -> UnfreshCount:
+    """Count the ``sync_state`` rows marked ``stale`` and those marked ``missing``.
+
+    One query for name 2 of Rule A, as :func:`count_stale_pairs` is the one for
+    name 1. Read from the index, so the count is a recorded one.
+    """
+    counts = {
+        str(status): int(count)
+        for status, count in conn.execute(
+            "SELECT status, count(*) FROM sync_state "
+            "WHERE status IN ('stale', 'missing') GROUP BY status"
+        ).fetchall()
+    }
+    return UnfreshCount(
+        stale=counts.get("stale", 0), missing=counts.get("missing", 0), recorded=True
+    )
 
 
 def stale_node_refs(conn: sqlite3.Connection) -> list[str]:

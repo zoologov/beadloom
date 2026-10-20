@@ -41,7 +41,8 @@ Doc reads: `get_doc_ref_ids`, `count_docs`, `count_docs_for_ref`,
 `get_docs_for_ref`.
 
 Sync-state reads: `get_stale_pairs_for_ref`, `count_stale_pairs`,
-`stale_node_refs`, and the `StaleCount` value they return.
+`count_unfresh_pairs`, `stale_node_refs`, and the `StaleCount` and `UnfreshCount`
+values they return.
 
 **How many stale things there are, and the word for them** — one computation,
 because there is more than one population and they were all called "stale docs".
@@ -52,22 +53,41 @@ fixed the label one surface at a time -- `beadloom-h7b3` changed one place and
 found three, `beadloom-yn6i` changed those and found four more (BDL-069
 `beadloom-rqma.5`).
 
-- `StaleCount(count, noun)` — built through `StaleCount.of_pairs(n)`, never
-  directly, so the number and the word for it cannot be separated at a call site.
-  `.phrase` is the one spelling of `N stale pair(s)`; `.noun` is the word alone,
-  for a column label or a heading.
+The owner's ruling of 2026-10-20 on BDL-UX #362 (BDL-083 `beadloom-r9t5`) fixed the names.
+Rule A: four populations, four names, each built here together with its number —
+`N stale pair(s)`, `N pair(s) not fresh (S stale, M missing)`, `N node(s) with a stale
+pair`, and `N document(s) with a stale pair`, which no surface counts yet and is reserved.
+Rule B: a number read from `sync_state` is the verdict the last `sync-check` recorded there,
+which a full reindex resets, so it carries the word `recorded`; a number `check_sync` has just
+computed does not. `doctor` printed `No stale sync entries.` on a tree where `sync-check`
+reported two stale pairs, and neither surface said which verdict it held.
+
+- `StaleCount(count, noun, recorded)` — built through `StaleCount.of_pairs(n, recorded=...)`
+  or `StaleCount.of_nodes(n, recorded=...)`, never directly, so the number and the word for
+  it cannot be separated at a call site. `recorded` has no default: a site building a count
+  from a number it already holds states which kind it is, and the decision is visible there.
+  `.phrase` is the one spelling of `N stale pair(s)`, `N recorded stale pair(s)` or
+  `N node(s) with a stale pair`; `.label` is the name without its number (`recorded stale
+  pairs`), for a row or a heading; `.stale_word` is `stale` or `recorded stale`; `.noun` is
+  the word alone.
 - `count_stale_pairs(conn, ref_ids=None)` -> `StaleCount` — rows with
-  `status = 'stale'`. `None` means every node; an EMPTY collection counts nothing
+  `status = 'stale'`, recorded. `None` means every node; an EMPTY collection counts nothing
   rather than everything, because a caller asking about no node (`beadloom why`
   on a node with no dependents) is not asking about all of them.
+- `count_unfresh_pairs(conn)` -> `UnfreshCount` — rows with `status IN ('stale',
+  'missing')`, recorded, counted apart: `.stale`, `.missing`, `.count`, `.phrase`
+  (`3 recorded pair(s) not fresh (2 stale, 1 missing)`), and `.stale_label` /
+  `.missing_label` for the two rows `status` prints. The one query for that population,
+  as `count_stale_pairs` is the one for stale pairs.
 - `stale_node_refs(conn)` -> `list[str]` — the NODES that own at least one stale
   pair. A different population, and therefore a different name: one node with
   three stale pairs is one entry here and three there.
 
-Callers: the Gate summary, the site dashboard's alert, docs card and per-node
-recommendations, `beadloom ctx`, `beadloom why` and the TUI dependency path,
-`sync-check`'s own report, the TUI status bar and sync notification, and the MCP
-`get_status` tool. `onboarding/scanner/prime.py` is the one surface that keeps
+Callers, by kind. Recorded: the site dashboard's alert, docs card and per-node
+recommendations, the site overview's health line, `status`, `doctor` (its own row query,
+under Rule B), the debt report, `beadloom ctx`, `beadloom why` and the TUI dependency path,
+and the MCP `get_status` tool. Computed: the Gate summary, `sync-check`'s own report, the TUI
+status bar, sync notification and doc-status header (nodes). `onboarding/scanner/prime.py` is the one surface that keeps
 its own copy of the sentence: `onboarding-no-direct-infra` forbids the import and
 exempts `infrastructure/db` only, and that entry's own exit condition is
 `prime_context()` moving to this seam whole (BDL-UX #150).

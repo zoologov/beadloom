@@ -360,7 +360,7 @@ class BeadloomApp(App[None]):
             stale = self.sync_provider.get_stale_count()
             # A count of PAIRS: three code files of one package give three stale
             # pairs over one document, and `sync-check` counts them the same way.
-            message = f"Sync: {StaleCount.of_pairs(stale).phrase}"
+            message = f"Sync: {StaleCount.of_pairs(stale, recorded=False).phrase}"
             self.notify(message)
             self._for_each_status_bar(
                 lambda bar, msg=message: bar.show_notification(msg)  # type: ignore[misc]

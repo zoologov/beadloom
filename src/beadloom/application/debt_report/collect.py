@@ -20,10 +20,12 @@ from beadloom.context_oracle.test_binding import (
     describe_unplaced,
 )
 from beadloom.infrastructure.repository import (
+    count_stale_pairs,
     count_test_files_by_placement,
     get_node_sources,
     get_part_of_containers,
     read_test_layout,
+    stale_node_refs,
 )
 
 if TYPE_CHECKING:
@@ -46,15 +48,15 @@ def _count_undocumented(conn: sqlite3.Connection) -> tuple[int, list[str]]:
 
 
 def _count_stale(conn: sqlite3.Connection) -> tuple[int, list[str]]:
-    """Count sync_state entries with status='stale'.
+    """Count the stale PAIRS the index records, and name the nodes that own them.
 
-    Returns (count, list_of_ref_ids).
+    Returns ``(pair_count, ref_ids)``. The SPEC weights ``stale_doc`` per stale
+    doc-code pair, and the count was of NODES until the owner's ruling of
+    2026-10-20 (``beadloom-r9t5``, decision (b)): the number is
+    :func:`count_stale_pairs`, the nodes the report lists among its offenders are
+    :func:`stale_node_refs`, two populations from their two named readers.
     """
-    rows = conn.execute(
-        "SELECT DISTINCT ref_id FROM sync_state WHERE status = 'stale'"
-    ).fetchall()
-    ref_ids = [str(r[0]) for r in rows]
-    return len(ref_ids), ref_ids
+    return count_stale_pairs(conn).count, stale_node_refs(conn)
 
 
 def _count_untracked(conn: sqlite3.Connection) -> tuple[int, list[str]]:
@@ -389,7 +391,7 @@ def collect_debt_data(
     for ref_id in undoc_refs:
         node_issues.setdefault(ref_id, []).append("undocumented")
 
-    # 3. Stale docs
+    # 3. Stale pairs, recorded in the index
     stale_count, stale_refs = _count_stale(conn)
     for ref_id in stale_refs:
         node_issues.setdefault(ref_id, []).append("stale_doc")

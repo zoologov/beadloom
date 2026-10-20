@@ -80,7 +80,8 @@ class TestPrimeListsPairs:
 
     def test_the_health_line_counts_pairs_and_says_pairs(self) -> None:
         text = _format_prime_markdown("myapp", [], _dynamic(_stale_rows()))
-        assert "Health: 3 stale pair(s), 0 lint violations" in text
+        # The number is read from the index: recorded (`beadloom-r9t5`, Rule B).
+        assert "Health: 3 recorded stale pair(s), 0 lint violations" in text
         assert "stale docs," not in text
 
     def test_a_row_without_a_code_file_prints_the_document_alone(self) -> None:
@@ -91,7 +92,7 @@ class TestPrimeListsPairs:
     def test_a_cut_list_names_what_it_did_not_show_as_pairs(self) -> None:
         many = tuple(f"src/ledger/m{i}.py" for i in range(MAX_LISTED_FINDINGS + 2))
         text = _format_prime_markdown("myapp", [], _dynamic(_stale_rows(many)))
-        assert "- ... and 2 more stale pair(s) — run `beadloom sync-check`" in text
+        assert "- ... and 2 more recorded stale pair(s) — run `beadloom sync-check`" in text
 
     def test_no_stale_pair_still_prints_the_section(self) -> None:
         text = _format_prime_markdown("myapp", [], _dynamic([]))
@@ -114,7 +115,7 @@ class TestTheDashboardAlertCountsPairs:
             federated_payload=None,
         )
         assert [a["message"] for a in alerts] == [
-            "3 stale pair(s) — refresh and re-run `beadloom sync-check`"
+            "3 recorded stale pair(s) — refresh and re-run `beadloom sync-check`"
         ]
 
     def test_the_alert_kind_is_untouched(self) -> None:

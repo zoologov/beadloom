@@ -33,16 +33,26 @@ derived from it, so the answer cannot depend on where the process was started.
 |---|---|
 | Index | nodes, edges, docs, chunks, code symbols, the recorded `last_reindex_at` and `beadloom_version` |
 | Coverage | nodes with at least one linked document, as a count and a percentage, plus the same split per node kind |
-| Health | not-fresh sync pairs, isolated nodes, empty summaries |
+| Health | recorded stale pairs, recorded missing pairs, isolated nodes, empty summaries |
 | Trend | the delta between the two most recent health snapshots, or nothing when fewer than two exist |
 | Context | average and largest context-bundle size in estimated tokens, and which node owns the largest |
 
-### Not-fresh is two verdicts, not one
+### Not-fresh is two verdicts, and two numbers
 
-The stale figure counts `sync_state` rows whose status is `stale` **or**
-`missing`. A pair whose document has been deleted is not one less thing to worry
-about, and counting only `stale` reported a deleted document as health
-(BDL-UX #174).
+A pair whose document has been deleted is not one less thing to worry about, and
+counting only `stale` reported a deleted document as health (BDL-UX #174). The
+row that answered this counted `stale` **and** `missing` together as `Stale docs`,
+beside a trend arrow the health snapshot took over `stale` alone: one indicator over
+two populations, so the arrow could move while the number did not (BDL-UX #362).
+
+By the owner's ruling of 2026-10-20 (`beadloom-r9t5`, decision (a)) the two are two
+figures, read by `count_unfresh_pairs` in `infrastructure/repository.py`:
+`stale_count` (pairs recorded `stale`, the snapshot's population and the one the trend
+arrow compares) and `missing_count` (pairs recorded `missing`). `status` prints them as
+`Recorded stale pairs`, with the arrow, and `Recorded missing pairs`, without one. Both
+numbers are the verdicts the last `sync-check` recorded in the index, which is what
+`recorded` says. `status --json` carries both keys, and its `stale_count` equals MCP
+`get_status`'s.
 
 ### An unmeasurable bundle is skipped, never guessed
 

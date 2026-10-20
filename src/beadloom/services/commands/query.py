@@ -192,7 +192,8 @@ def _format_markdown(bundle: dict[str, object]) -> str:
     # `stale_docs` is a key and is untouched.
     stale = sync_status.get("stale_docs", [])
     if stale:
-        noun = StaleCount.of_pairs(len(stale)).noun
+        # Recorded: the bundle's pairs are read from the index (`beadloom-r9t5`).
+        noun = StaleCount.of_pairs(len(stale), recorded=True).noun
         lines.append(f"## Stale {noun.capitalize()}s")
         lines.append("")
         for doc in stale:

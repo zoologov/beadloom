@@ -43,7 +43,7 @@ Aggregated impact metrics computed from the downstream tree.
 | `downstream_direct` | `int` | Number of direct dependents (depth 0 in `_count_tree_nodes`) |
 | `downstream_transitive` | `int` | Number of transitive dependents (depth > 0) |
 | `doc_coverage` | `float` | Percentage (0--100) of downstream nodes with at least one document |
-| `stale` | `StaleCount` | Stale doc-code PAIRS among the downstream nodes, with the noun for that number (`stale.count`, `stale.noun`); serialised under the JSON key `stale_count` |
+| `stale` | `StaleCount` | Stale doc-code PAIRS among the downstream nodes, recorded in the index, with the name for that number (`stale.count`, `stale.noun`, `stale.label`); serialised under the JSON key `stale_count` |
 
 #### WhyResult (frozen dataclass)
 
@@ -141,7 +141,7 @@ Rich terminal output consisting of:
 1. **Header Panel** (`border_style="blue"`): `ref_id (kind)` and summary.
 2. **Upstream Tree** (`Tree` with cyan label `"Upstream (dependencies)"`): Each node rendered as `[bold]ref_id[/] (kind) [dim]--[edge_kind]--[/] summary`. If empty, prints `"No upstream dependencies."`.
 3. **Downstream Tree** (`Tree` with green label `"Downstream (dependents)"`): Same format. If empty, prints `"No downstream dependents."`.
-4. **Impact Summary Panel** (`border_style="yellow"`): Direct dependents, transitive dependents, doc coverage percentage, and a `Stale pairs:` row whose label is built from the noun the count carries.
+4. **Impact Summary Panel** (`border_style="yellow"`): Direct dependents, transitive dependents, doc coverage percentage, and a `Recorded stale pairs:` row whose name is the count's own label (`beadloom-r9t5`: the number is the one the index holds).
 
 The graph's own text — `ref_id`, kind, summary and the bracketed edge kind — is passed through
 `rich.markup.escape` before Rich reads a label as markup. Unescaped, Rich took `[part_of]` for a

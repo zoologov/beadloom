@@ -380,10 +380,10 @@ def render_why(result: WhyResult, console: Console) -> None:
 
     console.print()
 
-    # Impact summary panel. The stale row's label is built from the noun the
-    # count carries, so the number and the word for it cannot drift apart; the
+    # Impact summary panel. The stale row's name is the count's own label, so the
+    # number and the word for it cannot drift apart; the
     # column is padded rather than spaced by hand for the same reason.
-    stale_label = f"Stale {result.impact.stale.noun}s:"
+    stale_label = f"{result.impact.stale.label.capitalize()}:"
     impact_lines = [
         f"Direct dependents:     {result.impact.downstream_direct}",
         f"Transitive dependents: {result.impact.downstream_transitive}",
@@ -461,7 +461,7 @@ def render_why_tree(result: WhyResult) -> str:
     lines.append(f"  Direct dependents:     {result.impact.downstream_direct}")
     lines.append(f"  Transitive dependents: {result.impact.downstream_transitive}")
     lines.append(f"  Doc coverage:          {result.impact.doc_coverage:.0f}%")
-    stale_label = f"Stale {result.impact.stale.noun}s:"
+    stale_label = f"{result.impact.stale.label.capitalize()}:"
     lines.append(f"  {stale_label:<23}{result.impact.stale.count}")
 
     return "\n".join(lines)

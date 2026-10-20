@@ -662,8 +662,9 @@ One feature node covers the cooperating modules below (all annotated
   additionally emits **`alerts`** — the attention-banner problems (`{kind, severity, message}`)
   shown IFF there is something wrong (BREAKING contracts → `critical`, DRIFT contracts / lint
   errors / doctor errors → `error`, stale doc-code pairs / high-debt → `warn`/`error`; the
-  stale alert reads `N stale pair(s)` since BDL-069 `beadloom-yn6i`, because its count is one
-  `sync_state` row per pair and the docs card beside it counts the same rows), severity-ordered
+  stale alert reads `N recorded stale pair(s)`: pairs since BDL-069 `beadloom-yn6i`, because its
+  count is one `sync_state` row per pair and the docs card beside it counts the same rows, and
+  `recorded` since `beadloom-r9t5`, because the count is read from the index), severity-ordered
   (BREAKING leads) with deterministic tie-breaks; an empty list is the all-clear state — and
   **`status_cards`** — one threshold-colored card per metric group (`{group, label, status,
   value, detail}` with `status` ∈ `ok`/`warn`/`error`, the severity computed deterministically
@@ -768,9 +769,16 @@ One feature node covers the cooperating modules below (all annotated
   the coverage % line — that figure is the node's source coverage, unrelated to the prose, and
   printing it next to a not-tracked doc reads as a contradiction.
 
-The dashboard's not-fresh count and a node's stale marker read
-`status IN ('stale','missing')`: a pair whose file is gone is not one less thing
-to worry about (BDL-UX #174).
+Three populations, each under its name (the owner's ruling of 2026-10-20, `beadloom-r9t5`,
+BDL-UX #362). A node's stale marker reads `status IN ('stale','missing')`: a pair whose file is
+gone is not one less thing to worry about (BDL-UX #174). The overview's health line reads the
+same population through `count_unfresh_pairs` and prints it as `N recorded pair(s) not fresh
+(S stale, M missing)`; it printed `N stale` until then. The dashboard's `stale` key is stale
+pairs alone (`count_stale_pairs`, `gate_metrics.py`), and the alert and the docs card restate
+that number as `N recorded stale pair(s)` and `N recorded stale of M tracked pair(s)`. This
+sentence said the dashboard read stale and missing pairs, which the code never did; the code
+stands and the sentence was corrected (decision (e)). Every one of these numbers is the verdict
+the last `sync-check` recorded in the index, which is what `recorded` says.
 
 ### The architecture data file, schema version 2
 

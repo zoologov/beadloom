@@ -518,7 +518,7 @@ def _sync_summary(
             # pairs over ONE document, and "2 stale doc(s)" named a population
             # that did not exist (BDL-069 Q3). The sentence is built by the count
             # itself, so this surface cannot drift from the others.
-            parts.append(StaleCount.of_pairs(len(stale)).phrase)
+            parts.append(StaleCount.of_pairs(len(stale), recorded=False).phrase)
         # The surface headline rides along HERE too: a run that deleted a doc is
         # precisely the run whose count fell, and suppressing the number in
         # favour of the failure would discard the signal again.

@@ -2311,10 +2311,14 @@ class TestCollectDebtDataEdgeCases:
         data = collect_debt_data(conn, project_root)
         assert data.high_fan_out_count == 0
 
-    def test_multiple_stale_docs_for_same_ref_counted_once(
+    def test_multiple_stale_pairs_for_same_ref_count_each_and_name_the_node_once(
         self, conn: sqlite3.Connection, project_root: Path,
     ) -> None:
-        """Multiple stale entries for same ref_id count as 1 due to DISTINCT."""
+        """Three stale pairs of one node count three, as the SPEC weights them per pair.
+
+        The count was of NODES (``DISTINCT ref_id``) until the owner's ruling of
+        2026-10-20 (``beadloom-r9t5``, decision (b)); the node is still named once.
+        """
         conn.execute(
             "INSERT INTO nodes (ref_id, kind, summary) VALUES (?, ?, ?)",
             ("multi-stale", "domain", "Multi"),
@@ -2331,7 +2335,8 @@ class TestCollectDebtDataEdgeCases:
             )
         conn.commit()
         data = collect_debt_data(conn, project_root)
-        assert data.stale_count == 1  # DISTINCT ref_id
+        assert data.stale_count == 3
+        assert data.node_issues["multi-stale"].count("stale_doc") == 1
 
     def test_collect_with_custom_weights(
         self, conn: sqlite3.Connection, project_root: Path,

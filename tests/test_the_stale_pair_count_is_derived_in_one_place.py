@@ -13,9 +13,13 @@ pair(s)`, `count_stale_pairs` is the one query for it, and `stale_node_refs` is
 a DIFFERENT function for the DIFFERENT population, so no caller can reach for
 one and get the other.
 
-The populations that are still in question — the `status` trend row, the debt
-report, the doc-status screen — are NOT decided here. They are recorded on
-`beadloom-r9t5`.
+The populations that were still in question — the `status` trend row, the debt
+report, the doc-status screen — were decided by the owner on 2026-10-20 for
+`beadloom-r9t5` (BDL-UX #362): each surface prints one of four named populations, and
+a number read from the index carries the word `recorded`, because it is the verdict
+the last `sync-check` recorded there. Those decisions are held in
+`tests/integration/infrastructure/repository/test_each_stale_population_carries_its_name.py`
+and the surface tests beside each module; this file keeps the derivation in one place.
 """
 
 from __future__ import annotations
@@ -63,14 +67,14 @@ def two_stale_pairs_over_one_document(tmp_path: Path) -> Iterator[sqlite3.Connec
 
 class TestTheCountCarriesItsNoun:
     def test_a_pair_count_says_pairs(self) -> None:
-        assert StaleCount.of_pairs(3).phrase == "3 stale pair(s)"
+        assert StaleCount.of_pairs(3, recorded=False).phrase == "3 stale pair(s)"
 
     def test_the_noun_is_available_on_its_own_for_a_label(self) -> None:
         """`why` writes `Stale pairs:`; the word comes from the count, not the site."""
-        assert StaleCount.of_pairs(0).noun == "pair"
+        assert StaleCount.of_pairs(0, recorded=False).noun == "pair"
 
     def test_a_count_of_none_is_still_a_count_of_pairs(self) -> None:
-        assert StaleCount.of_pairs(0).phrase == "0 stale pair(s)"
+        assert StaleCount.of_pairs(0, recorded=False).phrase == "0 stale pair(s)"
 
 
 class TestTheTwoPopulationsAreTwoFunctions:
@@ -120,9 +124,8 @@ def _pair_count_query_sites() -> dict[str, list[int]]:
 
     The population is the one `count_stale_pairs` owns — rows whose status is
     `stale` — so a query over `status IN ('stale', 'missing')` is a different
-    population and is not one of these sites. `application/status.py` and
-    `application/site/generate.py` ask that wider question and are held on
-    `beadloom-r9t5`, which is where the decision about it lives.
+    population and is not one of these sites: it is `count_unfresh_pairs`, guarded by
+    :class:`TestNoSiteQueriesThePairsNotFreshItself` below (`beadloom-r9t5`).
     """
     found: dict[str, list[int]] = {}
     for path in sorted(SRC.rglob("*.py")):
@@ -151,14 +154,44 @@ class TestNoSiteQueriesThePairCountItself:
 
     The reads that are NOT this population are not in scope here and stay where
     they are: `context_oracle/builder.py` selects the stale ROWS of a subgraph,
-    `onboarding/scanner/prime.py` selects their paths, and
-    `application/debt_report/collect.py` counts NODES rather than pairs — that
-    last one is a fourth copy of `stale_node_refs` and is recorded on
-    `beadloom-r9t5`, where the decision about its population is already held.
+    and `onboarding/scanner/prime.py` selects their paths. The debt report's
+    fourth copy of `stale_node_refs` is gone: it counts pairs through
+    `count_stale_pairs` since `beadloom-r9t5` (the owner's ruling, decision (b)).
     """
 
     def test_only_the_computation_carries_the_query(self) -> None:
         assert sorted(_pair_count_query_sites()) == ["infrastructure/repository.py"]
+
+
+def _not_fresh_count_query_sites() -> dict[str, list[int]]:
+    """Every module under `src/` that counts the stale-or-missing rows with its own SQL."""
+    found: dict[str, list[int]] = {}
+    for path in sorted(SRC.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        lines = [
+            node.lineno
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and "count(*) FROM sync_state" in node.value
+            and "'missing'" in node.value
+        ]
+        if lines:
+            found[str(path.relative_to(SRC))] = lines
+    return found
+
+
+class TestNoSiteQueriesThePairsNotFreshItself:
+    """Name 2 of the owner's Rule A has one query too (`beadloom-r9t5`, BDL-UX #362).
+
+    `application/status.py` and `application/site/generate.py` each counted
+    `status IN ('stale', 'missing')` with their own SQL and printed the number as
+    `Stale docs` and `N stale`. Both read `count_unfresh_pairs` now, which builds the
+    number and its name together.
+    """
+
+    def test_only_the_computation_carries_the_query(self) -> None:
+        assert sorted(_not_fresh_count_query_sites()) == ["infrastructure/repository.py"]
 
 
 class TestNoSiteSpellsThePhraseItself:
@@ -198,7 +231,7 @@ class TestTheSurfacesThatReportThatCount:
         from beadloom.context_oracle.why import analyze_node, render_why_tree
 
         text = render_why_tree(analyze_node(two_stale_pairs_over_one_document, "widgets"))
-        assert "Stale pairs:" in text
+        assert "Recorded stale pairs:" in text
         assert "Stale docs" not in text
 
     def test_why_says_pairs_in_its_rich_impact_summary(
@@ -211,7 +244,7 @@ class TestTheSurfacesThatReportThatCount:
         console = Console(file=io.StringIO(), width=100, no_color=True)
         render_why(analyze_node(two_stale_pairs_over_one_document, "widgets"), console)
         rendered = console.file.getvalue()  # type: ignore[attr-defined]
-        assert "Stale pairs:" in rendered
+        assert "Recorded stale pairs:" in rendered
         assert "Stale docs" not in rendered
 
     def test_the_context_bundle_heading_names_the_pairs_listed_under_it(
@@ -253,7 +286,7 @@ class TestTheSurfacesThatReportThatCount:
         from beadloom.application.site.dashboard import _docs_card
 
         card = _docs_card({"stale": 2, "tracked_pairs": 5, "coverage_pct": 80.0})
-        assert card["detail"] == "2 stale of 5 tracked pair(s)"
+        assert card["detail"] == "2 recorded stale of 5 tracked pair(s)"
 
 
 class TestTheTuiSurfaces:
@@ -302,10 +335,10 @@ class TestTheTuiSurfaces:
                         downstream_direct=1,
                         downstream_transitive=1,
                         doc_coverage=100.0,
-                        stale=StaleCount.of_pairs(2),
+                        stale=StaleCount.of_pairs(2, recorded=True),
                     ),
                 )
 
         text = _render_dependency_tree("widgets", OneDependentWithTwoStalePairs()).plain
-        assert "Stale pairs: " in text
+        assert "Recorded stale pairs: " in text
         assert "Stale docs" not in text

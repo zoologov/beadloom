@@ -271,8 +271,9 @@ class TestCheckStaleSync:
         _insert_sync_state(conn, status="stale")
 
         checks = _check_stale_sync(conn)
-        assert len(checks) == 1
-        assert checks[0].severity == Severity.WARNING
+        # One warning per pair, then the INFO line naming the command that computes
+        # the current verdict (`beadloom-r9t5`, BDL-UX #362).
+        assert [c.severity for c in checks] == [Severity.WARNING, Severity.INFO]
         assert "F1" in checks[0].description
         assert "spec.md" in checks[0].description
         assert "src/api.py" in checks[0].description

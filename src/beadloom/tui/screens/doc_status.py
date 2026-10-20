@@ -13,8 +13,8 @@ from textual.widgets import Footer, Label
 
 from beadloom.tui.widgets.doc_health import (
     DocHealthTable,
-    compute_coverage_stats,
     compute_doc_rows,
+    coverage_header,
 )
 
 if TYPE_CHECKING:
@@ -32,7 +32,7 @@ class DocStatusScreen(Screen[None]):
     and an action bar with keybindings for generate, polish, and back.
 
     Layout:
-    - Header: coverage %, stale count, total nodes
+    - Header: coverage %, nodes with a stale pair, total nodes
     - Main: DocHealthTable (sortable, color-coded)
     - Footer: action bar [g]enerate [p]olish [Esc]back
     """
@@ -78,13 +78,7 @@ class DocStatusScreen(Screen[None]):
         )
 
         # Update header with stats
-        coverage, stale_count, total = compute_coverage_stats(rows)
-        header_text = (
-            f"Documentation Health \u2014 "
-            f"{coverage:.0f}% covered, "
-            f"{stale_count} stale, "
-            f"{total} total"
-        )
+        header_text = coverage_header(rows)
         try:
             header = self.query_one("#doc-status-header", Label)
             header.update(header_text)

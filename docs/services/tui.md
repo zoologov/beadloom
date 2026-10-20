@@ -86,9 +86,10 @@ The Explorer screen loads the node selected on the Dashboard (tracked via `NodeS
 
 **Widgets:**
 
+- **Header** -- `coverage_header(rows)` in `widgets/doc_health.py`: coverage %, the NODES with a stale pair, and the node total. Every number is over nodes, one row per node, so the stale number is named `N node(s) with a stale pair` (the owner's ruling of 2026-10-20, `beadloom-r9t5`, BDL-UX #362); it printed `N stale` beside a status bar counting pairs. The rows come from `check_sync`, so the number is computed now and not marked `recorded`.
 - **Screen description** -- A label describing the screen purpose ("Node deep-dive: detail, dependencies, context bundle").
 - **NodeDetailPanel** -- Shows ref_id, kind, summary, source path, a Connections summary (outgoing/incoming edge counts grouped by edge kind), a Symbols list (top-level functions and classes from the code indexer with kind glyphs and line numbers), and documentation status (documented or missing).
-- **DependencyPathWidget** -- Renders upstream or downstream dependency trees with connectors, edge types, and an impact summary (direct/transitive counts, and a `Stale pairs:` row rendering the same count `beadloom why` prints, labelled from the noun that count carries). Toggle between `u`pstream and `d`ownstream views.
+- **DependencyPathWidget** -- Renders upstream or downstream dependency trees with connectors, edge types, and an impact summary (direct/transitive counts, and a `Recorded stale pairs:` row rendering the same count `beadloom why` prints, named by that count's own label). Toggle between `u`pstream and `d`ownstream views.
 - **ContextPreviewWidget** -- Shows the context bundle for a node with estimated token count, character length, bundle keys, and the full bundle content. The widget supports vertical scrolling via `overflow-y: auto` for large context bundles.
 
 ### Doc Status (key: 3)
@@ -96,9 +97,9 @@ The Explorer screen loads the node selected on the Dashboard (tracked via `NodeS
 Documentation health overview with per-node status tracking.
 
 ```
-+------------------------------------------------------+
-|  Documentation Health -- 73% covered, 4 stale         |
-+------------------------------------------------------+
++--------------------------------------------------------------------------+
+|  Documentation Health -- 73% covered, 4 node(s) with a stale pair, 15 total |
++--------------------------------------------------------------------------+
 |  Documentation health: coverage, freshness, ...       |
 +------------------------------------------------------+
 |  Node              Status    Doc Path     Reason      |
@@ -112,6 +113,7 @@ Documentation health overview with per-node status tracking.
 
 **Widgets:**
 
+- **Header** -- `coverage_header(rows)` in `widgets/doc_health.py`: coverage %, the NODES with a stale pair, and the node total. Every number is over nodes, one row per node, so the stale number is named `N node(s) with a stale pair` (the owner's ruling of 2026-10-20, `beadloom-r9t5`, BDL-UX #362); it printed `N stale` beside a status bar counting pairs. The rows come from `check_sync`, so the number is computed now and not marked `recorded`.
 - **Screen description** -- A label describing the screen purpose ("Documentation health: coverage, freshness, staleness reasons").
 - **DocHealthTable** -- DataTable with columns: Node, Status (indicator + label), Doc Path, Reason. Rows are sorted: stale first, then missing, then fresh. Color-coded by status. Supports row selection for generate/polish actions.
 - **Action bar** -- Keybinding hints at the bottom showing available actions: `[g]enerate`, `[p]olish`, `[Esc]back`.

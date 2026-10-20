@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from textual.widgets import DataTable
 
+from beadloom.application.graph_reads import StaleCount
+
 if TYPE_CHECKING:
     from beadloom.tui.data_providers import GraphDataProvider, SyncDataProvider
 
@@ -143,6 +145,19 @@ def compute_coverage_stats(
     coverage = (documented / total) * 100.0
 
     return coverage, stale_count, total
+
+
+def coverage_header(rows: list[dict[str, str]]) -> str:
+    """The doc-status screen's header: coverage, the stale NODES and the total.
+
+    Every number here is over nodes — the rows are one per node, and a node is
+    stale if any of its pairs is — so the stale number says nodes (the owner's
+    ruling of 2026-10-20, ``beadloom-r9t5``, decision (c)). The rows come from
+    ``check_sync``, which the sync provider runs, so the number is computed now.
+    """
+    coverage, stale_count, total = compute_coverage_stats(rows)
+    stale = StaleCount.of_nodes(stale_count, recorded=False)
+    return f"Documentation Health \u2014 {coverage:.0f}% covered, {stale.phrase}, {total} total"
 
 
 class DocHealthTable(DataTable[str]):

@@ -61,6 +61,8 @@ def _docs_card(d: dict[str, object]) -> dict[str, object]:
     stale = _as_int(d.get("stale", 0))
     coverage = _as_float(d.get("coverage_pct", 0.0))
     status = "warn" if stale else ("warn" if coverage < 80.0 else "ok")
+    # Recorded: `gate_metrics` reads the count from the index (`beadloom-r9t5`).
+    tally = StaleCount.of_pairs(stale, recorded=True)
     return _card(
         "docs",
         "Docs",
@@ -68,8 +70,8 @@ def _docs_card(d: dict[str, object]) -> dict[str, object]:
         f"{coverage}% covered",
         # The noun the alert beside it and `sync-check` both use: these are
         # doc-code pairs, and the card printed the number with none.
-        f"{stale} stale of {d.get('tracked_pairs', 0)} tracked "
-        f"{StaleCount.of_pairs(stale).noun}(s)",
+        f"{tally.count} {tally.stale_word} of {d.get('tracked_pairs', 0)} tracked "
+        f"{tally.noun}(s)",
     )
 
 
