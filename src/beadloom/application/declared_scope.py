@@ -47,6 +47,7 @@ from beadloom.doc_sync.scope_check import (
     ScopeVerdict,
     check_commit_scope,
     declared_scope,
+    reads_no_axes,
 )
 
 if TYPE_CHECKING:
@@ -157,10 +158,15 @@ def scope_of_branch(
             "item declares no scope — `routed-without-axes` and "
             "`missing-section` own that fault"
         )
+    relative, section = found
+    if not section.axes:
+        # Also before the index, for the same reason: a section read as zero rows is
+        # the document's fault, and judging every owned path against it would report
+        # each one outside an approval nobody wrote (BDL-UX #316).
+        return None, reads_no_axes(relative, section)
     boundary = open_boundary(project_root)
     if not boundary.readable:
         return None, NO_INDEX
-    relative, section = found
     return (
         declared_scope(
             section,

@@ -934,6 +934,9 @@ def _step_scope_check(project_root: Path) -> GateStep:
     )
     if run.verdict.undecided:
         summary += f", {run.verdict.undecided} declared row(s) nobody decided"
+    # What the paths were judged AGAINST, zero included (BDL-UX #316): a summary that
+    # names only the paths reads the same over an approval of 486 rows and of none.
+    summary += f"; axes read: {run.verdict.axes_read()}"
     if run.base is not None:
         summary += f"; against {run.base.describe()}"
     if not run.verdict.judged:

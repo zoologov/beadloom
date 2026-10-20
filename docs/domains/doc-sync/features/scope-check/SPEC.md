@@ -83,6 +83,30 @@ bounded-context clause like any other. The count travels on the verdict and is p
 because `axis-without-a-scope-decision` already owns that fault and a second reporter of one
 fault is a second thing to keep in step.
 
+### The verdict states the axes it was judged against
+
+BDL-UX #316. A section the reader took as zero rows put every owned path outside an approval
+nobody wrote, and the verdict line named only the paths. Measured on 2026-10-21 at `ff7f4bcd`:
+`beadloom scope-check --base origin/main` on BDL-083 printed `29 staged path(s) a node owns, 89
+no node owns.` and 29 findings, against a section read as zero rows. After the reader learned
+the section's subsections the same command prints
+
+```
+Declared axes (BDL-083, against origin/main (...)): 29 staged path(s) a node owns, 89 no node owns; axes read: 16 table(s), 884 row(s), 27 approved node(s).
+```
+
+and reports no path. The clause is always printed, zero included, by `ScopeVerdict.population()`,
+so the hook's `Declared axes` line, the plain and porcelain output and the Gate's `scope-check`
+summary all carry it; `--json` carries it as `axes_read: {tables, rows, approved}`.
+`approved` counts the nodes a row keeps in scope, the set `beadloom waves` reports as approved.
+
+A section that still reads as zero rows judges nothing. `reads_no_axes(document, section)` is
+the reason, and it opens with `0 axes read:` and the same counts; the run is `NOT CHECKED`, the
+Gate step is skipped with that reason, and the exit code is 0. Judging every owned path against
+an empty approval would report each one, and a warning on every path is one nobody reads (the
+class of BDL-UX #178). The section's own fault is the `empty-section` finding `axes-section`
+reports.
+
 ### What decides ownership
 
 Nothing here. Path ownership and node contexts arrive as mappings, resolved by
@@ -95,8 +119,10 @@ to ask — the same split `work-item-type` and `work-item-routing` already use.
 |------|---------|
 | `declared_scope(section, *, document, target_nodes, node_contexts)` | What a `## Axes` section puts inside the approval |
 | `check_commit_scope(paths, scope, *, ownership)` | The paths the scope does not cover |
-| `DeclaredScope` | Kept nodes, derivation targets, rulings, contexts and the undecided count |
-| `ScopeVerdict` | The findings, the paths judged, the paths no node owns and the undecided rows |
+| `DeclaredScope` | Kept nodes, derivation targets, rulings, contexts, the undecided count, and the tables and rows read |
+| `ScopeVerdict` | The findings, the paths judged, the paths no node owns, the undecided rows, and the tables, rows and approved nodes the axes were read as |
+| `ScopeVerdict.axes_read()` / `axes_read(tables, rows, approved)` | `N table(s), M row(s), K approved node(s)`, the one wording every surface prints |
+| `reads_no_axes(document, section)` | Why a section read as zero rows is judged against nothing |
 | `ScopeVerdict.population()` | The counts alone, for a caller that has already named the comparison |
 | `ScopeVerdict.describe()` | `Judged against the declared axes: ` and that population |
 | `OUTSIDE_THE_DECLARED_AXES` | The check's name |
@@ -122,3 +148,6 @@ also four paths in five, and the count beside the verdict is the only thing that
 - `tests/test_a_commit_is_judged_against_the_declared_axes.py` — the cases.
 - `tests/test_the_commit_gate_states_what_it_compared.py` — the exempt set, kept executable
   over the commits the decision was taken on.
+- `tests/acceptance/doc-sync/scope-check/the_verdict_states_the_axes_it_read.feature` and
+  `tests/unit/doc_sync/scope_check/test_the_verdict_states_the_axes_it_read.py` — the axes the
+  verdict was read against, and the zero-row reason.

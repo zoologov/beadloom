@@ -304,7 +304,10 @@ tracker=None)` runs, in order:
    section, no answer from git, or no changed path a node owns is a NAMED SKIP
    with its reason — never a PASS, because a comparison over an empty
    population has verified nothing. The summary states the findings, the paths
-   judged, the paths no node owns and the declared rows nobody decided.
+   judged, the paths no node owns and the declared rows nobody decided, and
+   since BDL-UX #316 what the paths were judged against — `axes read: N
+   table(s), M row(s), K approved node(s)`, zero included. A section read as
+   zero rows is a named skip whose reason opens with `0 axes read:`.
    Since BDL-083 S1d (RFC D4, BDL-UX #330) the base is not always the trunk: it
    is `scope_base()`'s — the merge-base with the branch this one was cut from,
    else the trunk — and the summary ends with the base, the rule that chose it

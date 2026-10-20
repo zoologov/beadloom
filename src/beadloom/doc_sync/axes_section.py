@@ -19,6 +19,14 @@ these names, and :func:`read_axes_section` reads one back. A round-trip test
 holds the two together, which is what stops the writer and the reader becoming
 two things that can disagree — the class this epic exists to remove.
 
+**The section is its heading and every heading nested under it (BDL-UX #316).** A work
+item with several derivation targets writes one ``###`` subsection per target, each with its
+own ``Derived by`` block and table — BDL-082's RFC and BDL-083's are that shape. The reader
+used to end the section at the first subsection, so both read as zero rows and every reader of
+the section judged against an empty scope without a word. Each heading is now read as its own
+:class:`DerivationBlock`, and a section that still reads as zero rows is an ``empty-section``
+finding rather than a silence.
+
 **An absent seed is not an empty axis.** ``beadloom impact`` reports a target it
 finds no seed for as ``none``, with every axis below it unresolved rather than
 empty, and this section must not flatten that: :data:`NO_SEED` is a stated seed
@@ -32,11 +40,13 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from beadloom.doc_sync.doc_quality import QualityFinding
-from beadloom.doc_sync.doc_shape import read_sections
+from beadloom.doc_sync.doc_shape import EMPTY_SECTION, read_sections
 from beadloom.doc_sync.tables import table_blocks
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterable, Sequence
+
+    from beadloom.doc_sync.doc_shape import Section
 
 #: The section's heading, and the name the templates carry.
 AXES_HEADING = "Axes"
@@ -105,6 +115,14 @@ _NAMES_NO_NODE = frozenset(
     {"", "-", "\u2014", "\u2013", "[ref-id]", "n/a"}
 )
 
+#: The column a subsection's table must name to be read as axes, and the two of which it
+#: must name at least one more. A subsection may hold a table of another kind — BDL-075's
+#: ``Supplement B`` lists changes as ``Change | Sites | Node | Label | Reason`` — and its rows
+#: are no axes: read as such, each would be an undecided axis. The section's OWN body is read
+#: table by table as it always was, so a flat section reads exactly as before.
+_AXES_NODE_COLUMN = "node"
+_AXES_ROW_COLUMNS = frozenset({"axis", "in scope"})
+
 
 @dataclass(frozen=True)
 class Axis:
@@ -141,14 +159,42 @@ class Axis:
 
 
 @dataclass(frozen=True)
+class DerivationBlock:
+    """One heading of the section — its own or a nested one — and what it states.
+
+    A subsection keeps its own ``Derived by``, ``Seed`` and ``Unresolved`` fields: each names
+    the run its own table came from, and mixing them into one block would leave a reader
+    unable to tell which run produced which rows.
+    """
+
+    heading: str
+    line: int
+    seed: str = ""
+    derived_by: str = ""
+    unresolved: str = ""
+    axes: tuple[Axis, ...] = ()
+    #: The tables read as axes under this heading, header-only ones included.
+    tables: int = 0
+
+
+@dataclass(frozen=True)
 class AxesSection:
-    """A document's ``## Axes`` section, as read."""
+    """A document's ``## Axes`` section, as read.
+
+    ``seed``, ``derived_by``, ``unresolved`` and ``axes`` are the UNION of the blocks, in
+    document order: the section is the union of its derivations, which is what every check
+    and the commit gate judge against.
+    """
 
     line: int
     seed: str = ""
     derived_by: str = ""
     unresolved: str = ""
     axes: tuple[Axis, ...] = ()
+    #: The section's own body first, then every heading nested under it.
+    blocks: tuple[DerivationBlock, ...] = ()
+    #: The tables read as axes over every block.
+    tables: int = 0
 
     @property
     def names_a_seed(self) -> bool:
@@ -182,16 +228,59 @@ def read_axes_section(text: str) -> AxesSection | None:
     ``None`` and an empty section are different answers and are kept apart: a
     document with no section at all is ``missing-section``'s finding, and one
     with a heading and nothing under it is ``empty-section``'s.
+
+    The section is the heading and every heading nested deeper under it, up to
+    the next heading of its own depth or shallower (BDL-UX #316).
     """
-    for section in read_sections(text):
+    sections = read_sections(text)
+    for index, section in enumerate(sections):
         if section.title.strip() != AXES_HEADING:
             continue
-        return _read_body(section.lineno, section.body)
+        nested: list[Section] = []
+        for follower in sections[index + 1 :]:
+            if follower.depth <= section.depth:
+                break
+            nested.append(follower)
+        return _read_section(section, nested)
     return None
 
 
-def _read_body(lineno: int, body: Sequence[str]) -> AxesSection:
-    """The section's blockquote fields and every row of every table under it.
+def _read_section(section: Section, nested: Sequence[Section]) -> AxesSection:
+    """The section as the union of its own block and one block per nested heading."""
+    blocks = (
+        _read_body(section.title, section.lineno, section.body, every_table=True),
+        *(
+            _read_body(heading.title, heading.lineno, heading.body, every_table=False)
+            for heading in nested
+        ),
+    )
+
+    return AxesSection(
+        line=section.lineno,
+        seed=_union(block.seed for block in blocks),
+        derived_by=_union(block.derived_by for block in blocks),
+        unresolved=_union(block.unresolved for block in blocks),
+        axes=tuple(axis for block in blocks for axis in block.axes),
+        blocks=blocks,
+        tables=sum(block.tables for block in blocks),
+    )
+
+
+def _union(values: Iterable[str]) -> str:
+    """One field over every block that states it, in document order."""
+    return " ".join(value for value in values if value)
+
+
+def _is_axes_table(header: Sequence[str]) -> bool:
+    """Whether a nested heading's table states axes: a ``Node`` and an axis or a decision."""
+    names = {cell.strip("*_ ").lower() for cell in header}
+    return _AXES_NODE_COLUMN in names and bool(names & _AXES_ROW_COLUMNS)
+
+
+def _read_body(
+    heading: str, lineno: int, body: Sequence[str], *, every_table: bool
+) -> DerivationBlock:
+    """One heading's blockquote fields and every row of every axes table under it.
 
     **Two readings of one body, because a section states two different things.**
     The blockquote fields are prose the derivation wrote; the tables are its
@@ -205,17 +294,24 @@ def _read_body(lineno: int, body: Sequence[str]) -> AxesSection:
     against that header and no other.
     """
     fields = _fields(body)
+    tables = [
+        table
+        for table in table_blocks(enumerate(body, start=1))
+        if every_table or _is_axes_table(table[0][1])
+    ]
     axes = [
         _row(cells, [cell.strip("*_ ").lower() for cell in table[0][1]], lineno + offset)
-        for table in table_blocks(enumerate(body, start=1))
+        for table in tables
         for offset, cells in table[1:]
     ]
-    return AxesSection(
+    return DerivationBlock(
+        heading=heading,
         line=lineno,
         seed=" ".join(fields.get(SEED_FIELD, ())).strip(),
         derived_by=" ".join(fields.get(DERIVED_BY_FIELD, ())).strip(),
         unresolved=" ".join(fields.get(UNRESOLVED_FIELD, ())).strip(),
         axes=tuple(axes),
+        tables=len(tables),
     )
 
 
@@ -303,8 +399,10 @@ def refs_line(section: AxesSection) -> str:
 def check_axes_section(path: str, text: str) -> tuple[QualityFinding, ...]:
     """Report an ``## Axes`` section that answers less than it appears to."""
     section = read_axes_section(text)
-    if section is None or not section.axes:
+    if section is None:
         return ()
+    if not section.axes:
+        return (_reads_no_rows(path, section),)
     findings: list[QualityFinding] = []
     if not section.names_a_seed:
         findings.append(
@@ -346,3 +444,31 @@ def check_axes_section(path: str, text: str) -> tuple[QualityFinding, ...]:
         if axis.in_scope is None
     )
     return tuple(findings)
+
+
+def _reads_no_rows(path: str, section: AxesSection) -> QualityFinding:
+    """The section is there and states no axis: every reader of it judges an empty scope.
+
+    Reported under ``empty-section`` because that is the fault: a heading that answers no
+    question. A heading with nothing under it at all is the structural check's finding as
+    well, and :mod:`beadloom.application.planning_report` reports the pair once.
+    """
+    return QualityFinding(
+        check=EMPTY_SECTION,
+        path=path,
+        line=section.line,
+        excerpt=(
+            f"## {AXES_HEADING}: {section.tables} table(s), 0 row(s) read over "
+            f"{len(section.blocks)} heading(s)"
+        ),
+        why=(
+            f"the `## {AXES_HEADING}` section reads as zero axis rows — no table under it "
+            "or under its subsections states an axis — so the commit gate and the wave "
+            "plan that read it have no declared scope to judge against"
+        ),
+        remediation=(
+            "record the derivation's rows (`beadloom impact <target> --section`) and rule "
+            "each one, under the heading or under one subsection per target, or remove "
+            "the heading"
+        ),
+    )

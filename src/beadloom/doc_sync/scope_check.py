@@ -41,6 +41,13 @@ counted and stated beside the verdict, never reported, the way
 left to the push gate. A count that reads as a checked count is the false green
 this epic exists to remove.
 
+**The verdict states the axes it was judged against (BDL-UX #316).** A section the reader
+took as zero rows judged every owned path outside and said nothing about having read nothing:
+measured on BDL-083 at ``ff7f4bcd``, 29 of 29 owned paths outside an approval of zero rows.
+So every verdict line carries the tables, rows and approved nodes it read, zero included, and
+a section read as zero rows is a reason to have judged nothing (:func:`reads_no_axes`) rather
+than a finding on every path.
+
 **An undecided row neither widens the scope nor narrows it.** It is not kept, so
 it cannot authorise a commit; and it is not a ruling, so it does not condemn one
 either. The count travels with the verdict, because
@@ -96,6 +103,9 @@ class DeclaredScope:
     axis_contexts: Mapping[str, frozenset[str]] = field(default_factory=dict)
     #: Rows carrying the derivation's half and no decision.
     undecided: int = 0
+    #: The tables and the rows the section was read as: the population of the approval.
+    tables: int = 0
+    rows: int = 0
 
     @property
     def inside(self) -> frozenset[str]:
@@ -129,6 +139,11 @@ class ScopeVerdict:
     judged: int = 0
     unowned: int = 0
     undecided: int = 0
+    #: What the paths were judged AGAINST: the tables and rows the declared axes were read
+    #: as, and the nodes a row keeps in scope. Stated always, zero included.
+    tables: int = 0
+    rows: int = 0
+    approved: int = 0
 
     def population(self) -> str:
         """The population this run compared over, as one clause.
@@ -146,12 +161,37 @@ class ScopeVerdict:
         )
         return (
             f"{self.judged} staged path(s) a node owns, "
-            f"{self.unowned} no node owns{undecided}."
+            f"{self.unowned} no node owns{undecided}; "
+            f"axes read: {self.axes_read()}."
         )
+
+    def axes_read(self) -> str:
+        """The approval these paths were judged against, as counts."""
+        return axes_read(self.tables, self.rows, self.approved)
 
     def describe(self) -> str:
         """The one line a commit gate prints about what it judged."""
         return f"Judged against the declared axes: {self.population()}"
+
+
+def axes_read(tables: int, rows: int, approved: int) -> str:
+    """The population a declared scope was read as, in the one wording every surface prints."""
+    return f"{tables} table(s), {rows} row(s), {approved} approved node(s)"
+
+
+def reads_no_axes(document: str, section: AxesSection) -> str:
+    """Why a section read as zero rows is judged against nothing, rather than every path.
+
+    An approval of zero rows puts every owned path outside it, and a finding on every path
+    is an advisory nobody reads (the class of BDL-UX #178). The section's own fault is
+    ``empty-section``'s finding; the comparison states what it read and stops.
+    """
+    return (
+        f"0 axes read: the `## {AXES_HEADING}` section of {document} reads as "
+        f"{axes_read(section.tables, 0, 0)} over {len(section.blocks)} heading(s), so the "
+        "work item declares no scope to judge a path against — `empty-section` owns that "
+        "fault"
+    )
 
 
 def declared_scope(
@@ -197,6 +237,8 @@ def declared_scope(
             axis: frozenset(reached) for axis, reached in axis_contexts.items()
         },
         undecided=sum(1 for axis in section.axes if axis.in_scope is None),
+        tables=section.tables,
+        rows=len(section.axes),
     )
 
 
@@ -234,6 +276,9 @@ def check_commit_scope(
         judged=judged,
         unowned=unowned,
         undecided=scope.undecided,
+        tables=scope.tables,
+        rows=scope.rows,
+        approved=len(scope.kept),
     )
 
 

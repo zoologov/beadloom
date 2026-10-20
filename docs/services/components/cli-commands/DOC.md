@@ -425,7 +425,10 @@ of its slices' and a bead's scope is a SUBSET chosen for that bead, so this line
 a bead's own scope sits inside and never that scope itself. Handing it to every bead would make
 every pair share a node and collapse every wave to a wave of one. `scope-check` exits 2 when a path
 falls outside and 0 otherwise, and a run that could not find a branch, a work item, an index
-or a section prints its reason rather than a clean sheet. `--base [REF]` (BDL-083 S1d) judges
+or a section prints its reason rather than a clean sheet. Every verdict line ends with `axes
+read: N table(s), M row(s), K approved node(s)`, zero included, and `--json` carries the same
+counts as `axes_read: {tables, rows, approved}` (BDL-UX #316); a section read as zero rows is
+`NOT CHECKED` with a reason that opens with `0 axes read:`, exit 0. `--base [REF]` (BDL-083 S1d) judges
 the branch instead of the staged paths: against REF, or without one against the merge-base
 with the branch it was cut from, else the trunk (`application.scope_base`); `--since REF` is
 the same as `--base REF`. The header and the JSON `base` object name the base, the rule that

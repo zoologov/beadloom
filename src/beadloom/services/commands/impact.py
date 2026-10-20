@@ -277,6 +277,11 @@ def _scope_payload(run: ScopeRun) -> dict[str, object]:
         "judged": run.verdict.judged,
         "unowned": run.verdict.unowned,
         "undecided": run.verdict.undecided,
+        "axes_read": {
+            "tables": run.verdict.tables,
+            "rows": run.verdict.rows,
+            "approved": run.verdict.approved,
+        },
         "findings": [
             {
                 "check": finding.check,
