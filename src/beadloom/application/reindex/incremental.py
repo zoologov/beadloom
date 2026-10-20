@@ -276,6 +276,22 @@ def incremental_reindex(
     # Re-extract routes after code changes and update nodes.extra.
     _extract_and_store_routes(project_root, conn)
 
+    # Write this run's files into file_index BEFORE anything derives ownership
+    # from it, as the full path does (its step 3g): a node's files are read from
+    # file_index, so rebuilding sync_state first left a file added under a node's
+    # source with no pair and a deleted one with a pair (BDL-UX #348).
+    _update_file_index(conn, current_files, changed, added, deleted)
+
+    # Rebuild the test index and extra["tests"] (BDL-074 C1). Wholesale, like the
+    # TO-BE space: a code file added or removed can change what a mirror names.
+    # After file_index, because a test's imports resolve through it, and before
+    # sync_state, because a test beside the code pairs with no document and
+    # test_files is where the pairing learns which files those are (BDL-UX #349).
+    tests = index_test_files(project_root, conn, code_files=code_paths(current_files))
+    result.test_files_indexed = tests.total
+    result.test_files_unplaced = tests.unplaced
+    result.warnings.extend(tests.warnings)
+
     # Rebuild sync_state (cheap full rebuild) using preserved baselines.
     conn.execute("DELETE FROM sync_state")
     _build_initial_sync_state(
@@ -310,17 +326,6 @@ def incremental_reindex(
     # Clear persistent bundle cache (conservative invalidation).
     conn.execute("DELETE FROM bundle_cache")
     conn.commit()
-
-    # Update file_index.
-    _update_file_index(conn, current_files, changed, added, deleted)
-
-    # Rebuild the test index and extra["tests"] (BDL-074 C1). Wholesale, like the
-    # TO-BE space: a code file added or removed can change what a mirror names.
-    # After file_index, because a test's imports resolve through it.
-    tests = index_test_files(project_root, conn, code_files=code_paths(current_files))
-    result.test_files_indexed = tests.total
-    result.test_files_unplaced = tests.unplaced
-    result.warnings.extend(tests.warnings)
 
     # Update meta.
     now = datetime.now(tz=timezone.utc).isoformat()

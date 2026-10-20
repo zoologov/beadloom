@@ -365,6 +365,19 @@ _CONTENT_REMEDIES: Mapping[str, str] = {
     ),
 }
 
+#: The ``untracked_files`` remedy when the index has not read a file it names (the row's
+#: ``unread``): a reindex is the first outcome, since it pairs a file under the node's
+#: source, and the annotation and the marker are for a file it still leaves untracked.
+#: Before, the remedy named only those two, and an adopter's new file needed neither
+#: (BDL-UX #348).
+_UNREAD_UNTRACKED_REMEDY = (
+    "pair {details} with {doc_path}: run `beadloom reindex --full` first, because the "
+    "index has not read {unread}; for a file still untracked after it, annotate each "
+    "file with `# beadloom:<kind>={ref_id}`, or add `<!-- beadloom:track=<path> -->` "
+    "to the document for each; re-attesting cannot clear untracked_files, because no "
+    "pair exists for such a file to attest"
+)
+
 _UNMEASURED_REMEDY = (
     "revise {doc_path} against the code and re-run `beadloom sync-check`; "
     "re-attesting is not known to clear {reason}, because nothing has measured it"
@@ -385,15 +398,22 @@ def content_remedy(row: Mapping[str, Any]) -> str:
 
     The one wording every surface prints — the gate's remediation, the report
     footer, and ``sync-update``'s account of what it left — so the instruction
-    and the reason it answers cannot drift apart between them.
+    and the reason it answers cannot drift apart between them. An
+    ``untracked_files`` row whose ``unread`` names files the index has not read
+    is told to reindex first (BDL-UX #348).
     """
     reason = str(row.get("reason", ""))
-    template = _CONTENT_REMEDIES.get(reason, _UNMEASURED_REMEDY)
+    unread = row.get("unread")
+    if reason == REASON_UNTRACKED_FILES and unread:
+        template = _UNREAD_UNTRACKED_REMEDY
+    else:
+        template = _CONTENT_REMEDIES.get(reason, _UNMEASURED_REMEDY)
     return template.format(
         details=row.get("details") or "the files the check named",
         doc_path=row.get("doc_path") or "the document",
         ref_id=row.get("ref_id", ""),
         reason=reason,
+        unread=unread,
     )
 
 
@@ -778,6 +798,11 @@ def check_sync(
 
     # --- Phase 2: Source coverage checks ---
     source_gaps = check_source_coverage(conn, project_root)
+    # The files the index has read: an untracked file outside them is one a
+    # reindex pairs, so its remedy names the reindex first (BDL-UX #348).
+    read_by_index = {
+        str(row[0]) for row in conn.execute("SELECT path FROM file_index WHERE kind = 'code'")
+    }
 
     # Build a lookup of ref_ids already in results and their indices.
     ref_id_indices: dict[str, list[int]] = {}
@@ -789,6 +814,10 @@ def check_sync(
         gap_doc_path: str = gap["doc_path"]
         untracked: list[str] = gap["untracked_files"]
         details = ", ".join(Path(f).name for f in untracked)
+        # The files the index has not read ride the row for the remedy alone: the
+        # JSON pairs name their keys, so the output's shape does not move (#348).
+        unread_names = ", ".join(Path(f).name for f in untracked if f not in read_by_index)
+        unread: dict[str, str] = {"unread": unread_names} if unread_names else {}
 
         if gap_ref_id in ref_id_indices:
             # Update existing results: if any are "ok", change to "stale"
@@ -800,6 +829,7 @@ def check_sync(
                     results[idx]["status"] = "stale"
                     results[idx]["reason"] = REASON_UNTRACKED_FILES
                     results[idx]["details"] = details
+                    results[idx].update(unread)
                     # Update DB status
                     conn.execute(
                         "UPDATE sync_state SET status = 'stale' "
@@ -817,6 +847,7 @@ def check_sync(
                     "reason": REASON_UNTRACKED_FILES,
                     "details": details,
                     "baseline": BASELINE_INDEX,
+                    **unread,
                 }
             )
 

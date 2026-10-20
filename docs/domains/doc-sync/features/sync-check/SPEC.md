@@ -353,7 +353,7 @@ Which reasons move was measured through the real reindex, `attest_ref` and
 | `hash_changed` | yes | — |
 | `hash_changed_since_head` | yes | — |
 | `symbols_changed` | yes | — |
-| `untracked_files` | no — no pair exists for the file | an annotation on the file, or a `beadloom:track` marker in the document |
+| `untracked_files` | no — no pair exists for the file | an annotation on the file, or a `beadloom:track` marker in the document; for a file the index has not read, `beadloom reindex --full` first |
 | `missing_modules` | no — the check reads the document's text | naming each module in the document |
 
 `REASONS_ATTESTATION_CLEARS` holds the first three and is an ALLOW-LIST: a reason
@@ -363,6 +363,15 @@ what clears every other reason, and the gate's remediation, the `sync-check
 --report` footer and `sync-update`'s account of what it left all print it. An
 unmeasured reason gets "revise the document", which is true of every reason, and
 says that nothing has measured whether re-attesting clears it.
+
+The `untracked_files` wording depends on whether the index has read the file. The
+coverage backstop reads the `*.py` directly in a node's source from the disk, so a
+module added since the last reindex is untracked before any reindex has read it. For
+such a file the remedy names `beadloom reindex --full` as its first outcome, because a
+reindex pairs a file under the node's source. The annotation and the marker follow, for
+a file still untracked after it (BDL-UX #348, `beadloom-js85`). The files the index has
+not read ride the row as `unread` for the remedy only: `sync-check --json` names its
+keys, and its shape does not move.
 
 Clearing a reason can reveal the next one. A pair stale on `hash_changed` whose
 document also lacks a module reads `missing_modules` once it is attested, because

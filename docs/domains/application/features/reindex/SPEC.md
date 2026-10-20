@@ -238,11 +238,11 @@ placement; `beadloom init` prints them under its own `Tests:` line.
    - Re-index changed and added files individually.
    - **Re-extract imports** for the code files touched, forget those deleted, **re-resolve every stored import of the files not touched** (a file added or removed changes what an untouched importer resolves to; BDL-078 `beadloom-nh7h`), then rebuild the derived `depends_on` edge set and the Expo bridge `uses` edges (`reindex_file_imports`). A manifest change alone re-resolves every stored import without re-reading a file (`_refresh_imports(..., manifests_moved=True)`), since what a file imports does not depend on a manifest. An incremental index and a fresh reindex of the same tree resolve every import identically. Without this step `code_imports` — and therefore every `forbid_import`, cycle and layer rule — described the tree as it was at the last FULL rebuild, so the documented `reindex && lint` loop reported a clean boundary over a real violation (BDL-UX #142).
    - Re-extract API routes and update `nodes.extra`.
-   - Rebuild `sync_state` from scratch (full table delete + rebuild) with preserved `symbols_hash`.
+   - Update `file_index` incrementally, BEFORE anything derives ownership from it, as the full path's step 5g does. A node's files are read from `file_index`, so while the pairs were rebuilt first, a file added under a node's source got no pair and read `untracked_files` until `reindex --full`, and a deleted one kept its pair (BDL-UX #348, `beadloom-js85`).
+   - Rebuild the test index and `extra["tests"]` wholesale (`index_test_files`): a code file added or removed can change what a mirror names. After `file_index`, because a test's imports resolve through it, and before `sync_state`, because a test beside the code pairs with no document and `test_files` is where the pairing learns which files those are (BDL-UX #349).
+   - Rebuild `sync_state` from scratch (full table delete + rebuild) with preserved `symbols_hash`. An incremental index holds the pairs a fresh index of the same tree holds.
    - Rebuild FTS5 search index.
    - Clear `bundle_cache` (conservative invalidation).
-   - Update `file_index` incrementally.
-   - Rebuild the test index and `extra["tests"]` wholesale (`index_test_files`): a code file added or removed can change what a mirror names.
    - Update meta timestamps and take health snapshot.
    - **Backfill result counts**: Populate `nodes_loaded`, `edges_loaded`, and `symbols_indexed` with live-DB totals (not per-run deltas), matching the behavior of the `nothing_changed` path.
 
