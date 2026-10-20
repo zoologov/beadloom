@@ -1,15 +1,15 @@
 # ACTIVE: BDL-083 — Debt to zero
 
 > **Last updated:** 2026-10-20
-> **Phase:** Development — S3 the re-measurement, running on `features/BDL-083` (S1 merged 2026-10-19 as `ab174d34`, S2 merged 2026-10-20 as `41245dc7`)
+> **Phase:** Development — S3 shipped; the owner's rulings and the S4–S7 approval pending (S1 merged 2026-10-19 as `ab174d34`, S2 merged 2026-10-20 as `41245dc7`, S3 merged 2026-10-20 as `68e8aa8d`)
 
 ---
 
 ## Current Bead
 
-**Bead:** S3P — `beadloom-3me7` (the Gate loop, the coordinator's combined-tree measurement, push, the S3 PR)
-**Goal:** S3 on `main` through one PR; the rulings and the S4–S7 sections put to the owner
-**Done when:** the PR merged; the owner's rulings applied; then S4
+**Bead:** none — S3 shipped; waiting on the owner's 17 rulings (PLAN "S3 — rulings put to the owner") and the approval of the S4–S7 sections
+**Goal:** the rulings applied (won't-fixes archived with their reason, the approved slice's beads released from `deferred`, the reused beads re-parented, the `[S3]` titles retitled); then S4 on a fresh branch from `main`
+**Done when:** the owner has ruled and the S4 section is Approved
 
 ## Progress
 
@@ -18,7 +18,7 @@
 - [x] Step 3: S1 — the fixture landed (`14d89ecb`, 2026-10-18); the seven dev beads in the six waves `beadloom waves` derived: S1f → S1a → S1c → S1e + S1b → S1d → S1e2, all landed 2026-10-18 (`ba8ce1f4`, `32197286`, `9780e302`, `c275db19`, `fedf52e9`, `dea426eb`, `d1b7e520`)
 - [x] Step 4: S1 — test `546a1c70`; review in three passes with eight fix beads; docs `a883cccb`; PR #106 merged into `main` as `ab174d34` on 2026-10-19
 - [x] Step 5: S2 — nine dev beads in nine waves of one (S2f, S2a, S2b, S2e, S2F1, S2h, S2g, S2d, S2c), test `a01b0d92`, review in two passes with one fix bead, docs `9324283b` + `fea70af9`; PR #107 merged into `main` as `41245dc7` on 2026-10-20
-- [ ] Step 6: S3 beads created; S3 — the re-measurement; the S4–S7 sections put to the owner
+- [x] Step 6: S3 — nine beads; the six measure beads in one wave (override recorded), S3z, review in two passes with one fix bead; PR #108 merged into `main` as `68e8aa8d` on 2026-10-20; the S4–S7 sections drafted in PLAN and put to the owner with 17 rulings (pending)
 - [ ] Step 7: S4–S7, one PR each
 - [ ] Step 8: close-out — documents `Done`, ROADMAP re-ranked, the version MAJOR
 
@@ -72,7 +72,7 @@
 | `beadloom-mhi2` | S3z | done | `26425b7c` + `602d19e9`; 23 archived (22 closes with dated evidence, #352 as #292's duplicate); 21 stubs; #196, #288, #185, #226 retired; 68 beads created as one plan under `ba9w` (61 live entries, 7 new findings), 36 reused (nine titles gained their numbers), `ba9w.10` closed (#315); 8 entries filed (#358–#365); 17 rulings listed in PLAN "S3 — rulings put to the owner"; S4–S7 draft sections appended (S4 9 beads, S5 1 + 4 leftovers, S6 8, S7 86 + 7 leftovers); open index 117 (111 with a bead, 6 waiting on the owner); nine surface-drift references attested by path; `issue-number check` rc 0, `ci` rc 0 with `issue-log` PASS, self-check 1098 / 1 failed — `s3/S3f.md:339` put the tracker export's path beside a version; reworded by the coordinator |
 | `beadloom-rrz5` | S3R | ✓ done | pass 1 ISSUES 2026-10-20 at `e68e3d54`: 0 critical, 2 major (#293 archived at 21 of 30 days while the owner's answer is pending; four rulings rows without reasons) → S3F1 `beadloom-ba9w.27`; 3 minor (uniform `measured_on` over entries read in the code; S3a's false 'no network' claim; CONTEXT/ACTIVE said 'to be planned'), 1 nitpick; checked: the 132 assigned are the 132 open at `8913baac`, 117 open now, 111 with a live bead, every live bead in exactly one S4–S7 table, no duplicate, the archive's 23 with dated evidence, `issue-number check` rc 0; spot re-runs on the fixture hold; #300's close confirmed by PR #107's gate log; the review brief's base was the stale local `origin/main` (233 files) — the reviewer derived the S3 range itself; pass 2 OK 2026-10-20 at `f3ea4bfc`: 0 critical, 0 major, 3 minor (nine of ten `ai-techwriter` jobs ran, one skipped; the four rulings rows were S3F1's, labelled S3z; two archive lines over 95 columns with a tense drift), 2 nitpicks (S3d's #293 row; `[S3]` in three leftover titles) — the minors and the S3d nitpick corrected by the coordinator, the titles to change with the slices' approval; 118 index rows and entries one to one, all with `measured_on`, 111 bound to a live bead, 7 in the rulings table; `ci` rc 0 in the reviewer's room |
 | `beadloom-ba9w.27` | S3F1 | done | `19bb3bee`; #293 back in the open index (21 of 30 days, the owner rules; the archive counts 22); the four rulings rows carry options, costs and a recommendation (#217 (b); #323 form A, rule before code; #206 read the SPECs once `y3qu`/`6nk6` land; #223 a dated cut-off as a declared stand-down); 16 `measured_on` stamps say how the entry was measured; S3a's network claim corrected (#300 confirmed by PR #107's gate job; #178 has no log that can measure it, nine of the 10 `ai-techwriter` jobs ran and succeeded without an infra verdict, one was skipped); `issue-number check` rc 0, `ci` rc 0, self-check 1099 passed / 0 failed |
-| `beadloom-3me7` | S3P | in progress | the coordinator's combined-tree measurement 2026-10-20 at `1a1b0145`: `ci` rc 0, ruff rc 0, mypy 382 files rc 0; the full suite in five foreground parts — self-check 1099, top-level 3673, unit 3216, acceptance 893, integration 6146 — 15027 passed, 0 failed; `landing-check` clean; push and PR next |
+| `beadloom-3me7` | S3P | done | the coordinator's combined-tree measurement 2026-10-20 at `1a1b0145`: `ci` rc 0, ruff rc 0, mypy 382 files rc 0; the full suite in five foreground parts — self-check 1099, top-level 3673, unit 3216, acceptance 893, integration 6146 — 15027 passed, 0 failed; `landing-check` clean; pushed as `features/BDL-083-S3` (the 27 S3 commits replayed onto `main`, the tree byte-identical to `features/BDL-083`), PR #108 squash-merged into `main` as `68e8aa8d` on 2026-10-20, nine required checks green, site-e2e advisory still running |
 
 ## Notes
 
