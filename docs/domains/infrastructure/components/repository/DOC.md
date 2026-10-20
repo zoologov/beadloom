@@ -146,6 +146,11 @@ mirror).
 `read_unbound_test_files(conn)` -> `list[tuple[str, str]]` lists every indexed test file bound
 to no node, by path, with its placement, leaving out the `other_kind` files a kind folder
 places; `init` prints them (BDL-078). `[]` for an index without the test tables.
+`get_beside_code_test_files(conn)` -> `frozenset[str]` is the recorded test files under none of
+the recorded layout's test roots and build-tool test trees: the tests the code scan read, which
+`file_index` holds as code. Doc-sync leaves them out of a document's pairs and out of the
+untracked files of a node (BDL-UX #349). An index that recorded no layout is read by its
+`beside_code` placement, and an index without the test tables has none.
 They are the values `test_files.placement` holds. Defined here since BDL-074 C3, because two
 peer domains share them: `context_oracle.test_binding` assigns a placement and re-exports the
 names under its old import path, and `graph.rules.test_binding` judges it.

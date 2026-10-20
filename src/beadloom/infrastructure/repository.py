@@ -580,6 +580,30 @@ def read_unbound_test_files(conn: sqlite3.Connection) -> list[tuple[str, str]]:
     return [(str(row[0]), str(row[1])) for row in rows]
 
 
+def get_beside_code_test_files(conn: sqlite3.Connection) -> frozenset[str]:
+    """The recorded test files that sit beside the code, outside every test root.
+
+    A test beside the code is read by the code scan, so ``file_index`` holds it as code;
+    ``test_files`` is where the index says it is a test. The roots are the recorded
+    layout's (its test roots and the build tools' test trees), so a test a node's
+    ``tests:`` list binds (``override``) is beside the code when no root holds it. An
+    index that recorded no layout states no root, and its ``beside_code`` placement is
+    read instead. Empty for an index without the test tables, as
+    :func:`count_test_files_by_placement` is (BDL-UX #349).
+    """
+    try:
+        rows = conn.execute("SELECT path, placement FROM test_files").fetchall()
+    except sqlite3.OperationalError:
+        return frozenset()
+    layout = read_test_layout(conn)
+    if layout is None:
+        return frozenset(str(row[0]) for row in rows if row[1] == PLACEMENT_BESIDE_CODE)
+    roots = [f"{root.rstrip('/')}/" for root in (*layout.roots, *layout.mirror_roots)]
+    return frozenset(
+        str(row[0]) for row in rows if not any(source_covers(root, str(row[0])) for root in roots)
+    )
+
+
 def count_other_kind_test_files(conn: sqlite3.Connection) -> dict[str, int]:
     """How many ``other_kind`` test files each recorded kind holds, from ``test_files``.
 

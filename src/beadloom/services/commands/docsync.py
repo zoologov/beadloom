@@ -1282,7 +1282,12 @@ def _grounded_pairs(
 
 
 def _report_attestation(ref_id: str, attestation: Attestation) -> None:
-    """Say what was claimed and, in the same breath, what was not."""
+    """Say what was claimed, pair by pair, and in the same breath what was not.
+
+    Each attested pair is named on a line of its own under the count: ``attested 3
+    pair(s)`` naming none hid that a spec file beside the code was one of the three
+    (BDL-UX #349). The unclaimed pairs stay a count, as they were.
+    """
     claimed = len(attestation.attested)
     carried = len(attestation.carried)
     if claimed == 0:
@@ -1294,6 +1299,8 @@ def _report_attestation(ref_id: str, attestation: Attestation) -> None:
         )
         return
     click.echo(f"Re-baselined {ref_id}: attested {claimed} pair(s).")
+    for doc_path, code_path in attestation.attested:
+        click.echo(f"  attested: {_pair_label({'doc_path': doc_path, 'code_path': code_path})}")
     if carried:
         click.echo(
             f"  Left unclaimed: {carried} pair(s) nobody read — their baseline "

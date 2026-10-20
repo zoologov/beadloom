@@ -395,7 +395,11 @@ mode reads git history and no attestation writes it. The plain `sync-check` line
 `stale/symbols_changed` is built by `_symbols_changed_line`: the symbols that moved, from the
 engine's `details` (`added under`), and `_SYMBOLS_CHANGED_REMEDY`, which says a document edit
 does not clear the reason and names `sync-update <ref> --yes` or `--pair <doc>` — before
-BDL-UX #346 only `--report` named the re-attestation. `sync-update --yes` re-runs the check after attesting and `_report_left_stale`
+BDL-UX #346 only `--report` named the re-attestation. `_report_attestation` prints the count of
+pairs a `sync-update --yes` attested and then each of them on a line of its own,
+`  attested: <doc> <-> <code>`: before BDL-UX #349 it printed `attested 3 pair(s)` and named
+none, so nobody could see that a spec file was one of the three. The unclaimed pairs stay a
+count. `sync-update --yes` re-runs the check after attesting and `_report_left_stale`
 names each pair the verdict did not move for, choosing between three causes in `_why_left`: the
 reason is one re-attesting cannot clear, the pair was outside what the run claimed, or it was
 attested and the re-check still found the reason. The exit code does not change. `_pair_label`

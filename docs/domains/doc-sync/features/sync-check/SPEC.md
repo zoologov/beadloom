@@ -79,6 +79,26 @@ stems directly in the source directory. `mark_synced` (and
 `mark_synced_by_ref`) re-baselines a pair once its doc is brought up to date.
 `check_sync_since` compares against a git ref for diff-based checks.
 
+### A test file beside the code pairs with no document (BDL-UX #349)
+
+A test beside the code is read by the code scan, so `file_index` holds it as code, and
+until `beadloom-fvi6` `build_sync_state` paired it with the node's document like any other
+file the node owns. Measured on 2026-10-20 on Beadloom 9.0.0 over a copy of the monorepo
+fixture (`tests.beside_code: true`): one line appended to `KpiPanel.spec.ts` made
+`frontend/widgets-kpi-panel.md` `stale (hash_changed)` and `sync-check` exit 2, over a
+document that does not describe the test.
+
+Such a file is the node's test, not its code. `build_sync_state` gives it no pair, and
+`check_source_coverage` does not count it as an untracked file of the node. The test
+binding still holds it (`test_files`). The population is
+`repository.get_beside_code_test_files`: the recorded test files under none of the
+recorded layout's test roots and build-tool test trees, so a test a node's `tests:` list
+binds is still beside the code when no root holds it. A test under a root a project
+declared INSIDE a source keeps its pair, so this repository's 33 site e2e specs under
+`src/beadloom/site_scaffold/e2e/` are still pairs of `vitepress-site` and its declared
+surface stays at 847 pairs. On the fixture the surface goes from 21 pairs to 19, the same
+edit reads no stale pair, and `sync-check` exits 0.
+
 ### The six verdicts — unverifiable is not clean
 
 `ok` and `stale` are outcomes of a comparison that HAPPENED. `missing` and

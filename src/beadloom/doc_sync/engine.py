@@ -37,6 +37,7 @@ from beadloom.infrastructure.doc_roots import (
 )
 from beadloom.infrastructure.repository import (
     covering_prefix,
+    get_beside_code_test_files,
     get_node_sources,
     get_owned_code_files,
     most_specific_owner,
@@ -153,6 +154,11 @@ def build_sync_state(conn: sqlite3.Connection) -> list[SyncPair]:
     Nodes that still yield no pair are not silently dropped: see
     :func:`find_unchecked_doc_nodes`, which names them. A file that no pair
     holds is named by :func:`check_source_coverage`.
+
+    A test file beside the code is the node's test, not its code, and pairs with
+    no document (BDL-UX #349): the code scan reads it, so ``file_index`` holds it
+    as code, and a one-line test edit read ``stale (hash_changed)`` on a document
+    that does not describe the test. The test binding still holds it.
     """
     doc_rows = conn.execute(
         "SELECT ref_id, path, hash FROM docs WHERE ref_id IS NOT NULL"
@@ -162,11 +168,18 @@ def build_sync_state(conn: sqlite3.Connection) -> list[SyncPair]:
 
     annotated = _annotated_files_by_ref(conn)
     annotated_anywhere = {path for files in annotated.values() for path, _hash in files}
+    tests_beside_code = get_beside_code_test_files(conn)
     pairs: list[SyncPair] = []
 
     for doc_row in doc_rows:
         ref_id = str(doc_row["ref_id"])
-        code_files = _code_files_of(conn, ref_id, annotated.get(ref_id, []), annotated_anywhere)
+        code_files = [
+            (path, file_hash)
+            for path, file_hash in _code_files_of(
+                conn, ref_id, annotated.get(ref_id, []), annotated_anywhere
+            )
+            if path not in tests_beside_code
+        ]
         pairs.extend(
             SyncPair(
                 ref_id=ref_id,
@@ -1578,6 +1591,7 @@ def check_source_coverage(
     sync_paths_by_ref = _sync_paths_by_ref_id(conn)
     symbol_paths_by_ref = _symbol_paths_by_ref_id(conn)
     indexed_by_owner = _indexed_code_paths_by_owner(conn)
+    tests_beside_code = get_beside_code_test_files(conn)
 
     results: list[dict[str, Any]] = []
 
@@ -1596,13 +1610,18 @@ def check_source_coverage(
             # No linked doc — skip, nothing to mark stale
             continue
 
-        # 4. The node's files, excluding boilerplate: *.py on disk directly in
-        #    the directory, and every indexed code file the node owns.
+        # 4. The node's files, excluding boilerplate and the tests beside the
+        #    code, which pair with no document (BDL-UX #349): *.py on disk
+        #    directly in the directory, and every indexed code file the node owns.
         disk_files = {
             py_file.relative_to(project_root).as_posix() for py_file in source_dir.glob("*.py")
         }
         disk_files |= indexed_by_owner.get(ref_id, set())
-        disk_files = {f for f in disk_files if Path(f).name not in _COVERAGE_EXCLUDE}
+        disk_files = {
+            f
+            for f in disk_files
+            if Path(f).name not in _COVERAGE_EXCLUDE and f not in tests_beside_code
+        }
 
         if not disk_files:
             continue
