@@ -1,6 +1,6 @@
 {
-  "declared_docs": 143,
-  "declared_pairs": 847,
+  "declared_docs": 144,
+  "declared_pairs": 849,
   "pairs": [
     ["architecture.md", "src/beadloom/__init__.py"],
     ["architecture.md", "src/beadloom/services/__init__.py"],
@@ -468,6 +468,7 @@
     ["domains/infrastructure/README.md", "src/beadloom/infrastructure/db.py"],
     ["domains/infrastructure/README.md", "src/beadloom/infrastructure/doc_roots.py"],
     ["domains/infrastructure/README.md", "src/beadloom/infrastructure/exit_condition.py"],
+    ["domains/infrastructure/README.md", "src/beadloom/infrastructure/file_owner.py"],
     ["domains/infrastructure/README.md", "src/beadloom/infrastructure/git_activity.py"],
     ["domains/infrastructure/README.md", "src/beadloom/infrastructure/git_root.py"],
     ["domains/infrastructure/README.md", "src/beadloom/infrastructure/health.py"],
@@ -482,6 +483,7 @@
     ["domains/infrastructure/components/db/DOC.md", "src/beadloom/infrastructure/db.py"],
     ["domains/infrastructure/components/doc-roots/DOC.md", "src/beadloom/infrastructure/doc_roots.py"],
     ["domains/infrastructure/components/exit-condition/DOC.md", "src/beadloom/infrastructure/exit_condition.py"],
+    ["domains/infrastructure/components/file-owner/DOC.md", "src/beadloom/infrastructure/file_owner.py"],
     ["domains/infrastructure/components/git-activity/DOC.md", "src/beadloom/infrastructure/git_activity.py"],
     ["domains/infrastructure/components/git-root/DOC.md", "src/beadloom/infrastructure/git_root.py"],
     ["domains/infrastructure/components/health/DOC.md", "src/beadloom/infrastructure/health.py"],
@@ -850,5 +852,5 @@
     ["services/vitepress-site/url-state.md", "src/beadloom/site_scaffold/.vitepress/theme/features/url-state/lib/queryState.js"],
     ["services/vitepress-site/url-state.md", "src/beadloom/site_scaffold/.vitepress/theme/features/url-state/model/useUrlState.js"]
   ],
-  "recorded_at": "2026-10-20T13:14:53.120041+00:00"
+  "recorded_at": "2026-10-20T19:53:39.741987+00:00"
 }

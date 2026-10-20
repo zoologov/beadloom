@@ -95,6 +95,13 @@ docs_audit:
   # all and the triple named a fact that no longer exists. Measured: 0
   # framework-family mentions over 58 documents repo-wide afterwards.
   ignore:
+    # A dated measurement, not a running total (BDL-083 S4, `beadloom-kela`):
+    # "85 of this repository's 130 nodes read `cold`" is what BDL-078 measured
+    # before the relative activity levels, the count of that day. The 10%
+    # node_count tolerance held it until the 145th node (`file-owner`).
+    - path: docs/domains/infrastructure/components/git-activity/DOC.md
+      fact: node_count
+      value: 130
     # Retired 2026-08-27 (BDL-062, README restructure), measured: 0 matching
     # mentions repo-wide. Both guarded sentences are gone, not reworded. The
     # README's "20 ms" latency figure that node_count=20 covered went with the

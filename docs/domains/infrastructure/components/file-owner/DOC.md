@@ -36,8 +36,9 @@ Measured on this repository's index on 2026-10-20: 4 files are claimed, all four
 modules of `docs-audit` inside `doc-sync`'s source (`audit_coverage.py`,
 `audit_self_surface.py`, `scanner.py`, `version_subjects.py`). Their pairs already went to
 `docs-audit` alone, because `doc-sync` carries annotations elsewhere. Their edges moved from
-`doc-sync` to `docs-audit`. More than 40 files carry the domain-and-feature pair, which agrees
-with the directory, and none of them moved.
+`doc-sync` to `docs-audit`. Forty-three more files are annotated both to a node whose source
+does not hold them and to one whose source does. They agree with the directory, and none of
+them moved.
 
 ## Public surface
 
