@@ -202,6 +202,13 @@ repository reports the same population it did before, in words.
 | `beadloom-r9t5` | #362 | P1 | reused (under `beadloom-ba9w` since 2026-10-20) | Four populations are called 'stale docs': decide what each surface should count |
 | `beadloom-ba9w.29` | #160 | P2 | created by S4 step 0 (the #160 ruling) | the five documents describing AsyncAPI ingestion say it is an unwired building block; `beadloom-g79p`, the wiring, stays deferred and outside the epic |
 
+| `beadloom-7hlj` | — | P0 | S4T | test: each S4 entry's own Command before (the S3 version, `main` at `68e8aa8d`) and after; every finding-set move red first; `sync-check` on this repository reports the same population in words; the full tree once |
+| `beadloom-law7` | — | P0 | S4R | review: S4, bead id only; re-run after the fix beads |
+| `beadloom-n2io` | — | P0 | S4W | tech-writer: the doc-sync, sync-check and code-indexer SPECs, the freshness and test-mirror guides, CHANGELOG, `public-api.md` |
+| `beadloom-7bi4` | — | P0 | S4P | coordinator: the S4 PR, merge on green |
+
+Waves decided by `beadloom waves` on 2026-10-20 over the ten dev beads (37 serialisations, `sync-check`, the indexer and the test mapping shared): 1 — `5xrz`, `ba9w.29`, `qvmp` (gate owner `qvmp`); 2 — `fvi6`; 3 — `js85`; 4 — `kela`; 5 — `r9t5`; 6 — `rq15`, `zl7e` (gate owner `zl7e`); 7 — `su66`. Then S4T → S4R → S4W → S4P.
+
 ## S5 — the original debt A–D (Approved 2026-10-20)
 
 PRD goal 5: 0 unplaced test files (A), 0 features without a scenario or a ruled population

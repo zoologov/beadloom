@@ -7,9 +7,9 @@
 
 ## Current Bead
 
-**Bead:** S4 step 0 — `beadloom-ba9w.28` (the owner's 17 rulings applied in the issue log, the archive and the tracker)
-**Goal:** no won't-fix candidate left in the open index; every ruled entry archived with its reason or bound to a bead carrying the ruling; the S4 beads released from `deferred`
-**Done when:** landed on `features/BDL-083-S4`; then the S4 waves
+**Bead:** S4 wave 1 of 7 — `beadloom-5xrz` (#339 the test mirror), `beadloom-ba9w.29` (#160 the AsyncAPI claims), `beadloom-qvmp` (#346 `symbols_changed`); gate owner `qvmp`
+**Goal:** each entry's own Command red first and green after; two-level verification; the trailer
+**Done when:** the three landed and the combined tree green by the gate owner; then wave 2 (`fvi6`)
 
 ## Progress
 
@@ -73,7 +73,21 @@
 | `beadloom-rrz5` | S3R | ✓ done | pass 1 ISSUES 2026-10-20 at `e68e3d54`: 0 critical, 2 major (#293 archived at 21 of 30 days while the owner's answer is pending; four rulings rows without reasons) → S3F1 `beadloom-ba9w.27`; 3 minor (uniform `measured_on` over entries read in the code; S3a's false 'no network' claim; CONTEXT/ACTIVE said 'to be planned'), 1 nitpick; checked: the 132 assigned are the 132 open at `8913baac`, 117 open now, 111 with a live bead, every live bead in exactly one S4–S7 table, no duplicate, the archive's 23 with dated evidence, `issue-number check` rc 0; spot re-runs on the fixture hold; #300's close confirmed by PR #107's gate log; the review brief's base was the stale local `origin/main` (233 files) — the reviewer derived the S3 range itself; pass 2 OK 2026-10-20 at `f3ea4bfc`: 0 critical, 0 major, 3 minor (nine of ten `ai-techwriter` jobs ran, one skipped; the four rulings rows were S3F1's, labelled S3z; two archive lines over 95 columns with a tense drift), 2 nitpicks (S3d's #293 row; `[S3]` in three leftover titles) — the minors and the S3d nitpick corrected by the coordinator, the titles to change with the slices' approval; 118 index rows and entries one to one, all with `measured_on`, 111 bound to a live bead, 7 in the rulings table; `ci` rc 0 in the reviewer's room |
 | `beadloom-ba9w.27` | S3F1 | done | `19bb3bee`; #293 back in the open index (21 of 30 days, the owner rules; the archive counts 22); the four rulings rows carry options, costs and a recommendation (#217 (b); #323 form A, rule before code; #206 read the SPECs once `y3qu`/`6nk6` land; #223 a dated cut-off as a declared stand-down); 16 `measured_on` stamps say how the entry was measured; S3a's network claim corrected (#300 confirmed by PR #107's gate job; #178 has no log that can measure it, nine of the 10 `ai-techwriter` jobs ran and succeeded without an infra verdict, one was skipped); `issue-number check` rc 0, `ci` rc 0, self-check 1099 passed / 0 failed |
 | `beadloom-3me7` | S3P | done | the coordinator's combined-tree measurement 2026-10-20 at `1a1b0145`: `ci` rc 0, ruff rc 0, mypy 382 files rc 0; the full suite in five foreground parts — self-check 1099, top-level 3673, unit 3216, acceptance 893, integration 6146 — 15027 passed, 0 failed; `landing-check` clean; pushed as `features/BDL-083-S3` (the 27 S3 commits replayed onto `main`, the tree byte-identical to `features/BDL-083`), PR #108 squash-merged into `main` as `68e8aa8d` on 2026-10-20, nine required checks green, site-e2e advisory still running |
-| `beadloom-ba9w.28` | S4 step 0 | in progress | the rulings applied; launched 2026-10-20 |
+| `beadloom-ba9w.28` | S4 step 0 | done | `ba6cf080`; 10 entries archived with the owner's ruling (#198, #178, #168, #73 Won't fix; #187 External; #219 on (b), `tm76` closed; #293; #353 on the Darwin evidence; #154, #155 research); rulings recorded on #160 (new bead `ba9w.29`), #223, #208, #206 (`ik18` now after `y3qu`, `6nk6`), #297, #217, #323; 22 beads re-parented; 3 retitled; 8 S4 beads released; open index 106; `issue-number check`, `ci`, self-check 1099 green; the coordinator deferred the 42 open S5–S7 beads the rulings did not name (`6rfz`, `dlb6` kept as they are) |
+| `beadloom-5xrz` | S4 #339 | in progress | wave 1 of 7 |
+| `beadloom-ba9w.29` | S4 #160 | in progress | wave 1 of 7 |
+| `beadloom-qvmp` | S4 #346 | in progress | wave 1 of 7; gate owner |
+| `beadloom-fvi6` | S4 #349 | ready | wave 2 |
+| `beadloom-js85` | S4 #348 | ready | wave 3 |
+| `beadloom-kela` | S4 #342 | ready | wave 4 |
+| `beadloom-r9t5` | S4 #362 | ready | wave 5 |
+| `beadloom-rq15` | S4 #338 | ready | wave 6 |
+| `beadloom-zl7e` | S4 #361 | ready | wave 6; gate owner |
+| `beadloom-su66` | S4 #347 | ready | wave 7 |
+| `beadloom-7hlj` | S4T | blocked | blocked by the ten dev beads |
+| `beadloom-law7` | S4R | blocked | blocked by S4T |
+| `beadloom-n2io` | S4W | blocked | blocked by S4R |
+| `beadloom-7bi4` | S4P | blocked | blocked by S4W |
 
 ## Notes
 
@@ -126,4 +140,5 @@
 - S2P measurement 2026-10-20: the first self-check run at `4127ca38` had one failure — `test_no_inline_code_span_spills_a_tag_onto_the_next_line` named eight spans in `cli.md`, `parallel-waves.md` and the ci-gate SPEC that S2W wrote; fixed by the same agent under `beadloom-sc9d` as `fea70af9` (docs only); self-check and the top-level files re-run green on that tree, the three code parts measured at `4127ca38` with only documents changing after.
 - S3 wave 1 (the six measure beads) landed 2026-10-20: S3e `9f1b6fd2`, S3c `83b98873`, S3b `c81b9dde`, S3f `23571192`, S3a `1d7787e4`, S3d `5a732c7c`; over the 132 open entries: 22 closed, 104 live, 5 won't-fix candidates (#198, #178, #187, #168, #73), 1 not reproducible here (#353's Windows half). Measured in one room each (Darwin arm64, CPython 3.12.12, 9.0.0 code at `41245dc7`); no Linux or Windows leg. Findings about the measurement itself: the session scratchpad is shared, so one agent's room landed inside another's fixture `.git` (`clean-room --at` builds under a foreign work tree without a warning); `uv sync --frozen` alone installs no pytest, the agents used CI's extras. Rulings for the owner collected by S3z. S3z (`beadloom-mhi2`) launched.
 - S3z (`beadloom-mhi2`) landed 2026-10-20 as `26425b7c` + `602d19e9`. The coordinator: reworded one evidence line of `s3/S3f.md` (the tracker export's path beside a version tripped the version-surface self-check; the evidence unchanged), deferred the 68 draft S4–S7 beads (`bd update --status deferred`) so `bd ready` lists none of them until the owner approves the sections; the 26 reused beads without a parent stay as they are until the slices are approved (a ruling row in PLAN). S3R (`beadloom-rrz5`) launched with the bead id and the HEAD hash only.
+- S4 begun 2026-10-20 on `features/BDL-083` cut from `main` at `68e8aa8d`. S4 step 0 (`ba9w.28`) landed as `ba6cf080`. The S4 tail beads created as one plan: S4T `7hlj` (after the ten dev beads), S4R `law7`, S4W `n2io`, S4P `7bi4`. `beadloom waves` over the ten dev beads: seven waves, 37 serialisations on `sync-check`, the indexer and the test mapping — followed as derived. Wave 1 launched: `5xrz`, `ba9w.29`, `qvmp`.
 - The pre-push Gate crashed on a non-blocking pipe on 2026-10-18 while filing #326–#350 (evidence on `beadloom-jwfc`); pushes from the agent's shell redirect the hook's output to a file until S1e2 lands.
