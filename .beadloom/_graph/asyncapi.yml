@@ -1,7 +1,7 @@
 nodes:
   - ref_id: asyncapi
     kind: component
-    summary: "Source-only AsyncAPI ingestion adapter — extracts a message payload JSON-Schema (2.x/3.x) into the internal AMQP body model; honest degradation to None when absent"
+    summary: "AsyncAPI payload-schema adapter, an unwired building block that no code path calls (beadloom-g79p wires it) — extracts a message payload JSON-Schema (2.x/3.x) into the internal AMQP body model; honest degradation to None when absent"
     source: src/beadloom/graph/asyncapi.py
     docs:
       - docs/domains/graph/components/asyncapi/DOC.md
