@@ -86,6 +86,7 @@
 | `beadloom-su66` | S4 #347 | ready | wave 7 |
 | `beadloom-ba9w.30` | S4 #366 | blocked | wave 8, after `su66`; created 2026-10-20 by the owner's ruling on the #349 hand-back |
 | `beadloom-ba9w.31` | S4 #338 clause 3 | blocked | wave 8, after `rq15`; created 2026-10-21 by the owner's ruling (no half-measures) |
+| `beadloom-zuby` | S4 #316 | in progress | pulled from S7 2026-10-21; runs beside wave 6 (0 serialisations); gate owner of its own landing |
 | `beadloom-7hlj` | S4T | blocked | blocked by the ten dev beads |
 | `beadloom-law7` | S4R | blocked | blocked by S4T |
 | `beadloom-n2io` | S4W | blocked | blocked by S4R |
@@ -150,4 +151,5 @@
 - S4 wave 4 landed 2026-10-20: `2463b69e` + `f73d76c4` (#342, the new `file-owner` component); the gate owner `kela` measured the combined tree green (15125 passed, `ci` rc 0). Wave 5 (`r9t5`) launched from the wave-4 chore. Lesson: claim the next bead BEFORE the chore commit, or the active-sync hook writes its row back to `ready`.
 - S4 wave 5 landed 2026-10-21: `5af05992` (#362, after the owner's rule-first ruling of 2026-10-20); the gate owner `r9t5` measured the combined tree green (15150 passed, `ci` rc 0). Wave 6 (`rq15` + `zl7e`, gate owner `zl7e`) launched from the wave-5 chore. The owner's own ROADMAP draft (section 15, 2026-10-21) sits uncommitted in the working tree and is not the coordinator's to land.
 - 2026-10-21: `rq15` (#338) stopped rule-first; the owner ruled «максимально качественно, без полумер»: a first-class `from_tests` edge attribute (index + export), `test_edges: include|exclude` (default include), the population line always printed, every reader shows test edges apart; the third clause split into `beadloom-ba9w.31` (after `rq15`, before S4T). Recorded in CONTEXT.md.
+- 2026-10-21: the S4 axes appended to the RFC (eight seeds, 486 rows ruled: 401 yes by the files S4 changed and the remaining beads' refs, 85 no). `beadloom waves` still read `axes.approved = []`: BDL-UX #316 (the reader skips `###` subsections) — so the scope-check judged the whole epic against zero rows. `beadloom-zuby` pulled from S7 into S4, launched beside wave 6.
 - The pre-push Gate crashed on a non-blocking pipe on 2026-10-18 while filing #326–#350 (evidence on `beadloom-jwfc`); pushes from the agent's shell redirect the hook's output to a file until S1e2 lands.

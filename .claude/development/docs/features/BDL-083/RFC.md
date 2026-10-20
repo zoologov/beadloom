@@ -521,7 +521,575 @@ appended to this section then, under the same rule.
 | branches | cli-commands | `clean_room`: 1 branch(es), 0 exit form(s), from a caller's seat | none | yes | same |
 | branches | cli-commands | `waves`: 1 branch(es), 2 exit form(s), from a caller's seat | none | no | same node or caller's seat, a function the change does not edit |
 
+### S4 — the false-stale family (appended 2026-10-21)
 
+The eight seeds below are the modules S4's beads landed in or declare (`beadloom impact <path> --section`, derived at `f73bd317` on 2026-10-21, after waves 1–5). Rows are ruled from two facts: the nodes whose files S4 already changed (`git diff --name-only 68e8aa8d f73bd317 -- src` resolved by `get_file_owner`) and the `refs:` the remaining S4 beads declare (`rq15`, `zl7e`, `su66`, `ba9w.30`, `ba9w.31`). A `no` row is blast radius S4T re-measures, not a site S4 edits. S1–S3 ran without this section, which is why the hook and the Gate's scope-check named 19 S4 paths as outside the declared axes before it was written.
+
+### `src/beadloom/doc_sync/engine.py`
+
+
+> **Derived by:** `beadloom impact src/beadloom/doc_sync/engine.py` over `src/beadloom`
+> **Seed:** `each_graph_file` (effect `reads-a-yaml-directory`), `flow_signature` (effect `serialises-yaml`), `write_yaml_atomic` (effect `serialises-yaml`), under rule `reaches-an-effect-sink`
+> **Unresolved:** 2 name-defined-more-than-once, 1 node-owns-unread-files, 23 unresolved-terminator-name
+
+| Axis | Node | Sites | Owns unread | In scope | Why |
+|---|---|---|---|---|---|
+| co-writers | agent-prime | 4 — `src/beadloom/onboarding/scanner/bootstrap.py:65` | none | yes | S4 work site — #362 (`r9t5`) changed `prime.py` |
+| co-writers | cli-commands | 4 — `src/beadloom/services/commands/index_ops.py:258` | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+| co-writers | doc-generator | 2 — `src/beadloom/onboarding/doc_generator.py:29` | none | yes | S4 work site — `ba9w.31` (#338 clause 3) declares it |
+| co-writers | doc-sync | 1 — `src/beadloom/doc_sync/surface.py:199` | none | yes | S4 work site — #346 added `symbol_surface.py` |
+| co-writers | graph-layout | 1 — `src/beadloom/onboarding/graph_layout.py:185` | none | no | reached as co-writers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| co-writers | graph-loader | 1 — `src/beadloom/graph/loader.py:323` | none | no | reached as co-writers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| co-writers | reindex | 1 — `src/beadloom/application/reindex/indexing.py:40` | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| callers | ci-gate | 2 — `src/beadloom/application/gate.py:397` | none | yes | S4 work site — #362 changed `gate.py` |
+| callers | cli-commands | 9 — `src/beadloom/services/commands/docsync.py:89` | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+| callers | doctor | 2 — `src/beadloom/application/doctor.py:190` | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| callers | graph-diff | 1 — `src/beadloom/graph/diff.py:222` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | mcp-server | 2 — `src/beadloom/services/mcp_server.py:169` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | reindex | 5 — `src/beadloom/application/reindex/full.py:80` | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| callers | site-generation | 1 — `src/beadloom/application/site/published_docs.py:182` | none | yes | S4 work site — #362 changed `generate.py`, `dashboard/alerts.py`, `dashboard/status_cards.py` |
+| callers | tui | 1 — `src/beadloom/tui/data_providers.py:215` | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | sync-check | `_compute_symbols_hash`: 0 branch(es), 2 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_annotated_files_by_ref`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_code_files_of`: 0 branch(es), 2 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `build_sync_state`: 0 branch(es), 2 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `find_unchecked_doc_nodes`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_unchecked_reason`: 0 branch(es), 3 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_file_hash`: 0 branch(es), 2 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `attestation_clears`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `content_remedy`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_exempt_reason`: 0 branch(es), 2 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_own_file_move`: 0 branch(es), 3 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_files_whose_symbols_moved`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_symbol_drift_verdict`: 0 branch(es), 2 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_missing_side`: 0 branch(es), 3 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_corroborate_with_git`: 0 branch(es), 3 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `check_sync`: 1 branch(es), 1 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_validate_git_ref`: 1 branch(es), 2 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_file_content_at_ref`: 1 branch(es), 2 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_hash_text`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `check_sync_since`: 1 branch(es), 1 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `mark_synced`: 0 branch(es), 0 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `pairs_of_ref`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `attest_ref`: 0 branch(es), 2 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `mark_synced_by_ref`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_resolve_reference_docs_dir`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_discover_reference_docs`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `build_reference_state`: 1 branch(es), 1 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `check_reference_drift`: 1 branch(es), 2 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `describe_reference_doc`: 1 branch(es), 2 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `mark_reference_synced`: 1 branch(es), 1 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_file_annotation_ref_ids`: 0 branch(es), 2 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_tracked_paths_from_doc`: 0 branch(es), 2 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_doc_paths_by_ref_id`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_children_by_parent`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_sync_paths_by_ref_id`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_symbol_paths_by_ref_id`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_indexed_code_paths_by_owner`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `check_source_coverage`: 0 branch(es), 2 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `check_doc_coverage`: 0 branch(es), 2 exit form(s) | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | doctor | `_check_symbol_drift`: 0 branch(es), 4 exit form(s), from a caller's seat | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| branches | doctor | `_check_source_coverage`: 0 branch(es), 4 exit form(s), from a caller's seat | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| branches | ci-gate | `_step_sync_check`: 1 branch(es), 2 exit form(s), from a caller's seat | none | yes | S4 work site — #362 changed `gate.py` |
+| branches | ci-gate | `_sync_finding`: 0 branch(es), 2 exit form(s), from a caller's seat | none | yes | S4 work site — #362 changed `gate.py` |
+| branches | reindex | `reindex`: 3 branch(es), 1 exit form(s), from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| branches | reindex | `incremental_reindex`: 7 branch(es), 2 exit form(s), from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| branches | reindex | `_node_in_drift`: 0 branch(es), 1 exit form(s), from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| branches | reindex | `_file_facts`: 0 branch(es), 3 exit form(s), from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| branches | reindex | `_build_initial_sync_state`: 0 branch(es), 0 exit form(s), from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| branches | site-generation | `build_published_docs`: 1 branch(es), 2 exit form(s), from a caller's seat | none | yes | S4 work site — #362 changed `generate.py`, `dashboard/alerts.py`, `dashboard/status_cards.py` |
+| branches | graph-diff | `compute_diff`: 1 branch(es), 2 exit form(s), from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | cli-commands | `sync_check`: 4 branch(es), 2 exit form(s), from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+| branches | cli-commands | `_stale_remedies`: 0 branch(es), 2 exit form(s), from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+| branches | cli-commands | `_mark_synced_noninteractive`: 4 branch(es), 1 exit form(s), from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+| branches | cli-commands | `_report_left_stale`: 1 branch(es), 1 exit form(s), from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+| branches | cli-commands | `_why_left`: 0 branch(es), 3 exit form(s), from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+| branches | cli-commands | `_resolve_scope`: 1 branch(es), 3 exit form(s), from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+| branches | cli-commands | `_named_pairs`: 0 branch(es), 1 exit form(s), from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+| branches | cli-commands | `sync_update`: 4 branch(es), 8 exit form(s), from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+| branches | cli-commands | `_stale_pairs`: 1 branch(es), 2 exit form(s), from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+| branches | mcp-server | `handle_sync_check`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | mcp-server | `handle_mark_synced`: 0 branch(es), 1 exit form(s), from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | tui | `refresh`: 0 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `refresh`: 0 branch(es), 1 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `refresh`: 0 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `refresh`: 0 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `refresh`: 0 branch(es), 1 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `refresh`: 0 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `refresh`: 0 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+
+### `src/beadloom/doc_sync/symbol_surface.py`
+
+
+> **Derived by:** `beadloom impact src/beadloom/doc_sync/symbol_surface.py` over `src/beadloom`
+> **Seed:** none — no name the target reaches performs a declared effect under rule `reaches-an-effect-sink`, so every axis below is unresolved and not empty
+> **Unresolved:** 1 name-defined-more-than-once, 1 no-seed
+
+| Axis | Node | Sites | Owns unread | In scope | Why |
+|---|---|---|---|---|---|
+| co-writers | — | unresolved — no declared effect rule found a sink this target reaches, so there is no commit point to ask who else writes through | — | no | reached as co-writers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | agentic-flow-setup | 2 — `src/beadloom/onboarding/agentic_flow_setup.py:294` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | reindex | 1 — `src/beadloom/application/reindex/sync_state.py:112` | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| callers | role-adapters | 1 — `src/beadloom/onboarding/role_adapters.py:76` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | sync-check | 5 — `src/beadloom/doc_sync/engine.py:52` | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | doc-sync | `annotated_symbols`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #346 added `symbol_surface.py` |
+| branches | doc-sync | `file_surface`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #346 added `symbol_surface.py` |
+| branches | doc-sync | `record`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #346 added `symbol_surface.py` |
+| branches | doc-sync | `read_recorded`: 1 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #346 added `symbol_surface.py` |
+| branches | doc-sync | `_is_symbol`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #346 added `symbol_surface.py` |
+| branches | doc-sync | `describe_move`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #346 added `symbol_surface.py` |
+| branches | reindex | `_file_facts`: 1 branch(es), 3 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| branches | sync-check | `_compute_symbols_hash`: 1 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_own_file_move`: 3 branch(es), 3 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_files_whose_symbols_moved`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `mark_synced`: 1 branch(es), 0 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `attest_ref`: 3 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | agentic-flow-setup | `_scaffold_composed`: 4 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | agentic-flow-setup | `_scaffold_core`: 6 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | role-adapters | `generate_adapters`: 2 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+
+### `src/beadloom/application/reindex/incremental.py`
+
+
+> **Derived by:** `beadloom impact src/beadloom/application/reindex/incremental.py` over `src/beadloom`
+> **Seed:** `each_graph_file` (effect `reads-a-yaml-directory`), `flow_signature` (effect `serialises-yaml`), `write_yaml_atomic` (effect `serialises-yaml`), under rule `reaches-an-effect-sink`
+> **Unresolved:** 2 call-through-a-variable, 1 name-defined-more-than-once, 1 node-owns-unread-files, 37 unresolved-terminator-name
+
+| Axis | Node | Sites | Owns unread | In scope | Why |
+|---|---|---|---|---|---|
+| co-writers | agent-prime | 4 — `src/beadloom/onboarding/scanner/bootstrap.py:65` | none | yes | S4 work site — #362 (`r9t5`) changed `prime.py` |
+| co-writers | cli-commands | 4 — `src/beadloom/services/commands/index_ops.py:258` | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+| co-writers | doc-generator | 2 — `src/beadloom/onboarding/doc_generator.py:29` | none | yes | S4 work site — `ba9w.31` (#338 clause 3) declares it |
+| co-writers | doc-sync | 1 — `src/beadloom/doc_sync/surface.py:199` | none | yes | S4 work site — #346 added `symbol_surface.py` |
+| co-writers | graph-layout | 1 — `src/beadloom/onboarding/graph_layout.py:185` | none | no | reached as co-writers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| co-writers | graph-loader | 1 — `src/beadloom/graph/loader.py:323` | none | no | reached as co-writers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| co-writers | reindex | 1 — `src/beadloom/application/reindex/indexing.py:40` | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| callers | ci-gate | 1 — `src/beadloom/application/gate.py:310` | none | yes | S4 work site — #362 changed `gate.py` |
+| callers | cli-commands | 1 — `src/beadloom/services/commands/index_ops.py:40` | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+| callers | mcp-server | 1 — `src/beadloom/services/mcp_server.py:99` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | tui | 1 — `src/beadloom/tui/app.py:330` | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| callers | watcher | 1 — `src/beadloom/application/watcher.py:112` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | reindex | `incremental_reindex`: 7 branch(es), 2 exit form(s) | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| branches | reindex | `_refresh_imports`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| branches | ci-gate | `_step_reindex`: 1 branch(es), 3 exit form(s), from a caller's seat | none | yes | S4 work site — #362 changed `gate.py` |
+| branches | watcher | `watch`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | cli-commands | `reindex`: 1 branch(es), 0 exit form(s), from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+| branches | mcp-server | `_ensure_fresh_index`: 1 branch(es), 2 exit form(s), from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | tui | `action_reindex`: 1 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+
+### `src/beadloom/infrastructure/repository.py`
+
+
+> **Derived by:** `beadloom impact src/beadloom/infrastructure/repository.py` over `src/beadloom`
+> **Seed:** none — no name the target reaches performs a declared effect under rule `reaches-an-effect-sink`, so every axis below is unresolved and not empty
+> **Unresolved:** 7 name-defined-more-than-once, 1 no-seed, 1 node-owns-unread-files
+
+| Axis | Node | Sites | Owns unread | In scope | Why |
+|---|---|---|---|---|---|
+| co-writers | — | unresolved — no declared effect rule found a sink this target reaches, so there is no commit point to ask who else writes through | — | no | reached as co-writers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | agent-prime | 2 — `src/beadloom/onboarding/scanner/expo_layout.py:206` | none | yes | S4 work site — #362 (`r9t5`) changed `prime.py` |
+| callers | cache | 1 — `src/beadloom/context_oracle/cache.py:26` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | ci-gate | 1 — `src/beadloom/application/gate.py:493` | none | yes | S4 work site — #362 changed `gate.py` |
+| callers | cli-commands | 7 — `src/beadloom/services/commands/docsync.py:545` | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+| callers | code-indexer | 2 — `src/beadloom/context_oracle/code_indexer.py:582` | none | yes | S4 work site — `rq15` (#338) declares it |
+| callers | console-streams | 1 — `src/beadloom/infrastructure/console_streams.py:233` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | context-builder | 1 — `src/beadloom/context_oracle/builder.py:383` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | context-oracle | 1 — `src/beadloom/context_oracle/vue_sfc.py:53` | none | yes | S4 work site — `ba9w.31` declares it |
+| callers | debt-report | 3 — `src/beadloom/application/debt_report/collect.py:50` | none | yes | S4 work site — #362 changed `collect.py`, `render.py` |
+| callers | doc-generator | 1 — `src/beadloom/onboarding/doc_generator.py:801` | none | yes | S4 work site — `ba9w.31` (#338 clause 3) declares it |
+| callers | doc-indexer | 1 — `src/beadloom/doc_sync/doc_indexer.py:216` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | doc-sync | 1 — `src/beadloom/doc_sync/surface.py:228` | none | yes | S4 work site — #346 added `symbol_surface.py` |
+| callers | file-owner | 2 — `src/beadloom/infrastructure/file_owner.py:83` | none | yes | S4 work site — #342 (`kela`) created the component |
+| callers | flow-guards | 1 — `src/beadloom/application/guards/firing.py:160` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | flow-manifest | 1 — `src/beadloom/onboarding/flow_manifest.py:67` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | gate-ownership | 1 — `src/beadloom/application/gate_ownership.py:353` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | graph | 2 — `src/beadloom/graph/expo_modules.py:172` | none | yes | S4 work site — `ba9w.31` declares it |
+| callers | health | 1 — `src/beadloom/infrastructure/health.py:32` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | ignore-block | 1 — `src/beadloom/onboarding/ignore_block.py:301` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | impact | 2 — `src/beadloom/application/impact/boundary.py:70` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | import-resolver | 6 — `src/beadloom/graph/import_resolver.py:714` | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| callers | mcp-server | 1 — `src/beadloom/services/mcp_server.py:189` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | mutation-scope | 2 — `src/beadloom/application/mutation_scope/change.py:164` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | reindex | 9 — `src/beadloom/application/reindex/enrichment.py:137` | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| callers | review-brief | 2 — `src/beadloom/application/review_brief/assembly.py:59` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | route-extraction | 12 — `src/beadloom/context_oracle/route_extractor.py:177` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | rule-engine | 5 — `src/beadloom/graph/rules/attribution.py:105` | none | yes | S4 work site — `rq15` (#338) declares it: the `test_edges` key |
+| callers | sdl | 1 — `src/beadloom/graph/sdl.py:87` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | site-generation | 8 — `src/beadloom/application/site/architecture_view.py:257` | none | yes | S4 work site — #362 changed `generate.py`, `dashboard/alerts.py`, `dashboard/status_cards.py` |
+| callers | status | 1 — `src/beadloom/application/status.py:91` | none | yes | S4 work site — #362 changed `status.py` |
+| callers | sync-check | 7 — `src/beadloom/doc_sync/engine.py:52` | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| callers | test-mapping | 4 — `src/beadloom/context_oracle/test_binding.py:148` | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| callers | tui | 20 — `src/beadloom/tui/app.py:186` | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| callers | version-surface | 1 — `src/beadloom/doc_sync/version_surface.py:290` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | wave-plan | 3 — `src/beadloom/application/waves/independence.py:47` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | why | 1 — `src/beadloom/context_oracle/why.py:242` | none | yes | S4 work site — #362 changed `why.py` |
+| branches | repository | `_node`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `get_all_nodes`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `get_node`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `get_node_with_source`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `get_nodes_by_kind`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `get_source_paths`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `get_node_sources`: 2 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `get_all_edges`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `get_part_of_children`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `get_part_of_containers`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `get_outgoing_edges`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `get_incoming_edges`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `count_edges_touching`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `get_doc_ref_ids`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `count_docs`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `count_docs_for_ref`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `get_docs_for_ref`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `_recorded`: 0 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `count_stale_pairs`: 4 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `count_unfresh_pairs`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `stale_node_refs`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `get_stale_pairs_for_ref`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `get_symbols_for_source`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `posix_spelling`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `covering_prefix`: 2 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `source_covers`: 2 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `most_specific_owner`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `label_test_kind`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `read_test_layout`: 1 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `count_test_files_by_placement`: 1 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `read_unbound_test_files`: 1 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `get_beside_code_test_files`: 2 branch(es), 3 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `count_other_kind_test_files`: 1 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `get_owning_ref_id`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `owns_file`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `_owned_file_clause`: 3 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `count_symbols_owned_by_node`: 1 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `count_files_owned_by_node`: 1 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `get_owned_code_files`: 1 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `get_owned_symbols`: 1 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `search_nodes_like`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `of_pairs`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `of_nodes`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `stale_word`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `phrase`: 0 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `label`: 0 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `count`: 0 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `phrase`: 0 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `stale_label`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `missing_label`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | repository | `encode`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #349, #342, #362 changed `repository.py`; `su66`, `ba9w.30` declare it |
+| branches | debt-report | `_count_stale`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #362 changed `collect.py`, `render.py` |
+| branches | debt-report | `_count_dormant`: 2 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #362 changed `collect.py`, `render.py` |
+| branches | debt-report | `_count_untested`: 2 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #362 changed `collect.py`, `render.py` |
+| branches | ci-gate | `_sync_summary`: 5 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #362 changed `gate.py` |
+| branches | gate-ownership | `of_node`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | flow-guards | `_line_count`: 1 branch(es), 2 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | impact | `owner_of`: 2 branch(es), 2 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | impact | `_unread_files_of`: 1 branch(es), 2 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | mutation-scope | `plan_change`: 2 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | mutation-scope | `survivors_by_node`: 2 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | reindex | `_store_git_activity`: 1 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| branches | reindex | `_hash`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| branches | reindex | `is_test_index_current`: 1 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| branches | reindex | `index_test_files`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| branches | reindex | `_declarations_binding_nothing`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| branches | reindex | `placement_counts`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| branches | reindex | `kind_counts`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| branches | reindex | `unbound_test_files`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| branches | reindex | `describe_placements`: 3 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| branches | review-brief | `_spec_documents`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | review-brief | `_change_inventory`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | site-generation | `_symbol_count`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #362 changed `generate.py`, `dashboard/alerts.py`, `dashboard/status_cards.py` |
+| branches | site-generation | `_build_alerts`: 5 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #362 changed `generate.py`, `dashboard/alerts.py`, `dashboard/status_cards.py` |
+| branches | site-generation | `_docs_metrics`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #362 changed `generate.py`, `dashboard/alerts.py`, `dashboard/status_cards.py` |
+| branches | site-generation | `_stale_doc_recommendations`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #362 changed `generate.py`, `dashboard/alerts.py`, `dashboard/status_cards.py` |
+| branches | site-generation | `_docs_card`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #362 changed `generate.py`, `dashboard/alerts.py`, `dashboard/status_cards.py` |
+| branches | site-generation | `_compute_health`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #362 changed `generate.py`, `dashboard/alerts.py`, `dashboard/status_cards.py` |
+| branches | site-generation | `public_symbol_names`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #362 changed `generate.py`, `dashboard/alerts.py`, `dashboard/status_cards.py` |
+| branches | site-generation | `_digest`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #362 changed `generate.py`, `dashboard/alerts.py`, `dashboard/status_cards.py` |
+| branches | status | `gather_status`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #362 changed `status.py` |
+| branches | wave-plan | `_dependency_detail`: 1 branch(es), 2 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | wave-plan | `_expand_part_of`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | wave-plan | `resolve_scope`: 2 branch(es), 2 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | context-builder | `build_context`: 3 branch(es), 2 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | cache | `compute_etag`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | code-indexer | `_component_symbols`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — `rq15` (#338) declares it |
+| branches | code-indexer | `extract_symbols`: 2 branch(es), 3 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — `rq15` (#338) declares it |
+| branches | route-extraction | `_extract_fastapi_regex`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | route-extraction | `_extract_flask_regex`: 3 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | route-extraction | `_extract_graphql_python_regex`: 3 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | route-extraction | `_extract_express_regex`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | route-extraction | `_extract_nestjs_regex`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | route-extraction | `_extract_typegraphql_regex`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | route-extraction | `_extract_spring_regex`: 3 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | route-extraction | `_extract_gin_regex`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | route-extraction | `_extract_echo_regex`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | route-extraction | `_extract_fiber_regex`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | route-extraction | `_extract_graphql_schema`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | route-extraction | `_extract_grpc_proto`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | test-mapping | `bind_test_file`: 9 branch(es), 9 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `_beside_code`: 2 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `_flat`: 4 branch(es), 3 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `describe_unbound`: 3 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | context-oracle | `script_blocks`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — `ba9w.31` declares it |
+| branches | why | `analyze_node`: 3 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #362 changed `why.py` |
+| branches | doc-indexer | `_insert_document`: 1 branch(es), 0 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | sync-check | `_compute_symbols_hash`: 1 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_code_files_of`: 1 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `build_sync_state`: 1 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_unchecked_reason`: 3 branch(es), 3 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_hash_text`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `_indexed_code_paths_by_owner`: 2 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `check_source_coverage`: 3 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | doc-sync | `_digest`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346 added `symbol_surface.py` |
+| branches | version-surface | `_read_source_of_truth`: 4 branch(es), 9 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | graph | `refresh_bridge_edges`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — `ba9w.31` declares it |
+| branches | graph | `_digest`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — `ba9w.31` declares it |
+| branches | import-resolver | `extract_imports`: 11 branch(es), 11 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_extract_component_imports`: 1 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `resolve_go_import`: 1 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `resolve_swift_import`: 1 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `resolve_jvm_import`: 2 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_index_one_file`: 1 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | rule-engine | `candidates`: 3 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — `rq15` (#338) declares it: the `test_edges` key |
+| branches | rule-engine | `evaluate_cardinality_rules`: 9 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — `rq15` (#338) declares it: the `test_edges` key |
+| branches | rule-engine | `evaluate_slice_public_api_rules`: 2 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — `rq15` (#338) declares it: the `test_edges` key |
+| branches | rule-engine | `_kinds_not_judged`: 1 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — `rq15` (#338) declares it: the `test_edges` key |
+| branches | rule-engine | `_legs`: 3 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — `rq15` (#338) declares it: the `test_edges` key |
+| branches | sdl | `_consume_body`: 2 branch(es), 2 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | console-streams | `write_whole`: 2 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | file-owner | `claim_of`: 1 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #342 (`kela`) created the component |
+| branches | file-owner | `get_file_owner`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #342 (`kela`) created the component |
+| branches | health | `take_snapshot`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | doc-generator | `_detect_symbol_changes_with_conn`: 2 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — `ba9w.31` (#338 clause 3) declares it |
+| branches | flow-manifest | `digest`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | ignore-block | `_append_lines`: 1 branch(es), 0 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | agent-prime | `expo_nodes`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #362 (`r9t5`) changed `prime.py` |
+| branches | agent-prime | `_candidates`: 1 branch(es), 0 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #362 (`r9t5`) changed `prime.py` |
+| branches | cli-commands | `_build_sync_report`: 3 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+| branches | cli-commands | `_lint_commit_scope`: 2 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+| branches | cli-commands | `_read_stdin`: 3 branch(es), 3 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+| branches | cli-commands | `_format_markdown`: 17 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+| branches | cli-commands | `setup_branch_protection`: 4 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+| branches | cli-commands | `_graph_nodes_now`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+| branches | cli-commands | `_graph_input`: 1 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+| branches | mcp-server | `handle_get_status`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | tui | `_start_file_watcher`: 2 branch(es), 0 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `action_sync_check`: 1 branch(es), 0 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `refresh`: 1 branch(es), 0 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `get_node`: 1 branch(es), 2 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `get_node_with_source`: 1 branch(es), 2 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `get_hierarchy`: 2 branch(es), 1 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `get_doc_ref_ids`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `get_source_paths`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `get_symbols`: 1 branch(es), 2 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `refresh`: 0 branch(es), 1 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `refresh`: 0 branch(es), 0 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `refresh`: 0 branch(es), 0 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `refresh`: 0 branch(es), 1 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `refresh`: 0 branch(es), 0 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `refresh`: 0 branch(es), 0 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `on_node_selected`: 2 branch(es), 1 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `_load_status_bar`: 4 branch(es), 0 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `action_open_source`: 5 branch(es), 1 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `compute_doc_rows`: 6 branch(es), 2 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `coverage_header`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `load_domains`: 1 branch(es), 0 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `_build_tree`: 6 branch(es), 1 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `_render_node_detail`: 12 branch(es), 1 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `_search_nodes`: 2 branch(es), 2 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+| branches | tui | `render`: 5 branch(es), 1 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
+
+### `src/beadloom/infrastructure/file_owner.py`
+
+
+> **Derived by:** `beadloom impact src/beadloom/infrastructure/file_owner.py` over `src/beadloom`
+> **Seed:** none — no name the target reaches performs a declared effect under rule `reaches-an-effect-sink`, so every axis below is unresolved and not empty
+> **Unresolved:** 1 name-defined-more-than-once, 1 no-seed, 3 unresolved-terminator-name
+
+| Axis | Node | Sites | Owns unread | In scope | Why |
+|---|---|---|---|---|---|
+| co-writers | — | unresolved — no declared effect rule found a sink this target reaches, so there is no commit point to ask who else writes through | — | no | reached as co-writers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | doctor | 1 — `src/beadloom/application/doctor.py:353` | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| callers | git-activity | 1 — `src/beadloom/infrastructure/git_activity.py:569` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | impact | 1 — `src/beadloom/application/impact/axes.py:114` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | import-resolver | 4 — `src/beadloom/graph/import_resolver.py:862` | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| callers | sync-check | 2 — `src/beadloom/doc_sync/engine.py:152` | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | file-owner | `file_annotation`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 (`kela`) created the component |
+| branches | file-owner | `claim_of`: 1 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #342 (`kela`) created the component |
+| branches | file-owner | `_node_sources`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 (`kela`) created the component |
+| branches | file-owner | `_annotations`: 1 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #342 (`kela`) created the component |
+| branches | file-owner | `read_file_claims`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 (`kela`) created the component |
+| branches | file-owner | `decided_owners`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 (`kela`) created the component |
+| branches | file-owner | `get_file_owner`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 (`kela`) created the component |
+| branches | file-owner | `decided`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 (`kela`) created the component |
+| branches | file-owner | `owner`: 0 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 (`kela`) created the component |
+| branches | doctor | `_check_file_owner`: 2 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| branches | impact | `commands_in`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | sync-check | `build_sync_state`: 1 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | sync-check | `check_source_coverage`: 3 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
+| branches | import-resolver | `resolve_relative_import`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_find_node_for_file`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `resolve_import_to_node`: 5 branch(es), 4 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_resolve_import`: 7 branch(es), 6 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | git-activity | `_own_tallies`: 2 branch(es), 2 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+
+### `src/beadloom/graph/import_resolver.py`
+
+
+> **Derived by:** `beadloom impact src/beadloom/graph/import_resolver.py` over `src/beadloom`
+> **Seed:** none — no name the target reaches performs a declared effect under rule `reaches-an-effect-sink`, so every axis below is unresolved and not empty
+> **Unresolved:** 1 name-defined-more-than-once, 1 no-seed, 28 unresolved-terminator-name
+
+| Axis | Node | Sites | Owns unread | In scope | Why |
+|---|---|---|---|---|---|
+| co-writers | — | unresolved — no declared effect rule found a sink this target reaches, so there is no commit point to ask who else writes through | — | no | reached as co-writers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | agent-prime | 1 — `src/beadloom/onboarding/scanner/import_scan.py:82` | none | yes | S4 work site — #362 (`r9t5`) changed `prime.py` |
+| callers | reindex | 4 — `src/beadloom/application/reindex/full.py:80` | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| callers | site-generation | 2 — `src/beadloom/application/site/scaffold.py:219` | none | yes | S4 work site — #362 changed `generate.py`, `dashboard/alerts.py`, `dashboard/status_cards.py` |
+| branches | import-resolver | `_walk`: 1 branch(es), 0 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_extract_python_imports`: 5 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_get_ts_import_source`: 1 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_dynamic_import_source`: 1 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_extract_ts_imports`: 3 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_extract_go_import_spec`: 1 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_extract_go_imports`: 5 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_get_rust_use_path`: 4 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_extract_rust_imports`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_extract_kotlin_imports`: 3 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_extract_java_imports`: 2 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_extract_swift_imports`: 2 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_extract_c_cpp_imports`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_extract_objc_imports`: 7 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `extract_imports`: 11 branch(es), 11 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_read_source`: 1 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_extract_component_imports`: 1 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_import_path_to_file_paths`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_normalize_ts_import`: 2 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_mapped_file`: 1 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `resolve_relative_import`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_find_node_by_source_prefix`: 2 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_find_node_for_file`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `resolve_import_to_node`: 5 branch(es), 4 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `resolve_go_import`: 1 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_swift_module`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `resolve_swift_import`: 1 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `resolve_jvm_import`: 2 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_import_language`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `scan_path_languages`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_scan_paths_for`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_collect_source_files`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_part_of_ancestors`: 2 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `delete_derived_import_edges`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `refresh_import_edges`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_imports_by_edge_end`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_cross_import_facts`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `create_import_edges`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_read_import_tree`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_record_manifests`: 1 branch(es), 0 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_resolve_import`: 7 branch(es), 6 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_index_one_file`: 1 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_reresolve_stored_imports`: 3 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `index_imports`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `reindex_file_imports`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | import-resolver | `_supported_extensions`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #342 changed it; `rq15` declares it |
+| branches | reindex | `reindex`: 7 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| branches | reindex | `_refresh_imports`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| branches | reindex | `_memoised_resolver`: 2 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| branches | reindex | `resolve`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| branches | site-generation | `_walk`: 4 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #362 changed `generate.py`, `dashboard/alerts.py`, `dashboard/status_cards.py` |
+| branches | site-generation | `shipped_files`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #362 changed `generate.py`, `dashboard/alerts.py`, `dashboard/status_cards.py` |
+| branches | agent-prime | `_quick_import_scan`: 5 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #362 (`r9t5`) changed `prime.py` |
+
+### `src/beadloom/context_oracle/test_binding.py`
+
+
+> **Derived by:** `beadloom impact src/beadloom/context_oracle/test_binding.py` over `src/beadloom`
+> **Seed:** none — no name the target reaches performs a declared effect under rule `reaches-an-effect-sink`, so every axis below is unresolved and not empty
+> **Unresolved:** 3 name-defined-more-than-once, 1 no-seed, 15 unresolved-terminator-name
+
+| Axis | Node | Sites | Owns unread | In scope | Why |
+|---|---|---|---|---|---|
+| co-writers | — | unresolved — no declared effect rule found a sink this target reaches, so there is no commit point to ask who else writes through | — | no | reached as co-writers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | cli-commands | 1 — `src/beadloom/services/commands/query.py:54` | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+| callers | context-builder | 1 — `src/beadloom/context_oracle/builder.py:383` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | debt-report | 1 — `src/beadloom/application/debt_report/collect.py:207` | none | yes | S4 work site — #362 changed `collect.py`, `render.py` |
+| callers | mutation-scope | 1 — `src/beadloom/application/mutation_scope/change.py:243` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | reindex | 3 — `src/beadloom/application/reindex/test_index.py:208` | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| callers | test-layout | 1 — `src/beadloom/context_oracle/test_layout.py:278` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | test-mapping | `is_test_file`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `name_frameworks`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `bind_test_file`: 9 branch(es), 9 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `_beside_code`: 2 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `_flat`: 4 branch(es), 3 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `_modules_named`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `mirrored_code_path`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `mirror_resolutions`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `_choose_resolution`: 1 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `_resolve_in_root`: 1 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `tree_mirrored_code_path`: 2 branch(es), 3 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `_subject_stem`: 2 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `_module_stem`: 3 branch(es), 3 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `_code_roots`: 2 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `_directories_holding`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `union_over_descendants`: 2 branch(es), 3 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `estimate_coverage`: 0 branch(es), 3 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `describe_unplaced`: 3 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `describe_mirror_ambiguity`: 1 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `_all_of`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `_either`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `describe_test_file_recognition`: 2 branch(es), 3 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `describe_unbound`: 3 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `summarize_tests`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | test-mapping | `collect`: 2 branch(es), 2 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
+| branches | debt-report | `_count_untested`: 2 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #362 changed `collect.py`, `render.py` |
+| branches | mutation-scope | `describe_change`: 6 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | reindex | `_is_test_path`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| branches | reindex | `index_test_files`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| branches | reindex | `_rebuild_extra_tests`: 2 branch(es), 0 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| branches | context-builder | `build_context`: 3 branch(es), 2 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | test-layout | `layout_from_config`: 3 branch(es), 3 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | cli-commands | `_format_markdown`: 17 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+
+### `src/beadloom/application/doctor.py`
+
+
+> **Derived by:** `beadloom impact src/beadloom/application/doctor.py` over `src/beadloom`
+> **Seed:** `each_graph_file` (effect `reads-a-yaml-directory`), `write_yaml_atomic` (effect `serialises-yaml`), under rule `reaches-an-effect-sink`
+> **Unresolved:** 1 dynamic-dispatch, 1 name-defined-more-than-once, 12 unresolved-terminator-name
+
+| Axis | Node | Sites | Owns unread | In scope | Why |
+|---|---|---|---|---|---|
+| co-writers | agent-prime | 4 — `src/beadloom/onboarding/scanner/bootstrap.py:65` | none | yes | S4 work site — #362 (`r9t5`) changed `prime.py` |
+| co-writers | cli-commands | 4 — `src/beadloom/services/commands/index_ops.py:258` | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+| co-writers | doc-generator | 2 — `src/beadloom/onboarding/doc_generator.py:29` | none | yes | S4 work site — `ba9w.31` (#338 clause 3) declares it |
+| co-writers | graph-layout | 1 — `src/beadloom/onboarding/graph_layout.py:185` | none | no | reached as co-writers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| co-writers | graph-loader | 1 — `src/beadloom/graph/loader.py:323` | none | no | reached as co-writers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| co-writers | reindex | 1 — `src/beadloom/application/reindex/indexing.py:40` | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
+| callers | ci-gate | 1 — `src/beadloom/application/gate.py:107` | none | yes | S4 work site — #362 changed `gate.py` |
+| callers | cli-commands | 1 — `src/beadloom/services/commands/index_ops.py:150` | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
+| callers | site-generation | 1 — `src/beadloom/application/site/dashboard/gate_metrics.py:109` | none | yes | S4 work site — #362 changed `generate.py`, `dashboard/alerts.py`, `dashboard/status_cards.py` |
+| branches | doctor | `_check_empty_summaries`: 0 branch(es), 2 exit form(s) | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| branches | doctor | `_check_unlinked_docs`: 0 branch(es), 2 exit form(s) | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| branches | doctor | `_docs_absent_reason`: 0 branch(es), 2 exit form(s) | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| branches | doctor | `_check_nodes_without_docs`: 0 branch(es), 2 exit form(s) | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| branches | doctor | `_check_isolated_nodes`: 0 branch(es), 2 exit form(s) | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| branches | doctor | `_check_symbol_drift`: 0 branch(es), 4 exit form(s) | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| branches | doctor | `_check_stale_sync`: 0 branch(es), 3 exit form(s) | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| branches | doctor | `_check_index_separator`: 0 branch(es), 2 exit form(s) | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| branches | doctor | `_check_git_root`: 1 branch(es), 2 exit form(s) | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| branches | doctor | `_check_file_owner`: 0 branch(es), 2 exit form(s) | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| branches | doctor | `_claim_sentence`: 0 branch(es), 3 exit form(s) | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| branches | doctor | `_check_source_coverage`: 0 branch(es), 4 exit form(s) | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| branches | doctor | `_extract_version_claim`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| branches | doctor | `_extract_package_claims`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| branches | doctor | `get_actual_version`: 0 branch(es), 2 exit form(s) | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| branches | doctor | `_get_actual_cli_commands`: 0 branch(es), 2 exit form(s) | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| branches | doctor | `_get_actual_mcp_tool_count`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| branches | doctor | `_check_agent_instructions`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| branches | doctor | `_check_stack_claim`: 0 branch(es), 4 exit form(s) | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| branches | doctor | `_check_test_framework_claim`: 0 branch(es), 4 exit form(s) | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| branches | doctor | `_declared_stack`: 0 branch(es), 2 exit form(s) | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| branches | doctor | `run_checks`: 1 branch(es), 1 exit form(s) | none | yes | S4 work site — #342, #362 changed `doctor.py` |
+| branches | ci-gate | `_run_doctor_checks`: 1 branch(es), 1 exit form(s), from a caller's seat | none | yes | S4 work site — #362 changed `gate.py` |
+| branches | site-generation | `_doctor_metrics`: 1 branch(es), 1 exit form(s), from a caller's seat | none | yes | S4 work site — #362 changed `generate.py`, `dashboard/alerts.py`, `dashboard/status_cards.py` |
+| branches | cli-commands | `doctor`: 1 branch(es), 1 exit form(s), from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
 
 
 ## Decisions

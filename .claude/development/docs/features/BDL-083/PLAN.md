@@ -197,6 +197,7 @@ repository reports the same population it did before, in words.
 | `beadloom-su66` | #347 | P2 | created by S3z | a file owned by another node's source or annotation is not an untracked file of the directory's node, and details name the owner |
 | `beadloom-ba9w.30` | #366 | P2 | created by the coordinator 2026-10-20 after the #349 hand-back, by the owner's ruling | a file under a declared test root stays a test wherever the root lies: the site scaffold's e2e specs leave the pair surface (847 → 814), and a node whose only files are tests reads no false reason; after `su66`, before S4T |
 | `beadloom-ba9w.31` | #338 clause 3 | P2 | created by the coordinator 2026-10-21 by the owner's ruling | the test edge visible in every reader: `ctx`, `why`, the Mermaid graph, the generated node document's own heading, the viewer's edge kind; after `rq15`, before S4T |
+| `beadloom-zuby` | #316 | P2 | created by S3z; pulled from S7 into S4 on 2026-10-21 (the reader read zero rows of this RFC for the whole epic; S4T/S4R rely on it) | a ## Axes section reads the tables of its ### subsections, and a section read as zero rows is an empty-section finding and a '0 axes read' line beside the scope-check verdict |
 | `beadloom-qvmp` | #346 | P2 | created by S3z | symbols_changed names the symbols that moved and the clearing action in the plain output, and an unchanged file reads sibling, not stale |
 | `beadloom-kela` | #342 | P2 | created by S3z | one owner per file: the annotation decides pairs and edges alike, and doctor names a file two nodes claim |
 | `beadloom-5xrz` | #339 | P1 | created by S3z | test-mirror resolution lets a deeper root win on a directory that holds code: the module file must exist, or two resolutions are reported and none is bound |
@@ -209,7 +210,7 @@ repository reports the same population it did before, in words.
 | `beadloom-n2io` | — | P0 | S4W | tech-writer: the doc-sync, sync-check and code-indexer SPECs, the freshness and test-mirror guides, CHANGELOG, `public-api.md` |
 | `beadloom-7bi4` | — | P0 | S4P | coordinator: the S4 PR, merge on green |
 
-Waves decided by `beadloom waves` on 2026-10-20 over the ten dev beads (37 serialisations, `sync-check`, the indexer and the test mapping shared): 1 — `5xrz`, `ba9w.29`, `qvmp` (gate owner `qvmp`); 2 — `fvi6`; 3 — `js85`; 4 — `kela`; 5 — `r9t5`; 6 — `rq15`, `zl7e` (gate owner `zl7e`); 7 — `su66`; 8 — `ba9w.30` (#366, added 2026-10-20 by the owner's ruling, after `su66` by dependency) and `ba9w.31` (#338 clause 3, added 2026-10-21, after `rq15` by dependency; `beadloom waves` decides whether the two share wave 8). Then S4T → S4R → S4W → S4P.
+Waves decided by `beadloom waves` on 2026-10-20 over the ten dev beads (37 serialisations, `sync-check`, the indexer and the test mapping shared): 1 — `5xrz`, `ba9w.29`, `qvmp` (gate owner `qvmp`); 2 — `fvi6`; 3 — `js85`; 4 — `kela`; 5 — `r9t5`; 6 — `rq15`, `zl7e` (gate owner `zl7e`); 7 — `su66`; 8 — `ba9w.30` (#366, added 2026-10-20 by the owner's ruling, after `su66` by dependency) and `ba9w.31` (#338 clause 3, added 2026-10-21, after `rq15` by dependency; `beadloom waves` decides whether the two share wave 8); `zuby` (#316, pulled from S7 on 2026-10-21) runs beside wave 6 by its own plan and lands as its own gate owner. Then S4T → S4R → S4W → S4P.
 
 ## S5 — the original debt A–D (Approved 2026-10-20)
 
@@ -275,7 +276,6 @@ entry the re-measurement placed here.
 | `beadloom-o71o` | #325 | P1 | created by S3z | diff --since, install-hooks and review-brief refuse a project root below the git root by name, as init, doctor and sync-check --since do |
 | `beadloom-1vy3` | #324 | P3 | created by S3z | the init wizard cancelled at the graph review re-indexes and does not print the line naming the code no installed parser read |
 | `beadloom-ben1` | #323 | P2 | created by S3z | a grouped slice's @x API has a form both Beadloom and Steiger accept, or the difference is a row of the rule-engine SPEC table and a sentence of the FSD overlays |
-| `beadloom-zuby` | #316 | P2 | created by S3z | a ## Axes section reads the tables of its ### subsections, and a section read as zero rows is an empty-section finding and a '0 axes read' line beside the scope-check verdict |
 | `beadloom-ohu6` | #302 | P2 | created by S3z | review-brief takes a head ref and waves takes a work-item key, and each prints the subject it used and where it came from |
 | `beadloom-y3qu` | #301, #205 | P2 | created by S3z | docs audit reads a number beside a dated or attributed measurement, or a count of another sense, as a fact of this project: a bump to 10.0.0 flags 66 mentions, most of them past-tense 9.0.0 sentences, and 'supports 11 languages' or '12 authoring keys' bind to the wrong fact |
 | `beadloom-f016` | #287 | P2 | created by S3z | an unreadable .beadloom/config.yml is one finding against the file (line, column, the repair), not a checker ERROR in up to four steps naming <unicode string> |
