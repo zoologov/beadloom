@@ -196,6 +196,7 @@ repository reports the same population it did before, in words.
 | `beadloom-js85` | #348 | P2 | created by S3z | incremental reindex opens the pair for a new file under a node's source, and the untracked_files hint names reindex --full first |
 | `beadloom-su66` | #347 | P2 | created by S3z | a file owned by another node's source or annotation is not an untracked file of the directory's node, and details name the owner |
 | `beadloom-ba9w.30` | #366 | P2 | created by the coordinator 2026-10-20 after the #349 hand-back, by the owner's ruling | a file under a declared test root stays a test wherever the root lies: the site scaffold's e2e specs leave the pair surface (847 → 814), and a node whose only files are tests reads no false reason; after `su66`, before S4T |
+| `beadloom-ba9w.31` | #338 clause 3 | P2 | created by the coordinator 2026-10-21 by the owner's ruling | the test edge visible in every reader: `ctx`, `why`, the Mermaid graph, the generated node document's own heading, the viewer's edge kind; after `rq15`, before S4T |
 | `beadloom-qvmp` | #346 | P2 | created by S3z | symbols_changed names the symbols that moved and the clearing action in the plain output, and an unchanged file reads sibling, not stale |
 | `beadloom-kela` | #342 | P2 | created by S3z | one owner per file: the annotation decides pairs and edges alike, and doctor names a file two nodes claim |
 | `beadloom-5xrz` | #339 | P1 | created by S3z | test-mirror resolution lets a deeper root win on a directory that holds code: the module file must exist, or two resolutions are reported and none is bound |
@@ -208,7 +209,7 @@ repository reports the same population it did before, in words.
 | `beadloom-n2io` | — | P0 | S4W | tech-writer: the doc-sync, sync-check and code-indexer SPECs, the freshness and test-mirror guides, CHANGELOG, `public-api.md` |
 | `beadloom-7bi4` | — | P0 | S4P | coordinator: the S4 PR, merge on green |
 
-Waves decided by `beadloom waves` on 2026-10-20 over the ten dev beads (37 serialisations, `sync-check`, the indexer and the test mapping shared): 1 — `5xrz`, `ba9w.29`, `qvmp` (gate owner `qvmp`); 2 — `fvi6`; 3 — `js85`; 4 — `kela`; 5 — `r9t5`; 6 — `rq15`, `zl7e` (gate owner `zl7e`); 7 — `su66`; 8 — `ba9w.30` (#366, added 2026-10-20 by the owner's ruling, after `su66` by dependency). Then S4T → S4R → S4W → S4P.
+Waves decided by `beadloom waves` on 2026-10-20 over the ten dev beads (37 serialisations, `sync-check`, the indexer and the test mapping shared): 1 — `5xrz`, `ba9w.29`, `qvmp` (gate owner `qvmp`); 2 — `fvi6`; 3 — `js85`; 4 — `kela`; 5 — `r9t5`; 6 — `rq15`, `zl7e` (gate owner `zl7e`); 7 — `su66`; 8 — `ba9w.30` (#366, added 2026-10-20 by the owner's ruling, after `su66` by dependency) and `ba9w.31` (#338 clause 3, added 2026-10-21, after `rq15` by dependency; `beadloom waves` decides whether the two share wave 8). Then S4T → S4R → S4W → S4P.
 
 ## S5 — the original debt A–D (Approved 2026-10-20)
 
