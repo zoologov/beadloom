@@ -176,7 +176,8 @@ scan_path prefix, generates both `.py` and `__init__.py` variants).
 
 **Strategy 1 -- Ownership of the imported file:**
 1. For each candidate present in `source_files`, return its owner
-   (`infrastructure/repository.get_owning_ref_id`, most specific `source` wins) when it has one.
+   (`infrastructure/file_owner.get_file_owner`: the node its annotation claims it for, else the
+   most specific `source`) when it has one (see [One owner per file](#one-owner-per-file)).
    This is the rule the importing side is attributed by, so an edge connects the two nodes that
    own the two files. Existence is read from the tree, not from an index table (BDL-078
    `beadloom-nh7h`): it used to be read from `code_symbols` or `file_index`, a module of
@@ -240,11 +241,30 @@ in one folder, so the node an import resolves to does not depend on which of the
 
 A file therefore beats a folder of the same name. A specifier that climbs above the project root
 yields no candidate. The first candidate that `exact_case.first_existing_file` accepts is the
-target (see [Exact case](#exact-case)), and its node is `get_owning_ref_id` of that file. A
+target (see [Exact case](#exact-case)), and its node is `get_file_owner` of that file. A
 `.mjs`, `.cjs` or `.vue` target only has to exist: it need not be parseable.
 
 A specifier that names no file, or names a file no node owns, is written to `code_imports` with
 `resolved_ref_id` NULL, like any unresolved import. It is never dropped.
+
+### One owner per file
+
+Both ends of an edge are owned by one rule, `infrastructure/file_owner.get_file_owner`, the rule
+the document pairing reads as well (BDL-083 S4, BDL-UX #342, `beadloom-kela`). Until that bead the
+ends were owned by their `source:` alone while the pairing followed the annotation: on the
+monorepo fixture `# beadloom:component=fh-auth` on `backend/src/file_history/entries.py`, a module
+inside `file-history`'s source, paired with `fh-auth`'s document, and the import of it became the
+edge `application-digest -> file-history`.
+
+A file's annotation is every node any of its symbols is annotated to. When it names a node whose
+source holds the file, the file's owner or a container of it, it agrees with the directory and
+the source decides. Otherwise each node it names whose source does not hold the file claims it.
+One claimant owns the file, and two or more decide nothing, so the source keeps it. On the
+fixture the edge is now `application-digest -> fh-auth`, and an import the module makes starts
+from `fh-auth`. On this repository the 4 claimed files are the `docs-audit` helpers in
+`doc-sync`'s source, and the edges `docs-audit -> doc-sync` and `version-surface -> doc-sync`
+are gone, because their imports land on `docs-audit`. A Go package, a Swift module and a JVM
+package resolve to a folder, whose owner is still its most specific source.
 
 ### Non-relative JS/TS specifiers
 
@@ -439,7 +459,7 @@ bridges on the next incremental reindex.
 | `_import_path_to_file_paths`  | Convert dotted import path to candidate file paths with scan_path prefixes. Generates `.py` and `__init__.py` variants. |
 | `_normalize_ts_import`        | Resolve `@/` and `~/` aliases to `src/`. Returns `None` for npm packages.                                  |
 | `_find_node_by_source_prefix` | Walk path hierarchy from deepest to shallowest, query `nodes.source` with and without trailing `/`.         |
-| `_find_node_for_file`         | The node that OWNS a file — delegates to `infrastructure/repository.get_owning_ref_id` (most specific `source` wins). Used by `create_import_edges`. Previously walked up from the file's PARENT directory, so a node whose source IS a file never owned that file and its imports were credited to the enclosing directory's node. |
+| `_find_node_for_file`         | The node that OWNS a file — delegates to `infrastructure/file_owner.get_file_owner` (the annotation's one claimant, else the most specific `source`). Used by `create_import_edges`. Previously walked up from the file's PARENT directory, so a node whose source IS a file never owned that file and its imports were credited to the enclosing directory's node. |
 | `_walk`                       | Pre-order traversal of the whole AST in document order; every extractor iterates it so imports below the top level are seen. |
 | `_part_of_ancestors`          | Each node mapped to the set of nodes it is transitively `part_of`, for the containment skip in `create_import_edges`. Reads the direct `part_of` edges and delegates the climb to `graph/rules/layers.py::part_of_ancestors`, which is the one ancestry walk in the codebase (BDL-070 A1). |
 

@@ -99,7 +99,23 @@ node reads "no indexed code" and the declared surface shrinks with nothing that 
 - **On no backslash path**: Returns `[Check("index_separator", Severity.OK, "Every indexed path is POSIX.")]`
 - **On backslash paths**: Returns one `Check` per table with `Severity.WARNING`, the count, and the command that rebuilds the index: `beadloom reindex --full`
 
-#### 8. `_check_source_coverage`
+#### 8. `_check_file_owner`
+
+Names each file two nodes claim (BDL-083 S4, BDL-UX #342, `beadloom-kela`). A module
+annotated to one node inside another node's source directory belongs to the annotated node,
+for its document pair and its edges alike, by the rule of
+`beadloom.infrastructure.file_owner`. Before that rule the file paired with both nodes'
+documents, its import edges went to the directory's node, and no check said so. The two
+declarations still disagree after it, and only their author can say which one is wrong, so
+the row is advisory.
+
+- **Reads**: `read_file_claims(conn)` — every indexed file whose annotation names a node whose source does not hold it, and names no node whose source does
+- **On no claim**: Returns `[Check("file_owner", Severity.OK, "No file is claimed by two nodes.")]`
+- **On one claimant and a source that holds the file**: One `Check` with `Severity.WARNING`: `"File '<path>' is claimed by two nodes: its annotation names '<claimant>', and the source of '<owner>' holds it — the annotation decides: '<claimant>' owns it."`
+- **On two or more claimants**: One `Check` with `Severity.WARNING` naming every claimant and ending `no one annotation decides: '<owner>', whose source holds it, keeps it.`, or `no node owns it.` when no source holds the file
+- A file only its annotation places, with no source holding it, is not named: one node claims it
+
+#### 9. `_check_source_coverage`
 
 Checks for nodes with untracked source files. Uses `check_source_coverage()` from `doc_sync.engine` to detect Python files in a node's source directory that are not tracked in `sync_state` or `code_symbols`. Derives `project_root` from the database file path via `PRAGMA database_list`.
 
@@ -108,7 +124,7 @@ Checks for nodes with untracked source files. Uses `check_source_coverage()` fro
 - **On no gaps**: Returns `[Check("source_coverage", Severity.OK, "All source files are tracked.")]`
 - **On gaps**: Returns one `Check` per node with untracked files, `Severity.WARNING` and message `"Node '<ref_id>' has untracked source files: <file_names>"`
 
-#### 9. `_check_git_root`
+#### 10. `_check_git_root`
 
 Names a git root above the project root as an error (BDL-083 S2e, BDL-UX #325, the owner's
 ruling of 2026-10-12). Git answers in paths relative to its own root and Beadloom asks in the
@@ -122,7 +138,7 @@ pair reads fresh. The layout is refused by name rather than supported. Reads
 This is the only built-in check that emits `Severity.ERROR`. An `ERROR` row fails the Gate's
 `doctor` step and makes `beadloom doctor` exit 1.
 
-#### 10. `_check_agent_instructions`
+#### 11. `_check_agent_instructions`
 
 Validates agent instruction files (`.claude/CLAUDE.md` and `.beadloom/AGENTS.md`) for factual drift against actual runtime state. Accepts a `pathlib.Path` project root (not a database connection). Reads both instruction files, extracts factual claims via regex, and compares them with live introspection of the codebase.
 
@@ -166,7 +182,7 @@ Regex patterns used for extraction:
 
 ### Execution Order
 
-`run_checks` executes the eight database checks in a fixed order, then conditionally runs the agent instructions check:
+`run_checks` executes the nine database checks in a fixed order, then conditionally runs the agent instructions check:
 
 1. `_check_empty_summaries`
 2. `_check_unlinked_docs`
@@ -175,9 +191,10 @@ Regex patterns used for extraction:
 5. `_check_symbol_drift`
 6. `_check_stale_sync`
 7. `_check_index_separator`
-8. `_check_source_coverage`
-9. `_check_git_root` (only when `project_root is not None`)
-10. `_check_agent_instructions` (only when `project_root is not None`)
+8. `_check_file_owner`
+9. `_check_source_coverage`
+10. `_check_git_root` (only when `project_root is not None`)
+11. `_check_agent_instructions` (only when `project_root is not None`)
 
 ### CLI Interface
 
@@ -187,7 +204,7 @@ beadloom doctor [--project DIR]
 
 - **Command source**: `src/beadloom/services/commands/index_ops.py` (registered on the shared `main` Click group from `beadloom.services.commands._root`; BDL-059 S4 split from the former monolithic `services/cli.py`).
 - `--project DIR`: Path to the project root (defaults to current directory).
-- The CLI opens the database via `open_db` from `beadloom.infrastructure.db` and passes `project_root` to `run_checks`, enabling the agent instructions check (check 8).
+- The CLI opens the database via `open_db` from `beadloom.infrastructure.db` and passes `project_root` to `run_checks`, enabling the git-root check (check 10) and the agent instructions check (check 11).
 - Output: Formatted list of checks with severity markers (`[ok]`, `[info]`, `[warn]`, `[ERR]`) via `click.echo`.
 - Exits with error if the database file is not found at `<project>/.beadloom/beadloom.db`.
 - Exit codes: 0 when no check reads `ERROR`; 1 when one does (since BDL-083 S2e the git root above the project root, `_check_git_root`) or when the database is missing. The rule is the one the Gate's `doctor` step applies to the same rows.

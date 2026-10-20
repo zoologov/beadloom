@@ -35,6 +35,7 @@ from beadloom.infrastructure.doc_roots import (
     resolve_doc_spaces,
     resolve_docs_dir,
 )
+from beadloom.infrastructure.file_owner import decided_owners
 from beadloom.infrastructure.repository import (
     covering_prefix,
     get_beside_code_test_files,
@@ -112,6 +113,7 @@ def _code_files_of(
     ref_id: str,
     annotated_here: list[tuple[str, str]],
     annotated_anywhere: Collection[str],
+    claimed: Mapping[str, str | None],
 ) -> list[tuple[str, str]]:
     """The ``(path, hash)`` files a node's document is held to.
 
@@ -121,10 +123,18 @@ def _code_files_of(
     owned ones, so one ``// beadloom:component=`` line in one ``.vue`` file took
     the site theme's node from 17 pairs to 1 and nothing said so. A node that
     claims nothing by annotation keeps every file it owns, annotated elsewhere
-    or not (the #146 fallback, unchanged). Boilerplate (``_COVERAGE_EXCLUDE``)
-    joins only through that fallback, as before.
+    or not (the #146 fallback), except a file an annotation *claims* for another
+    node (*claimed*, the decided claims of :mod:`beadloom.infrastructure.file_owner`):
+    one owner per file, so a module annotated to a node whose source does not hold it
+    pairs with that node's document and no longer with the directory's as well
+    (BDL-UX #342). Boilerplate (``_COVERAGE_EXCLUDE``) joins only through that fallback,
+    as before.
     """
-    owned = get_owned_code_files(conn, ref_id)
+    owned = [
+        (path, file_hash)
+        for path, file_hash in get_owned_code_files(conn, ref_id)
+        if claimed.get(path, ref_id) == ref_id
+    ]
     if not annotated_here:
         return owned
     held = {path for path, _hash in annotated_here}
@@ -168,6 +178,7 @@ def build_sync_state(conn: sqlite3.Connection) -> list[SyncPair]:
 
     annotated = _annotated_files_by_ref(conn)
     annotated_anywhere = {path for files in annotated.values() for path, _hash in files}
+    claimed = decided_owners(conn)
     tests_beside_code = get_beside_code_test_files(conn)
     pairs: list[SyncPair] = []
 
@@ -176,7 +187,7 @@ def build_sync_state(conn: sqlite3.Connection) -> list[SyncPair]:
         code_files = [
             (path, file_hash)
             for path, file_hash in _code_files_of(
-                conn, ref_id, annotated.get(ref_id, []), annotated_anywhere
+                conn, ref_id, annotated.get(ref_id, []), annotated_anywhere, claimed
             )
             if path not in tests_beside_code
         ]
@@ -1623,6 +1634,7 @@ def check_source_coverage(
     symbol_paths_by_ref = _symbol_paths_by_ref_id(conn)
     indexed_by_owner = _indexed_code_paths_by_owner(conn)
     tests_beside_code = get_beside_code_test_files(conn)
+    claimed = decided_owners(conn)
 
     results: list[dict[str, Any]] = []
 
@@ -1641,9 +1653,11 @@ def check_source_coverage(
             # No linked doc — skip, nothing to mark stale
             continue
 
-        # 4. The node's files, excluding boilerplate and the tests beside the
-        #    code, which pair with no document (BDL-UX #349): *.py on disk
-        #    directly in the directory, and every indexed code file the node owns.
+        # 4. The node's files, excluding boilerplate, the tests beside the
+        #    code, which pair with no document (BDL-UX #349), and the files an
+        #    annotation claims for another node, which pair with that node's
+        #    document instead (BDL-UX #342): *.py on disk directly in the
+        #    directory, and every indexed code file the node owns.
         disk_files = {
             py_file.relative_to(project_root).as_posix() for py_file in source_dir.glob("*.py")
         }
@@ -1651,7 +1665,9 @@ def check_source_coverage(
         disk_files = {
             f
             for f in disk_files
-            if Path(f).name not in _COVERAGE_EXCLUDE and f not in tests_beside_code
+            if Path(f).name not in _COVERAGE_EXCLUDE
+            and f not in tests_beside_code
+            and claimed.get(f, ref_id) == ref_id
         }
 
         if not disk_files:

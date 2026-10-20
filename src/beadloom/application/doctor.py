@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from pathlib import Path
 
+from beadloom.infrastructure.file_owner import FileClaim, read_file_claims
 from beadloom.infrastructure.git_root import nested_root
 from beadloom.infrastructure.mcp_tools import MCP_TOOL_CATALOG
 from beadloom.infrastructure.surface_registry import get_cli_group
@@ -321,6 +322,49 @@ def _check_git_root(project_root: Path) -> list[Check]:
     if found is None:
         return [Check("git_root", Severity.OK, "No git root above the project root.")]
     return [Check("git_root", Severity.ERROR, f"Project root refused: {found.sentence()}")]
+
+
+def _check_file_owner(conn: sqlite3.Connection) -> list[Check]:
+    """Name each file two nodes claim, and the one that owns it (BDL-UX #342).
+
+    A module annotated to one node inside another node's source directory belongs to the
+    annotated node, for its document pair and its edges alike
+    (:mod:`beadloom.infrastructure.file_owner`). The two declarations still disagree, and
+    only their author can say which is wrong, so each such file is a WARNING row naming both
+    nodes: before ``beadloom-kela`` the file paired with both documents, its edges went to
+    the directory's node, and nothing on the screen said so. A file whose annotation names
+    several nodes none of whose source holds it is named too, since no one of them decides.
+    """
+    findings = [
+        Check("file_owner", Severity.WARNING, sentence)
+        for claim in read_file_claims(conn).values()
+        if (sentence := _claim_sentence(claim)) is not None
+    ]
+    if not findings:
+        return [Check("file_owner", Severity.OK, "No file is claimed by two nodes.")]
+    return findings
+
+
+def _claim_sentence(claim: FileClaim) -> str | None:
+    """The row for a file two nodes claim, or ``None`` when only its annotation names it."""
+    named = ", ".join(f"'{ref_id}'" for ref_id in claim.claimants)
+    holder = f"the source of '{claim.source_owner}' holds it"
+    if claim.decided:
+        if claim.source_owner is None:
+            return None
+        return (
+            f"File '{claim.path}' is claimed by two nodes: its annotation names {named}, "
+            f"and {holder} — the annotation decides: '{claim.owner}' owns it."
+        )
+    kept = (
+        f"'{claim.source_owner}', whose source holds it, keeps it"
+        if claim.source_owner is not None
+        else "no node owns it"
+    )
+    return (
+        f"File '{claim.path}' is claimed by {len(claim.claimants)} nodes: its annotation "
+        f"names {named}, none of whose source holds it — no one annotation decides: {kept}."
+    )
 
 
 def _check_source_coverage(conn: sqlite3.Connection) -> list[Check]:
@@ -732,6 +776,7 @@ def run_checks(
     results.extend(_check_symbol_drift(conn))
     results.extend(_check_stale_sync(conn))
     results.extend(_check_index_separator(conn))
+    results.extend(_check_file_owner(conn))
     results.extend(_check_source_coverage(conn))
     if project_root is not None:
         results.extend(_check_git_root(project_root))

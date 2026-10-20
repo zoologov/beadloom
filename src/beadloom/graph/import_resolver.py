@@ -34,6 +34,7 @@ from beadloom.graph.rules.cross_imports import (
 from beadloom.graph.rules.layers import part_of_ancestors
 from beadloom.graph.swift_packages import SwiftPackages
 from beadloom.graph.tsconfig_paths import TsConfigs
+from beadloom.infrastructure.file_owner import get_file_owner
 from beadloom.infrastructure.repository import get_owning_ref_id
 from beadloom.infrastructure.scan_paths import resolve_scan_paths
 
@@ -867,14 +868,14 @@ def resolve_relative_import(
     """Map a relative JS/TS *specifier* to the node that owns the file it names.
 
     The first candidate of :func:`relative_import_candidates` that exists on
-    disk is the file; its owner is decided by the one ownership rule
-    (``get_owning_ref_id``, most specific source wins) — the rule the importing
-    side of an edge is attributed by. Returns ``None`` when the specifier names
-    no file, or names a file no node owns; the caller records either as an
-    unresolved import rather than dropping it.
+    disk is the file; its owner is decided by the one file-ownership rule
+    (``get_file_owner``: the annotation's one claimant, else the most specific
+    source) — the rule the importing side of an edge is attributed by. Returns
+    ``None`` when the specifier names no file, or names a file no node owns; the
+    caller records either as an unresolved import rather than dropping it.
     """
     found = first_existing_file(relative_import_candidates(specifier, importer), project_root)
-    return get_owning_ref_id(conn, found) if found is not None else None
+    return get_file_owner(conn, found) if found is not None else None
 
 
 def _find_node_by_source_prefix(
@@ -922,12 +923,13 @@ def _find_node_for_file(
 ) -> str | None:
     """Find the graph node that *owns* a file by its relative path.
 
-    Delegates to the single ownership rule in ``infrastructure/repository``
-    (most specific source wins). This previously walked up from the file's
-    PARENT directory, so a node whose source IS a file never owned that file —
-    its imports were attributed to the enclosing directory's node instead.
+    Delegates to the single file-ownership rule in ``infrastructure/file_owner``:
+    the node the file's annotation claims it for, else the most specific source
+    (BDL-UX #342). This previously walked up from the file's PARENT directory, so
+    a node whose source IS a file never owned that file — its imports were
+    attributed to the enclosing directory's node instead.
     """
-    return get_owning_ref_id(conn, rel_path)
+    return get_file_owner(conn, rel_path)
 
 
 def resolve_import_to_node(
@@ -942,11 +944,12 @@ def resolve_import_to_node(
     """Map an import path to a graph node ref_id.
 
     Strategy (in order):
-    1. Ownership of the imported FILE — the most specific node whose source
-       covers it. This is the same rule the importing side uses, so an edge
-       always connects the two nodes that actually own the two files. A
-       candidate is the imported file only when it is one of *source_files*,
-       the project-relative POSIX paths of the source files in the tree.
+    1. Ownership of the imported FILE — the node its annotation claims it for,
+       else the most specific node whose source covers it (BDL-UX #342). This is
+       the same rule the importing side uses, so an edge always connects the two
+       nodes that actually own the two files. A candidate is the imported file
+       only when it is one of *source_files*, the project-relative POSIX paths of
+       the source files in the tree.
     2. Code-symbols annotation lookup (``# beadloom:domain=X``).
     3. Hierarchical source-prefix matching against ``nodes.source``.
 
@@ -972,7 +975,7 @@ def resolve_import_to_node(
     for candidate in possible_files:
         if candidate not in source_files:
             continue
-        owner = get_owning_ref_id(conn, candidate)
+        owner = get_file_owner(conn, candidate)
         if owner is not None:
             return owner
 
@@ -1444,7 +1447,7 @@ def _resolve_import(
     if is_ts:
         mapped = _mapped_file(tree, importer_posix, import_path)
         if mapped is not None:
-            return get_owning_ref_id(conn, mapped)
+            return get_file_owner(conn, mapped)
     return resolve_import_to_node(
         import_path,
         file_path,

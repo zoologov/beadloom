@@ -79,6 +79,25 @@ stems directly in the source directory. `mark_synced` (and
 `mark_synced_by_ref`) re-baselines a pair once its doc is brought up to date.
 `check_sync_since` compares against a git ref for diff-based checks.
 
+### An annotated module pairs with one document (BDL-UX #342)
+
+A node that claims nothing by annotation kept every file its source owns, annotated
+elsewhere or not, so until `beadloom-kela` a module annotated to one node inside another
+node's source directory paired with both nodes' documents. Measured on 2026-10-20 over a
+copy of the monorepo fixture: `# beadloom:component=fh-auth` on
+`backend/src/file_history/entries.py`, a module inside `file-history`'s source, paired with
+`backend/fh-auth.md` and with `backend/file-history.md`.
+
+One owner per file: `build_sync_state` drops from a node's owned files every file an
+annotation claims for another node, and `check_source_coverage` does not count such a file
+as an untracked file of the directory's node. The claim is the rule of
+`infrastructure.file_owner`, which the import edges and `doctor` read as well. An annotation
+that names a node whose source holds the file agrees with the directory and claims nothing,
+so the domain-and-feature pair (`domain=graph` beside `feature=import-resolver`) moves no
+pair. On the fixture the module now pairs with `backend/fh-auth.md` alone and `sync-check`
+exits 0. On this repository the 4 claimed files (the `docs-audit` helpers in `doc-sync`'s
+source) already paired with `docs-audit` alone, so the pair set is unchanged.
+
 ### A test file beside the code pairs with no document (BDL-UX #349)
 
 A test beside the code is read by the code scan, so `file_index` holds it as code, and
