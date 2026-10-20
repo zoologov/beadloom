@@ -147,6 +147,10 @@ CREATE TABLE IF NOT EXISTS code_symbols (
 -- file mark every pair the node owns stale, and the followers could not be
 -- revised (BDL-UX #182). ``''`` means the file-level fact was never recorded
 -- (a pre-BDL-061-S6 row), in which case the node-level answer still stands.
+-- ``file_symbols`` is that same surface as a list, ``[name, kind]`` per symbol, so a
+-- verdict can NAME the symbols that moved, and so a file that declares no symbol of
+-- its own records ``[]`` — a recorded empty surface — where ``''`` still means never
+-- recorded (BDL-UX #346).
 -- ``baseline_source`` records where this pair's baseline CAME FROM, which is the
 -- fact #175 turned on: a rebuilt index records the current tree as its own
 -- baseline, so a pair marked ``rebuilt`` proves nothing until it is corroborated
@@ -164,6 +168,7 @@ CREATE TABLE IF NOT EXISTS sync_state (
         CHECK(status IN ('ok','stale','missing','unverified')),
     symbols_hash    TEXT DEFAULT '',
     file_symbols_hash TEXT DEFAULT '',
+    file_symbols    TEXT DEFAULT '',
     doc_hash_at_last_edit TEXT DEFAULT '',
     baseline_source TEXT NOT NULL DEFAULT '',
     UNIQUE(doc_path, code_path)
@@ -452,10 +457,24 @@ def ensure_schema_migrations(conn: sqlite3.Connection) -> None:
     _migrate_drop_kind_checks(conn)
     _migrate_lifecycle_external(conn)
     _migrate_drop_rule_type_check(conn)
-    # Runs LAST, deliberately: `_migrate_sync_status_verdicts` REBUILDS
+    # These two run LAST, deliberately: `_migrate_sync_status_verdicts` REBUILDS
     # `sync_state` from an explicit column list, so a column added before it
     # would be silently dropped by the rebuild.
     _migrate_file_symbols_hash(conn)
+    _migrate_file_symbols(conn)
+
+
+def _migrate_file_symbols(conn: sqlite3.Connection) -> None:
+    """Add ``sync_state.file_symbols`` to an index written before BDL-UX #346.
+
+    Additive and ``''`` by default, which reads as "never recorded": the freshness
+    check falls back to the hash and the node-level comparison for such a row, so an
+    index that has not been re-attested reports what it reported before.
+    """
+    columns = _table_columns(conn, "sync_state")
+    if columns and "file_symbols" not in columns:
+        conn.execute("ALTER TABLE sync_state ADD COLUMN file_symbols TEXT DEFAULT ''")
+        conn.commit()
 
 
 def _migrate_file_symbols_hash(conn: sqlite3.Connection) -> None:

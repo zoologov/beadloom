@@ -391,7 +391,11 @@ list kept here (BDL-069, BDL-UX #282). `REATTEST_INSTRUCTION` names the reasons 
 backticks turned into quotes because the hook echoes it inside double quotes) and the
 `sync-check --report` footer print it only as far as it is true; every other stale pair gets
 `content_remedy`, and under `--since` every stale pair gets `_SINCE_REF_REMEDY`, because that
-mode reads git history and no attestation writes it. `sync-update --yes` re-runs the check after attesting and `_report_left_stale`
+mode reads git history and no attestation writes it. The plain `sync-check` line for
+`stale/symbols_changed` is built by `_symbols_changed_line`: the symbols that moved, from the
+engine's `details` (`added under`), and `_SYMBOLS_CHANGED_REMEDY`, which says a document edit
+does not clear the reason and names `sync-update <ref> --yes` or `--pair <doc>` — before
+BDL-UX #346 only `--report` named the re-attestation. `sync-update --yes` re-runs the check after attesting and `_report_left_stale`
 names each pair the verdict did not move for, choosing between three causes in `_why_left`: the
 reason is one re-attesting cannot clear, the pair was outside what the run claimed, or it was
 attested and the re-check still found the reason. The exit code does not change. `_pair_label`

@@ -22,6 +22,13 @@ from beadloom.doc_sync.doc_shape import (
     check_section_shape,
 )
 from beadloom.doc_sync.git_baseline import changed_paths
+from beadloom.doc_sync.symbol_surface import (
+    annotated_symbols,
+    describe_move,
+    file_surface,
+    read_recorded,
+    record,
+)
 from beadloom.infrastructure.doc_roots import (
     SPACE_WORKING,
     DocSpaces,
@@ -56,17 +63,10 @@ def _compute_symbols_hash(
     ``source``, not through an annotation), and the caller must NOT read that as
     "unchanged".
     """
-    sql = (
-        "SELECT file_path, symbol_name, kind FROM code_symbols WHERE annotations LIKE ?"
-    )
-    params: tuple[str, ...] = (f'%"{ref_id}"%',)
-    if file_path is not None:
-        sql += " AND file_path = ?"
-        params = (*params, file_path)
-    rows = conn.execute(sql + " ORDER BY file_path, symbol_name", params).fetchall()
+    rows = annotated_symbols(conn, ref_id, file_path=file_path)
     if not rows:
         return ""
-    data = "|".join(f"{r['file_path']}:{r['symbol_name']}:{r['kind']}" for r in rows)
+    data = "|".join(f"{path}:{name}:{kind}" for path, name, kind in rows)
     return hashlib.sha256(data.encode()).hexdigest()
 
 
@@ -440,36 +440,57 @@ BASELINE_SOURCE_ATTESTED = "attested"
 _UNREAD: Any = object()
 
 
+def _own_file_move(
+    conn: sqlite3.Connection,
+    ref_id: str,
+    code_path: str,
+    stored_hash: str,
+    stored_surface: str,
+) -> tuple[bool | None, str]:
+    """Whether *code_path*'s own symbol surface moved since its baseline, and how.
+
+    ``(None, "")`` when the baseline recorded nothing to compare with. The recorded
+    surface is read first because it can also say WHICH symbols moved, and because it
+    holds an empty surface as ``[]``, which the hash cannot: a file that declares no
+    symbol of the node used to store ``''`` and read as a fact nobody recorded
+    (BDL-UX #346). A row that recorded only the hash says that the surface moved,
+    not how.
+    """
+    recorded = read_recorded(stored_surface)
+    if recorded is not None:
+        move = describe_move(recorded, file_surface(conn, ref_id, code_path))
+        return bool(move), move
+    if stored_hash:
+        return _compute_symbols_hash(conn, ref_id, file_path=code_path) != stored_hash, ""
+    return None, ""
+
+
 def _files_whose_symbols_moved(conn: sqlite3.Connection, ref_id: str) -> tuple[str, ...]:
     """The node's own code files whose symbol surface differs from its baseline.
 
     A follower pair is told which file to look at instead of being handed
     ``sync-update`` for a document nobody has grounds to re-attest. Two
-    populations count as moved: a paired file whose file-level hash no longer
+    populations count as moved: a paired file whose recorded surface no longer
     matches, and a file the node has gained since the baseline — the arrival is
     exactly what moved the node hash, so leaving it unnamed would report an
     effect with no cause.
     """
-    baselined: dict[str, str] = {
-        str(row["code_path"]): str(row["file_symbols_hash"] or "")
+    baselined = {
+        str(row["code_path"]): (
+            str(row["file_symbols_hash"] or ""),
+            str(row["file_symbols"] or ""),
+        )
         for row in conn.execute(
-            "SELECT code_path, file_symbols_hash FROM sync_state WHERE ref_id = ?",
+            "SELECT code_path, file_symbols_hash, file_symbols FROM sync_state WHERE ref_id = ?",
             (ref_id,),
         )
     }
     moved = {
         code_path
-        for code_path, stored in baselined.items()
-        if stored and _compute_symbols_hash(conn, ref_id, file_path=code_path) != stored
+        for code_path, (stored_hash, stored_surface) in baselined.items()
+        if _own_file_move(conn, ref_id, code_path, stored_hash, stored_surface)[0]
     }
-    moved |= {
-        str(row["file_path"])
-        for row in conn.execute(
-            "SELECT DISTINCT file_path FROM code_symbols WHERE annotations LIKE ?",
-            (f'%"{ref_id}"%',),
-        )
-        if str(row["file_path"]) not in baselined
-    }
+    moved |= {path for path, _, _ in annotated_symbols(conn, ref_id) if path not in baselined}
     return tuple(sorted(moved))
 
 
@@ -477,21 +498,21 @@ def _symbol_drift_verdict(
     conn: sqlite3.Connection,
     ref_id: str,
     code_path: str,
-    stored_file_symbols: str,
+    stored: tuple[str, str],
     moved: tuple[str, ...],
 ) -> tuple[str, str, str]:
     """Verdict for a pair whose NODE's symbol surface moved: did it move here?
 
-    A row with no file-level baseline (an index written before BDL-061 S6, or a
-    file paired through the node's declared ``source`` rather than through an
-    annotation) keeps the node-level answer. Reading a missing fact as
-    "unchanged" would make an un-rebuilt index quieter than a rebuilt one, which
-    is the one failure worse than the noise this replaces.
+    *stored* is the pair's ``(file_symbols_hash, file_symbols)``. A stale pair's
+    details name the symbols that moved when the baseline recorded them. A row
+    that recorded neither (an index written before BDL-061 S6, or one the reindex
+    left unrecorded while its node was in drift) keeps the node-level answer.
+    Reading a missing fact as "unchanged" would make an un-rebuilt index quieter
+    than a rebuilt one, which is the one failure worse than the noise this replaces.
     """
-    if not stored_file_symbols:
-        return STATUS_STALE, REASON_SYMBOLS_CHANGED, ""
-    if _compute_symbols_hash(conn, ref_id, file_path=code_path) != stored_file_symbols:
-        return STATUS_STALE, REASON_SYMBOLS_CHANGED, ""
+    moved_here, move = _own_file_move(conn, ref_id, code_path, *stored)
+    if moved_here is None or moved_here:
+        return STATUS_STALE, REASON_SYMBOLS_CHANGED, move
     others = ", ".join(Path(f).name for f in moved if f != code_path)
     return STATUS_UNVERIFIED, REASON_SIBLING_SYMBOLS_CHANGED, others
 
@@ -696,10 +717,13 @@ def check_sync(
         # file hash answers "did it move HERE". Only the second one can make THIS
         # pair stale (BDL-UX #182).
         stored_symbols_hash = row["symbols_hash"] if "symbols_hash" in row.keys() else ""  # noqa: SIM118 - sqlite3.Row `in` checks values, not keys
-        stored_file_symbols: str = (
-            row["file_symbols_hash"] or ""
+        stored_file_symbols = (
+            str(row["file_symbols_hash"] or "")
             if "file_symbols_hash" in row.keys()  # noqa: SIM118 - sqlite3.Row `in` checks values, not keys
-            else ""
+            else "",
+            str(row["file_symbols"] or "")
+            if "file_symbols" in row.keys()  # noqa: SIM118 - sqlite3.Row `in` checks values, not keys
+            else "",
         )
         if stored_symbols_hash and status == STATUS_OK:
             current_symbols_hash = _compute_symbols_hash(conn, ref_id)
@@ -1009,18 +1033,20 @@ def mark_synced(
     file_symbols_hash = (
         _compute_symbols_hash(conn, row["ref_id"], file_path=code_path) if row else ""
     )
+    file_symbols = record(file_surface(conn, row["ref_id"], code_path)) if row else ""
 
     now = datetime.now(tz=timezone.utc).isoformat()
     conn.execute(
         "UPDATE sync_state SET doc_hash_at_sync = ?, code_hash_at_sync = ?, "
-        "symbols_hash = ?, file_symbols_hash = ?, synced_at = ?, status = 'ok', "
-        "doc_hash_at_last_edit = ?, baseline_source = ? "
+        "symbols_hash = ?, file_symbols_hash = ?, file_symbols = ?, synced_at = ?, "
+        "status = 'ok', doc_hash_at_last_edit = ?, baseline_source = ? "
         "WHERE doc_path = ? AND code_path = ?",
         (
             doc_hash,
             code_hash,
             symbols_hash,
             file_symbols_hash,
+            file_symbols,
             now,
             doc_hash,
             BASELINE_SOURCE_ATTESTED,
@@ -1079,7 +1105,7 @@ def attest_ref(
     cleared by reading is a signal people clear with ``--all-pairs``.
 
     The attestation is a claim about a DOCUMENT somebody read: ``doc_hash_at_sync``,
-    ``code_hash_at_sync``, ``file_symbols_hash``, ``synced_at`` and
+    ``code_hash_at_sync``, ``file_symbols_hash``, ``file_symbols``, ``synced_at`` and
     ``baseline_source = attested``. It is written only for the pairs in *scope*.
     An un-attested pair keeps whatever baseline it had, which is not cosmetic:
     :func:`check_sync` corroborates an ``index_build`` baseline against git
@@ -1114,14 +1140,15 @@ def attest_ref(
         file_symbols_hash = _compute_symbols_hash(conn, ref_id, file_path=code_path)
         conn.execute(
             "UPDATE sync_state SET doc_hash_at_sync = ?, code_hash_at_sync = ?, "
-            "symbols_hash = ?, file_symbols_hash = ?, synced_at = ?, status = 'ok', "
-            "doc_hash_at_last_edit = ?, baseline_source = ? "
+            "symbols_hash = ?, file_symbols_hash = ?, file_symbols = ?, synced_at = ?, "
+            "status = 'ok', doc_hash_at_last_edit = ?, baseline_source = ? "
             "WHERE doc_path = ? AND code_path = ?",
             (
                 doc_hash,
                 code_hash,
                 symbols_hash,
                 file_symbols_hash,
+                record(file_surface(conn, ref_id, code_path)),
                 now,
                 doc_hash,
                 BASELINE_SOURCE_ATTESTED,

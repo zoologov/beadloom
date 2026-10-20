@@ -31,8 +31,9 @@ definitions the rest of Beadloom depends on.
   (the `lifecycle` column + `external` CHECK rebuild, `edges.contract_key`,
   `foreign_edges`, the free-form `kind` rebuild of `nodes`, `edges` and, since
   BDL-076 J3, `code_symbols` (row ids kept, `idx_symbols_file` recreated), `sync_state.baseline_source`,
-  `sync_state.file_symbols_hash` (added after the table rebuilds, which copy an
-  explicit column list and would drop a column added before them),
+  `sync_state.file_symbols_hash` and, since BDL-UX #346, `sync_state.file_symbols`
+  (both added after the table rebuilds, which copy an explicit column list and
+  would drop a column added before them),
   the four-verdict `sync_state.status` rebuild, `declared_docs`, the
   `docs.space` column, …). `docs.space` records which documentation space a
   file belongs to — `to_be`, `as_is` or `working` — and defaults to `as_is`,

@@ -35,10 +35,7 @@ def _snapshot_sync_baselines(
           preserving two-phase sync data across reindex
     """
     try:
-        rows = conn.execute(
-            "SELECT ref_id, symbols_hash, file_symbols_hash, doc_path, code_path, "
-            "doc_hash_at_last_edit, code_hash_at_sync, baseline_source FROM sync_state"
-        ).fetchall()
+        rows = conn.execute("SELECT * FROM sync_state").fetchall()
     except sqlite3.OperationalError as exc:  # sync_state may not exist on first run
         if _is_missing_table_error(exc):
             return {}, {}
@@ -58,12 +55,15 @@ def _snapshot_sync_baselines(
         # PROVENANCE must survive the drop even when there is no two-phase data,
         # otherwise a rebuilt (fabricated) baseline comes back indistinguishable
         # from one that was actually earned.
-        has_file_col = "file_symbols_hash" in row.keys()  # noqa: SIM118
+        columns = set(row.keys())
         pairs[(row["doc_path"], row["code_path"])] = _SyncPairSnapshot(
             doc_hash_at_last_edit=edit_hash,
             code_hash_at_sync=row["code_hash_at_sync"],
             baseline_source=provenance,
-            file_symbols_hash=(row["file_symbols_hash"] or "") if has_file_col else "",
+            file_symbols_hash=(row["file_symbols_hash"] or "")
+            if "file_symbols_hash" in columns
+            else "",
+            file_symbols=(row["file_symbols"] or "") if "file_symbols" in columns else "",
         )
     return symbols, pairs
 
@@ -107,6 +107,34 @@ def _node_in_drift(
         carried = (preserved_symbols or {}).get(ref_id, "")
         cache[ref_id] = bool(carried) and carried != _compute_symbols_hash(conn, ref_id)
     return cache[ref_id]
+
+
+def _file_facts(
+    conn: sqlite3.Connection,
+    ref_id: str,
+    code_path: str,
+    snapshot: _SyncPairSnapshot | None,
+    *,
+    in_drift: bool,
+) -> tuple[str, str]:
+    """The pair's ``(file_symbols_hash, file_symbols)`` after a rebuild.
+
+    Carried when the earlier generation recorded either, so a recorded empty
+    surface (``[]`` with no hash) survives the rebuild as recorded (BDL-UX #346).
+    Left unrecorded while the node is in drift, for the reason in
+    :func:`_build_initial_sync_state`; computed from the tree otherwise.
+    """
+    from beadloom.doc_sync.engine import _compute_symbols_hash
+    from beadloom.doc_sync.symbol_surface import NOT_RECORDED, file_surface, record
+
+    if snapshot is not None and (snapshot.file_symbols_hash or snapshot.file_symbols):
+        return snapshot.file_symbols_hash, snapshot.file_symbols
+    if in_drift:
+        return "", NOT_RECORDED
+    return (
+        _compute_symbols_hash(conn, ref_id, file_path=code_path),
+        record(file_surface(conn, ref_id, code_path)),
+    )
 
 
 def _build_initial_sync_state(
@@ -189,24 +217,25 @@ def _build_initial_sync_state(
         # index already says and recording it adds no claim. A node that IS in
         # drift keeps an empty file fact, which leaves the node-level answer
         # standing until the drift is attested.
-        if snapshot is not None and snapshot.file_symbols_hash:
-            file_symbols_hash = snapshot.file_symbols_hash
-        elif _node_in_drift(conn, pair.ref_id, preserved_symbols, drift_by_ref):
-            file_symbols_hash = ""
-        else:
-            file_symbols_hash = _compute_symbols_hash(
-                conn, pair.ref_id, file_path=pair.code_path
-            )
+        file_symbols_hash, file_symbols = _file_facts(
+            conn,
+            pair.ref_id,
+            pair.code_path,
+            snapshot,
+            in_drift=_node_in_drift(conn, pair.ref_id, preserved_symbols, drift_by_ref),
+        )
 
         # Preserve doc_hash_at_last_edit from previous state.
         doc_hash_at_last_edit = snapshot.doc_hash_at_last_edit if snapshot else ""
 
         conn.execute(
             "UPDATE sync_state SET symbols_hash = ?, file_symbols_hash = ?, "
-            "doc_hash_at_last_edit = ? WHERE doc_path = ? AND code_path = ?",
+            "file_symbols = ?, doc_hash_at_last_edit = ? "
+            "WHERE doc_path = ? AND code_path = ?",
             (
                 symbols_hash,
                 file_symbols_hash,
+                file_symbols,
                 doc_hash_at_last_edit,
                 pair.doc_path,
                 pair.code_path,

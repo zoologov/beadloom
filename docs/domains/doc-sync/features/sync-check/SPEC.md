@@ -140,11 +140,48 @@ The three states are three words:
   and `sync-update` is not offered for it.
 - **`ok`** — nothing under this node moved at all.
 
-A row whose `file_symbols_hash` is empty keeps the node-level answer. Empty is
-not "no symbols": it is "the file-level fact was never recorded" — a pre-BDL-061-S6
-index, or a file paired through the node's declared `source` rather than through
-an annotation. Reading it as *unchanged* would make an un-rebuilt index quieter
-than a rebuilt one, which is the one failure worse than the noise this replaces.
+A row that recorded no file-level fact keeps the node-level answer. Reading a fact
+nobody recorded as *unchanged* would make an un-rebuilt index quieter than a rebuilt
+one, which is the one failure worse than the noise this replaces.
+
+### The baseline records the file's symbols, so a verdict can name them (BDL-UX #346)
+
+`file_symbols_hash` alone could not tell the two empties apart. A file that declares
+no symbol of the node — an `index.ts` that only re-exports, a test file beside the
+code — hashes to `''`, which is also the value of a row written before the column
+existed. Such a file therefore kept the node-level `stale/symbols_changed` verdict
+while nothing in it had changed. A hash also says that a surface moved and cannot
+say which symbols did. Measured on 2026-10-20 on Beadloom 9.0.0 over a copy of the
+monorepo fixture: a new exported function in the metric entity's model, and the
+document naming it, left **three pairs `stale (symbols_changed)` over three runs**,
+two of them about files that did not change, and no output named the symbol.
+
+`sync_state.file_symbols` records the pair's own file surface as a list, one
+`[name, kind]` per symbol (`doc_sync/symbol_surface.py`). Every attestation writes
+it beside the hash, and a reindex carries it under the same rule as the hash. Three
+values read three ways:
+
+- **`''`** — never recorded: a row written before the column existed, or one the
+  reindex left unrecorded while its node was in drift. The hash is compared if one
+  was recorded; otherwise the node-level answer stands.
+- **`[]`** — recorded, and empty. The file declared no symbol of the node at the
+  baseline, and a file that still declares none did not move.
+- **a list** — recorded. The current surface is compared with it, and the
+  difference is the row's `details`: `added under`, `removed onTarget`,
+  `changed kind of Metric`, joined by `; `.
+
+The plain `sync-check` line for `stale/symbols_changed` prints those details and the
+action that clears the reason, because a document edit does not:
+
+```
+[stale] entities-metric: frontend/entities-metric.md <-> frontend/src/entities/metric/model/metric.ts (symbols_changed: added under) — editing the document does not clear it; re-attest with `beadloom sync-update entities-metric --yes`, or `--pair frontend/entities-metric.md` for this document only
+```
+
+The same fixture after this change reports the model's pair `stale` naming `under`,
+and the index and the spec file `unverified/sibling_symbols_changed` naming
+`metric.ts`. The exit code stays 2 on the pair that moved, and the named
+`sync-update` clears all three. An index written before the column existed reports
+what it reported before until its next attestation, which records the list.
 
 The per-file baseline is CARRIED across a reindex, exactly like the node hash and
 the baseline provenance, and it may never CONTRADICT the node one. A node hash
@@ -256,8 +293,8 @@ below where `.78` closed it.
   whose mover has since been re-baselined and can therefore no longer be named,
   and a signal that reading cannot clear is a signal people clear with a bulk
   re-attestation;
-- `doc_hash_at_sync`, `code_hash_at_sync`, `file_symbols_hash`, `synced_at` and
-  `baseline_source = attested` are a **claim about a document somebody read**,
+- `doc_hash_at_sync`, `code_hash_at_sync`, `file_symbols_hash`, `file_symbols`,
+  `synced_at` and `baseline_source = attested` are a **claim about a document somebody read**,
   and are written only inside the scope.
 
 The default scope of `sync-update <ref> --yes` is the pairs the check reports as
@@ -565,6 +602,20 @@ Module `src/beadloom/doc_sync/engine.py`:
   report reference surface drift (warning severity).
 - `mark_reference_synced(conn, doc_path, project_root, *, all_docs=False) -> int`
   — re-baseline a reference doc, clearing its drift.
+
+Module `src/beadloom/doc_sync/symbol_surface.py` — a code file's annotated symbol
+surface under one node, as the baseline records it (BDL-UX #346):
+
+- `annotated_symbols(conn, ref_id, *, file_path=None) -> list[tuple[str, str, str]]` —
+  `(file_path, symbol_name, kind)` of every symbol annotated with the node, in the order
+  the node's symbol hash is computed in.
+- `file_surface(conn, ref_id, file_path) -> tuple[Symbol, ...]` — one file's
+  `(name, kind)` symbols under the node; empty for a file that declares none.
+- `record(surface) -> str` / `read_recorded(stored) -> tuple[Symbol, ...] | None` —
+  the text `sync_state.file_symbols` holds, where an empty surface records as `[]`
+  and `NOT_RECORDED` (`''`) reads back as `None`.
+- `describe_move(before, after) -> str` — the move in words (`added b; removed a;
+  changed kind of k`); `''` when the two surfaces are the same.
 
 Module `src/beadloom/doc_sync/declared_docs.py` — the declared surface vs disk:
 

@@ -28,6 +28,7 @@ from beadloom.doc_sync.doc_shape import STATUS_INCOMPLETE
 from beadloom.doc_sync.engine import (
     REASON_MISSING_MODULES,
     REASON_SIBLING_SYMBOLS_CHANGED,
+    REASON_SYMBOLS_CHANGED,
     REASON_UNTRACKED_FILES,
     STATUS_EXEMPT,
     STATUS_STALE,
@@ -353,6 +354,8 @@ def sync_check(
                         f"  {marker} {r['ref_id']}: {r['doc_path']} "
                         f"(missing sections: {details})"
                     )
+                elif r["status"] == STATUS_STALE and reason == REASON_SYMBOLS_CHANGED:
+                    click.echo(f"  {marker} {r['ref_id']}: {_symbols_changed_line(r)}")
                 elif r["status"] == "stale" and reason not in (
                     "ok",
                     REASON_UNTRACKED_FILES,
@@ -421,6 +424,29 @@ def _pair_label(row: dict[str, Any]) -> str:
     """
     code_path = row.get("code_path")
     return f"{row['doc_path']} <-> {code_path}" if code_path else str(row["doc_path"])
+
+
+#: What clears ``symbols_changed``, on the line that reports it. Measured on 2026-10-20
+#: over the monorepo fixture: the document named the new symbol and three runs still read
+#: ``stale (symbols_changed)``, because the reason compares the symbol surface against
+#: the one recorded at the last attestation and a document edit records none. Only
+#: ``--report`` said that re-attesting clears it (BDL-UX #346).
+_SYMBOLS_CHANGED_REMEDY = (
+    "editing the document does not clear it; re-attest with "
+    "`beadloom sync-update {ref_id} --yes`, or `--pair {doc_path}` for this document only"
+)
+
+
+def _symbols_changed_line(row: dict[str, Any]) -> str:
+    """A ``symbols_changed`` pair: the symbols that moved, when recorded, and what clears it.
+
+    The details are the engine's account of the move (``added under``). A baseline that
+    recorded no symbol list says only that the surface moved, and the line says no more.
+    """
+    details = row.get("details")
+    found = f"{REASON_SYMBOLS_CHANGED}: {details}" if details else REASON_SYMBOLS_CHANGED
+    remedy = _SYMBOLS_CHANGED_REMEDY.format(ref_id=row["ref_id"], doc_path=row["doc_path"])
+    return f"{_pair_label(row)} ({found}) — {remedy}"
 
 
 # The four verdicts, in the reader's terms. ``[missing]`` and ``[not verified]``

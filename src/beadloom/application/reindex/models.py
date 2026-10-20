@@ -135,6 +135,10 @@ class _SyncPairSnapshot:
     #: recomputed it would record the tree it was just built from and the drift
     #: would vanish into the index (BDL-UX #182).
     file_symbols_hash: str = ""
+    #: The same surface as a list (``doc_sync.symbol_surface.record``), carried with
+    #: the hash so a verdict after a rebuild can still name the symbols that moved and
+    #: a recorded empty surface stays recorded (BDL-UX #346).
+    file_symbols: str = ""
 
 
 def _is_missing_table_error(exc: sqlite3.OperationalError) -> bool:
