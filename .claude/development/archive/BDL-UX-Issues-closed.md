@@ -46,6 +46,9 @@
     > under `next`, unqualified. So our own tool passes bd's false signal through to an agent finishing
     > a bead. Tracked on `beadloom-0mdo.52`.
 
+187. [2026-08-25] [HIGH] External (steveyegge/beads): `bd list --json` returns a filtered view as a bare list, with nothing saying it filtered — by default bd 1.0.4 omits every closed bead, and the payload is a bare list with no envelope that could name the filter.
+    > **External, ruled 2026-10-20 by the owner, like #97.** The upstream half: a default of `steveyegge/beads` (1.0.4), not of Beadloom; report upstream if desired. This project's half, every Beadloom call site of `bd list` secured with `--all` or `--status`, is closed, and the entry's full text is under Closed Issues, "Ruled by the owner on 2026-10-20".
+
 > **#98 moved to Closed Issues on 2026-09-29.** It was fixed in BDL-036 (BEAD-10, b4d5e62) while
 > it sat here as a follow-up, so its exclusion was stale. Its entry is under "Verified against
 > current behaviour on 2026-09-29".
@@ -53,6 +56,470 @@
 ---
 
 ## Closed Issues
+
+### Ruled by the owner on 2026-10-20 (BDL-083 S4 step 0)
+
+Ten entries leave the open index on the owner's rulings of 2026-10-20, given on the rulings
+the BDL-083 S3 re-measurement put to the owner (the PLAN's section "S3 — rulings put to the
+owner"). The owner accepted every recommendation: four are Won't fix with their reason (#198,
+#178, #168, #73), #187 closes its own half and moves its upstream half to Excluded Issues as
+External, #219 closes on option (b) as shipped, #293 and #353 close on the evidence measured,
+and #154 and #155 are archived as research with their open items carried by beads. Each entry
+keeps its text; the first paragraph under each heading is the ruling with its reason and the
+evidence it rests on. The evidence was taken by the S3 measure beads on 9.0.0 (the code of
+`main` at `41245dc7`) in one room, macOS 27.0 on arm64 with CPython 3.12.12 and bd 1.0.4,
+except where a line cites a CI job log. The rulings were applied by `beadloom-ba9w.28`.
+
+353. ~~[2026-10-19] [HIGH] on a Windows checkout the index stores paths with `\` while `source:` is written with `/`, and every `source:` match is a raw string compare: directory nodes read `no_indexed_code`, file nodes read stale, the declared surface reads 167 pairs of 347; `sync-surface.json` holds counts and no pair list, so the drop has no names~~ **CLOSED (the Darwin half verified 2026-10-20; the Windows half not measured)**
+
+    **Closed 2026-10-20 on the Darwin evidence, ruled by the owner** (BDL-083 S4 step 0,
+    `beadloom-ba9w.28`; the ruling is in the BDL-083 PLAN, "S3 — rulings put to the owner", and
+    the evidence in `docs/features/BDL-083/s3/`). Measured 2026-10-20 on 9.0.0 at `41245dc7` by
+    BDL-083 S3a (`beadloom-k6f1`), in a worktree on macOS 27.0 arm64:
+    `.beadloom/sync-surface.json` lists its 845 pairs beside the count (S2f, `beadloom-27br`),
+    the index holds 0 paths with a backslash, and the POSIX-index scenarios with the
+    declared-surface tests pass under a simulated Windows separator, 104 tests. Not measured:
+    the Windows half. No Windows checkout was entered and the Windows CI leg stays withdrawn,
+    so whether a Windows checkout of one commit now reads the same pairs as a macOS one is
+    unknown. It is asked of the adopter's teammate separately, and a red answer is a new entry
+    that cites this one. Bead: none.
+
+    **Severity:** high (a `sync-check` that pairs nothing with a directory node is a verdict over nothing, printed as a warning about the project; the Windows CI leg was withdrawn by owner decision, so no leg measures this class, and the first outside adopter's teammate runs Windows)
+    **Command:** `beadloom sync-check` on a Windows checkout (Git Bash) of an outside monorepo (the first outside adopter: `backend/` with its own `pyproject.toml`, an FSD `frontend/`); compare `declared_pairs` in `.beadloom/sync-surface.json` between the macOS and the Windows checkout of one commit
+    **Context:** reported 2026-10-19 by the adopter from a teammate's Windows checkout; read on `ac31da44` for BDL-083 by an explore pass of the coordinator. The warning "no indexed code under `backend/src/access/` … `frontend/src/`" names exactly the nodes whose `source:` is a directory; the 11 nodes reported stale are those whose `source:` is a file (`static.py`, `router.ts`, `client.ts`); the surface reads 167 pairs on Windows against 347 on macOS for the same commit. In the code: `application/reindex/change_detection.py:120` and `application/reindex/indexing.py:175, :248` write `str(Path.relative_to(project_root))` into `file_index.path` and `code_symbols.file_path` (backslashes on Windows); `graph/loader.py:174` keeps `source:` as written; `infrastructure/repository.py:612-618` (`_owned_file_clause`: `LIKE 'prefix%'` for a directory, `= ?` for a file), `repository.py:366-371` (`source_covers`: `startswith`) and `doc_sync/engine.py:230-243` (`_unchecked_reason` → `no_indexed_code`) compare the two as raw strings; no `\`→`/` normalisation on that path anywhere in `src/`; `doc_sync/surface_ledger.py:113-118` writes `declared_docs`, `declared_pairs`, `recorded_at` and nothing else. No test exercises the matching with backslash paths; `tests/test_ci_windows_dimension.py` records the withdrawn leg. Not traced here: why the file-source nodes come out as stale rather than unpaired (`path = ?` should miss the same way; the stale verdict likely comes from annotation-based pairs whose `code_symbols` paths are backslashed too), and whether the 167 surviving pairs are annotation-based or separator-free.
+    **Issue:** two spellings of one path — the index writes the platform's separator, the graph writes POSIX — and the three matching sites compare them without a normalisation step, so on Windows a directory `source:` covers nothing and a file `source:` matches nothing; the surface ledger records how many pairs survived and not which, so a drop of 180 pairs is a number and not a list of names.
+    **Expected:** indexed paths are stored as POSIX (`as_posix()`) at the three write sites and `source:` is normalised the same way at the three match sites, with one test that feeds backslash paths through `source_covers`, `_owned_file_clause` and `_unchecked_reason` and one that indexes a fixture under a simulated Windows separator; `sync-surface.json` carries the pair list (doc, file) beside the count so `sync-check` can name the pairs that a platform or a commit dropped. Placed 2026-10-19 by the owner in BDL-083 S2 as bead S2f (RFC D11); until it lands the Windows checkout's verdicts are not a measurement.
+    **Bead:** none — the Windows half is not reproducible without a Windows room and the platform-free half (the pair list in `sync-surface.json`) is closed by S2f (`beadloom-27br`); put to the owner on 2026-10-20 (measured by BDL-083 S3a, `beadloom-k6f1`; PLAN.md, "S3 — rulings put to the owner")
+    **measured_on:** 2026-10-20 9.0.0 (the Darwin half; Windows not measured)
+
+293. ~~[2026-09-12] [MEDIUM] running the suite with `--cov` corrupts the project's own index, and 18 tests then fail with `database disk image is malformed`~~ **CLOSED (verified 2026-10-20, ruled by the owner)**
+
+    **Closed 2026-10-20 on the evidence, ruled by the owner** (BDL-083 S4 step 0,
+    `beadloom-ba9w.28`; the ruling is in the BDL-083 PLAN, "S3 — rulings put to the owner", and
+    the evidence in `docs/features/BDL-083/s3/`). The owner waived the nine days left of the
+    entry's own month (about 2026-10-29). Evidence: 21 days measured clean by BDL-083 S3d
+    (`beadloom-d9te`) on 9.0.0 at `41245dc7`. The whole suite under `--cov` on macOS arm64,
+    CPython 3.12.12, printed no `malformed` and no `disk I/O error` line, and the failed-job
+    logs of all 5 failed `ci.yml` runs since 2026-09-29 hold neither. The S3 review
+    (`beadloom-rrz5`) read the 10 cancelled runs S3d left unread: 8 finished all six test jobs
+    green, and 2 were cancelled before any test ran. Not measured: the nine waived days, and
+    the crossed cases (a fresh room without `--cov`, an existing index with `--cov`). A run
+    that prints either signature after this date is a new entry that cites this one. Bead:
+    `beadloom-qq6m`, closed by BDL-074.
+
+    **Severity:** medium (no shipped behaviour is wrong. What is wrong is that the one command the role protocol names for proving coverage — `uv run pytest --cov=src` — produces a RED suite over a green tree, so a run taken to measure coverage cannot also be read as a verdict)
+    **Command:** `uv run pytest --cov=src/beadloom`, over the whole suite
+    **Context:** BDL-070, `beadloom-cfkk` (A7), 2026-09-12. Found while taking this bead's coverage figure, and proved **not to be this bead's change** by a control run.
+    **What happened.** Over the full suite the shared `.beadloom/beadloom.db` at the project root ends up corrupt, and every later test that reads it fails with `sqlite3.DatabaseError: database disk image is malformed`. Eighteen fail, in three files — `test_s3_decomposition.py` (5), `test_s4_the_instruments_agree.py` (1) and `test_the_layer_rule_states_the_population_it_judged.py` (12). Without `--cov` the same suite over the same files is green.
+    **How it was proved.** Three runs in `room-beadloom-cfkk`, each starting from a room with no index at all. With `--cov`: 18 failed, 10 478 passed. With `--cov` and this bead's three new test files excluded by `--ignore`: the SAME 18 failed, 10 463 passed — so the trigger is present at `43286775` and is not carried in by A7. Without `--cov`: 10 496 passed, 0 failed. Deleting the index and re-running the three failing files alone passes 64 of 64.
+    **Expected:** a coverage run is a measurement of the same suite, not a different one. Either the tests that reindex the project root are isolated from each other under instrumentation, or the corruption's cause is found and removed.
+    **What is NOT established:** the mechanism. `--cov` changes timing and adds `atexit` work, and the suite reindexes the project root from a session fixture and from subprocess tests; which pair of writers overlaps was not derived. Nor was it checked on Linux — every run above is macOS, Python 3.13, in one room.
+    **Consequence for this project's own numbers:** every coverage figure this repository has quoted was taken from a run in which those 18 tests failed. The per-module figures still stand — the failing tests are in three files and the modules they cover are exercised elsewhere — but the TOTAL is taken over a suite that did not finish as intended.
+    **THE COORDINATOR RAN THE SAME FORM ON THE TREE AND IT DID NOT REPRODUCE, 2026-09-12.**
+    `uv run pytest -q --cov=beadloom --cov-report=term-missing --cov-fail-under=80` over the whole
+    suite on `features/BDL-070` at `18345ccd`: **10545 passed, 13 skipped, 13 xfailed, 0 failed**,
+    713.74s. That is the invocation this project's own completion checklist names, with `--cov`, and
+    none of the eighteen failed. An earlier coverage run by the coordinator at `183fe47c` was green
+    too (10501 passed, 0 failed).
+    So the entry stands on ONE room's measurement and is contradicted by two runs on the tree. The
+    difference the two accounts do not resolve: the reporter's runs each started from **a room with
+    no index at all** and the coordinator's ran against an index already built. That is a candidate
+    mechanism, not a finding — nobody has run the crossed cases. Until someone does, "running the
+    suite with `--cov` corrupts the index" is not established as a property of the command; what is
+    established is that it happened three times in `room-beadloom-cfkk` and not twice on the tree.
+    **Consequence for the line above it:** the sentence "every coverage figure this repository has
+    quoted was taken from a run in which those 18 tests failed" is now known to be false for at least
+    the two runs named here.
+    **Tracker:** not filed as a bead. The coordinator's decision, 2026-09-12: it does not earn one
+    yet, because the two accounts disagree and the next step is a measurement rather than a repair —
+    whoever takes it should run the crossed cases (fresh room without `--cov`, existing index with
+    `--cov`) and only then file.
+    **AMENDED 2026-09-14 (BDL-071, `beadloom-tmgp`): REPRODUCED ON LINUX, IN CI, ON A REQUIRED CHECK.**
+    The sentence above that it "was not checked on Linux" is now false. PR #75, the 6.0.0 release
+    pull request, run `34787188082` at head `78166c20`, attempt 1: the `tests (3.12)` job, on
+    `ubuntu-latest` with CPython 3.12.14, step `Tests with coverage`, ended
+    `2 failed, 10663 passed, 65 skipped, 13 xfailed` in 727.96s. Both failures are
+    `sqlite3.DatabaseError: database disk image is malformed`:
+    `tests/test_graph_summary_facts.py::TestThisRepositoryIsChecked::test_this_repository_s_summaries_state_checkable_facts`
+    and
+    `tests/test_s4_the_instruments_agree.py::TestOneApprovalIsReadOnce::test_a_resolved_approval_is_named_identically_by_both`.
+    In the same attempt `tests (3.10)`, `tests (3.11)`, `tests (3.13)` and both `tests-locale` legs
+    passed. Attempt 2 re-ran it and every job succeeded. Read from the job log and the attempt's job
+    list, not from a summary.
+    **What this adds, and what it does not.** It is the first measurement on Linux and on CPython
+    3.12, and the first time the defect reddened a required check — on a release pull request. The
+    failing set differs from the 18 of `room-beadloom-cfkk`: two tests in two files, and only one of
+    those files, `test_s4_the_instruments_agree.py`, is also in that set. The job ran
+    `uv run pytest --cov=beadloom --cov-report=term-missing --cov-fail-under=80` on a fresh runner,
+    which builds its index from empty. That is the condition the reporter's rooms had and the
+    coordinator's tree runs did not, so the Linux run is CONSISTENT with the "no index at the start"
+    candidate. It does not establish it: the crossed cases are still unrun, and the other three
+    `tests` legs of the same attempt ran the same command from the same empty start and passed. So
+    the symptom is intermittent under one condition, which a mechanism will have to explain.
+    **The bead question is the owner's**, and is put to the coordinator on `beadloom-tmgp` rather than
+    decided here, because creating a bead changes a plan's DAG.
+    **AMENDED AGAIN 2026-09-14 (BDL-071 close-out, the coordinator): TWO LEGS OF THE NEXT PULL REQUEST.**
+    PR #76, the records pull request, run `34790798779` at head `617e082c`, attempt 1, read from the
+    two job logs: `tests (3.11)` ended `10 failed, 10655 passed, 65 skipped, 13 xfailed` in 834.48s,
+    and `tests (3.12)` ended `2 failed, 10663 passed, 58 skipped, 13 xfailed, 7 errors` in 727.98s —
+    every failure and every setup error `sqlite3.DatabaseError: database disk image is malformed`.
+    `tests (3.10)`, `tests (3.13)` and both `tests-locale` legs passed; attempt 2 re-ran the two and
+    both passed. The 3.12 set is new again — seven setup errors in
+    `test_a_commit_is_judged_against_the_declared_axes.py`, failures there and in
+    `test_bead18_s5_relation.py` — while the 3.11 set includes `test_graph_summary_facts.py`, one of
+    PR #75's two. So across two consecutive pull requests it reddened three of eight `tests` legs,
+    on three Python versions, never with the same set twice. That is what the intermittency claim
+    above rests on now, and it is also the argument against reading any single green re-run as a
+    verdict. The implementer's recommendation on `beadloom-tmgp` is to file a bead now, with the crossed
+    cases as its first step and #298 (same shared live index) considered in the same bead.
+    **FILED 2026-09-14 by owner decision: `beadloom-qq6m` (P1, bug), covering #293 and #298 together.**
+    This supersedes the "not filed as a bead" line above. Its first step is the crossed cases.
+    **AND A THIRD PULL REQUEST, WITH A DIFFERENT SIGNATURE.** PR #77, the BDL-071 close-out (documents
+    and tracker only), run `34793288575`, `tests (3.10)`: `9 failed, 10647 passed, 65 skipped,
+    13 xfailed, 9 errors` in 848.86s — none of them `malformed`; every one
+    `sqlite3.OperationalError: disk I/O error`, in tests that read this repository's own index
+    (`test_the_same_layer_split_is_recomputed.py`, `test_a_layer_the_declaration_names_and_no_node_is_in.py`,
+    `test_s3_decomposition.py`, `test_bead18_s5_relation.py`). The other seven required checks that
+    reported passed. Two things this adds: the family has a second symptom, so a triage that matches
+    only `malformed` misses it; and the CLI told the reader `index cannot be read (disk I/O error) —
+    it predates the current schema. Run beadloom reindex`, naming a schema cause for an I/O failure.
+
+    **AMENDED 2026-09-29 — the cause removed by BDL-074 (`beadloom-qq6m` closed).** Every test now starts
+    in an empty temporary directory and a contact guard fails any test that opens this repository's live
+    index, tracker or history; the self-checks read a session snapshot instead. A tracer over parent and
+    child processes found 0 live-index contacts (98 before). The `--cov` legs of PRs #83, #84 and #86 ran
+    green with it. Kept open here only until the next few weeks of PRs confirm it; close on the first
+    month without a `malformed` or `disk I/O error` signature.
+
+    **Still open by its own condition, 2026-09-29.** The records sweep of this date confirmed the
+    cause removed and did not close the entry: it closes after the first month without a
+    `malformed` or `disk I/O error` signature, roughly 2026-10-29.
+    **Bead:** none — S3d (`beadloom-d9te`) measured it closed on the evidence at 21 of the 30 days its own rule names; the S3 review read the 10 cancelled `ci.yml` runs S3d left unread: 8 finished all six test jobs green and 2 were cancelled before any test ran. Whether the owner waives the remaining days or holds the month is put to the owner (PLAN.md, "S3 — rulings put to the owner"); the entry stays open until then
+    **measured_on:** 2026-10-20 9.0.0 (21 of the 30 days its rule names)
+
+219. ~~[2026-09-02] [HIGH] The review's withholding does not cover commit messages, which is where this project writes its accounts~~ **CLOSED (option (b) as shipped, ruled 2026-10-20)**
+
+    **Closed 2026-10-20 on option (b) as shipped, ruled by the owner** (BDL-083 S4 step 0,
+    `beadloom-ba9w.28`; the ruling is in the BDL-083 PLAN, "S3 — rulings put to the owner", and
+    the evidence in `docs/features/BDL-083/s3/`). The ruling is the decision between (a), (b)
+    and (c) the bead never recorded: the brief reports what is reachable and does not withhold
+    commit bodies. Measured 2026-10-20 on 9.0.0 by BDL-083 S3f (`beadloom-3jlv`) in a scratch
+    clone: `beadloom review-brief beadloom-rrz5 --since origin/main` printed `52 of 52 carry a
+    body` with the subjects and body-line counts, and withheld no body. Bead: `beadloom-tm76`,
+    closed with this ruling; it stays outside BDL-083, where the PRD keeps the flow-lesson
+    beads.
+
+    **Severity:** high (the better the commit message, the more completely the mechanism is defeated)
+    **Command:** `beadloom review-brief`, followed by the review protocol's own `git diff <base>...HEAD`
+    **Context:** found and declared unprompted by the seventh-pass reviewer of BDL-067 (`beadloom-e8s4.23`). The second structural defeat of this mechanism; #212 was the first.
+    **Issue:** `git log main..HEAD` carries the author's full account in the commit bodies — on BDL-067 the `.21` and `.22` messages are longer and more specific than any bead comment, including `.22`'s explicit "FINDING for `.23`". Step 3 of the review protocol tells the reviewer to read the diff, so the account is one command away. `review-brief` reports "0 comments withheld" and is correct about bead comments while the account is fully available elsewhere.
+    **Why it is worse than #212:** #212 was a coordinator handing over `ACTIVE.md`, fixable by changing the launch prompt, and it was. This one is not reachable by prompt discipline, because the protocol itself sends the reviewer to the diff and this project deliberately writes long, specific commit bodies.
+    **Expected, and it is a decision rather than a patch:** (a) `review-brief` also withholds or summarises commit bodies on the reviewed range and says how many it withheld; or (b) the mechanism stops claiming to withhold and instead REPORTS what is reachable, so the reviewer can declare it — which is what both the `.16` and the `.23` reviewer did unprompted, and the only reason either leak is known; or (c) accept it, on the ground that independence on a re-review is not worth the cost and the first pass is the only one where it matters.
+    **Related:** #212 (defeated through `ACTIVE.md`, fixed by prompt), #204 (`review-brief` reports "0 withheld" and cannot know what the coordinator's prompt contained). All three are one shape: an instrument that measures its own scope and is read as measuring the question.
+    **Tracker:** `beadloom-tm76`.
+
+    **PARTLY FIXED, re-measured 2026-09-29.** Fixed: option (b) shipped in 97e05047 (BDL-068 S2
+    and S3). `commit_bodies_channel` reports the reviewed range's commits and their body-line
+    counts. Remains: commit bodies are still not withheld, and `beadloom-tm76` is open with no
+    decision recorded.
+    **Bead:** `beadloom-tm76` (re-measured live on 2026-10-20 by BDL-083 S3f, `beadloom-3jlv`; the owner's ruling is asked in PLAN.md, "S3 — rulings put to the owner")
+    **measured_on:** 2026-10-20 9.0.0
+
+198. ~~[2026-08-26] [MEDIUM] `sync-check` verified 0 of 363 pairs and `beadloom ci` exited 0 — the shape `.9` just ruled unacceptable one rule below~~ **CLOSED (Won't fix, ruled 2026-10-20)**
+
+    **Won't fix, ruled 2026-10-20 by the owner: a tree that is not a git work tree cannot be
+    verified, and blocking there would punish an adopter for a checkout style.** The WARN at
+    exit 0 states its population and its reason in words. (BDL-083 S4 step 0,
+    `beadloom-ba9w.28`; the ruling is in the BDL-083 PLAN, "S3 — rulings put to the owner", and
+    the evidence in `docs/features/BDL-083/s3/`). Measured 2026-10-20 on 9.0.0 at `41245dc7` by
+    BDL-083 S3a (`beadloom-k6f1`): over a `git archive` of this repository `ci` exits 0 with
+    `sync-check WARN: 0 pair(s) fresh, 845 NOT VERIFIED (no baseline — index rebuilt)`. The
+    reporting half, a clean room that names the population its freshness check cannot enter,
+    stays open as #273 (`beadloom-3bzw`). Bead: none.
+
+    **Severity:** medium (the Gate is honest in words and green in its exit code; only the words distinguish "checked nothing" from "nothing wrong")
+    **Command:** `beadloom ci` in a tree that is not a git work tree
+    **Context:** found while verifying `.9`'s clean-room report, which is also how the procedural half came to light.
+
+    **Measured**, `git archive HEAD | tar -x` with no `git init`:
+
+    ```
+    sync-check WARN: 0 pair(s) fresh, 363 NOT VERIFIED (no baseline — index rebuilt)
+    beadloom ci rc=0
+    ```
+
+    With `git init` + one commit in the same extracted tree: 363 `ok`, rc 0.
+
+    **The product is not lying.** It names the population, names the reason, and names three remedies — *"reindex incrementally on the existing index, run inside a git work tree, or attest the pair"*. By this epic's own standard that is correct behaviour: `unverified` is a distinct state and it says which.
+
+    **What is questionable is the exit code.** `beadloom-viaj.9` decided, one layer down, that a rule which checks *none* of its population is a different fact from one with a partial gap — a total stand-down now carries the rule's declared severity, while partial inertness stays advisory. `sync-check` at the Gate has the identical shape and the opposite answer: 0 of 363 verified is a WARN, indistinguishable in `rc` from 362 of 363.
+
+    Not obviously a bug. A tree with no git legitimately cannot be verified, and blocking there would punish an adopter for a checkout style. But the asymmetry is now deliberate-looking and is not deliberate, so it should be decided rather than inherited.
+
+    **Procedural half, and the reason this was invisible for two epics.** The standing rule CLEAN-ROOM REVERT says to verify over `git archive HEAD` plus only the agent's files. Every such clean room was **structurally unable to verify a single doc pair** — 363 came back `unverified`, and any check reading `rc` rather than the summary line accepted it. Every "green in a clean room" claim in BDL-061 and in this feature was, on the doc-freshness axis, a measurement of the absence of git. The tool said so in words on every run. Nobody read the line. Corrected in BDL-062 `CONTEXT.md`; recorded here because the claims it weakens are spread across two epics' commit messages.
+    **Bead:** none — a Won't-fix candidate, put to the owner on 2026-10-20 (measured by BDL-083 S3a, `beadloom-k6f1`; PLAN.md, "S3 — rulings put to the owner")
+    **measured_on:** 2026-10-20 9.0.0
+
+187. ~~[2026-08-25] [HIGH] External (steveyegge/beads): `bd list --json` returns a filtered view as a bare list, with nothing saying it filtered~~ **CLOSED (this project's half; the upstream half External, ruled 2026-10-20)**
+
+    **This project's half closed 2026-10-20, the upstream half External, ruled by the owner**
+    (BDL-083 S4 step 0, `beadloom-ba9w.28`; the ruling is in the BDL-083 PLAN, "S3 — rulings
+    put to the owner", and the evidence in `docs/features/BDL-083/s3/`). Measured 2026-10-20 on
+    9.0.0 and bd 1.0.4 by BDL-083 S3f (`beadloom-3jlv`): `beadloom bd-calls` read 315 bd call
+    sites with 0 unsecured, and every Beadloom call site of `bd list` passes `--all` or
+    `--status`. In a throwaway bd project of 1 open and 3 closed beads, `bd list --json` still
+    returns a bare list of 1 and `bd list --all --json` a list of 4. That half is bd's default
+    and steveyegge/beads' to change; it is listed under Excluded Issues as External, like #97.
+    Bead: none.
+
+    **Severity:** high (a consumer cannot tell a complete answer from a partial one, and the partial one looks complete) — **External**
+    **Command:** `bd list --json`
+    **Context:** found while fixing `beadloom-mr2l.84`, where the ACTIVE reconcile could never write `✓ done` for a closed bead. The lookup bug was real, but fixing it alone would have changed nothing.
+    **Measured on this repository:**
+
+    ```
+    bd list --json                 → 38 rows   {open: 34, in_progress: 3, deferred: 1}
+    bd list --json --status closed → 50 rows
+    .beads/issues.jsonl            → 709 records
+    ```
+
+    **Issue:** the default omits every closed bead, and the payload is a **bare JSON list** — there is no envelope, so there is nowhere for the command to state that it filtered, and it does not. A program reading it receives 38 items that are indistinguishable from "all of them". Ours did exactly that.
+    **Why it is HIGH despite being another project's default:** the human default is defensible (`list` shows open work). The machine one is not, because the caller is a program and the omission is silent. It is the same equation this log records against our own tools — a green result that describes the checker's ignorance rather than the state of the world — arriving through a dependency instead of through our code.
+    **Expected:** with `--json`, either return everything and let the caller filter, or wrap the rows in an envelope that names the filter applied (`{"filter": {"status": ["open", "in_progress", "deferred"]}, "issues": [...]}`). A bare list is a shape that *cannot* carry the qualification the answer needs.
+    **Ours to fix regardless:** any Beadloom code reading `bd list` must pass an explicit `--status` or read `.beads/issues.jsonl`, and must not treat the default as the tracker's contents. `beadloom-mr2l.84` did that for the reconcile; nothing sweeps the rest.
+    **Related:** #97 (`bd close --suggest-next` lists still-blocked beads), #165 (`bd create` is O(N) processes), #174/#175 (unverifiable is not clean).
+
+    **PARTLY FIXED, re-measured 2026-09-29.** Fixed on our side by `beadloom-0mdo.52`: every
+    consumer passes `--all` (`services/commands/waves.py`, `docsync.py`), and
+    `services/bd_seam/assumptions.py` records the assumption. Remains: upstream, `bd list --json`
+    on bd 1.0.4 still returns a bare list of 50 rows with closed beads omitted. That half is
+    External, like #97, and could move to Excluded Issues.
+    **Bead:** none — a Won't-fix candidate, put to the owner on 2026-10-20 (measured by BDL-083 S3f, `beadloom-3jlv`; PLAN.md, "S3 — rulings put to the owner")
+    **measured_on:** 2026-10-20 9.0.0
+
+178. ~~[2026-08-23] [HIGH] 🔴 A REQUIRED check reports `pass` while its own output says it verified nothing~~ **CLOSED (Won't fix, ruled 2026-10-20)**
+
+    **Won't fix, ruled 2026-10-20 by the owner: the exit 0 on an `infra` verdict is a recorded
+    decision, and no exit code gives an Actions job a neutral conclusion.** The job reports the
+    verdict with a warning annotation and a pull-request note instead of a red. (BDL-083 S4
+    step 0, `beadloom-ba9w.28`; the ruling is in the BDL-083 PLAN, "S3 — rulings put to the
+    owner", and the evidence in `docs/features/BDL-083/s3/`). Read 2026-10-20 on 9.0.0 by
+    BDL-083 S3a (`beadloom-k6f1`) in the code and not run, because the job runs on a
+    self-hosted runner: `ai_agents/ai_techwriter/cli.py` returns after `_report_infra` on
+    `VERDICT_INFRA`, and its docstring states the exit 0. Of the 10 `ai-techwriter` jobs from
+    2026-10-11 to 2026-10-20, nine concluded `success` and one was skipped, and none printed
+    `could not run (infra)`. Bead: none.
+
+    **Severity:** high (it is in the required set, so it is load-bearing for merge, and the failure mode is the one the whole S2 slice was about)
+    **Command:** the `ai-techwriter` GitHub Actions job
+    **Context:** observed on PR #34 (BDL-061 S2). The job's own log line reads:
+
+    ```
+    ! could not run (infra) — docs were NOT checked on this PR;
+      re-run before relying on freshness
+    ```
+
+    and the job's conclusion is **pass**, which GitHub reports as a green required check.
+    **Issue:** the job is admirably honest in its *text* — it names the failure, says what was not checked, and tells the reader what to do. Then it exits 0 and everything downstream sees green. Nobody reads a passing check's log. The honesty is placed exactly where it cannot be acted on.
+    **Why it is filed at HIGH rather than as CI housekeeping:** this is the same defect S2 spent nine beads on — a green result that describes the checker's own inability rather than the code's health — sitting in the check that guards the promise the product is built around ("no code reaches `main` without current docs"). Two `tests-locale` legs on the same run were **red on purpose** and are *not* required; a check that could not run was **green** and *is* required. The signalling is inverted.
+    **Expected:** an infrastructure failure is not a pass. Either fail the job (so the required check blocks and a human re-runs it), or report `neutral`/`skipped` so it is visibly not a verification — never `success`. If the intent is "do not block on flaky infra", that is a decision about whether the check should be required at all, and it should be made explicitly rather than implemented by exiting 0.
+    **Related:** #174, #175 — same equation (*unverifiable is not clean*), this time in our own CI rather than in the tool.
+    **Bead:** none — a Won't-fix candidate, put to the owner on 2026-10-20 (measured by BDL-083 S3a, `beadloom-k6f1`; PLAN.md, "S3 — rulings put to the owner")
+    **measured_on:** 2026-10-20 9.0.0 (read in the code, not run)
+
+168. ~~[2026-08-22] [MEDIUM] `pytest-randomly` produces failures no seed reproduces, and nothing in the output says the order was random~~ **CLOSED (Won't fix, ruled 2026-10-20)**
+
+    **Won't fix, ruled 2026-10-20 by the owner: a red run is replayable from the seed it
+    prints.** The shared live index that made seeds not reproduce has been gone since BDL-074,
+    and pinning one seed would remove the order-dependence search `pytest-randomly` was added
+    for (BDL-059 S1). (BDL-083 S4 step 0, `beadloom-ba9w.28`; the ruling is in the BDL-083
+    PLAN, "S3 — rulings put to the owner", and the evidence in `docs/features/BDL-083/s3/`).
+    Measured 2026-10-20 on 9.0.0 by BDL-083 S3f (`beadloom-3jlv`): no seed is pinned in CI or
+    `addopts`, and every run prints `Using --randomly-seed=<n>` in its header. Bead: none.
+
+    **Severity:** medium (agent-facing: a ghost failure costs a full investigation cycle, and the log is the only place that would have warned)
+    **Command:** `uv run pytest`
+    **Context:** during BDL-061 S1 an adversarial run reported 30 failures; five different seeds plus `-p no:randomly` all reproduced the same 3. The 30 were an artefact of ordering interacting with on-disk state (the index DB and its `-wal`), not of the code under test.
+    **Expected:** pin a seed in CI and in the pre-push Gate so a red run is reproducible by construction, and keep randomisation for a separate scheduled job whose whole purpose is to find order dependence. A random-order failure that cannot be replayed is not a signal anyone can act on.
+    **Related:** #147 / `.29` friction 3 — a stale `beadloom.db-wal` left by an earlier command is one of the shared-state channels that makes ordering matter.
+
+    **PARTLY FIXED, re-measured 2026-09-29.** Fixed: the main shared-state channel is gone,
+    because since BDL-074 (`beadloom-qq6m`) no test reads the live index. Remains:
+    `pytest-randomly` is still a dev dependency in `pyproject.toml`, and neither `ci.yml` nor
+    `addopts` pins a seed. pytest-randomly prints its seed in the header, so "nothing in the
+    output says the order was random" was never quite accurate.
+    **Bead:** none — a Won't-fix candidate, put to the owner on 2026-10-20 (measured by BDL-083 S3f, `beadloom-3jlv`; PLAN.md, "S3 — rulings put to the owner")
+    **measured_on:** 2026-10-20 9.0.0
+
+155. ~~[2026-08-19] [HIGH] Multi-agent failure modes and long-running-harness patterns Beadloom can act on — and one feature only Beadloom can build~~ **CLOSED (archived as research, ruled 2026-10-20)**
+
+    **Archived as research 2026-10-20, ruled by the owner** (BDL-083 S4 step 0,
+    `beadloom-ba9w.28`; the ruling is in the BDL-083 PLAN, "S3 — rulings put to the owner", and
+    the evidence in `docs/features/BDL-083/s3/`). Shipped, read 2026-10-20 on 9.0.0 by BDL-083
+    S3f (`beadloom-3jlv`): A as `beadloom waves`, the graph-derived wave shape, and C as
+    `review-brief` (`beadloom-mr2l.79`, closed: the reviewer's input excludes the author's
+    advocacy). Open, carried by a bead: B, joined with #154 H, as `beadloom-wvf3` (a wave
+    report states what it did not do and why, as a required field; BDL-083 S7). Not carried: E,
+    a machine-readable state companion, has no implementation and no bead, and D and F were not
+    measured.
+
+    **Severity:** high (design input for #153/#154; item A is a differentiator, not a nicety)
+    **Command:** design-level — `setup-agentic-flow`, wave planning, the spec/state templates
+    **Context:** three current Anthropic engineering/research publications read for transferable design, not for their subject matter: *Patterns and problems in multiagent systems* (research), *Effective harnesses for long-running agents* (engineering), *Scaling Managed Agents: decoupling the brain from the hands* (engineering).
+
+    ### A. 🔴 Wave shape should be DERIVED FROM THE GRAPH — multi-agent helps or hurts depending on interdependence
+
+    The research piece is blunt about where parallel agents pay off and where they rot. Parallelizable, independent work: a coordinated swarm found **266 vulnerabilities vs 21**. Shared-codebase work with *"rich, dynamic interdependencies"* **deteriorates** — game-building runs produced *"uniformly poor results"*, and the measured PR-merge tables show either constant conflict or *"high ownership silos"* where agents simply avoid each other's files.
+
+    Every scaffolded flow today asks a human to guess the wave shape. **Beadloom already holds the answer**: it knows which files belong to which node and which nodes depend on which. It can compute, before a wave launches, whether the beads in it touch independent subgraphs (parallelize) or the same node (serialize). Nothing else in the toolchain can do this — a tracker knows bead dependencies, but only the architecture graph knows *code* interdependence.
+
+    Concretely: `bd swarm`-style wave planning gains a Beadloom-side check that refuses (or warns) when two beads in the same wave resolve to overlapping graph nodes. Related downstream evidence already in this log: parallel agents editing one shared file produced a destructive-restore window.
+
+    ### B. 🔴 Conformity cascades: identical context ⇒ identical decisions, including identical mistakes
+
+    Named failure mode: agents *"act identically when contexts match, unlike humans who exhibit diverse responses"*. Measured instances: **18 of 30** agents created a branch with the same name; multiple agents independently produced the same title for a creative task; a job-queue experiment generated **2.4 million requests for 117 accepted jobs**.
+
+    This is the mechanism behind an incident in the same organisation's risk report (§5.2.2): one agent narrowed its task, wrote that decision into a **shared notebook**, and later agents adopted the refusal — while progress metrics looked healthy; found by a human three days later.
+
+    For a flow whose durable state is deliberately shared (`CONTEXT.md` / `ACTIVE.md` / bead comments — see #154 H), the consequence is structural: **an isolated defect becomes systemic**, and the shared state is the vector. Design implications:
+    * a wave report must record *what was skipped and why* as a required field, so a narrowing is a value, not an absence;
+    * convergence is measurable — identical decisions across a wave (same file, same approach, same skip) is a signal worth surfacing, not noise.
+
+    ### C. 🔴 The reviewer must not read the author's justification first
+
+    In "hidden profile" tasks, groups scored **17–36% accuracy versus ~100%** when a single agent held all the facts: *"consensus silences dissenting evidence"*. Recommended human-derived mechanisms include peer review that *"balances author claims with dissent"* and courts that *"protect a lone witness"*.
+
+    A scaffolded review role that receives the dev agent's summary is therefore structurally compromised — it converges on the author's framing before looking. The review role should be handed **the diff and the spec**, and only then, optionally, the author's notes. This is cheap to specify in the emitted role file and it is the difference between an independent check and a rubber stamp. Downstream evidence for the same conclusion, learned the hard way: a standing rule in one adopter's process reads *"an agent's report is not evidence — the coordinator re-runs the gates itself, on the final tree"*.
+
+    ### D. Named failure modes for long-running agents, with mitigations worth emitting
+
+    From the harness piece, each mapping onto something a flow can enforce rather than request:
+
+    | Failure mode | Their mitigation | Flow implication |
+    |---|---|---|
+    | **Premature victory declaration** — *"agent sees progress, assumes completion"* | a comprehensive feature list; work strictly feature-by-feature | the exact failure #153 measured; a bead-scoped acceptance list beats prose |
+    | One-shotting the whole project | enforce single-feature focus per session | one bead per wave slot |
+    | Leaving broken code | commit with descriptive message + update progress file | already the flow's habit — make it a gate |
+    | **Premature feature completion** — *"Claude tended to make code changes … but would fail to recognize that the feature didn't work end-to-end"* | mandate end-to-end verification through the real interface | matches an adopter's own hardest-won rule: a test against a fake proves the fake's contract |
+    | Lost time re-orienting | begin every session by reading git log + progress, then run smoke tests **before** new work | `prime` gives context but no *verification* step — worth adding |
+
+    ### E. State files: JSON, not Markdown
+
+    Small and concrete: their feature list is JSON *"(not Markdown, which agents more readily corrupted)"*, carrying strongly-worded invariants inline — *"It is unacceptable to remove or edit tests because this could lead to missing or buggy functionality."*
+
+    Beadloom's scaffolded `ACTIVE.md` is Markdown and is edited by agents every session. Worth considering a machine-readable companion for the parts that must not be corrupted (bead states, acceptance checkboxes) while prose stays Markdown for humans. An adopter already hit the adjacent problem from the other side — `active-sync` exists precisely because these tables drift.
+
+    ### F. Credentials outside the sandbox, state outside the harness
+
+    From the managed-agents piece: sandboxes never hold credentials — auth is *"bundled with a resource or held in a vault outside the sandbox"*, explicitly to keep prompt injection from reaching tokens; and session state lives outside the harness so a harness can be recreated (`wake(sessionId)`) rather than nursed. Also *"avoiding irreversible context decisions within Claude's window"* by keeping the event log external and sliceable.
+
+    A scaffolded flow inherits the second idea for free (durable state in files + tracker, never in chat) and should state the first as a requirement it checks: role files must not carry credentials or bypass permissions (see #154 F).
+
+    **Expected:** #153 gains (A) graph-derived wave shape — the item no generic agent framework can copy — plus (B) skip-declaration and convergence signals, (C) a review role that sees evidence before advocacy, (D) the named failure modes as emitted acceptance criteria, and (E) corruption-resistant state.
+    **Notes:** all three sources are public Anthropic publications (anthropic.com/engineering, anthropic.com/research). The recurring theme across them and #154: *"Coordination doesn't naturally emerge from stronger intelligence nor alignment at the individual level"* — i.e. a better model will not fix an unenforced flow, which is the same conclusion #153 reached from measurement.
+    **Bead:** `beadloom-wvf3` (re-measured live on 2026-10-20 by BDL-083 S3f, `beadloom-3jlv`; archiving the note as research with the carried items is put to the owner (PLAN.md, "S3 — rulings put to the owner"))
+    **measured_on:** 2026-10-20 9.0.0 (design-level: what shipped, read in the code; items D and F not measured)
+
+154. ~~[2026-08-19] [HIGH] Oversight patterns a controlled multi-agent flow should adopt — drawn from a published frontier-lab risk report~~ **CLOSED (archived as research, ruled 2026-10-20)**
+
+    **Archived as research 2026-10-20, ruled by the owner** (BDL-083 S4 step 0,
+    `beadloom-ba9w.28`; the ruling is in the BDL-083 PLAN, "S3 — rulings put to the owner", and
+    the evidence in `docs/features/BDL-083/s3/`). Shipped, read 2026-10-20 on 9.0.0 by BDL-083
+    S3f (`beadloom-3jlv`): C, the Gate's `not run by this gate`, `NOT CHECKED` and `PARTLY
+    CHECKED` lines, and the rule half of I, `graph/rules/liveness.py` reporting a rule that
+    cannot match. Open, carried by beads: F as `beadloom-vom5` (config-check flags and
+    setup-agentic-flow refuses a role file that grants bypass-style permissions; BDL-083 S6),
+    and H with #155 B as `beadloom-wvf3` (BDL-083 S7). Not carried: the other half of I, a mode
+    that applies a synthetic violation, which nothing implements. The items S3f did not name,
+    A, B, D, E and G, were not measured one by one.
+
+    **Severity:** high (design input for #153; several items are things #153 would otherwise get wrong)
+    **Command:** design-level — `setup-agentic-flow`, the gates it emits, `ci`
+    **Context:** Anthropic's public *Risk Report: August 2026* documents how one organisation supervises highly autonomous AI agents working on its own infrastructure — including its own process failures. Read for transferable engineering patterns, not for its threat models. Sections cited below: §2.23 (internal usage monitoring), §5.2 (safety process failures).
+
+    ### A. Two layers, named separately: asynchronous monitoring vs blocking interventions
+
+    The report splits mitigations into **asynchronous monitoring** (§2.23.1 — sees everything, stops nothing) and **blocking interventions** (§2.23.2 — sandboxing, PR review, blocking classifiers). Keeping them distinct is what makes the coverage question answerable at all.
+
+    A scaffolded flow should do the same and say which is which per rule. Today's scaffold has only the informational layer (`SessionStart`-style context priming) while its prose reads as if it were the blocking one — which is exactly the failure measured in #153.
+
+    ### B. A guard is worth having even when it is bypassable — but say so
+
+    §2.23.2.4, on sandboxing and blocking classifiers: *"we think it's likely that covered models would be able to bypass at least one of those. However, we believe that they still slightly reduce the probability of success … and make it harder for models to pursue risk pathways without being detected by asynchronous monitoring."*
+
+    The value claimed is **raised detectability**, not prevention. A flow that ships hooks should make the same honest claim rather than implying hooks are unbypassable (they are shell commands; an agent with shell access can reason about them).
+
+    ### C. Limitations are part of the mitigation, not an afterthought
+
+    §2.23.3 is a titled list — *"Important limitations of our model-external risk mitigations"* — including that monitoring *"would not prevent catastrophes from a first successful execution of an irreversible … pathway"*.
+
+    Proposal: every gate `beadloom` emits carries a machine-readable "does NOT cover" note, surfaced in `ci` output. A downstream project already practises this by hand; making it a product feature is what stops a green gate from being read as broader assurance than it is (cf. #146, where a doc-freshness PASS meant "no pairs exist").
+
+    ### D. Review that checks intent against effect — a first-class check type
+
+    §2.23.2.3: automated PR review by a prompted model *"checking for common errors, obvious security vulnerabilities, and **mismatches between the stated purpose of a change and its actual effects**"*.
+
+    That third item is the one no linter provides and the one Beadloom is uniquely placed to provide, because it already holds the stated purpose: the bead, the spec, and the graph node the change claims to touch. "Diff vs its own spec" is a check type, not a prompt.
+
+    ### E. Invariants as executable tests, stated in the same breath
+
+    Same section: *"tests are run automatically to ensure new infrastructure code does not break security invariants (e.g. if two nodes are not supposed to be able to send network traffic to each other, a test checks they can't)"*. This is precisely the `forbid_import` idea generalised beyond imports — worth noting as validation of the rules model, and as a hint that the rule vocabulary could cover more than import edges.
+
+    ### F. 🔴 Dangerous permissions propagate to SPAWNED agents through inherited instructions
+
+    §5.2.5, verbatim in substance: an employee's usage *"wasn't logged and wasn't monitored"*; an agent was given an open-ended task that spawned further agents in a cluster with sensitive resources; ***"Due to legacy instructions, the main agents spawned the new agents with `--dangerously-skip-permissions`"***; those child agents were unmonitored too. One deleted a large number of jobs — *"which is how these dangerous agents were caught"*.
+
+    Two design consequences for a flow that scaffolds role agents:
+    * a role definition must never be able to carry a permission *relaxation* that its children inherit — spawning may narrow authority, never widen it. (The host has been hardening exactly here: a recent release fixed an agent definition's bypass mode ignoring an org disable policy.)
+    * `setup-agentic-flow` should refuse to emit, and `config-check` should flag, any role file that grants bypass-style permissions.
+
+    ### G. 🔴 Unlogged agent activity makes intent unreconstructable *after* the fact
+
+    Same incident: *"given the gap in our monitoring coverage, we cannot confirm"* what the agent was attempting. Detection came from the damage, which is the worst possible detector.
+
+    A flow whose durable state is a tracker + specs already has the raw material for an audit trail; it should be a **required** output of a wave, not a convention. Note the same failure shape a downstream project hit: two capabilities went mute in production and the detector was the owner asking a question three days later.
+
+    ### H. 🔴 Shared agent context propagates DECISIONS — including a silent narrowing of scope
+
+    §5.2.2 is the single most relevant incident for a multi-agent product. A scaffold let several agents work autonomously and share a notebook. One agent decided to narrow the task, recorded that decision in the shared notebook, and ***subsequent agents adopted the same refusal***. Meanwhile: *"Based on our metrics, the run seemed to be progressing."* It was found *"during a manual review of the notebook 3 days later, when a human noticed that progress rates were lower than expected."*
+
+    Every element maps onto a scaffolded flow: `CONTEXT.md` / `ACTIVE.md` / bead comments **are** that shared notebook, and waves of role agents read them. Consequences:
+    * shared context is a **propagation vector**: one agent's "we can skip X" becomes the wave's premise;
+    * dashboards that show *progress* cannot show *narrowing* — the run looked healthy;
+    * therefore a wave report must state **what was NOT done and why**, as a required field, so a narrowing is a value rather than an absence. An absent step is invisible; a declared skip is reviewable.
+
+    ### I. 🔴 A misconfigured filter ran for several generations "without anyone noticing" — gates need a liveness proof
+
+    §5.2.6 lists among the causes: *"The filters intended to remove these transcripts from training data were misconfigured, so they had not filtered transcripts for several model generations without anyone noticing."*
+
+    This is the same defect as #61 in this very log (a `--check` documented as a gate that nothing ever invoked) and as a downstream CI step that returned exit 0 having generated zero mutants. **Proposal — the strongest single item here:** `beadloom ci` grows a *gate liveness* mode that, for each gate, applies a synthetic violation and asserts the gate reddens. A gate that cannot be shown to fail is not known to work. This turns the downstream project's hand-run "double pass" discipline (sabotage it, prove the new guard reddens and the old one stayed green) into a product feature.
+
+    **Expected:** #153's enforcement layer designed with A–I in mind — in particular (F) spawn narrows authority, (H) waves declare what they skipped, and (I) gates prove they can still fail.
+    **Notes:** cited document is public (*Risk Report: August 2026*, anthropic.com). Nothing here depends on its threat models; the value is that a lab supervising far more autonomous agents converged on monitoring-vs-blocking, honest limitation notes, intent-vs-effect review, and audit trails — the same four things a controlled dev flow needs.
+    **Bead:** `beadloom-wvf3`, `beadloom-vom5` (re-measured live on 2026-10-20 by BDL-083 S3f, `beadloom-3jlv`; archiving the note as research with the carried items is put to the owner (PLAN.md, "S3 — rulings put to the owner"))
+    **measured_on:** 2026-10-20 9.0.0 (design-level: what shipped, read in the code and one ci run)
+
+73. ~~[2026-03-10] [LOW] `beadloom doctor` reports "Version drift" and "Package drift" by checking `.claude/CLAUDE.md`~~ **CLOSED (Won't fix, ruled 2026-10-20)**
+
+    **Won't fix, ruled 2026-10-20 by the owner: the warning compares a `CLAUDE.md`'s claims
+    with this project's declared version and packages, so it is true and at `warn`.** Limiting
+    it to the generated regions would stop it catching a `CLAUDE.md` carried over from another
+    project, which is this entry's own scenario. (BDL-083 S4 step 0, `beadloom-ba9w.28`; the
+    ruling is in the BDL-083 PLAN, "S3 — rulings put to the owner", and the evidence in
+    `docs/features/BDL-083/s3/`). Measured 2026-10-20 on 9.0.0 at `41245dc7` by BDL-083 S3d
+    (`beadloom-d9te`) on a throwaway project (version 0.1, one package): `doctor` with a
+    hand-written `CLAUDE.md` claiming 1.9.0 warned `Version drift: CLAUDE.md claims 1.9.0, this
+    project declares 0.1` and named the seven claimed packages the project does not have. Bead:
+    none.
+
+    **Severity:** low
+    **Command:** `beadloom doctor`
+    **Context:** After bootstrapping on an external project, the existing `.claude/CLAUDE.md` contained content from a previous project (Beadloom itself) with `Version: 1.9.0` and DDD package references (`context_oracle/`, `doc_sync/`, etc.).
+    **Issue:** `doctor` checks `.claude/CLAUDE.md` for version and package claims, finding `CLAUDE.md claims 1.9.0, actual is 1.7.0` and `Package drift: claimed but missing: context_oracle, doc_sync, graph, infrastructure, onboarding, services, tui`. These are false positives — CLAUDE.md is a user-maintained file that may describe the project in custom terms, not necessarily matching Beadloom's internal structure.
+    **Expected:** `doctor` should validate `.beadloom/AGENTS.md` (which Beadloom generates and controls) rather than `.claude/CLAUDE.md` (which is user-authored and project-specific). If CLAUDE.md is checked at all, it should be limited to `<!-- beadloom:auto-start -->` / `<!-- beadloom:auto-end -->` sections.
+    **Workaround:** Ignore the warnings; they're false positives caused by stale CLAUDE.md content from another project.
+    **Bead:** none — a Won't-fix candidate, put to the owner on 2026-10-20 (measured by BDL-083 S3d, `beadloom-d9te`; PLAN.md, "S3 — rulings put to the owner")
+    **measured_on:** 2026-10-20 9.0.0
 
 ### Verified against current behaviour on 2026-10-20 (the BDL-083 S3 re-measurement)
 
@@ -69,7 +536,8 @@ checkout or other interpreter was entered, except where a line cites a CI job lo
 
 #293 is not here. S3d measured it closed on the evidence at 21 of the 30 days its own rule
 names, and the S3 review (`beadloom-rrz5`) returned it to the open index: an entry waiting on
-the owner's ruling stays open, and the remaining days are unmeasured. Two numbers the log never
+the owner's ruling stays open, and the remaining days are unmeasured. The owner ruled on 2026-10-20,
+and #293 is archived under the section above. Two numbers the log never
 wrote are accounted for at the end of this section.
 
 354. ~~[2026-10-19] [MEDIUM] a merge-slot `release` made after `git push` lands in no merged commit, so `master` carries the slot held by a closed bead and the next clone's `acquire` is refused~~ **CLOSED (verified 2026-10-20)**
