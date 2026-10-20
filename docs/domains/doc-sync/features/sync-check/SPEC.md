@@ -428,6 +428,11 @@ Two baselines live outside it, and both are committed:
    the pair is `unverified`.
    Provenance is carried verbatim across a reindex and never promoted: a
    fabricated baseline does not become earned by being copied.
+   A run that observes a doc edit records it before it judges the pair: the
+   doc's hash becomes the pair's last edit, the code on disk its code baseline,
+   and the comparison reads that recorded baseline. Until BDL-083 S4 the run
+   judged first, so a pair whose code had moved read `stale (hash_changed)`
+   once and `ok` on the next run over the same tree (BDL-UX #361).
 2. **Surface size — `.beadloom/sync-surface.json`**, committed. It records how
    many pairs and declared docs there were, so a run whose count FELL can say so
    instead of printing a smaller number. Since BDL-083 S2f it also records the

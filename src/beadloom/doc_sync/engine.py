@@ -716,19 +716,16 @@ def check_sync(
             and current_doc_hash != doc_hash_at_last_edit
         )
 
-        if current_code_hash and current_code_hash != stored_code_hash:
-            status = "stale"
-            reason = REASON_HASH_CHANGED
-        if current_doc_hash and current_doc_hash != stored_doc_hash:
-            status = "stale"
-            reason = REASON_HASH_CHANGED
-
-        # Update doc_hash_at_last_edit when doc changes.
+        # Record an observed document edit BEFORE judging, and judge against what was
+        # recorded. Judging first compared the code with the baseline this run was about
+        # to replace, so the pair read stale once and ok on the next run over the same
+        # tree, and the Gate runs sync-check once (BDL-UX #361).
         if doc_edited and current_doc_hash:
             # Doc was edited: record new doc hash and reset code
-            # baseline so future checks measure drift from here. An OBSERVED doc
+            # baseline so checks measure drift from here. An OBSERVED doc
             # edit is evidence, so this baseline stops being the tree's own echo
             # and becomes attested (BDL-UX #175).
+            stored_code_hash = current_code_hash or stored_code_hash
             conn.execute(
                 "UPDATE sync_state SET baseline_source = ? "
                 "WHERE doc_path = ? AND code_path = ?",
@@ -740,12 +737,7 @@ def check_sync(
                 "SET doc_hash_at_last_edit = ?, "
                 "code_hash_at_sync = ? "
                 "WHERE doc_path = ? AND code_path = ?",
-                (
-                    current_doc_hash,
-                    current_code_hash or stored_code_hash,
-                    doc_path,
-                    code_path,
-                ),
+                (current_doc_hash, stored_code_hash, doc_path, code_path),
             )
         elif not doc_hash_at_last_edit and current_doc_hash:
             # Legacy/first run: initialize doc_hash_at_last_edit.
@@ -755,6 +747,13 @@ def check_sync(
                 "WHERE doc_path = ? AND code_path = ?",
                 (current_doc_hash, doc_path, code_path),
             )
+
+        if current_code_hash and current_code_hash != stored_code_hash:
+            status = "stale"
+            reason = REASON_HASH_CHANGED
+        if current_doc_hash and current_doc_hash != stored_doc_hash:
+            status = "stale"
+            reason = REASON_HASH_CHANGED
 
         # Symbol-level drift detection, at the granularity of the file that moved.
         # The node hash answers "did this document's subject move at all"; the
