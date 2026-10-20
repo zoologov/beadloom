@@ -317,7 +317,7 @@ The AMQP sibling of §5: an AMQP contract edge may declare an optional `body` �
 
 **Native body-diff verdict (`amqp_body`).** When **both** sides carry a body, `contracts.Contract.body_breaking_fields` (folded into `missing_references` for AMQP) names the consumer-read fields the producer body breaks: **absent**, **type-incompatible** (scalar / object / array structural type), **required-by-consumer-but-now-optional/removed**, **enum-narrowed**, or **nested/array-broken** — pathing `field` / `parent.child` / `field[]` / `field[].child` → `BREAKING`. Additive producer fields and widened requiredness are benign. Absent a body on either side the AMQP verdict honestly degrades to the both-sides name-presence check (BDL-038 parity — `CONFIRMED`). Beadloom computes the verdict itself; no external schema tool.
 
-**AsyncAPI ingestion (source-only).** `asyncapi.extract_payload_body(document, channel=None)` extracts a message payload JSON-Schema out of an AsyncAPI 2.x/3.x doc into the SAME internal body model (so teams describing messages with AsyncAPI aren't left out). It reads YAML or JSON via the core `yaml.safe_load` (no optional extra); an unparseable / payload-less / remote-`$ref` doc degrades honestly to `None` — never a fabricated body. The internal model stays the minimal JSON-Schema body; AsyncAPI is just a source.
+**AsyncAPI adapter — an unwired building block.** `asyncapi.extract_payload_body(document, channel=None)` extracts a message payload JSON-Schema out of an AsyncAPI 2.x/3.x document into the same internal body model. No code path calls it: nothing under `src/` imports `beadloom.graph.asyncapi`, and its only callers are its two unit test files. The loader reads no AsyncAPI document. A contract that names one with `body_from:` has that key carried into the export unread, so the export holds no `body` and the AMQP verdict for that contract is the name-level fallback. That verdict is `CONFIRMED` even against a consumer body that the same payload, declared inline, makes `BREAKING`. The body diff compares bodies only when both sides declare them inline as `body:`. Wiring the adapter is the work of `beadloom-g79p`. Called directly, the function reads YAML or JSON via the core `yaml.safe_load` (no optional extra), and an unparseable / payload-less / remote-`$ref` document returns `None` — never a fabricated body.
 
 ```python
 # amqp_body.py — strict body model + native diff
@@ -327,7 +327,7 @@ def parse_body(payload: object) -> BodySchema            # tolerant; empty unkno
 def serialize_body(payload_or_schema) -> dict[str, object]  # deterministic sorted body payload
 def breaking_body_descriptors(producer_body, consumer_body) -> list[str]  # sorted broken field paths
 
-# asyncapi.py — source-only ingestion
+# asyncapi.py — unwired building block: no code path calls it
 def extract_payload_body(document: str, channel: str | None = None) -> dict | None
 ```
 
@@ -355,7 +355,7 @@ def extract_payload_body(document: str, channel: str | None = None) -> dict | No
 
 **Delivered in F2 (BDL-038):**
 
-- **AMQP + GraphQL contracts.** AMQP reconciles on full exchange identity (`amqp:<exchange>/<routing>:<mt>`, not just `message_type`); GraphQL reconciles on `graphql:<schema>` with a `BREAKING` check caught before it ships (not a version diff). The GraphQL check has two depths (BDL-060 S2, §5): a **typed** field/type-level verdict (absence + structured type / list / nullability narrowing + arg breaks, subscriptions first-class) when the optional `graphql-core` extra parsed both sides, and a **name-presence** fallback (consumer `references ⊄` producer `exposed`) otherwise. AMQP likewise has two depths (BDL-060 S3, §6): a **strict body-diff** verdict (absence + type-incompatible + required-narrowed + enum-narrowed + nested/array breaks) when both sides declare a `body` JSON-Schema, and a **name-level both-sides presence** fallback otherwise; teams on AsyncAPI ingest the payload schema via the source-only `asyncapi.extract_payload_body` adapter. Native rigor inside the federated landscape — not a GraphQL schema-registry / AsyncAPI-tooling replacement.
+- **AMQP + GraphQL contracts.** AMQP reconciles on full exchange identity (`amqp:<exchange>/<routing>:<mt>`, not just `message_type`); GraphQL reconciles on `graphql:<schema>` with a `BREAKING` check caught before it ships (not a version diff). The GraphQL check has two depths (BDL-060 S2, §5): a **typed** field/type-level verdict (absence + structured type / list / nullability narrowing + arg breaks, subscriptions first-class) when the optional `graphql-core` extra parsed both sides, and a **name-presence** fallback (consumer `references ⊄` producer `exposed`) otherwise. AMQP likewise has two depths (BDL-060 S3, §6): a **strict body-diff** verdict (absence + type-incompatible + required-narrowed + enum-narrowed + nested/array breaks) when both sides declare a `body` JSON-Schema, and a **name-level both-sides presence** fallback otherwise. A body is compared only when it is declared inline as `body:`. The `asyncapi.extract_payload_body` adapter is an unwired building block, and a `body_from:` that points at an AsyncAPI document is carried unread (§6). Native rigor inside the federated landscape — not a GraphQL schema-registry / AsyncAPI-tooling replacement.
 - **Paradigm-agnostic.** Arbitrary node/edge `kind` round-trips through `export`/`federate` without loss or rejection (DDD `domain/service` *and* FSD `page/feature/entity/repository`; the DDD-only DB CHECK was dropped, U1).
 - **Nested landscapes.** A single product-landscape *or* a company-landscape composing several products; contract-less products never cross-pollute verdicts (U5).
 - **`external` / `unmapped` lifecycle.** Present-but-not-ours (native bridges) and present-but-undescribed nodes are honest categories, never silent DRIFT (U4).
@@ -390,8 +390,8 @@ enum-narrowed / nested+array breaks vs additive-benign),
 `tests/unit/graph/amqp_body/test_amqp_body_determinism.py` (sorted byte-stable body serialization),
 `tests/test_amqp_body_federation.py` (body carry + normalize through export → federate, name-level
 fallback when no body), `tests/unit/graph/asyncapi/test_asyncapi_ingest.py` +
-`tests/unit/graph/asyncapi/test_asyncapi_fidelity.py` (AsyncAPI 2.x/3.x payload-schema ingestion
-incl. one-hop `$ref`, honest degradation to `None`), `tests/test_graph_loader.py` (foreign-edge
+`tests/unit/graph/asyncapi/test_asyncapi_fidelity.py` (AsyncAPI 2.x/3.x payload-schema extraction
+incl. one-hop `$ref`, honest degradation to `None` — the adapter's only callers), `tests/test_graph_loader.py` (foreign-edge
 recording, `lifecycle` load/default/invalid, contract-key unification),
 `tests/integration/graph/rules/test_lifecycle_rules.py` (cycle/layer rule lifecycle-awareness),
 `tests/integration/infrastructure/db/test_db.py` (`lifecycle` column + `foreign_edges` migrations +
