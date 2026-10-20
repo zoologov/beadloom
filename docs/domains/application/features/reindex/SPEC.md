@@ -181,12 +181,15 @@ The layout is recorded in the index as `meta.test_layout` (`TestLayout.recorded(
 the roots in force that do not as `absent_roots`, both read from disk by
 `_recorded_layout()`, so a reader names only the roots a project has. `is_test_index_current()`
 compares the same record, so a root folder created or removed forces one test re-index. `IndexedTestFiles.warnings` carries a
-sentence for each unusable part of the `tests:` config block and one for each node's `tests:`
-prefix that covers no indexed test file, and both reindex paths add them to
+sentence for each unusable part of the `tests:` config block, one for each node's `tests:`
+prefix that covers no indexed test file and, since `beadloom-5xrz` (BDL-UX #339), one for
+each test file whose mirror several code roots resolved without the module file singling one
+out (`describe_mirror_ambiguity`), and both reindex paths add them to
 `ReindexResult.warnings`:
 
 ```
 Node 'billing': `tests:` prefix 'tests/e2e' covers no indexed test file, so it binds nothing (a folder is declared with a trailing '/')
+Test file 'backend/tests/unit/digest/test_sections.py' mirrors 2 code paths, one under each of 2 roots: backend/src/application/digest/sections.py and backend/src/digest/sections.py. A mirror binds only where exactly one root holds the module file, so it binds to no node; list it in one node's `tests:` to bind it
 ```
 
 `beadloom reindex` prints the placement counts after the other totals, on both the changed and
@@ -469,7 +472,8 @@ Module `src/beadloom/application/reindex/test_index.py`:
   `test_files` / `test_imports` and every node's `extra["tests"]`; sets
   `meta.test_index_version` and `meta.test_layout`. `IndexedTestFiles.by_placement` counts
   files per placement, with `total` and `unplaced` properties, and `warnings` holds the layout
-  problems and the `tests:` prefixes that bind nothing.
+  problems, the `tests:` prefixes that bind nothing and the test files several mirror roots
+  resolved and none was bound for.
 - `is_test_index_current(project_root, conn) -> bool` -- whether the recorded layout is the
   one the config declares and `test_files` holds exactly the files under the roots and test
   trees on disk, by hash. It is asked only when no code file changed, so a test beside the

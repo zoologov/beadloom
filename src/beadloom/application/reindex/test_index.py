@@ -45,6 +45,7 @@ from beadloom.context_oracle.test_binding import (
     PLACEMENT_UNPLACED,
     BoundTestFile,
     bind_test_file,
+    describe_mirror_ambiguity,
     name_frameworks,
     summarize_tests,
     union_over_descendants,
@@ -318,7 +319,11 @@ def index_test_files(
         by_placement[binding.placement] = by_placement.get(binding.placement, 0) + 1
     return IndexedTestFiles(
         by_placement=by_placement,
-        warnings=(*problems, *_declarations_binding_nothing(overrides, files)),
+        warnings=(
+            *problems,
+            *_declarations_binding_nothing(overrides, files),
+            *(note for binding in bound if (note := describe_mirror_ambiguity(binding))),
+        ),
     )
 
 

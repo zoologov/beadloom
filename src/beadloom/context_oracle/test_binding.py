@@ -121,12 +121,18 @@ _HIGH_COVERAGE_FILES = 3
 
 @dataclass(frozen=True)
 class BoundTestFile:
-    """One test file: its kind folder, the node it binds to and how it was placed."""
+    """One test file: its kind folder, the node it binds to and how it was placed.
+
+    *candidates* are the code paths several roots resolved its mirror to when the
+    module file singled none of them out, so it binds to nothing (BDL-UX #339);
+    empty for every other file.
+    """
 
     path: str
     kind: str | None
     ref_id: str | None
     placement: str
+    candidates: tuple[str, ...] = ()
 
 
 def is_test_file(path: str) -> bool:
@@ -181,8 +187,12 @@ def bind_test_file(
         return BoundTestFile(path, None, None, PLACEMENT_UNPLACED)
     if kind not in MIRRORED_KINDS:
         return BoundTestFile(path, kind, None, PLACEMENT_OTHER_KIND)
-    mirrored = mirrored_code_path(under_kind, code_files=code_files, scan_paths=scan_paths)
-    owner = most_specific_owner(node_sources, mirrored) if mirrored is not None else None
+    resolutions = mirror_resolutions(under_kind, code_files=code_files, scan_paths=scan_paths)
+    mirrored = _choose_resolution(resolutions, code_files)
+    if mirrored is None:
+        competing = resolutions if len(resolutions) > 1 else ()
+        return BoundTestFile(path, kind, None, PLACEMENT_UNOWNED, competing)
+    owner = most_specific_owner(node_sources, mirrored)
     if owner is None:
         return BoundTestFile(path, kind, None, PLACEMENT_UNOWNED)
     return BoundTestFile(path, kind, owner, PLACEMENT_MIRROR)
@@ -249,22 +259,41 @@ def mirrored_code_path(
     ``graph/rules/test_layers.py`` names ``<root>graph/rules/layers.py`` when
     ``<root>graph/rules/`` holds code, and ``<root>graph/rules.py`` when that
     module exists instead. The roots are each scan path and each package directly
-    beneath one; when several roots hold the mirrored folder the deepest wins, and
-    two equally deep roots are a question the path cannot answer.
+    beneath one. One resolving root names its path, as above. When several roots
+    resolve, the module file decides, whatever the roots' depth (BDL-UX #339): the
+    one root whose resolved path exists names it, and with none or several of
+    them the path cannot answer, so ``None`` — :func:`mirror_resolutions` says what
+    competed.
     """
+    resolutions = mirror_resolutions(under_kind, code_files=code_files, scan_paths=scan_paths)
+    return _choose_resolution(resolutions, code_files)
+
+
+def mirror_resolutions(
+    under_kind: str,
+    *,
+    code_files: Collection[str],
+    scan_paths: Iterable[str],
+) -> tuple[str, ...]:
+    """Every code path the path beneath a kind folder names, one per resolving root, sorted."""
     posix = PurePosixPath(under_kind)
     folder = "" if str(posix.parent) == "." else f"{posix.parent}/"
     module = f"{_module_stem(posix.name)}{_PY_SUFFIX}"
     code_dirs = _directories_holding(code_files)
-    found: dict[int, set[str]] = {}
-    for root in _code_roots(scan_paths, code_files):
-        target = _resolve_in_root(root, folder, module, code_files, code_dirs)
-        if target is not None:
-            found.setdefault(len(root), set()).add(target)
-    if not found:
-        return None
-    deepest = found[max(found)]
-    return next(iter(deepest)) if len(deepest) == 1 else None
+    found = {
+        target
+        for root in _code_roots(scan_paths, code_files)
+        if (target := _resolve_in_root(root, folder, module, code_files, code_dirs)) is not None
+    }
+    return tuple(sorted(found))
+
+
+def _choose_resolution(resolutions: tuple[str, ...], code_files: Collection[str]) -> str | None:
+    """The one resolution, else the one whose module file exists, else ``None``."""
+    if len(resolutions) == 1:
+        return resolutions[0]
+    existing = [resolution for resolution in resolutions if resolution in code_files]
+    return existing[0] if len(existing) == 1 else None
 
 
 def _resolve_in_root(
@@ -423,6 +452,29 @@ def describe_unplaced(
         f"{unplaced} of {sum(counts.values())} test file(s) are unplaced "
         f"({where}) and bind to no node"
     )
+
+
+def describe_mirror_ambiguity(bound: BoundTestFile) -> str | None:
+    """The reindex's sentence for a file several roots resolved and none bound, else ``None``.
+
+    It names the file, every code path its mirror resolved to, the rule that left it
+    unbound and the declaration that binds it (BDL-UX #339: the deeper root won and
+    nothing said a second one had resolved).
+    """
+    if not bound.candidates:
+        return None
+    count = len(bound.candidates)
+    return (
+        f"Test file '{bound.path}' mirrors {count} code paths, one under each of {count} "
+        f"roots: {_all_of(list(bound.candidates))}. A mirror binds only where exactly one "
+        "root holds the module file, so it binds to no node; list it in one node's "
+        "`tests:` to bind it"
+    )
+
+
+def _all_of(items: list[str]) -> str:
+    """``a``, ``a and b``, ``a, b and c``."""
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
 
 
 def _either(items: list[str]) -> str:

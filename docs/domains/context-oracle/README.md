@@ -539,6 +539,7 @@ class BoundTestFile:
     kind: str | None        # unit | integration | acceptance | self_check | None
     ref_id: str | None
     placement: str          # mirror | beside_code | override | named | imported | unowned | unplaced | other_kind
+    candidates: tuple[str, ...] = ()  # the paths several roots resolved, when none was bound
 ```
 
 ```python
@@ -572,8 +573,12 @@ def tree_mirrored_code_path(
 ```
 
 `mirrored_code_path` is the code path a path beneath a kind folder names. The roots are each
-scan path and each package directly beneath one. The deepest resolving root wins, and a tie
-between equally deep roots resolves to `None`. `tree_mirrored_code_path` (BDL-074 G2b) is the
+scan path and each package directly beneath one, and `mirror_resolutions` lists the path each
+resolving root names. One resolving root names its path. Of several, the one whose module file
+exists names it, whatever its depth, and with the module file under none or several of them the
+answer is `None` (BDL-UX #339, `beadloom-5xrz`). `bind_test_file` then records the file
+`unowned` with every competing path in `candidates`, and `describe_mirror_ambiguity` is the
+sentence the reindex warns with. `tree_mirrored_code_path` (BDL-074 G2b) is the
 code path a file below a build tool's test tree names in *code_root*, with the language's test
 affix taken off the name and a SwiftPM test target `<Target>Tests` read as `<Target>`; `None`
 when the mirrored folder holds no code.
