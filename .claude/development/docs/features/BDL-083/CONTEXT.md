@@ -67,6 +67,7 @@ commits `[BDL-083] <type>: <description>`; one PR per slice; merge on green CI.
 | 2026-10-19 | The pipeline files the room census reads are declared in `config.yml` under `rooms.pipelines` (`github`, `gitlab`); unset reads every file present; S2a's GitHub-first ordering withdrawn; this repository declares `[github]` | Owner's ruling 2026-10-19 on S2a; D6 amended |
 | 2026-10-19 | #356 measured on this repository (all six claims hold) and taken into this epic: (a), (e), (g) as S2h — Cursor reads the composed core, project layer, overlay and commands; `config-check` names a missing layer; portable MCP command; absolute plan path — (b) kept for S3's placement as a rule to agree first; (c), (d), (f) filed outside as features | Owner's decision 2026-10-19; D13; the PRD's non-goal |
 | 2026-10-20 | `doctor` exits 1 on any `ERROR` row (S2e's generalisation accepted); D13 amended: `.beadloom/flow/claude/CLAUDE.md` is the one project layer reaching both tools' composed core, `.beadloom/flow/cursor/` Cursor alone; S2c's `project_name:` calls accepted (key, manifest second, undeclared name kept as not compared, directory for a first composition only) and `init`/`prime` writing and reading the key filed outside the epic | Owner's rulings 2026-10-20 on S2R Minor 2, S2h and S2c |
+| 2026-10-20 | The owner accepted all 17 S3 rulings as recommended: #198, #178, #187, #168, #73 Won't fix with their reasons; #160 the five AsyncAPI claims downgraded to an unwired building block (`beadloom-g79p` stays deferred); #219 closed on (b) as shipped (`tm76` outside the epic); #223 a dated cut-off as a declared stand-down; #208 the two docstrings fixed, the class Won't fix; #206 the feature SPECs read after `y3qu` and `6nk6`; #293 closed on 21 clean days; #154/#155 archived as research; #353 closed on the Darwin evidence, the Windows half to be asked of the adopter's teammate; #297 `6rfz` kept outside; #217 option (b); #323 form A, its rule agreed before code; 22 reused beads re-parented under `beadloom-ba9w`. The S4–S7 sections approved as drafted; S5–S7 beads stay deferred until their slice starts | Owner's ruling 2026-10-20 («согласен с рекомендациями, поехали дальше») |
 | 2026-10-18 | Rooms from `.github/workflows` and `.gitlab-ci.yml`; distributions by `**/pyproject.toml` under `scan_paths`; the room's environment and hint from the found distribution; `config-check` by the declared project name | D6, D7 |
 
 ## Related Files
@@ -81,6 +82,6 @@ and `archive/BDL-UX-Issues-closed.md`, `.claude/development/BDL-UX-Issues/` (the
 
 ## Current Phase
 
-- **Phase:** Development — S1 merged into `main` as `ab174d34` on 2026-10-19 (PR #106); S2 merged as `41245dc7` on 2026-10-20 (PR #107); S3 merged as `68e8aa8d` on 2026-10-20 (PR #108); the owner's rulings and the S4–S7 approval pending
+- **Phase:** Development — S1 merged into `main` as `ab174d34` on 2026-10-19 (PR #106); S2 merged as `41245dc7` on 2026-10-20 (PR #107); S3 merged as `68e8aa8d` on 2026-10-20 (PR #108); the rulings given and S4–S7 approved 2026-10-20; S4 running on `features/BDL-083-S4`
 - **Current bead:** see ACTIVE.md
 - **Blockers:** none
