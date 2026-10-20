@@ -54,6 +54,7 @@
 
 | No | Date | Severity | What | Bead |
 |---|---|---|---|---|
+| 366 | 2026-10-20 | medium | a file under a declared test root is honoured as a test for binding and read as code for freshness when the root lies inside the sources: the site scaffold's 33 e2e specs (54 files) pair with `services/vitepress-site.md`, so a browser-test edit marks the site's document stale; and a node whose only files are tests would read the false reason `files_owned_by_nested_nodes` (the hand-back of entry 349, ruled by the owner 2026-10-20: the same rule, the specs leave the pair surface 847 -> 814) | `beadloom-ba9w.30` |
 | 365 | 2026-10-20 | medium | a contract's unknown key (`body_from`) is indexed and exported without a word, so a producer that points at an AsyncAPI document federates `CONFIRMED` over a body nobody read | `beadloom-xvjf` |
 | 364 | 2026-10-20 | low | `init --mode import` names the domains it imports after the document file (`readme`, `readme-domain`) instead of the directory the document describes | `beadloom-ix7o` |
 | 363 | 2026-10-20 | medium | `init --bootstrap` exits 0 while it prints that `ci` will fail its lint step on the graph it leaves | `beadloom-dw74` |
@@ -162,6 +163,17 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+366. [2026-10-20] [MEDIUM] a file under a declared test root is honoured as a test for binding and read as code for freshness when the root lies inside the sources, so the site scaffold's e2e specs pair with the site's document; and a node whose only files are tests would read a false reason
+
+    **Severity:** medium (the project's own repository carries a false-stale source: a browser-test edit marks `services/vitepress-site.md` stale, and the fix of the 13 red layout assertions edits exactly those files)
+    **Command:** `beadloom reindex`, `beadloom sync-check`, `beadloom sync-update --pair`
+    **Context:** found 2026-10-20 on the S4 code (`features/BDL-083` at `49f6cac2`) in the hand-back of entry 349 (`beadloom-fvi6`): `config.yml` declares `src/beadloom/site_scaffold/e2e` a test root, and the 33 Playwright specs there (54 files with their helpers) form pairs with `services/vitepress-site.md` because the 349 rule reached tests outside every recorded root and left a root declared inside a source as a guard that passes by design.
+    **Issue:** the test-root declaration is honoured for binding and ignored for freshness: an edit of a spec under the declared root reads `[stale] vitepress-site ... (hash_changed)` although the document describes the viewer, not its tests. A second gap named by the same hand-back: a node whose only files are tests reads the reason `files_owned_by_nested_nodes`, which is false; not measured on any project.
+    **Expected:** a file under a declared test root is a test wherever the root lies: it pairs with no document and is no untracked file of its node, the test binding still holds it; on this repository the declared surface goes 847 to 814 with the non-blocking SHRANK notice and `sync-check` stays rc 0; a node whose only files are tests reads a reason of its own or no row.
+    **Workaround:** re-attest the site's document after every spec edit with `sync-update vitepress-site --yes`.
+    **Bead:** `beadloom-ba9w.30` (filed by the coordinator on 2026-10-20; the rule ruled by the owner the same day, wave 8 of S4 after `beadloom-su66`)
+    **measured_on:** 2026-10-20 9.0.0 (the S4 code at `49f6cac2`)
 
 365. [2026-10-20] [MEDIUM] a contract's unknown key (`body_from`) is indexed and exported without a word, so a producer that points at an AsyncAPI document federates `CONFIRMED` over a body nobody read
 
