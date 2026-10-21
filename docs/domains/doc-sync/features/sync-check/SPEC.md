@@ -75,7 +75,8 @@ source directory, which catches one added since the last reindex, and since K2
 also every code file `file_index` holds that the node owns, at any depth and in
 every language the reindex reads, so a `.vue` or `.js` file that loses its pair
 is named. The doc-coverage check (`missing_modules`) still reads only the `*.py`
-stems directly in the source directory. `mark_synced` (and
+stems directly in the source directory. Both read only the files the directory's node, or
+a part of it, owns (BDL-UX #347, below). `mark_synced` (and
 `mark_synced_by_ref`) re-baselines a pair once its doc is brought up to date.
 `check_sync_since` compares against a git ref for diff-based checks.
 
@@ -97,6 +98,33 @@ so the domain-and-feature pair (`domain=graph` beside `feature=import-resolver`)
 pair. On the fixture the module now pairs with `backend/fh-auth.md` alone and `sync-check`
 exits 0. On this repository the 4 claimed files (the `docs-audit` helpers in `doc-sync`'s
 source) already paired with `docs-audit` alone, so the pair set is unchanged.
+
+### A file with its own node is not the directory's (BDL-UX #347)
+
+The coverage backstop reads the `*.py` directly in a node's source directory from the disk,
+and until `beadloom-su66` it counted each one for the directory's node whoever owned it.
+Measured on 2026-10-21 over a copy of the monorepo fixture: a node `fh-auth` whose `source:`
+is `backend/src/file_history/auth.py`, `part_of` the backend service, made both pairs of
+`file-history` `stale (untracked: auth.py)` and `sync-check` exit 2, with the file annotated
+`component=fh-auth` and without it. The annotation half of the entry, a file another node
+claims by annotation, is #342's.
+
+A file's owner is the rule of `infrastructure.file_owner`: the one node an annotation claims
+it for, else the node with the most specific source. A directory node's checks read a file
+only when its owner is the node or a node `part_of` it, since a part's files are its
+container's to cover, credited by the part's pairs. A file outside that scope is not the
+directory's untracked file (`check_source_coverage`) and not its missing module
+(`check_doc_coverage`), because its own node's document covers it. The second reader is
+named because fixing the first alone turned the same file into `missing_modules: auth` on
+`file-history`.
+
+The `untracked_files` details name each file's owner, grouped by owner. The owner is the
+row's node or a part of it, and a part with no pair of its own is the case where the two
+differ: were `fh-auth` `part_of` `file-history` with no document, the row would read
+`auth.py (owned by fh-auth); stray.py (owned by file-history)`. On the
+fixture `sync-check` now exits 0 over the same 20 pairs, and only the two `file-history`
+rows change, `stale` to `ok`. On this repository no row changes, because no pair read
+`untracked_files` or `missing_modules` before the change.
 
 ### A test file beside the code pairs with no document (BDL-UX #349)
 

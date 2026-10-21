@@ -49,7 +49,10 @@ def test_the_remedy_names_a_reindex_first_for_a_file_the_index_has_not_read(
     assert rows
     for row in rows:
         remedy = content_remedy(row)
-        assert remedy.startswith(f"pair gamma.py with {project.DOC_PATH}: {REINDEX_FIRST}")
+        # The details name the file's owner since BDL-UX #347 (``beadloom-su66``).
+        assert remedy.startswith(
+            f"pair gamma.py (owned by {project.REF_ID}) with {project.DOC_PATH}: {REINDEX_FIRST}"
+        )
         assert "the index has not read gamma.py" in remedy
         assert remedy.index(REINDEX_FIRST) < remedy.index("annotate each file")
 

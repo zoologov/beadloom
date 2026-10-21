@@ -32,8 +32,10 @@ scenarios("../../../doc-sync/sync-check/an_untracked_file_the_index_has_not_read
 DIGEST = "digest"
 MODULE = "backend/src/digest/render.py"
 REINDEX_FIRST = "run `beadloom reindex --full` first"
+#: The details of the module's untracked_files rows: its name and its owner (BDL-UX #347).
+DETAILS = f"render.py (owned by {DIGEST})"
 #: The words every untracked_files remedy opens with, for this module.
-_REMEDY_OPENS = "pair render.py with"
+_REMEDY_OPENS = f"pair {DETAILS} with"
 
 
 def _cli(root: Path, *args: str) -> Any:
@@ -80,9 +82,7 @@ def _untracked(world: dict[str, Any]) -> None:
     report = json.loads(_cli(root, "sync-check", "--json").stdout)
     rows = [p for p in report["pairs"] if p["ref_id"] == DIGEST and p["status"] == "stale"]
     assert rows
-    assert {(row["reason"], row.get("details")) for row in rows} == {
-        ("untracked_files", "render.py")
-    }
+    assert {(row["reason"], row.get("details")) for row in rows} == {("untracked_files", DETAILS)}
 
 
 @then("the report tells the reader to run beadloom reindex --full before anything else")
