@@ -354,6 +354,12 @@ tracker=None)` runs, in order:
     itself applies since BDL-083 S2e. A project root below the git root is such a row (BDL-UX
     #325), so the step, `beadloom ci` and the pre-push hook exit 1 in that layout. On this
     repository the step reads 15 checks; S2f added `index_separator` and S2e `git_root`.
+    Its source-coverage check judges the files the sync-check step read, carried on
+    `GateStep.source_reads`, because both steps read one index and one tree. Before
+    `beadloom-j93v` each step walked the scan paths for itself. Measured on 2026-10-22 with
+    `ci --no-reindex` over a synthetic tree of 50,402 files, most under a `node_modules`
+    folder, the run went from 3.57 s to 2.33-2.35 s. A sync-check step that raised carries
+    nothing, and the doctor step then walks for itself.
 12. **federate** — `federate --fail-on` when hub exports are supplied.
 
 The **docs-audit** step (BDL-057 Layer 1) reuses
@@ -697,7 +703,8 @@ re-exported from `gate.py` so no caller's import path changed:
 
 - `GateStep` — one step: `name`, `passed`, `skipped`, `findings`, `summary`,
   `not_verified`, `error` (the exception a step raised, as `<class>: <message>`, or `None`),
-  and the `status` property (`PASS` / `WARN` / `FAIL` / `SKIP` / `ERROR`). `ERROR` is read
+  `pairs_excused` and `source_reads` (what the sync-check step measured and read, carried to
+  the steps after it), and the `status` property (`PASS` / `WARN` / `FAIL` / `SKIP` / `ERROR`). `ERROR` is read
   first, so a step that raised is not described by a flag it set before raising.
 - `gate_step_line(step) -> str` — the step's own report line, `[STATUS] name: summary`.
   `_format_gate_rich` renders it and `beadloom init` quotes it, so the line `init`

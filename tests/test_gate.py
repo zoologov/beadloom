@@ -278,7 +278,9 @@ class TestRunCiGate:
         import beadloom.application.gate as gate_mod
         from beadloom.application.doctor import Check, Severity
 
-        def _fake_run_checks(conn: object, *, project_root: object = None) -> list[Check]:
+        def _fake_run_checks(
+            conn: object, *, project_root: object = None, source_reads: object = None
+        ) -> list[Check]:
             return [Check("graph_integrity", Severity.ERROR, "broken edge: a -> missing")]
 
         monkeypatch.setattr(gate_mod, "_run_doctor_checks", _fake_run_checks)

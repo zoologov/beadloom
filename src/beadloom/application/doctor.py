@@ -14,7 +14,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
+
+    from beadloom.doc_sync.source_reach import SourceRead
 
 from beadloom.infrastructure.file_owner import FileClaim, read_file_claims
 from beadloom.infrastructure.git_root import nested_root
@@ -393,12 +396,15 @@ def _claim_sentence(claim: FileClaim) -> str | None:
     )
 
 
-def _check_source_coverage(conn: sqlite3.Connection) -> list[Check]:
+def _check_source_coverage(
+    conn: sqlite3.Connection, reads: Sequence[SourceRead] | None = None
+) -> list[Check]:
     """Check for nodes with untracked source files.
 
     Uses :func:`beadloom.doc_sync.engine.check_source_coverage` to detect
     files under a node's source directory, every file the index would read
-    there, that are not tracked in sync_state or code_symbols.
+    there, that are not tracked in sync_state or code_symbols. *reads* are the
+    files a sync-check of the same run already read (``beadloom-j93v``).
     """
     from pathlib import Path
 
@@ -418,7 +424,7 @@ def _check_source_coverage(conn: sqlite3.Connection) -> list[Check]:
         ]
 
     try:
-        gaps = check_source_coverage(conn, project_root)
+        gaps = check_source_coverage(conn, project_root, reads=reads)
     except Exception:
         return [
             Check(
@@ -815,8 +821,13 @@ def run_checks(
     conn: sqlite3.Connection,
     *,
     project_root: Path | None = None,
+    source_reads: Sequence[SourceRead] | None = None,
 ) -> list[Check]:
-    """Run all validation checks and return results."""
+    """Run all validation checks and return results.
+
+    *source_reads* are what a sync-check of the same run read, which the source-coverage
+    check judges instead of walking the scan paths again; ``None`` walks them.
+    """
     results: list[Check] = []
     results.extend(_check_empty_summaries(conn))
     results.extend(_check_unlinked_docs(conn))
@@ -826,7 +837,7 @@ def run_checks(
     results.extend(_check_stale_sync(conn))
     results.extend(_check_index_separator(conn))
     results.extend(_check_file_owner(conn))
-    results.extend(_check_source_coverage(conn))
+    results.extend(_check_source_coverage(conn, source_reads))
     if project_root is not None:
         results.extend(_check_git_root(project_root))
         results.extend(_check_agent_instructions(project_root))

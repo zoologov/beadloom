@@ -171,8 +171,15 @@ def handle_sync_check(
     ref_id: str | None = None,
     project_root: Path | None = None,
 ) -> list[dict[str, str]]:
-    """Check sync status, optionally for a specific ref_id."""
+    """Check sync status, optionally for a specific ref_id.
+
+    Each row carries the keys ``sync-check --json`` gives its pair, through the same
+    :func:`~beadloom.doc_sync.sync_rows.public_row`: the engine's internal ``untracked``
+    and ``unread`` keys stay behind, since the keys a tool returns are public
+    (``beadloom-j93v``).
+    """
     from beadloom.application.doc_shape import section_requirements
+    from beadloom.doc_sync.sync_rows import public_row
 
     results = check_sync(
         conn,
@@ -181,9 +188,7 @@ def handle_sync_check(
             section_requirements(project_root) if project_root is not None else None
         ),
     )
-    if ref_id:
-        results = [r for r in results if r["ref_id"] == ref_id]
-    return results
+    return [public_row(r) for r in results if not ref_id or r["ref_id"] == ref_id]
 
 
 def handle_get_status(

@@ -74,6 +74,7 @@ if TYPE_CHECKING:
     from beadloom.doc_sync.audit import AuditFinding, AuditResult
     from beadloom.doc_sync.declarations import Refusal
     from beadloom.doc_sync.doc_quality import QualityFinding
+    from beadloom.doc_sync.source_reach import SourceRead
 
 
 #: Re-exported so the move that lifted the step shape into
@@ -106,7 +107,10 @@ OWNERSHIP_REPORT = "ownership report"
 
 
 def _run_doctor_checks(
-    conn: sqlite3.Connection, *, project_root: Path | None = None
+    conn: sqlite3.Connection,
+    *,
+    project_root: Path | None = None,
+    source_reads: Sequence[SourceRead] | None = None,
 ) -> list[Check]:
     """Indirection over :func:`beadloom.application.doctor.run_checks`.
 
@@ -116,7 +120,7 @@ def _run_doctor_checks(
     """
     from beadloom.application.doctor import run_checks
 
-    return run_checks(conn, project_root=project_root)
+    return run_checks(conn, project_root=project_root, source_reads=source_reads)
 
 
 def _run_audit(project_root: Path, conn: sqlite3.Connection) -> AuditResult:
@@ -282,7 +286,13 @@ def run_ci_gate(
     )
     steps.append(run_bounded("scope-check", lambda: _step_scope_check(project_root)))
     steps.append(run_bounded("config-check", lambda: _step_config_check(project_root)))
-    steps.append(run_bounded("doctor", lambda: _step_doctor(project_root)))
+    # The doctor step judges the files the sync-check step read: the index and the tree
+    # are the ones that step read, so a second walk would read the same files again.
+    steps.append(
+        run_bounded(
+            "doctor", lambda: _step_doctor(project_root, source_reads=sync.source_reads)
+        )
+    )
     if hub_exports:
         steps.append(
             run_bounded(
@@ -408,7 +418,7 @@ def lint_step(project_root: Path) -> GateStep:
 def _step_sync_check(project_root: Path) -> GateStep:
     """``sync-check`` — doc<->code freshness; stale pairs fail the gate."""
     from beadloom.application.doc_shape import section_requirements
-    from beadloom.doc_sync.engine import check_sync
+    from beadloom.doc_sync.engine import run_sync_check
     from beadloom.infrastructure.db import connection
 
     db_path = project_root / ".beadloom" / "beadloom.db"
@@ -427,12 +437,13 @@ def _step_sync_check(project_root: Path) -> GateStep:
             summary="database missing",
         )
     with connection(db_path) as conn:
-        results = check_sync(
+        run = run_sync_check(
             conn,
             project_root=project_root,
             section_requirements=section_requirements(project_root),
         )
         declared_docs = count_declared_docs(conn)
+    results = run.rows
 
     pairs = [r for r in results if r.get("code_path")]
     blocking = [r for r in results if r.get("status") in BLOCKING_STATUSES]
@@ -458,6 +469,7 @@ def _step_sync_check(project_root: Path) -> GateStep:
         findings=findings,
         summary=_sync_summary(results, unverified, surface),
         pairs_excused=sum(1 for r in results if r.get("status") == STATUS_EXEMPT),
+        source_reads=run.reads,
     )
 
 
@@ -1070,8 +1082,13 @@ def _step_config_check(project_root: Path) -> GateStep:
     return GateStep("config-check", passed=passed, findings=findings, summary=summary)
 
 
-def _step_doctor(project_root: Path) -> GateStep:
+def _step_doctor(
+    project_root: Path, *, source_reads: Sequence[SourceRead] | None = None
+) -> GateStep:
     """``doctor`` — graph/data integrity. Only ERROR-severity checks fail the gate.
+
+    *source_reads* are what this run's sync-check step read, which the source-coverage
+    check judges instead of walking the scan paths again; ``None`` walks them.
 
     Reuses :func:`beadloom.application.doctor.run_checks` (the exact path
     ``beadloom doctor`` calls — no reimplementation). WARNING/INFO/OK checks are
@@ -1094,7 +1111,9 @@ def _step_doctor(project_root: Path) -> GateStep:
             summary="database missing",
         )
     with connection(db_path) as conn:
-        checks = _run_doctor_checks(conn, project_root=project_root)
+        checks = _run_doctor_checks(
+            conn, project_root=project_root, source_reads=source_reads
+        )
 
     errors = [c for c in checks if c.severity is Severity.ERROR]
     findings = [_doctor_finding(c) for c in errors]

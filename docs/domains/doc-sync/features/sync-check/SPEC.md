@@ -208,6 +208,50 @@ rc 0 over 24 rows. A test committed beside the metric model with no reindex read
 On this repository no row read `untracked_files` before or after, and the run reads 592
 files under 55 sources. The two modules the change adds give four pairs, 805 rows to 809.
 
+### One run reads once, and publishes its rows in one shape (`beadloom-j93v`)
+
+The pbi2 review of `beadloom-m9b6` found three things about how a run reports what it read.
+All three were measured on 2026-10-22 at `a5a81ed8` over a node with two pairs and a
+TypeScript file written under its source with no reindex.
+
+The population was a second walk. `check_sync` read the files under each source once for
+the verdict, and `untracked_reach` read them again for the closing line, so one `sync-check`
+walked the scan paths twice and `beadloom ci` walked them once in its sync-check step and once
+more in its doctor step. `run_sync_check` now returns the run as a `SyncRun`, its rows and the
+`SourceRead`s its untracked-file check judged, and the closing line, `summary.untracked_check`
+and the Gate's doctor step read those. One `sync-check` walks once, and so does one
+`beadloom ci` across both steps; `beadloom doctor` on its own walks once, as before. Over a
+synthetic tree of 50,402 files, most under a `node_modules` folder, one walk took 1.24-1.26 s:
+`sync-check` went from 2.87 s to 1.60-1.63 s and `ci --no-reindex` from 3.57 s to
+2.33-2.35 s. On this repository the walk reads 592 files in 0.037 s, and `sync-check` read
+1.72-1.78 s before and 1.65-1.69 s after, which is inside the run-to-run spread.
+
+The MCP `sync_check` tool returned the engine's rows unchanged. Its rows carried `untracked`
+and `unread`, the engine's channels to the remedy, beside the seven keys `sync-check --json`
+gives a pair. Both surfaces now publish a row through one key selection,
+`doc_sync.sync_rows.public_row`: `status`, `ref_id`, `doc_path`, `code_path`, `reason` and
+`baseline`, then `details` on a row that has any, with `baseline` left out under `--since`.
+Neither internal key was in a released version.
+
+The human output printed what was read on every pair, after the `untracked:` label:
+
+```
+  [stale] widgets: widgets.md <-> src/widgets/alpha.py (untracked: panel.ts (owned by widgets); read 3 file(s) under src/widgets/, 20 extension(s), depth unlimited)
+  [stale] widgets: widgets.md <-> src/widgets/beta.py (untracked: panel.ts (owned by widgets); read 3 file(s) under src/widgets/, 20 extension(s), depth unlimited)
+```
+
+The label covered a sentence about the files read, as though they were the files untracked.
+The pair lines now carry the files alone, and the sentence prints once per node, after the
+node's last `untracked_files` pair:
+
+```
+  [stale] widgets: widgets.md <-> src/widgets/alpha.py (untracked: panel.ts (owned by widgets))
+  [stale] widgets: widgets.md <-> src/widgets/beta.py (untracked: panel.ts (owned by widgets))
+    widgets: the untracked check read 3 file(s) under src/widgets/, 20 extension(s), depth unlimited
+```
+
+The `--json` details keep the sentence, because a JSON row is read on its own.
+
 ### The six verdicts — unverifiable is not clean
 
 `ok` and `stale` are outcomes of a comparison that HAPPENED. `missing` and
@@ -542,9 +586,10 @@ disk, so a file added since the last reindex is untracked before any reindex has
 such a file the remedy names `beadloom reindex --full` as its first outcome, because a
 reindex pairs a file under the node's source. The annotation and the marker follow, for
 a file still untracked after it (BDL-UX #348, `beadloom-js85`). The files the index has
-not read ride the row as `unread` for the remedy only: `sync-check --json` names its
-keys, and its shape does not move. The files themselves ride it as `untracked`, so the
-remedy names them without the details' closing clause on what was read (BDL-UX #375).
+not read ride the row as `unread` for the remedy only. The files themselves ride it as
+`untracked`, so the remedy names them without the details' closing clause on what was read
+(BDL-UX #375). No surface publishes either key: `sync-check --json` and the MCP `sync_check`
+tool publish a row through `sync_rows.public_row` (`beadloom-j93v`).
 
 Clearing a reason can reveal the next one. A pair stale on `hash_changed` whose
 document also lacks a module reads `missing_modules` once it is attested, because

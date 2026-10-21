@@ -123,7 +123,7 @@ the row is advisory.
 
 #### 9. `_check_source_coverage`
 
-Checks for nodes with untracked source files. Uses `check_source_coverage()` from `doc_sync.engine` to detect files under a node's source directory that are not tracked in `sync_state` or `code_symbols`: every file the index would read there, in every extension it reads and at any depth (BDL-UX #375). Derives `project_root` from the database file path via `PRAGMA database_list`.
+Checks for nodes with untracked source files. Uses `check_source_coverage()` from `doc_sync.engine` to detect files under a node's source directory that are not tracked in `sync_state` or `code_symbols`: every file the index would read there, in every extension it reads and at any depth (BDL-UX #375). Handed the reads of a sync-check of the same run, it judges those and walks nothing (`beadloom-j93v`). Derives `project_root` from the database file path via `PRAGMA database_list`.
 
 - **On error determining project root**: Returns `[Check("source_coverage", Severity.OK, "Could not determine project root — skipping source coverage check.")]`
 - **On check failure**: Returns `[Check("source_coverage", Severity.OK, "Source coverage check failed — skipping.")]`
@@ -224,10 +224,11 @@ def run_checks(
     conn: sqlite3.Connection,
     *,
     project_root: Path | None = None,
+    source_reads: Sequence[SourceRead] | None = None,
 ) -> list[Check]
 ```
 
-Run all validation checks against the database and return the combined list of `Check` results. The connection must point to a populated beadloom database (i.e., after `beadloom reindex` has been run). When `project_root` is provided, the agent instructions freshness check (check 8) is also executed.
+Run all validation checks against the database and return the combined list of `Check` results. The connection must point to a populated beadloom database (i.e., after `beadloom reindex` has been run). When `project_root` is provided, the agent instructions freshness check (check 8) is also executed. `source_reads` are what a sync-check of the same run read (`doc_sync.sync_rows.SyncRun.reads`), which `_check_source_coverage` judges instead of walking the scan paths again; the Gate's doctor step passes its sync-check step's, and `beadloom doctor` passes none and walks once (`beadloom-j93v`).
 
 ```python
 def doctor_summary(checks: list[Check]) -> str

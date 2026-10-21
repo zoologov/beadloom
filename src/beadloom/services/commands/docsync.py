@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from beadloom.application.active_table import ReconcileResult, StagingDecision
     from beadloom.doc_sync.engine import Attestation
     from beadloom.doc_sync.source_reach import UntrackedReach
+    from beadloom.doc_sync.sync_rows import SyncRun
 
 from beadloom.doc_sync.doc_shape import STATUS_INCOMPLETE
 from beadloom.doc_sync.engine import (
@@ -122,13 +123,13 @@ def sync_check(
         STATUS_UNVERIFIED,
         _validate_git_ref,
         check_reference_drift,
-        check_sync,
         check_sync_since,
         find_unchecked_doc_nodes,
-        untracked_reach,
+        run_sync_check,
     )
     from beadloom.doc_sync.git_baseline import staged_paths
     from beadloom.doc_sync.surface_ledger import compare_surface, read_ledger, write_ledger
+    from beadloom.doc_sync.sync_rows import public_row
     from beadloom.infrastructure.db import open_db
     from beadloom.infrastructure.doc_roots import resolve_docs_dir
 
@@ -156,20 +157,22 @@ def sync_check(
         references: list[dict[str, Any]] = []
         unchecked: list[dict[str, str]] = []
         # `--since` runs no untracked-file check, so it states no reach.
-        reach = None
+        run: SyncRun | None = None
     else:
-        results = check_sync(
+        run = run_sync_check(
             conn,
             project_root=project_root,
             section_requirements=section_requirements(project_root),
         )
+        results = run.rows
         references = check_reference_drift(conn, project_root)
         # Nodes that declare a doc but contribute no pair. Naming them is what
         # stops a green verdict from reading as "checked" (BDL-UX #146);
         # advisory, so the exit code is unaffected.
         unchecked = find_unchecked_doc_nodes(conn)
-        # What the untracked-file check read, stated beside the verdict (BDL-UX #375).
-        reach = untracked_reach(conn, project_root)
+    # What the untracked-file check read, stated beside the verdict (BDL-UX #375), from the
+    # reads the verdict was taken from: one run walks the scan paths once (`beadloom-j93v`).
+    reach = run.reach if run is not None else None
     declared_docs = count_declared_docs(conn)
     conn.close()
 
@@ -242,22 +245,11 @@ def sync_check(
             )
         data: dict[str, Any] = {
             "summary": summary,
-            "pairs": [
-                {
-                    "status": r["status"],
-                    "ref_id": r["ref_id"],
-                    "doc_path": r["doc_path"],
-                    "code_path": r["code_path"],
-                    "reason": r.get("reason", "ok"),
-                    # WHICH baseline produced this verdict — a green result must
-                    # say what it was green against (BDL-UX #175). Only in the
-                    # stored-baseline mode: `--since` is a ref-relative view
-                    # whose JSON shape is a fixed contract.
-                    **({} if since_ref is not None else {"baseline": r.get("baseline", "index")}),
-                    **({"details": r["details"]} if r.get("details") else {}),
-                }
-                for r in results
-            ],
+            # The one key selection the MCP `sync_check` tool publishes its rows through
+            # too. `baseline` says WHICH baseline produced the verdict (BDL-UX #175), and
+            # only in the stored-baseline mode: `--since` is a ref-relative view whose JSON
+            # shape is a fixed contract.
+            "pairs": [public_row(r, with_baseline=since_ref is None) for r in results],
         }
         # Reference-doc surface drift (BDL-057 Layer 2) is additive and only
         # applies to the stored-baseline mode — `--since` is a ref-relative
@@ -328,7 +320,8 @@ def sync_check(
         if not results and not references and not unchecked:
             click.echo(instrument.measured("No sync pairs found."))
         else:
-            for r in results:
+            read_lines = _read_lines(results, run)
+            for index, r in enumerate(results):
                 marker = _STATUS_MARKER.get(str(r["status"]), "[ok]")
                 reason = r.get("reason", "ok")
                 details = r.get("details", "")
@@ -349,8 +342,10 @@ def sync_check(
                         f"(not checked: {_unverified_why(str(reason), str(details))})"
                     )
                 elif reason == REASON_UNTRACKED_FILES and details:
+                    # The files alone: what the check read is stated once per node below.
                     click.echo(
-                        f"  {marker} {r['ref_id']}: {_pair_label(r)} (untracked: {details})"
+                        f"  {marker} {r['ref_id']}: {_pair_label(r)} "
+                        f"(untracked: {r.get('untracked', details)})"
                     )
                 elif reason == REASON_MISSING_MODULES and details:
                     click.echo(
@@ -380,6 +375,8 @@ def sync_check(
                     )
                 else:
                     click.echo(f"  {marker} {r['ref_id']}: {r['doc_path']} <-> {r['code_path']}")
+                if index in read_lines:
+                    click.echo(read_lines[index])
 
             for r in references:
                 marker = "[warn]" if r["status"] == "surface_drift" else "[ok]"
@@ -407,6 +404,28 @@ def sync_check(
 
 #: The verdicts the closing line counts, in the order ``--json``'s summary names them.
 _POPULATION_STATUSES = ("ok", "stale", "missing", "unverified", "exempt", "incomplete")
+
+
+def _read_lines(results: list[dict[str, Any]], run: SyncRun | None) -> dict[int, str]:
+    """What the untracked-file check read for each node with an ``untracked_files`` row.
+
+    Keyed by the index of the node's last such row, so the line prints once per node, after
+    its pairs, rather than on every pair after the ``untracked:`` label, where it read as
+    though the files read were the files untracked (the pbi2 verdict on #375, Nitpick 4).
+    """
+    if run is None:
+        return {}
+    last_row = {
+        str(r["ref_id"]): index
+        for index, r in enumerate(results)
+        if r.get("reason") == REASON_UNTRACKED_FILES
+    }
+    lines: dict[int, str] = {}
+    for ref_id, index in last_row.items():
+        read = run.read_of(ref_id)
+        if read is not None:
+            lines[index] = f"    {ref_id}: the untracked check {read.sentence()}"
+    return lines
 
 
 def _population_line(results: list[dict[str, Any]], reach: UntrackedReach | None) -> str:

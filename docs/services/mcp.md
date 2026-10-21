@@ -146,7 +146,17 @@ Check doc-code synchronization.
 }
 ```
 
-Returns list of sync pairs with `status`, `ref_id`, `doc_path`, `code_path`, `reason`, and optional `details`.
+Returns a list of rows. Each row carries exactly the keys `sync-check --json` gives its pair,
+through the one key selection the two share (`doc_sync.sync_rows.public_row`): `status`,
+`ref_id`, `doc_path`, `code_path`, `reason` and `baseline`, then `details` on a row that has
+any. `baseline` names what the verdict was taken against (`index`, `git:HEAD` or `none`).
+
+The engine's rows also carry `untracked` and `unread` on an `untracked_files` row, the files
+it hands to the remedy. Until `beadloom-j93v` the tool returned those rows unchanged, so both
+internal keys reached the client while the reference named neither. Measured at `a5a81ed8`
+over a node with two pairs and an unindexed TypeScript file, the tool's keys were those seven
+plus `unread` and `untracked`. Both were added after 9.0.0 (BDL-UX #348, #375) and neither was
+released, so their removal changes no released surface.
 
 Since BDL-061 S4b the result also carries `incomplete` rows — a document that is
 current and does not carry the shape its kind requires (`missing_sections`,

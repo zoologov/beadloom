@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 from click.testing import CliRunner
 
 from beadloom.application.reindex import reindex
-from beadloom.doc_sync.engine import content_remedy, untracked_reach
+from beadloom.doc_sync.engine import content_remedy, run_sync_check
 from beadloom.infrastructure.db import open_db
 from beadloom.infrastructure.scan_paths import CODE_EXTENSIONS
 from beadloom.services.cli import main
@@ -35,7 +35,7 @@ def _untracked(root: Path) -> list[dict[str, Any]]:
 def _reach(root: Path) -> Any:
     conn = open_db(root / ".beadloom" / "beadloom.db")
     try:
-        return untracked_reach(conn, root)
+        return run_sync_check(conn, root).reach
     finally:
         conn.close()
 

@@ -50,7 +50,7 @@ FINDINGS = {findings}
 CRASH = {crash}
 
 
-def _doctor(_project_root):
+def _doctor(_project_root, **_kwargs):
     findings = [
         {{
             "kind": "doctor",

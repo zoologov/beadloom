@@ -22,7 +22,7 @@ from beadloom.doc_sync.doc_shape import (
     check_section_shape,
 )
 from beadloom.doc_sync.git_baseline import changed_paths
-from beadloom.doc_sync.source_reach import SourceRead, UntrackedReach, read_sources
+from beadloom.doc_sync.source_reach import SourceRead, read_sources
 from beadloom.doc_sync.symbol_surface import (
     annotated_symbols,
     describe_move,
@@ -30,6 +30,7 @@ from beadloom.doc_sync.symbol_surface import (
     read_recorded,
     record,
 )
+from beadloom.doc_sync.sync_rows import SyncRun
 from beadloom.infrastructure.content_digest import content_digest, file_digest
 from beadloom.infrastructure.doc_roots import (
     SPACE_WORKING,
@@ -48,7 +49,7 @@ from beadloom.infrastructure.repository import (
 
 if TYPE_CHECKING:
     import sqlite3
-    from collections.abc import Collection, Mapping
+    from collections.abc import Collection, Mapping, Sequence
 
     from beadloom.infrastructure.repository import RecordedTests
 
@@ -621,6 +622,18 @@ def check_sync(
     *,
     section_requirements: Mapping[str, tuple[str, ...]] | None = None,
 ) -> list[dict[str, Any]]:
+    """The rows of :func:`run_sync_check`, for a caller that states no population."""
+    return run_sync_check(
+        conn, project_root, section_requirements=section_requirements
+    ).rows
+
+
+def run_sync_check(
+    conn: sqlite3.Connection,
+    project_root: Path | None = None,
+    *,
+    section_requirements: Mapping[str, tuple[str, ...]] | None = None,
+) -> SyncRun:
     """Check sync_state entries against actual file hashes on disk.
 
     Reads files directly from disk to detect changes since last sync,
@@ -641,8 +654,12 @@ def check_sync(
         than read here because the templates live in the ``onboarding`` peer
         domain, which this one must not import.
 
-    Returns list of dicts with doc_path, code_path, ref_id, status,
-    reason, and optional details.
+    Returns the run: its rows, dicts with doc_path, code_path, ref_id, status,
+    reason, baseline and optional details, and what the untracked-file check
+    read, so a caller that states the population, or runs the check again in
+    the same run, reads those files instead of walking the scan paths again
+    (``beadloom-j93v``). A surface publishes a row through
+    :func:`beadloom.doc_sync.sync_rows.public_row`.
     """
     # An empty sync_state is NOT a clean project: phases 2 and 3 below check
     # doc coverage against files on disk and need no pairs to do it. Returning
@@ -958,7 +975,7 @@ def check_sync(
         )
 
     conn.commit()
-    return results
+    return SyncRun(results, tuple(source_reads.values()))
 
 
 def _validate_git_ref(project_root: Path, ref: str) -> bool:
@@ -1693,6 +1710,8 @@ class _Ownership:
 def check_source_coverage(
     conn: sqlite3.Connection,
     project_root: Path,
+    *,
+    reads: Sequence[SourceRead] | None = None,
 ) -> list[dict[str, Any]]:
     """Check if all source files in a node's directory are tracked in sync_state.
 
@@ -1705,15 +1724,19 @@ def check_source_coverage(
     ``*.py`` directly in the directory was read from the disk, and a ``.ts`` file
     or a module a folder deeper waited for a reindex to be seen.
 
+    *reads* are the reads a run already took (:attr:`SyncRun.reads`), which the
+    check judges instead of walking the scan paths again; ``None`` walks them.
+
     Returns list of dicts with ``ref_id``, ``doc_path``, ``untracked_files``
     for nodes that have gaps.
     """
-    return _source_coverage(conn, project_root)[0]
+    return _source_coverage(conn, project_root, reads)[0]
 
 
 def _source_coverage(
     conn: sqlite3.Connection,
     project_root: Path,
+    reads: Sequence[SourceRead] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, SourceRead]]:
     """The gaps of :func:`check_source_coverage`, and what was read for each node judged.
 
@@ -1722,7 +1745,8 @@ def _source_coverage(
     rows' details end with.
     """
     docs_dir = resolve_docs_dir(project_root)
-    reads = read_sources(conn, project_root, _doc_paths_by_ref_id(conn))
+    if reads is None:
+        reads = read_sources(conn, project_root, _doc_paths_by_ref_id(conn))
     reads_by_ref = {read.ref_id: read for read in reads}
     if not reads:
         return [], reads_by_ref
@@ -1797,15 +1821,6 @@ def _source_coverage(
             )
 
     return results, reads_by_ref
-
-
-def untracked_reach(conn: sqlite3.Connection, project_root: Path) -> UntrackedReach:
-    """What :func:`check_source_coverage` reads over the whole project (BDL-UX #375).
-
-    The population ``sync-check`` states beside its verdict, so a reader sees which files
-    the untracked-file check read and in how many extensions, rather than its silence.
-    """
-    return UntrackedReach.of(read_sources(conn, project_root, _doc_paths_by_ref_id(conn)))
 
 
 def check_doc_coverage(
