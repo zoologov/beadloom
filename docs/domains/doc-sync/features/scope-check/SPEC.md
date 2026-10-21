@@ -129,6 +129,7 @@ to ask — the same split `work-item-type` and `work-item-routing` already use.
 | `declared_scope(section, *, document, target_nodes, node_contexts)` | What a `## Axes` section puts inside the approval |
 | `check_commit_scope(paths, scope, *, ownership)` | The paths the scope does not cover |
 | `DeclaredScope` | Kept nodes, derivation targets, rulings, contexts, the undecided count, and the tables and rows read |
+| `Ruling` / `Ruling.of(rows)` | What the rows ruling one node out say: each axis once in the order first met, the tables and the rows that hold them |
 | `ScopeVerdict` | The findings, the paths judged, the paths no node owns, the undecided rows, and the tables, rows and approved nodes the axes were read as |
 | `ScopeVerdict.axes_read()` / `axes_read(tables, rows, approved)` | `N table(s), M row(s), K approved node(s)`, the one wording every surface prints |
 | `reads_no_axes(document, section)` | Why a section read as zero rows is judged against nothing |
