@@ -59,6 +59,7 @@
 | 368 | 2026-10-21 | low | `waves` prints the declared axes' seed as one string joining every derivation block (2479 characters on BDL-083's RFC, 16 blocks) and the unreached counts the same way, where the per-block fields are already read | `beadloom-ovc9` |
 | 369 | 2026-10-21 | low | a ruled-out scope-check finding repeats the axis names once per table that rules the node out (`callers`, `branches`, `callers`, `branches` on `axes_section.py`) | `beadloom-jbbi` |
 | 370 | 2026-10-21 | high | a CRLF code file reads `stale (hash_changed)` on every run of a freshly indexed, committed tree: the index hashes the bytes and sync-check hashes the newline-translated text, so a checkout with autocrlf reads every code file stale forever (the Windows class entry 353 left unmeasured); which content both sides hash waits for the owner's word | `beadloom-tvap` |
+| 371 | 2026-10-21 | medium | the TUI's graph tree shows an edge only tests import through as a code edge, while `ctx`, `why`, the Mermaid graph, C4, `docs polish`, the portal and the viewer show it apart after entry 338; the ruling names every reader | `beadloom-1mpi` |
 | 365 | 2026-10-20 | medium | a contract's unknown key (`body_from`) is indexed and exported without a word, so a producer that points at an AsyncAPI document federates `CONFIRMED` over a body nobody read | `beadloom-xvjf` |
 | 364 | 2026-10-20 | low | `init --mode import` names the domains it imports after the document file (`readme`, `readme-domain`) instead of the directory the document describes | `beadloom-ix7o` |
 | 363 | 2026-10-20 | medium | `init --bootstrap` exits 0 while it prints that `ci` will fail its lint step on the graph it leaves | `beadloom-dw74` |
@@ -167,6 +168,17 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+371. [2026-10-21] [MEDIUM] the TUI shows an edge only tests import through as a code edge, after every other reader learned to show it apart
+
+    **Severity:** medium (the ruling on entry 338 says every reader shows a test edge apart from a code edge; a reader that does not is the half-measure the ruling refused, and the TUI is the reader an operator opens first)
+    **Command:** `beadloom tui` on the monorepo fixture after `reindex --full`
+    **Context:** found 2026-10-21 on the S4 code (`features/BDL-083` at `c20ef172`) by the hand-back of `beadloom-ba9w.31`, which gave `ctx`, `why` (tree, panel, JSON and the MCP tool), the Mermaid graph, C4, `docs polish`, the portal's node pages and the viewer a `from_tests` mark, heading or legend entry each.
+    **Issue:** the TUI's graph tree lists the fixture's edge `app-styles -> entities-metric` as a plain `depends_on`, the one reader left where a test edge and a code edge read the same.
+    **Expected:** the TUI marks a test edge the way `why` does (`depends_on, from tests`) under a group of its own, prints its count wherever the TUI prints populations, and reads byte-identical apart from that count when there are none.
+    **Workaround:** `beadloom why <node>` names the test edges under their own heading.
+    **Bead:** `beadloom-1mpi` (filed by the coordinator on 2026-10-21 from the hand-back of entry 338's third clause; S4, before S4T; the rule is entry 338's ruling, already recorded)
+    **measured_on:** 2026-10-21 9.0.0 (the S4 code at `c20ef172`)
 
 370. [2026-10-21] [HIGH] a CRLF code file reads `stale (hash_changed)` on every run of a freshly indexed, committed tree
 
