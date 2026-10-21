@@ -523,7 +523,7 @@ appended to this section then, under the same rule.
 
 ### S4 — the false-stale family (appended 2026-10-21)
 
-The eight seeds below are the modules S4's beads landed in or declare (`beadloom impact <path> --section`, derived at `f73bd317` on 2026-10-21, after waves 1–5). Rows are ruled from two facts: the nodes whose files S4 already changed (`git diff --name-only 68e8aa8d f73bd317 -- src` resolved by `get_file_owner`) and the `refs:` the remaining S4 beads declare (`rq15`, `zl7e`, `su66`, `ba9w.30`, `ba9w.31`). A `no` row is blast radius S4T re-measures, not a site S4 edits. S1–S3 ran without this section, which is why the hook and the Gate's scope-check named 19 S4 paths as outside the declared axes before it was written.
+The eight seeds below are the modules S4's beads landed in or declare (`beadloom impact <path> --section`, derived at `f73bd317` on 2026-10-21, after waves 1–5). Rows are ruled from two facts: the nodes whose files S4 already changed (`git diff --name-only 68e8aa8d f73bd317 -- src` resolved by `get_file_owner`) and the `refs:` the remaining S4 beads declare (`rq15`, `zl7e`, `su66`, `ba9w.30`, `ba9w.31`). A `no` row is blast radius S4T re-measures, not a site S4 edits. A ninth seed, `axes_section.py`, was appended on 2026-10-21 after `zuby` (#316) landed at `33a7a183`: the nodes it changed and the node `ovc9` (#368) declares are ruled in, the rest out. S1–S3 ran without this section, which is why the hook and the Gate's scope-check named 19 S4 paths as outside the declared axes before it was written.
 
 ### `src/beadloom/doc_sync/engine.py`
 
@@ -1091,6 +1091,65 @@ The eight seeds below are the modules S4's beads landed in or declare (`beadloom
 | branches | site-generation | `_doctor_metrics`: 1 branch(es), 1 exit form(s), from a caller's seat | none | yes | S4 work site — #362 changed `generate.py`, `dashboard/alerts.py`, `dashboard/status_cards.py` |
 | branches | cli-commands | `doctor`: 1 branch(es), 1 exit form(s), from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
 
+### `src/beadloom/doc_sync/axes_section.py`
+
+
+> **Derived by:** `beadloom impact src/beadloom/doc_sync/axes_section.py` over `src/beadloom`
+> **Seed:** `each_graph_file` (effect `reads-a-yaml-directory`), `write_yaml_atomic` (effect `serialises-yaml`), under rule `reaches-an-effect-sink`
+> **Unresolved:** 4 name-defined-more-than-once, 5 unresolved-terminator-name
+
+| Axis | Node | Sites | Owns unread | In scope | Why |
+|---|---|---|---|---|---|
+| co-writers | agent-prime | 4 — `src/beadloom/onboarding/scanner/bootstrap.py:65` | none | no | reached as co-writers only; the change edits nothing of this node — blast radius to re-measure at S4T |
+| co-writers | cli-commands | 4 — `src/beadloom/services/commands/index_ops.py:258` | none | yes | S4 work site — #316 (`zuby`) changed `impact.py` (`axes_read` in the JSON, the clause on every verdict line) |
+| co-writers | doc-generator | 2 — `src/beadloom/onboarding/doc_generator.py:29` | none | no | reached as co-writers only; the change edits nothing of this node — blast radius to re-measure at S4T |
+| co-writers | graph-layout | 1 — `src/beadloom/onboarding/graph_layout.py:185` | none | no | reached as co-writers only; the change edits nothing of this node — blast radius to re-measure at S4T |
+| co-writers | graph-loader | 1 — `src/beadloom/graph/loader.py:323` | none | no | reached as co-writers only; the change edits nothing of this node — blast radius to re-measure at S4T |
+| co-writers | reindex | 1 — `src/beadloom/application/reindex/indexing.py:40` | none | no | reached as co-writers only; the change edits nothing of this node — blast radius to re-measure at S4T |
+| callers | agent-prime | 2 — `src/beadloom/onboarding/scanner/jvm_layout.py:411` | none | no | reached as callers only; the change edits nothing of this node — blast radius to re-measure at S4T |
+| callers | ci-gate | 1 — `src/beadloom/application/gate.py:742` | none | yes | S4 work site — #316 (`zuby`) changed `gate.py` (the scope-check summary carries the axes it read) |
+| callers | cli-commands | 2 — `src/beadloom/services/commands/impact.py:103` | none | yes | S4 work site — #316 (`zuby`) changed `impact.py` (`axes_read` in the JSON, the clause on every verdict line) |
+| callers | declared-scope | 3 — `src/beadloom/application/declared_scope.py:134` | none | yes | S4 work site — #316 (`zuby`) changed `declared_scope.py` (`0 axes read` as a NOT CHECKED reason) |
+| callers | flow-guards | 3 — `src/beadloom/application/guards/invocation.py:510` | none | no | reached as callers only; the change edits nothing of this node — blast radius to re-measure at S4T |
+| callers | impact | 4 — `src/beadloom/application/impact/section.py:55` | none | yes | S4 work site — #316 (`zuby`) changed `services/commands/impact.py` |
+| callers | planning-report | 1 — `src/beadloom/application/planning_report.py:136` | none | yes | S4 work site — #316 (`zuby`) changed `planning_report.py` (the empty-section finding deduplicated against the structural check) |
+| callers | wave-plan | 1 — `src/beadloom/application/waves/media_checks.py:241` | none | yes | S4 work site — `ovc9` (#368) declares it: the seed rendered per derivation block |
+| callers | work-item-type | 1 — `src/beadloom/doc_sync/work_item_type.py:121` | none | no | reached as callers only; the change edits nothing of this node — blast radius to re-measure at S4T |
+| branches | axes-section | `_scope_of`: 0 branch(es), 3 exit form(s) | none | yes | S4 work site — #316 (`zuby`) changed `axes_section.py` (the reader walks the `###` subsections, one derivation block per heading, the empty-section finding) |
+| branches | axes-section | `_named`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #316 (`zuby`) changed `axes_section.py` (the reader walks the `###` subsections, one derivation block per heading, the empty-section finding) |
+| branches | axes-section | `read_axes_section`: 1 branch(es), 2 exit form(s) | none | yes | S4 work site — #316 (`zuby`) changed `axes_section.py` (the reader walks the `###` subsections, one derivation block per heading, the empty-section finding) |
+| branches | axes-section | `_read_section`: 1 branch(es), 1 exit form(s) | none | yes | S4 work site — #316 (`zuby`) changed `axes_section.py` (the reader walks the `###` subsections, one derivation block per heading, the empty-section finding) |
+| branches | axes-section | `_union`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #316 (`zuby`) changed `axes_section.py` (the reader walks the `###` subsections, one derivation block per heading, the empty-section finding) |
+| branches | axes-section | `_is_axes_table`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #316 (`zuby`) changed `axes_section.py` (the reader walks the `###` subsections, one derivation block per heading, the empty-section finding) |
+| branches | axes-section | `_read_body`: 1 branch(es), 1 exit form(s) | none | yes | S4 work site — #316 (`zuby`) changed `axes_section.py` (the reader walks the `###` subsections, one derivation block per heading, the empty-section finding) |
+| branches | axes-section | `_fields`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #316 (`zuby`) changed `axes_section.py` (the reader walks the `###` subsections, one derivation block per heading, the empty-section finding) |
+| branches | axes-section | `_row`: 1 branch(es), 2 exit form(s) | none | yes | S4 work site — #316 (`zuby`) changed `axes_section.py` (the reader walks the `###` subsections, one derivation block per heading, the empty-section finding) |
+| branches | axes-section | `derived_targets`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #316 (`zuby`) changed `axes_section.py` (the reader walks the `###` subsections, one derivation block per heading, the empty-section finding) |
+| branches | axes-section | `refs_line`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #316 (`zuby`) changed `axes_section.py` (the reader walks the `###` subsections, one derivation block per heading, the empty-section finding) |
+| branches | axes-section | `check_axes_section`: 1 branch(es), 3 exit form(s) | none | yes | S4 work site — #316 (`zuby`) changed `axes_section.py` (the reader walks the `###` subsections, one derivation block per heading, the empty-section finding) |
+| branches | axes-section | `_reads_no_rows`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #316 (`zuby`) changed `axes_section.py` (the reader walks the `###` subsections, one derivation block per heading, the empty-section finding) |
+| branches | axes-section | `unread_count`: 0 branch(es), 3 exit form(s) | none | yes | S4 work site — #316 (`zuby`) changed `axes_section.py` (the reader walks the `###` subsections, one derivation block per heading, the empty-section finding) |
+| branches | axes-section | `names_a_seed`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #316 (`zuby`) changed `axes_section.py` (the reader walks the `###` subsections, one derivation block per heading, the empty-section finding) |
+| branches | axes-section | `kept`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #316 (`zuby`) changed `axes_section.py` (the reader walks the `###` subsections, one derivation block per heading, the empty-section finding) |
+| branches | axes-section | `column`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #316 (`zuby`) changed `axes_section.py` (the reader walks the `###` subsections, one derivation block per heading, the empty-section finding) |
+| branches | declared-scope | `scope_of_branch`: 1 branch(es), 6 exit form(s), from a caller's seat | none | yes | S4 work site — #316 (`zuby`) changed `declared_scope.py` (`0 axes read` as a NOT CHECKED reason) |
+| branches | declared-scope | `_target_nodes`: 0 branch(es), 1 exit form(s), from a caller's seat | none | yes | S4 work site — #316 (`zuby`) changed `declared_scope.py` (`0 axes read` as a NOT CHECKED reason) |
+| branches | declared-scope | `_section_of`: 1 branch(es), 2 exit form(s), from a caller's seat | none | yes | S4 work site — #316 (`zuby`) changed `declared_scope.py` (`0 axes read` as a NOT CHECKED reason) |
+| branches | ci-gate | `_step_doc_spaces`: 1 branch(es), 3 exit form(s), from a caller's seat | none | yes | S4 work site — #316 (`zuby`) changed `gate.py` (the scope-check summary carries the axes it read) |
+| branches | flow-guards | `_could_not_run`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | reached as branches only; the change edits nothing of this node — blast radius to re-measure at S4T |
+| branches | flow-guards | `_error_verdict`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | reached as branches only; the change edits nothing of this node — blast radius to re-measure at S4T |
+| branches | flow-guards | `build_liveness`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | reached as branches only; the change edits nothing of this node — blast radius to re-measure at S4T |
+| branches | impact | `render_axes_section`: 1 branch(es), 1 exit form(s), from a caller's seat | none | yes | S4 work site — #316 (`zuby`) changed `services/commands/impact.py` |
+| branches | impact | `_rows`: 1 branch(es), 1 exit form(s), from a caller's seat | none | yes | S4 work site — #316 (`zuby`) changed `services/commands/impact.py` |
+| branches | impact | `_population_rows`: 2 branch(es), 2 exit form(s), from a caller's seat | none | yes | S4 work site — #316 (`zuby`) changed `services/commands/impact.py` |
+| branches | impact | `_command_row`: 1 branch(es), 1 exit form(s), from a caller's seat | none | yes | S4 work site — #316 (`zuby`) changed `services/commands/impact.py` |
+| branches | planning-report | `planning_report`: 1 branch(es), 1 exit form(s), from a caller's seat | none | yes | S4 work site — #316 (`zuby`) changed `planning_report.py` (the empty-section finding deduplicated against the structural check) |
+| branches | wave-plan | `_graph_drift_detail`: 2 branch(es), 1 exit form(s), from a caller's seat | none | yes | S4 work site — `ovc9` (#368) declares it: the seed rendered per derivation block |
+| branches | work-item-type | `_collect`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | reached as branches only; the change edits nothing of this node — blast radius to re-measure at S4T |
+| branches | agent-prime | `_root_module_clusters`: 2 branch(es), 1 exit form(s), from a caller's seat | none | no | reached as branches only; the change edits nothing of this node — blast radius to re-measure at S4T |
+| branches | agent-prime | `_module_cluster`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | reached as branches only; the change edits nothing of this node — blast radius to re-measure at S4T |
+| branches | cli-commands | `axes`: 1 branch(es), 2 exit form(s), from a caller's seat | none | yes | S4 work site — #316 (`zuby`) changed `impact.py` (`axes_read` in the JSON, the clause on every verdict line) |
+| branches | cli-commands | `_lines`: 1 branch(es), 5 exit form(s), from a caller's seat | none | yes | S4 work site — #316 (`zuby`) changed `impact.py` (`axes_read` in the JSON, the clause on every verdict line) |
 
 ## Decisions
 

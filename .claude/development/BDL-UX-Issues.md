@@ -55,6 +55,10 @@
 | No | Date | Severity | What | Bead |
 |---|---|---|---|---|
 | 366 | 2026-10-20 | medium | a file under a declared test root is honoured as a test for binding and read as code for freshness when the root lies inside the sources: the site scaffold's 33 e2e specs (54 files) pair with `services/vitepress-site.md`, so a browser-test edit marks the site's document stale; and a node whose only files are tests would read the false reason `files_owned_by_nested_nodes` (the hand-back of entry 349, ruled by the owner 2026-10-20: the same rule, the specs leave the pair surface 847 -> 814) | `beadloom-ba9w.30` |
+| 367 | 2026-10-21 | medium | a table under a `## Axes` subsection is placed by nothing: decision-reason reports the 16 subsection tables of BDL-083's RFC NOT CLASSIFIED before and after entry 316 (58 and 58), while the flat table under `## Axes` is judged; the rule for the nearest placing heading waits for the owner's word before code | `beadloom-awx4` |
+| 368 | 2026-10-21 | low | `waves` prints the declared axes' seed as one string joining every derivation block (2479 characters on BDL-083's RFC, 16 blocks) and the unreached counts the same way, where the per-block fields are already read | `beadloom-ovc9` |
+| 369 | 2026-10-21 | low | a ruled-out scope-check finding repeats the axis names once per table that rules the node out (`callers`, `branches`, `callers`, `branches` on `axes_section.py`) | `beadloom-jbbi` |
+| 370 | 2026-10-21 | high | a CRLF code file reads `stale (hash_changed)` on every run of a freshly indexed, committed tree: the index hashes the bytes and sync-check hashes the newline-translated text, so a checkout with autocrlf reads every code file stale forever (the Windows class entry 353 left unmeasured); which content both sides hash waits for the owner's word | `beadloom-tvap` |
 | 365 | 2026-10-20 | medium | a contract's unknown key (`body_from`) is indexed and exported without a word, so a producer that points at an AsyncAPI document federates `CONFIRMED` over a body nobody read | `beadloom-xvjf` |
 | 364 | 2026-10-20 | low | `init --mode import` names the domains it imports after the document file (`readme`, `readme-domain`) instead of the directory the document describes | `beadloom-ix7o` |
 | 363 | 2026-10-20 | medium | `init --bootstrap` exits 0 while it prints that `ci` will fail its lint step on the graph it leaves | `beadloom-dw74` |
@@ -163,6 +167,50 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+370. [2026-10-21] [HIGH] a CRLF code file reads `stale (hash_changed)` on every run of a freshly indexed, committed tree
+
+    **Severity:** high (a checkout with `core.autocrlf` reads every code file stale on every run and `sync-check` never returns rc 0 there; it is the Windows class that entry 353 left unmeasured, and no re-attestation clears it)
+    **Command:** `beadloom reindex --full`, `beadloom sync-check`
+    **Context:** found 2026-10-21 on the S4 code (`features/BDL-083` at `79796fd6`) by `beadloom-zl7e` (entry 361) while measuring idempotence on the monorepo fixture: `sections.py` converted to CRLF, `reindex --full`, then `sync-check` twice.
+    **Issue:** both runs print the pair `stale (hash_changed)` and exit 2 with nothing changed between the reindex and the checks. The index stores the sha256 of the file's bytes (`application/reindex/change_detection._compute_file_hash`), and the freshness check hashes the text `read_text()` returns after newline translation (`doc_sync/engine._file_hash`); the two hashes of one unchanged CRLF file never agree.
+    **Expected:** both readers hash the same content, reached from one function, so a freshly indexed tree reads `ok` whatever its line endings; the rule for which content — the bytes as stored, so that a line-ending conversion is a content change as it is for git, or the newline-normalised text on both sides, so that a conversion never stales a pair — is agreed with the owner before code (the coordinator recommends the bytes).
+    **Workaround:** `git config core.autocrlf false` and a fresh checkout.
+    **Bead:** `beadloom-tvap` (filed by the coordinator on 2026-10-21 from the hand-off of entry 361; S4, after `beadloom-rq15` since both edit `engine.py`; code waits for the owner's ruling)
+    **measured_on:** 2026-10-21 9.0.0 (the S4 code at `79796fd6`)
+
+369. [2026-10-21] [LOW] a ruled-out scope-check finding repeats the axis names once per table that rules the node out
+
+    **Severity:** low (the finding is right and reads as if four axes ruled where two did)
+    **Command:** `beadloom scope-check --base origin/main`
+    **Context:** found 2026-10-21 on the S4 code (`features/BDL-083` at `33a7a183`) by the hand-back of entry 316 (`beadloom-zuby`), present before that entry's change: a node ruled out by rows of several axes tables of one RFC.
+    **Issue:** on `src/beadloom/doc_sync/axes_section.py`, ruled out by four rows of two S1 tables of BDL-083's RFC, the finding reads `which the axis callers, branches, callers, branches names and rules out of scope`: one name per row, none deduplicated.
+    **Expected:** each axis named once in the order first met, and the number of tables that ruled the node out beside them.
+    **Workaround:** none needed; the verdict is unchanged.
+    **Bead:** `beadloom-jbbi` (filed by the coordinator on 2026-10-21 from the hand-back of entry 316; S4, beside `beadloom-rq15` by the wave plan)
+    **measured_on:** 2026-10-21 9.0.0 (the S4 code at `33a7a183`)
+
+368. [2026-10-21] [LOW] `waves` prints the declared axes' seed as one string joining every derivation block
+
+    **Severity:** low (one line of 2479 characters on BDL-083's RFC; the facts are right and nobody can read them)
+    **Command:** `beadloom waves <bead-id> ...`
+    **Context:** found 2026-10-21 on the S4 code (`features/BDL-083` at `33a7a183`) by the hand-back of entry 316 (`beadloom-zuby`): the section reader now carries one seed and one unresolved count per `###` heading, and the plan's `Declared axes` block prints their union.
+    **Issue:** on BDL-083's RFC (16 derivation blocks at the time) the `seed:` line joins 16 Seed fields into one line of 2479 characters with nothing naming the block each came from, and the `the derivation could not reach:` line joins the 16 Unresolved fields the same way.
+    **Expected:** one line per derivation block for the seed and for what the derivation could not reach, each naming its heading, and the number of blocks read beside them; a flat section prints as today.
+    **Workaround:** read the RFC's `## Axes` section itself.
+    **Bead:** `beadloom-ovc9` (filed by the coordinator on 2026-10-21 from the hand-back of entry 316; S4, after `beadloom-rq15` by the wave plan)
+    **measured_on:** 2026-10-21 9.0.0 (the S4 code at `33a7a183`)
+
+367. [2026-10-21] [MEDIUM] a table under a `## Axes` subsection is placed by nothing, so decision-reason judges none of the rows the scope-check now reads
+
+    **Severity:** medium (the same reader class as entry 316: the scope-check reads the 884 rows of BDL-083's RFC and the Gate is judged by them, while the writing-standard check over a decision's reason sees none of those rows; the report says `judged by nothing` in a line nobody acts on)
+    **Command:** `beadloom docs quality`
+    **Context:** found 2026-10-21 on the S4 code (`features/BDL-083` at `33a7a183`) by the hand-back of entry 316 (`beadloom-zuby`): a table is placed by its own section's title against the declared decision sections (`architectural decisions`, `axes`, `non-behavioural declaration`), and a `###` subsection's title under `## Axes` is a target path.
+    **Issue:** the 16 subsection tables of BDL-083's RFC and the 6 of BDL-082's read NOT CLASSIFIED before and after entry 316 (58 tables and 58), while the flat table under `## Axes` is judged as an axes table; the same rows one heading deeper are judged by nothing.
+    **Expected:** a table under a subsection is placed by the nearest enclosing heading that places against the declared sections, so a subsection table under `## Axes` is an axes table for every reader; decision-reason judges its Why cells as it judges the flat table's, and the NOT CLASSIFIED population drops by exactly those tables. This changes a user-visible verdict, so the rule is agreed with the owner before code.
+    **Workaround:** none; the NOT CLASSIFIED line is informational.
+    **Bead:** `beadloom-awx4` (filed by the coordinator on 2026-10-21 from the hand-back of entry 316; S4, code waits for the owner's ruling on the Expected)
+    **measured_on:** 2026-10-21 9.0.0 (the S4 code at `33a7a183`)
 
 366. [2026-10-20] [MEDIUM] a file under a declared test root is honoured as a test for binding and read as code for freshness when the root lies inside the sources, so the site scaffold's e2e specs pair with the site's document; and a node whose only files are tests would read a false reason
 
