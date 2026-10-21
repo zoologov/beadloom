@@ -27,6 +27,8 @@ scenarios("../../../doc-sync/sync-check/two_runs_over_one_tree_give_one_answer.f
 DIGEST = "digest"
 DOCUMENT = "docs/backend/digest.md"
 MODULE = "backend/src/digest/sections.py"
+#: The exit code ``sync-check`` returns when a pair reads stale.
+STALE_EXIT_CODE = 2
 
 
 def _cli(root: Path, *args: str) -> Any:
@@ -99,9 +101,30 @@ def _one_answer(world: dict[str, Any]) -> None:
     assert first == second, sorted(first[1] ^ second[1])
 
 
+def _digest_verdicts(pairs: frozenset[tuple[str, str, str, str]]) -> set[tuple[str, str, str]]:
+    digest = {(code, status, reason) for ref, code, status, reason in pairs if ref == DIGEST}
+    assert digest
+    return digest
+
+
 @then("the digest's pairs read ok in both runs")
 def _digest_ok(world: dict[str, Any]) -> None:
     for _exit_code, pairs in world["runs"]:
-        digest = {(code, status, reason) for ref, code, status, reason in pairs if ref == DIGEST}
-        assert digest
+        digest = _digest_verdicts(pairs)
         assert {status for _code, status, _reason in digest} == {"ok"}, sorted(digest)
+
+
+@then("the digest's sections pair reads stale (hash_changed) in both runs")
+def _sections_stale(world: dict[str, Any]) -> None:
+    for exit_code, pairs in world["runs"]:
+        sections = {(s, r) for code, s, r in _digest_verdicts(pairs) if code == MODULE}
+        assert sections == {("stale", "hash_changed")}, sorted(sections)
+        assert exit_code == STALE_EXIT_CODE
+
+
+@then("the digest's other pairs read ok in both runs")
+def _other_digest_pairs_ok(world: dict[str, Any]) -> None:
+    for _exit_code, pairs in world["runs"]:
+        others = {(c, s, r) for c, s, r in _digest_verdicts(pairs) if c != MODULE}
+        assert others
+        assert {status for _code, status, _reason in others} == {"ok"}, sorted(others)

@@ -12,6 +12,12 @@
 #
 # The rule is the entry's Expected: one run judges after it records the document edit, so
 # two consecutive runs over one tree give one answer.
+#
+# `beadloom-5lnh`, S4R Major 1, the owner's ruling of 2026-10-21: the one answer of the second
+# scenario is stale, not ok. The reindex recorded the edited document beside the code it was
+# observed with, so the module edited after it moved against that baseline, which is what the
+# same module edit reads without the document edit. Measured on the branch at ec45810c, before
+# the fix: `ok` in both runs.
 
 @bead:beadloom-zl7e @node:sync-check
 Feature: two sync-check runs over one tree give one answer
@@ -29,4 +35,5 @@ Feature: two sync-check runs over one tree give one answer
     And the fixture is reindexed
     And the digest's sections module is edited
     Then two sync-check runs give one answer
-    And the digest's pairs read ok in both runs
+    And the digest's sections pair reads stale (hash_changed) in both runs
+    And the digest's other pairs read ok in both runs

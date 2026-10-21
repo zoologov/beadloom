@@ -579,10 +579,16 @@ Two baselines live outside it, and both are committed:
    Provenance is carried verbatim across a reindex and never promoted: a
    fabricated baseline does not become earned by being copied.
    A run that observes a doc edit records it before it judges the pair: the
-   doc's hash becomes the pair's last edit, the code on disk its code baseline,
-   and the comparison reads that recorded baseline. Until BDL-083 S4 the run
-   judged first, so a pair whose code had moved read `stale (hash_changed)`
-   once and `ok` on the next run over the same tree (BDL-UX #361).
+   doc's hash becomes the pair's last edit, and the comparison reads the
+   recorded baseline. Until BDL-083 S4 the run judged first, so a pair whose
+   code had moved read `stale (hash_changed)` once and `ok` on the next run over
+   the same tree (BDL-UX #361).
+   The code on disk becomes the code baseline only when the doc differs from the
+   hash the index holds for it. A reindex that read the doc's edit recorded it
+   beside the code it was observed with, so a code edit made after that reindex
+   reads `stale (hash_changed)` on every run, as the same code edit reads without
+   the doc edit. The first S4 fix took the moved code as the baseline there and
+   read the pair `ok` on every run (S4R on BDL-UX #361).
    A reindex keeps a pair's code baseline while its doc has not moved since the
    baseline was recorded, whether or not a check ever ran: the doc's recorded
    hash is its last edit where a check wrote one, and otherwise the hash the

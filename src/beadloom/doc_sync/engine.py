@@ -743,11 +743,14 @@ def check_sync(
         # to replace, so the pair read stale once and ok on the next run over the same
         # tree, and the Gate runs sync-check once (BDL-UX #361).
         if doc_edited and current_doc_hash:
-            # Doc was edited: record new doc hash and reset code
-            # baseline so checks measure drift from here. An OBSERVED doc
-            # edit is evidence, so this baseline stops being the tree's own echo
-            # and becomes attested (BDL-UX #175).
-            stored_code_hash = current_code_hash or stored_code_hash
+            # Doc was edited: record new doc hash. An OBSERVED doc edit is evidence, so
+            # this baseline stops being the tree's own echo and becomes attested
+            # (BDL-UX #175). The code baseline moves to the code on disk only while the
+            # index has not recorded this document: a reindex that read the edit wrote
+            # it beside the code it was observed with, and a code edit made after that
+            # reindex is drift the document edit does not excuse (S4R on #361).
+            if current_doc_hash != stored_doc_hash:
+                stored_code_hash = current_code_hash or stored_code_hash
             conn.execute(
                 "UPDATE sync_state SET baseline_source = ? "
                 "WHERE doc_path = ? AND code_path = ?",

@@ -1,11 +1,16 @@
 """Two sync-check runs over one tree give one answer (BDL-UX #361).
 
 ``beadloom-zl7e``. A run that sees a document edited since the last one records the edit: the
-document's hash becomes the pair's last edit, and the pair's code baseline becomes the code on
-disk. Before, the run judged the code against the baseline it was about to replace, so a pair
-whose code had moved read ``stale (hash_changed)`` once and ``ok`` on the next run, with nothing
-changed between them. The Gate runs ``sync-check`` once, so the false stale was the verdict a
-push met. Now the run records the edit first and judges against what it recorded.
+document's hash becomes the pair's last edit, and, where no reindex has recorded that document
+yet, the pair's code baseline becomes the code on disk. Before, the run judged the code against
+the baseline it was about to replace, so a pair whose code had moved read ``stale
+(hash_changed)`` once and ``ok`` on the next run, with nothing changed between them. The Gate
+runs ``sync-check`` once, so the false stale was the verdict a push met. Now the run records
+the edit first and judges against what it recorded.
+
+``beadloom-5lnh`` (S4R Major 1). A document edit a reindex has already recorded keeps the code
+baseline the reindex recorded beside it, so a code edit made after that reindex reads stale on
+both runs rather than ``ok`` on both.
 
 Every state is produced through the real pipeline — edit a file, the incremental reindex that
 ``beadloom reindex`` runs, ``check_sync`` — over :mod:`tests.support.stale_pair_project`.
@@ -16,10 +21,13 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING
 
+import pytest
+
 from beadloom.application.reindex import incremental_reindex, reindex
 from tests.support import stale_pair_project as project
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 #: The module whose code moves. It carries no annotation, so its pair's code baseline is the
@@ -70,17 +78,34 @@ def _status_of(answer: set[tuple[str, str, str, str]], code_path: str) -> str:
     return status
 
 
-def test_code_moved_after_the_reindex_that_read_the_document_edit(tmp_path: Path) -> None:
+def _verdict_of(answer: set[tuple[str, str, str, str]], code_path: str) -> tuple[str, str]:
+    (verdict,) = {(row[2], row[3]) for row in answer if row[1] == code_path}
+    return verdict
+
+
+@pytest.mark.parametrize(
+    "reindex_path", [incremental_reindex, reindex], ids=["incremental", "full"]
+)
+def test_code_moved_after_the_reindex_that_read_the_document_edit(
+    tmp_path: Path, reindex_path: Callable[[Path], object]
+) -> None:
+    """A document edit the index has recorded does not excuse a later code edit.
+
+    The reindex recorded the edited document beside the code it was observed with, so the
+    code that moved after it moved against that baseline: stale on every run, the answer the
+    same code edit gives without the document edit (S4R Major 1, ``beadloom-5lnh``). The
+    #361 fix read it ``ok`` twice, by resetting the baseline to the moved code.
+    """
     root = _checked_once(tmp_path)
     _edit_the_document(root)
-    incremental_reindex(root)
+    reindex_path(root)
     _move_the_code(root)
 
     first = _answer(root)
     second = _answer(root)
 
     assert first == second
-    assert _status_of(first, _MOVED) == "ok"
+    assert _verdict_of(first, _MOVED) == ("stale", "hash_changed")
 
 
 def test_code_and_document_edited_together_with_one_reindex(tmp_path: Path) -> None:
