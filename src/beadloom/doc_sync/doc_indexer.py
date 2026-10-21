@@ -5,11 +5,11 @@
 
 from __future__ import annotations
 
-import hashlib
 import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from beadloom.infrastructure.content_digest import file_digest
 from beadloom.infrastructure.doc_roots import SPACE_AS_IS
 
 if TYPE_CHECKING:
@@ -165,6 +165,7 @@ def index_docs(
             conn,
             path=rel_path,
             content=content,
+            digest=file_digest(md_path),
             ref_id=ref_id_map.get(rel_path),
             space=SPACE_AS_IS,
             result=result,
@@ -198,6 +199,7 @@ def index_space_documents(
     for path in sorted(set(paths)):
         try:
             content = path.read_text(encoding="utf-8")
+            digest = file_digest(path)
         except (OSError, UnicodeDecodeError):
             # A document that cannot be decoded is not indexed and is not a
             # reason to abandon the run; ``docs quality`` reports it by name.
@@ -207,7 +209,13 @@ def index_space_documents(
         except ValueError:
             continue
         _insert_document(
-            conn, path=rel, content=content, ref_id=None, space=space, result=result
+            conn,
+            path=rel,
+            content=content,
+            digest=digest,
+            ref_id=None,
+            space=space,
+            result=result,
         )
     conn.commit()
     return result
@@ -218,16 +226,22 @@ def _insert_document(
     *,
     path: str,
     content: str,
+    digest: str,
     ref_id: str | None,
     space: str,
     result: DocIndexResult,
 ) -> None:
-    """Insert one document and its chunks. Shared by every space."""
-    file_hash = hashlib.sha256(content.encode()).hexdigest()
+    """Insert one document and its chunks. Shared by every space.
+
+    *digest* is the document file's :func:`~beadloom.infrastructure.content_digest.file_digest`,
+    the digest of its bytes as stored, and not a digest of *content*: *content* is the text
+    after newline translation, and ``sync-check`` compares the pair's baseline with the bytes
+    (BDL-UX #370).
+    """
     conn.execute(
         "INSERT OR REPLACE INTO docs (path, kind, ref_id, hash, space) "
         "VALUES (?, ?, ?, ?, ?)",
-        (path, "other", ref_id, file_hash, space),
+        (path, "other", ref_id, digest, space),
     )
     doc_id = conn.execute("SELECT id FROM docs WHERE path = ?", (path,)).fetchone()[0]
     result.docs_indexed += 1

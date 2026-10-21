@@ -220,6 +220,7 @@ def _index_single_doc(
     which is the incremental/full divergence BDL-UX #142 and #146 both are.
     """
     from beadloom.doc_sync.doc_indexer import _insert_document
+    from beadloom.infrastructure.content_digest import file_digest
     from beadloom.infrastructure.doc_roots import SPACE_AS_IS
 
     content = md_path.read_text(encoding="utf-8")
@@ -229,6 +230,7 @@ def _index_single_doc(
         conn,
         path=rel_path,
         content=content,
+        digest=file_digest(md_path),
         ref_id=ref_map.get(rel_path),
         space=SPACE_AS_IS,
         result=result,

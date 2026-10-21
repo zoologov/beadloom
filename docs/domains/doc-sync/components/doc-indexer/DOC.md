@@ -9,8 +9,10 @@ Internal building block of the doc-sync domain.
 ## Overview
 
 Scans the project's Markdown documentation, chunks it, and populates the SQLite
-`docs` / chunk tables (with content hashes). This index backs FTS5 search and is
-the doc half of every sync-check pair — the source-of-record for what
+`docs` / chunk tables. A `docs` row's hash is the digest of the document file's bytes as
+stored, from `infrastructure/content_digest`, not of the text it chunks, so a pair's document
+baseline is the content `sync-check` compares it with (BDL-UX #370). This index backs FTS5
+search and is the doc half of every sync-check pair — the source-of-record for what
 documentation exists and whether it has changed.
 
 ## Public surface

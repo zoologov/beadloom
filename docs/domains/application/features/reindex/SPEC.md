@@ -268,7 +268,15 @@ Files are classified into three kinds in the `file_index`:
 | `"doc"` | `<docs_dir>/**/*.md` | `.md` |
 | `"code"` | `<scan_paths>/**/*` | `.py`, `.ts`, `.tsx`, `.js`, `.jsx`, `.vue`, `.go`, `.rs`, `.kt`, `.kts`, `.java`, `.swift`, `.m`, `.mm`, `.c`, `.h`, `.cpp`, `.hpp` |
 
-Hashes are computed as: `hashlib.sha256(file_bytes).hexdigest()`
+Hashes are the digest of each file's bytes as stored, from
+`infrastructure/content_digest.file_digest` (`hashlib.sha256(file_bytes).hexdigest()`). The same
+function gives the `file_hash` of `code_symbols` and the `hash` of `docs`, on the full and the
+incremental path, and `sync-check` compares a pair's baselines with it. Until BDL-083 S4 those
+two tables held the digest of the text `read_text()` returns after newline translation, so a
+CRLF file had two hashes in one index and a freshly indexed tree read it `stale (hash_changed)`
+on every run (BDL-UX #370). A line-ending conversion is a change of content, as it is for git:
+the incremental path re-reads the file, and its pairs keep their code baseline and read stale
+until they are re-attested.
 
 ### Doc-to-Node Reference Map
 
@@ -534,7 +542,8 @@ Analyze git activity via `analyze_git_activity()` and store results in `nodes.ex
 def _compute_file_hash(path: Path) -> str
 ```
 
-Compute SHA-256 hex digest of a file's contents.
+The file's digest as `file_index` records it: `content_digest.file_digest`, the SHA-256 hex
+digest of its bytes as stored.
 
 ```python
 def _scan_project_files(
@@ -643,7 +652,7 @@ one line each. A graph node declared `kind: site` reads:
 - Full reindex always drops ALL tables before recreating them (clean slate guarantee).
 - WAL mode is enabled on every database connection opened by `open_db`.
 - Foreign keys are enabled per-connection via `open_db`.
-- File hashes are SHA-256 hex digests.
+- File hashes are SHA-256 hex digests of the bytes as stored, in `file_index`, `code_symbols` and `docs` alike, from one function (`infrastructure/content_digest`, BDL-UX #370).
 - Incremental reindex always rebuilds `sync_state` from scratch (full delete + rebuild) even though only some files changed, using preserved `symbols_hash` values.
 - Incremental reindex always clears `bundle_cache` (conservative invalidation).
 - Incremental reindex re-extracts API routes after code changes.

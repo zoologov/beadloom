@@ -551,6 +551,37 @@ Two baselines live outside it, and both are committed:
 The database still holds the working baseline and stays the fast path; it is a
 cache of a fact recorded elsewhere, not the record.
 
+### What a file's hash is: its bytes as stored (BDL-UX #370)
+
+A pair is fresh when each of its files hashes to what its baseline recorded, and the baseline
+is written by the reindex: from `file_index` for a module reached through its node's `source:`,
+from `code_symbols` for an annotated module, and from `docs` for the document. The index and
+the check hash a file with one function,
+[`infrastructure/content_digest`](../../../infrastructure/components/content-digest/DOC.md):
+the sha256 of the file's bytes as stored, with nothing decoded.
+
+Until BDL-083 S4 they hashed one file two ways. `file_index` held the digest of the bytes,
+`code_symbols` and `docs` the digest of the text `read_text()` returns after newline
+translation, and the check hashed that text. MEASURED on the monorepo fixture with
+`backend/src/digest/sections.py` converted to CRLF and committed: `reindex --full`, then
+`sync-check` twice, read the pair `stale (hash_changed)` and exited 2 in both runs. After the
+change both runs read every digest pair `ok` and exit 0.
+
+By the owner's ruling of 2026-10-21 the content is the bytes, so:
+
+- a freshly indexed tree reads `ok` whatever its files' line endings;
+- a line-ending conversion is a change of content, as it is for git: a file converted from CRLF
+  to LF, or back, reads `stale (hash_changed)`, with or without a reindex after it, until it is
+  re-attested;
+- a checkout that switches `core.autocrlf` rewrites its files' bytes and re-attests its pairs
+  once.
+
+`--since <ref>` holds the ref's side to the same rule. It hashes the bytes a checkout of the
+ref writes (`git cat-file --filters <ref>:<path>`), which applies `core.autocrlf` and the
+`eol` attributes, rather than the blob as committed. A checkout that writes CRLF over an LF
+commit therefore reads no drift, where git sees none either, and a conversion git sees in the
+working tree reads as drift.
+
 ### Reference surface drift
 
 A reference doc opts in with an in-doc annotation declaring a coarse `watches:`
@@ -684,18 +715,19 @@ question rather than a hook one.
   contributing a pair is listed with the reason it could not be checked.
 - The reference baseline survives reindex for an unchanged `watches` set, so a
   drift accrued since the last `sync-update` is still reported.
-- **Both sides of a hash comparison are decoded by the same stated rule**
-  (`utf-8` + `errors="surrogateescape"`, `_TEXT_CODEC` / `_TEXT_ERRORS`): the
-  working tree via `read_text`, the content at a ref via `git show`. Neither
-  side consults the image's locale, so a verdict cannot be an artefact of the
-  environment — MEASURED before the fix on this repo with `docs/architecture.md`
-  unchanged at `HEAD`: an ambient `latin-1` made `sync-check --since` report
-  drift in a file nobody touched, and an ambient `ascii` raised an uncaught
-  `UnicodeDecodeError` out of a command that runs inside `beadloom ci`.
-- A file whose bytes are not UTF-8 still has a digest (the bytes round-trip), so
-  one latin-1 source file cannot crash the Gate. `_file_content_at_ref` returns
-  `None` for *absent at that ref* and for nothing else: an unreachable `git` is
-  not caught into `None`, because that would report drift in an untouched file.
+- **Both sides of a hash comparison hash the same content, the file's bytes as
+  stored, from one function** (`infrastructure/content_digest.file_digest`): the baselines the
+  reindex records in `file_index`, `code_symbols` and `docs`, the working tree `sync-check`
+  reads, and, for `--since`, the bytes a checkout of the ref writes (BDL-UX #370). Nothing is
+  decoded, so neither side consults the image's locale, and a verdict cannot be an artefact of
+  the environment. MEASURED before the decoding rule of BDL-061.40 on this repo with
+  `docs/architecture.md` unchanged at `HEAD`: an ambient `latin-1` made
+  `sync-check --since` report drift in a file nobody touched, and an ambient `ascii` raised an
+  uncaught `UnicodeDecodeError` out of a command that runs inside `beadloom ci`.
+- A file whose bytes are not UTF-8 still has a digest, so one latin-1 source file cannot crash
+  the Gate. `_file_content_at_ref` returns `None` for *absent at that ref* and for nothing
+  else: an unreachable `git` is not caught into `None`, because that would report drift in an
+  untouched file.
 
 ### What a green result proves, and what it still does not
 

@@ -145,8 +145,10 @@ documentation IS a comment and is already read.
   extractor.
 - An unsupported extension, a missing grammar, or an empty file yields an empty
   symbol list rather than an error.
-- Each symbol carries the SHA-256 `file_hash` of its source file, which is what
-  sync-check baselines against.
+- Each symbol carries the `file_hash` of its source file, the SHA-256 of the file's bytes as
+  stored from `infrastructure/content_digest`, which is what sync-check baselines against. It is
+  not the digest of the text the parser reads, whose newlines `read_text()` has translated
+  (BDL-UX #370).
 - A `.vue` symbol's lines are lines of the `.vue` file, never of the script
   block it was parsed from.
 - `.vue` is supported exactly when the `.js` loader's grammar is installed; the

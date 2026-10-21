@@ -12,12 +12,12 @@ indexing or orchestration.
 
 from __future__ import annotations
 
-import hashlib
 import sqlite3
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
 from beadloom.application.reindex.models import _CODE_EXTENSIONS, _is_missing_table_error
+from beadloom.infrastructure.content_digest import file_digest
 from beadloom.infrastructure.scan_paths import resolve_scan_paths
 
 if TYPE_CHECKING:
@@ -85,8 +85,13 @@ def _store_parser_fingerprint(conn: sqlite3.Connection, fingerprint: str) -> Non
 
 
 def _compute_file_hash(path: Path) -> str:
-    """Compute SHA-256 hash of a file."""
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    """The file's digest as ``file_index`` records it: the digest of its bytes as stored.
+
+    The same function ``sync-check`` hashes the file with, so a pair whose code baseline is
+    read from ``file_index`` compares equal to an unchanged file whatever its line endings
+    (BDL-UX #370).
+    """
+    return file_digest(path)
 
 
 def _scan_project_files(

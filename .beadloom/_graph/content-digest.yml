@@ -1,0 +1,15 @@
+  # Component: the digest of a file's content, the sha256 of its bytes as stored (BDL-083 S4,
+  # `beadloom-tvap`, BDL-UX #370). It sits in infrastructure because readers in three layers
+  # hash a file for freshness -- the reindex in application, the doc indexer and sync-check in
+  # doc_sync, the code indexer in context_oracle -- and they must reach one function.
+nodes:
+  - ref_id: content-digest
+    kind: component
+    summary: "File content digest — the sha256 of a file's bytes as stored, the one function the index and sync-check hash a file with"
+    source: src/beadloom/infrastructure/content_digest.py
+    docs:
+      - docs/domains/infrastructure/components/content-digest/DOC.md
+edges:
+  - src: content-digest
+    dst: infrastructure
+    kind: part_of

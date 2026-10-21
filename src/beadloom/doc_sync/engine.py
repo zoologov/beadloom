@@ -29,6 +29,7 @@ from beadloom.doc_sync.symbol_surface import (
     read_recorded,
     record,
 )
+from beadloom.infrastructure.content_digest import content_digest, file_digest
 from beadloom.infrastructure.doc_roots import (
     SPACE_WORKING,
     DocSpaces,
@@ -284,33 +285,18 @@ def _unchecked_reason(
     return {"reason": "no_indexed_code", "details": source}
 
 
-#: The one rule by which **both** sides of every hash comparison in this module
-#: are decoded: the working tree and the content at a git ref.
-#:
-#: The codec is stated because the alternative is ``text=True``, which consults
-#: ``locale.getpreferredencoding(False)`` -- the image speaking, not the tool --
-#: while the working-tree side has always read UTF-8. A comparison whose two
-#: sides are decoded by different rules reports a difference that is an artefact
-#: of the environment: MEASURED on this repo with ``docs/architecture.md``
-#: unchanged at HEAD, an ambient latin-1 made ``sync-check --since`` report drift
-#: in a file nobody touched, and an ambient ascii raised an uncaught
-#: ``UnicodeDecodeError`` out of a command that runs inside ``beadloom ci``.
-#:
-#: ``surrogateescape`` rather than ``strict`` because the Gate must have an
-#: answer for every file: bytes that are not UTF-8 round-trip to exactly
-#: themselves, so the digest stays the digest of the file's own bytes and one
-#: latin-1 source file cannot crash ``sync-check``. ``replace`` is rejected here
-#: for the usual reason -- it is not injective, so two different files could
-#: hash equal, which is a comparison handed a wrong answer.
-_TEXT_CODEC = "utf-8"
-_TEXT_ERRORS = "surrogateescape"
-
-
 def _file_hash(path: Path) -> str | None:
-    """Compute SHA-256 hash of a file, or None if file doesn't exist."""
+    """The file's digest as the index records it, or ``None`` when no file is there.
+
+    The digest of the bytes as stored, from the one function the reindex hashes with
+    (:func:`~beadloom.infrastructure.content_digest.file_digest`), so a pair's baseline and
+    the file it was taken from compare equal whatever the file's line endings (BDL-UX #370).
+    Nothing is decoded, so no codec, error handler or newline rule can stand between the two
+    readers, and bytes that are not UTF-8 have a digest like any others.
+    """
     if not path.is_file():
         return None
-    return _hash_text(path.read_text(encoding=_TEXT_CODEC, errors=_TEXT_ERRORS))
+    return file_digest(path)
 
 
 #: The four verdicts a pair can carry, and the distinction the whole of BDL-UX
@@ -988,17 +974,19 @@ def _validate_git_ref(project_root: Path, ref: str) -> bool:
     return result.returncode == 0
 
 
-def _file_content_at_ref(project_root: Path, rel_path: str, ref: str) -> str | None:
-    """Return *rel_path* content at *ref* via ``git show``, or None if absent.
+def _file_content_at_ref(project_root: Path, rel_path: str, ref: str) -> bytes | None:
+    """The bytes a checkout of *ref* writes for *rel_path*, or None if absent at *ref*.
 
-    Non-destructive: reads from the object store, never touches the working
-    tree or any beadloom DB.
+    Non-destructive: reads from the object store through ``git cat-file --filters``, never
+    touches the working tree or any beadloom DB.
 
-    Decoded by :data:`_TEXT_CODEC` / :data:`_TEXT_ERRORS` -- the same rule the
-    working-tree side uses -- so the two sides of the comparison in
-    :func:`check_sync_since` cannot disagree about what the bytes say. Text mode
-    is kept (rather than hashing raw bytes) because it also applies universal
-    newline translation on both sides, so a CRLF checkout does not read as drift.
+    The bytes are hashed by the same function as the working-tree side
+    (:func:`~beadloom.infrastructure.content_digest.content_digest`), and ``--filters``
+    applies the conversions a checkout applies (``core.autocrlf``, ``.gitattributes``
+    ``eol``), so the two sides are the same kind of content: the file's bytes as the working
+    tree stores them. A checkout that writes CRLF over an LF commit reads no drift, which git
+    does not see either, and a line-ending conversion git does see reads as drift
+    (BDL-UX #370). Nothing is decoded, so the image's locale codec has no say (BDL-061.40).
 
     ``None`` means *absent at that ref* and nothing else. An unreachable ``git``
     is deliberately not caught into ``None``: that would report drift in a file
@@ -1007,25 +995,14 @@ def _file_content_at_ref(project_root: Path, rel_path: str, ref: str) -> str | N
     reachable case is answered there.
     """
     result = subprocess.run(  # noqa: S603
-        ["git", "show", f"{ref}:{rel_path}"],  # noqa: S607
+        ["git", "cat-file", "--filters", f"{ref}:{rel_path}"],  # noqa: S607
         cwd=project_root,
         capture_output=True,
-        encoding=_TEXT_CODEC,
-        errors=_TEXT_ERRORS,
         check=False,
     )
     if result.returncode != 0:
         return None
     return result.stdout
-
-
-def _hash_text(text: str) -> str:
-    """SHA-256 of *text*, and the single definition of "the digest of a file".
-
-    :func:`_file_hash` routes through here so the working-tree side and the
-    at-ref side cannot drift apart: same codec, same error handler, one place.
-    """
-    return hashlib.sha256(text.encode(_TEXT_CODEC, _TEXT_ERRORS)).hexdigest()
 
 
 def check_sync_since(
@@ -1069,13 +1046,13 @@ def check_sync_since(
 
         code_at_ref = _file_content_at_ref(project_root, code_path, since)
         current_code_hash = _file_hash(project_root / code_path)
-        ref_code_hash = _hash_text(code_at_ref) if code_at_ref is not None else None
+        ref_code_hash = content_digest(code_at_ref) if code_at_ref is not None else None
         code_drifted = ref_code_hash != current_code_hash
 
         doc_rel = str(Path(docs_dir) / doc_path)
         doc_at_ref = _file_content_at_ref(project_root, doc_rel, since)
         current_doc_hash = _file_hash(project_root / docs_dir / doc_path)
-        ref_doc_hash = _hash_text(doc_at_ref) if doc_at_ref is not None else None
+        ref_doc_hash = content_digest(doc_at_ref) if doc_at_ref is not None else None
         doc_changed = ref_doc_hash != current_doc_hash
 
         stale = code_drifted and not doc_changed
