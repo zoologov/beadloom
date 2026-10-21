@@ -3,15 +3,16 @@
 BDL-083 S4, ``beadloom-j93v``. The scenario calls the real ``handle_sync_check`` handler and
 the real ``sync-check --json`` over one node with two pairs, and reads the documented keys out
 of the tool's own section of ``docs/services/mcp.md``: a key the code returns and the
-reference does not name is the defect, whichever of the two moved.
+reference does not name is the defect, whichever of the two moved. The reference is read from
+the checkout the package under test ships from, which a copy of this suite run away from the
+repository also has (``tests/integration/graph/scenarios/test_bead14_s4_binding.py``).
 """
 
 from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from click.testing import CliRunner
@@ -21,13 +22,17 @@ from beadloom.infrastructure.db import open_db
 from beadloom.services.cli import main
 from beadloom.services.mcp_server import handle_sync_check
 from tests.support import stale_pair_project as project
+from tests.support.package_under_test import SHIPPED_FROM
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 scenarios(
     "../../../services/mcp-server/the_sync_check_tool_returns_the_documented_row_keys.feature"
 )
 
-#: The tool's reference, from the checkout these tests run in.
-_REFERENCE = Path(__file__).resolve().parents[5] / "docs" / "services" / "mcp.md"
+#: The tool's reference, in the checkout the package under test ships from.
+_REFERENCE = SHIPPED_FROM / "docs" / "services" / "mcp.md"
 
 
 def _documented_keys() -> set[str]:
