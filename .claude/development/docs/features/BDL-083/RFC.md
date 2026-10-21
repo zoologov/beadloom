@@ -523,7 +523,7 @@ appended to this section then, under the same rule.
 
 ### S4 — the false-stale family (appended 2026-10-21)
 
-The eight seeds below are the modules S4's beads landed in or declare (`beadloom impact <path> --section`, derived at `f73bd317` on 2026-10-21, after waves 1–5). Rows are ruled from two facts: the nodes whose files S4 already changed (`git diff --name-only 68e8aa8d f73bd317 -- src` resolved by `get_file_owner`) and the `refs:` the remaining S4 beads declare (`rq15`, `zl7e`, `su66`, `ba9w.30`, `ba9w.31`). A `no` row is blast radius S4T re-measures, not a site S4 edits. A ninth seed, `axes_section.py`, was appended on 2026-10-21 after `zuby` (#316) landed at `33a7a183`: the nodes it changed and the node `ovc9` (#368) declares are ruled in, the rest out. S1–S3 ran without this section, which is why the hook and the Gate's scope-check named 19 S4 paths as outside the declared axes before it was written.
+The eight seeds below are the modules S4's beads landed in or declare (`beadloom impact <path> --section`, derived at `f73bd317` on 2026-10-21, after waves 1–5). Rows are ruled from two facts: the nodes whose files S4 already changed (`git diff --name-only 68e8aa8d f73bd317 -- src` resolved by `get_file_owner`) and the `refs:` the remaining S4 beads declare (`rq15`, `zl7e`, `su66`, `ba9w.30`, `ba9w.31`). A `no` row is blast radius S4T re-measures, not a site S4 edits. A ninth seed, `axes_section.py`, was appended on 2026-10-21 after `zuby` (#316) landed at `33a7a183`: the nodes it changed and the node `ovc9` (#368) declares are ruled in, the rest out. A tenth table for the viewer (`site_scaffold/.vitepress/theme`) is written by hand after `ba9w.31` landed at `c20ef172`, because the derivation cannot read JavaScript; the `context-builder` and `mcp-server` rows were ruled in the same day for the readers #338 changed. S1–S3 ran without this section, which is why the hook and the Gate's scope-check named 19 S4 paths as outside the declared axes before it was written.
 
 ### `src/beadloom/doc_sync/engine.py`
 
@@ -545,7 +545,7 @@ The eight seeds below are the modules S4's beads landed in or declare (`beadloom
 | callers | cli-commands | 9 — `src/beadloom/services/commands/docsync.py:89` | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
 | callers | doctor | 2 — `src/beadloom/application/doctor.py:190` | none | yes | S4 work site — #342, #362 changed `doctor.py` |
 | callers | graph-diff | 1 — `src/beadloom/graph/diff.py:222` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
-| callers | mcp-server | 2 — `src/beadloom/services/mcp_server.py:169` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | mcp-server | 2 — `src/beadloom/services/mcp_server.py:169` | none | yes | S4 work site — `ba9w.31` (#338 clause 3) changed `mcp_server.py` (the MCP `why` tool carries `edge_from_tests`) |
 | callers | reindex | 5 — `src/beadloom/application/reindex/full.py:80` | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
 | callers | site-generation | 1 — `src/beadloom/application/site/published_docs.py:182` | none | yes | S4 work site — #362 changed `generate.py`, `dashboard/alerts.py`, `dashboard/status_cards.py` |
 | callers | tui | 1 — `src/beadloom/tui/data_providers.py:215` | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
@@ -608,8 +608,8 @@ The eight seeds below are the modules S4's beads landed in or declare (`beadloom
 | branches | cli-commands | `_named_pairs`: 0 branch(es), 1 exit form(s), from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
 | branches | cli-commands | `sync_update`: 4 branch(es), 8 exit form(s), from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
 | branches | cli-commands | `_stale_pairs`: 1 branch(es), 2 exit form(s), from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
-| branches | mcp-server | `handle_sync_check`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
-| branches | mcp-server | `handle_mark_synced`: 0 branch(es), 1 exit form(s), from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | mcp-server | `handle_sync_check`: 1 branch(es), 1 exit form(s), from a caller's seat | none | yes | S4 work site — `ba9w.31` (#338 clause 3) changed `mcp_server.py` (the MCP `why` tool carries `edge_from_tests`) |
+| branches | mcp-server | `handle_mark_synced`: 0 branch(es), 1 exit form(s), from a caller's seat | none | yes | S4 work site — `ba9w.31` (#338 clause 3) changed `mcp_server.py` (the MCP `why` tool carries `edge_from_tests`) |
 | branches | tui | `refresh`: 0 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
 | branches | tui | `refresh`: 0 branch(es), 1 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
 | branches | tui | `refresh`: 0 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
@@ -666,7 +666,7 @@ The eight seeds below are the modules S4's beads landed in or declare (`beadloom
 | co-writers | reindex | 1 — `src/beadloom/application/reindex/indexing.py:40` | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
 | callers | ci-gate | 1 — `src/beadloom/application/gate.py:310` | none | yes | S4 work site — #362 changed `gate.py` |
 | callers | cli-commands | 1 — `src/beadloom/services/commands/index_ops.py:40` | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
-| callers | mcp-server | 1 — `src/beadloom/services/mcp_server.py:99` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | mcp-server | 1 — `src/beadloom/services/mcp_server.py:99` | none | yes | S4 work site — `ba9w.31` (#338 clause 3) changed `mcp_server.py` (the MCP `why` tool carries `edge_from_tests`) |
 | callers | tui | 1 — `src/beadloom/tui/app.py:330` | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
 | callers | watcher | 1 — `src/beadloom/application/watcher.py:112` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
 | branches | reindex | `incremental_reindex`: 7 branch(es), 2 exit form(s) | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
@@ -674,7 +674,7 @@ The eight seeds below are the modules S4's beads landed in or declare (`beadloom
 | branches | ci-gate | `_step_reindex`: 1 branch(es), 3 exit form(s), from a caller's seat | none | yes | S4 work site — #362 changed `gate.py` |
 | branches | watcher | `watch`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
 | branches | cli-commands | `reindex`: 1 branch(es), 0 exit form(s), from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
-| branches | mcp-server | `_ensure_fresh_index`: 1 branch(es), 2 exit form(s), from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | mcp-server | `_ensure_fresh_index`: 1 branch(es), 2 exit form(s), from a caller's seat | none | yes | S4 work site — `ba9w.31` (#338 clause 3) changed `mcp_server.py` (the MCP `why` tool carries `edge_from_tests`) |
 | branches | tui | `action_reindex`: 1 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
 
 ### `src/beadloom/infrastructure/repository.py`
@@ -693,7 +693,7 @@ The eight seeds below are the modules S4's beads landed in or declare (`beadloom
 | callers | cli-commands | 7 — `src/beadloom/services/commands/docsync.py:545` | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
 | callers | code-indexer | 2 — `src/beadloom/context_oracle/code_indexer.py:582` | none | yes | S4 work site — `rq15` (#338) declares it |
 | callers | console-streams | 1 — `src/beadloom/infrastructure/console_streams.py:233` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
-| callers | context-builder | 1 — `src/beadloom/context_oracle/builder.py:383` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | context-builder | 1 — `src/beadloom/context_oracle/builder.py:383` | none | yes | S4 work site — #338 changed `builder.py` (`rq15`: `ctx --json` carries `from_tests`; `ba9w.31`: `ctx` lists test edges under `### Test edges`) |
 | callers | context-oracle | 1 — `src/beadloom/context_oracle/vue_sfc.py:53` | none | yes | S4 work site — `ba9w.31` declares it |
 | callers | debt-report | 3 — `src/beadloom/application/debt_report/collect.py:50` | none | yes | S4 work site — #362 changed `collect.py`, `render.py` |
 | callers | doc-generator | 1 — `src/beadloom/onboarding/doc_generator.py:801` | none | yes | S4 work site — `ba9w.31` (#338 clause 3) declares it |
@@ -708,7 +708,7 @@ The eight seeds below are the modules S4's beads landed in or declare (`beadloom
 | callers | ignore-block | 1 — `src/beadloom/onboarding/ignore_block.py:301` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
 | callers | impact | 2 — `src/beadloom/application/impact/boundary.py:70` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
 | callers | import-resolver | 6 — `src/beadloom/graph/import_resolver.py:714` | none | yes | S4 work site — #342 changed it; `rq15` declares it |
-| callers | mcp-server | 1 — `src/beadloom/services/mcp_server.py:189` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | mcp-server | 1 — `src/beadloom/services/mcp_server.py:189` | none | yes | S4 work site — `ba9w.31` (#338 clause 3) changed `mcp_server.py` (the MCP `why` tool carries `edge_from_tests`) |
 | callers | mutation-scope | 2 — `src/beadloom/application/mutation_scope/change.py:164` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
 | callers | reindex | 9 — `src/beadloom/application/reindex/enrichment.py:137` | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
 | callers | review-brief | 2 — `src/beadloom/application/review_brief/assembly.py:59` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
@@ -807,7 +807,7 @@ The eight seeds below are the modules S4's beads landed in or declare (`beadloom
 | branches | wave-plan | `_dependency_detail`: 1 branch(es), 2 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
 | branches | wave-plan | `_expand_part_of`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
 | branches | wave-plan | `resolve_scope`: 2 branch(es), 2 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
-| branches | context-builder | `build_context`: 3 branch(es), 2 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | context-builder | `build_context`: 3 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #338 changed `builder.py` (`rq15`: `ctx --json` carries `from_tests`; `ba9w.31`: `ctx` lists test edges under `### Test edges`) |
 | branches | cache | `compute_etag`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
 | branches | code-indexer | `_component_symbols`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — `rq15` (#338) declares it |
 | branches | code-indexer | `extract_symbols`: 2 branch(es), 3 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — `rq15` (#338) declares it |
@@ -869,7 +869,7 @@ The eight seeds below are the modules S4's beads landed in or declare (`beadloom
 | branches | cli-commands | `setup_branch_protection`: 4 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
 | branches | cli-commands | `_graph_nodes_now`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
 | branches | cli-commands | `_graph_input`: 1 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
-| branches | mcp-server | `handle_get_status`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | mcp-server | `handle_get_status`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — `ba9w.31` (#338 clause 3) changed `mcp_server.py` (the MCP `why` tool carries `edge_from_tests`) |
 | branches | tui | `_start_file_watcher`: 2 branch(es), 0 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
 | branches | tui | `action_sync_check`: 1 branch(es), 0 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
 | branches | tui | `refresh`: 1 branch(es), 0 exit form(s), over every call, from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
@@ -1008,7 +1008,7 @@ The eight seeds below are the modules S4's beads landed in or declare (`beadloom
 |---|---|---|---|---|---|
 | co-writers | — | unresolved — no declared effect rule found a sink this target reaches, so there is no commit point to ask who else writes through | — | no | reached as co-writers only; no S4 bead edits its files — blast radius to re-measure at S4T |
 | callers | cli-commands | 1 — `src/beadloom/services/commands/query.py:54` | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
-| callers | context-builder | 1 — `src/beadloom/context_oracle/builder.py:383` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | context-builder | 1 — `src/beadloom/context_oracle/builder.py:383` | none | yes | S4 work site — #338 changed `builder.py` (`rq15`: `ctx --json` carries `from_tests`; `ba9w.31`: `ctx` lists test edges under `### Test edges`) |
 | callers | debt-report | 1 — `src/beadloom/application/debt_report/collect.py:207` | none | yes | S4 work site — #362 changed `collect.py`, `render.py` |
 | callers | mutation-scope | 1 — `src/beadloom/application/mutation_scope/change.py:243` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
 | callers | reindex | 3 — `src/beadloom/application/reindex/test_index.py:208` | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
@@ -1043,7 +1043,7 @@ The eight seeds below are the modules S4's beads landed in or declare (`beadloom
 | branches | reindex | `_is_test_path`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
 | branches | reindex | `index_test_files`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
 | branches | reindex | `_rebuild_extra_tests`: 2 branch(es), 0 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
-| branches | context-builder | `build_context`: 3 branch(es), 2 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | context-builder | `build_context`: 3 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #338 changed `builder.py` (`rq15`: `ctx --json` carries `from_tests`; `ba9w.31`: `ctx` lists test edges under `### Test edges`) |
 | branches | test-layout | `layout_from_config`: 3 branch(es), 3 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
 | branches | cli-commands | `_format_markdown`: 17 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
 
@@ -1150,6 +1150,21 @@ The eight seeds below are the modules S4's beads landed in or declare (`beadloom
 | branches | agent-prime | `_module_cluster`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | reached as branches only; the change edits nothing of this node — blast radius to re-measure at S4T |
 | branches | cli-commands | `axes`: 1 branch(es), 2 exit form(s), from a caller's seat | none | yes | S4 work site — #316 (`zuby`) changed `impact.py` (`axes_read` in the JSON, the clause on every verdict line) |
 | branches | cli-commands | `_lines`: 1 branch(es), 5 exit form(s), from a caller's seat | none | yes | S4 work site — #316 (`zuby`) changed `impact.py` (`axes_read` in the JSON, the clause on every verdict line) |
+
+### `src/beadloom/site_scaffold/.vitepress/theme` (written by hand)
+
+
+> **Derived by:** `beadloom impact src/beadloom/site_scaffold/.vitepress/theme/entities/graph-edges/index.js` over `src/beadloom`
+> **Seed:** none — no name the target reaches performs a declared effect under rule `reaches-an-effect-sink`, so every axis below is unresolved and not empty
+> **Unresolved:** 1 no-seed, 1 node-owns-unread-files, 1 unreadable-target
+
+| Axis | Node | Sites | Owns unread | In scope | Why |
+|---|---|---|---|---|---|
+| co-writers | — | unresolved — this derivation reads Python source and could not read src/beadloom/site_scaffold/.vitepress/theme/entities/graph-edges/index.js, so nothing that file defines was read and no caller or writer of it was found | — | no | the derivation cannot read JavaScript (`unreadable-target`), so this row names no node; the rows below are written by hand from the files `ba9w.31` changed |
+| callers | — | unresolved — this derivation reads Python source and could not read src/beadloom/site_scaffold/.vitepress/theme/entities/graph-edges/index.js, so nothing that file defines was read and no caller or writer of it was found | — | no | the derivation cannot read JavaScript (`unreadable-target`), so this row names no node; the rows below are written by hand from the files `ba9w.31` changed |
+| by hand | vitepress-site | `src/beadloom/site_scaffold/.vitepress/theme` | none | yes | S4 work site — `ba9w.31` (#338 clause 3) changed the viewer: the `from_tests` edge kind, adjacency, the node card's group, the legend entry and the e2e specs; written by hand because `beadloom impact` reads Python only |
+| by hand | site-graph-edges | `src/beadloom/site_scaffold/.vitepress/theme` | none | yes | S4 work site — `ba9w.31` (#338 clause 3) changed the viewer: the `from_tests` edge kind, adjacency, the node card's group, the legend entry and the e2e specs; written by hand because `beadloom impact` reads Python only |
+| by hand | site-node-card | `src/beadloom/site_scaffold/.vitepress/theme` | none | yes | S4 work site — `ba9w.31` (#338 clause 3) changed the viewer: the `from_tests` edge kind, adjacency, the node card's group, the legend entry and the e2e specs; written by hand because `beadloom impact` reads Python only |
 
 ## Decisions
 
