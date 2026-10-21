@@ -505,6 +505,7 @@ _MISSING_WHY = {
 _UNCHECKED_WHY = {
     "no_indexed_code": "no indexed code under '{source}'",
     "files_owned_by_nested_nodes": "every file under '{source}' belongs to a nested node",
+    "only_test_files": "every file under '{source}' is a test, and a test pairs with no document",
     "no_source": "the node declares no source path",
 }
 

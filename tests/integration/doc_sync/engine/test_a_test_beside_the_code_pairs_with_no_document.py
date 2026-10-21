@@ -17,7 +17,6 @@ from beadloom.doc_sync.engine import build_sync_state, check_source_coverage
 from beadloom.infrastructure.db import create_schema, open_db, set_meta
 from beadloom.infrastructure.repository import (
     PLACEMENT_BESIDE_CODE,
-    PLACEMENT_OVERRIDE,
     TEST_LAYOUT_KEY,
     RecordedTestLayout,
 )
@@ -111,20 +110,6 @@ def test_a_spec_beside_the_code_is_not_a_pair_of_the_document(
     _test_file(conn, SPEC, PLACEMENT_BESIDE_CODE)
 
     assert _pairs(conn) == {CODE}
-
-
-def test_a_test_under_a_root_inside_the_source_keeps_its_pair(
-    conn: sqlite3.Connection, project: Path
-) -> None:
-    """The rule is a test BESIDE the code; a root a project declared inside a source is
-    left as it pairs today, so this repository's surface does not move."""
-    _layout(conn, f"{SOURCE}e2e")
-    rooted = f"{SOURCE}e2e/panel.spec.js"
-    _code_file(conn, project, CODE)
-    _code_file(conn, project, rooted)
-    _test_file(conn, rooted, PLACEMENT_OVERRIDE)
-
-    assert _pairs(conn) == {CODE, rooted}
 
 
 def test_a_spec_beside_the_code_is_no_untracked_file_of_the_node(

@@ -137,14 +137,37 @@ document that does not describe the test.
 
 Such a file is the node's test, not its code. `build_sync_state` gives it no pair, and
 `check_source_coverage` does not count it as an untracked file of the node. The test
-binding still holds it (`test_files`). The population is
-`repository.get_beside_code_test_files`: the recorded test files under none of the
-recorded layout's test roots and build-tool test trees, so a test a node's `tests:` list
-binds is still beside the code when no root holds it. A test under a root a project
-declared INSIDE a source keeps its pair, so this repository's 33 site e2e specs under
-`src/beadloom/site_scaffold/e2e/` are still pairs of `vitepress-site` and its declared
-surface stays at 847 pairs. On the fixture the surface goes from 21 pairs to 19, the same
-edit reads no stale pair, and `sync-check` exits 0.
+binding still holds it (`test_files`). On the fixture the surface went from 21 pairs to
+19, the same edit read no stale pair, and `sync-check` exited 0.
+
+### A file under a test root is a test wherever the root lies (BDL-UX #366)
+
+`beadloom-fvi6` left a test root declared inside a source pairing as code. This repository
+declares `src/beadloom/site_scaffold/e2e` a test root inside the source of
+`vitepress-site`, and until `beadloom-ba9w.30` the 54 files under it (33 Playwright specs,
+the runner's configuration and 20 helpers under `support/`) were pairs of
+`services/vitepress-site.md`. Measured on 2026-10-21 on the S4 code: one line appended to
+`card.spec.js` and one to `support/viewer.js` read `stale (hash_changed)` on both and
+`sync-check` exited 2.
+
+The owner's ruling of 2026-10-20: a file under a declared test root is a test wherever the
+root lies. The population is `repository.read_recorded_tests`, a `RecordedTests` read by
+membership (`path in tests`): every file the test index recorded, and every file under the
+recorded layout's test roots and build-tool test trees, recorded or not, so a helper no test
+pattern matches is a test too. It replaces `get_beside_code_test_files`, whose population
+it contains. Three readers leave such a file out of a node: `build_sync_state` gives it no
+pair, `check_source_coverage` counts it as no untracked file, and `check_doc_coverage`
+does not require the document to name it as a module, so a Python test beside the code no
+longer reads `missing_modules` (the finding of `beadloom-js85`).
+
+On this repository the declared surface went from 851 pairs to 797, all 54 of them
+`services/vitepress-site.md` with a file under `src/beadloom/site_scaffold/e2e/`, and
+`sync-check` read the non-blocking `declared surface SHRANK` notice naming them until the
+ledger was re-recorded. `sync-check` exited 0 before and after, the same two edits read no
+stale pair, and the 33 specs are still bound to the 18 `site-*` nodes their `tests:` lists
+name. On a copy of the monorepo fixture with a test root declared inside the dashboard
+page's source, the surface went from 21 pairs to 19 and an edit under the root read no stale
+pair.
 
 ### The six verdicts — unverifiable is not clean
 
@@ -647,12 +670,16 @@ Module `src/beadloom/doc_sync/engine.py`:
 - `check_sync_since(conn, project_root, ref) -> list[dict]` — diff-based check
   against a git ref.
 - `find_unchecked_doc_nodes(conn) -> list[dict]` — nodes that declare a doc but
-  contribute no pair, each with the reason. Advisory. Three reasons, all asked
+  contribute no pair, each with the reason. Advisory. Four reasons, all asked
   of `file_index` since BDL-061.50 so that each is TRUE of the index rather than
   of the symbol table:
   - `no_source` — the node declares no `source` at all.
   - `files_owned_by_nested_nodes` — files are indexed under it, but every one
     belongs to a more specific node. Nothing to do.
+  - `only_test_files` — files are indexed under it, and every one is a test, which
+    pairs with no document (BDL-UX #366). Measured on the monorepo fixture, a node
+    whose only file is a spec beside the code read `files_owned_by_nested_nodes`
+    before; nothing to do.
   - `no_indexed_code` — the index holds no code file under the declared source.
     Index the code (or check the path: a `source` naming no path on disk is
     reported by `reindex` as a warning).

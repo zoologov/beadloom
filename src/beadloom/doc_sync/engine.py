@@ -38,15 +38,17 @@ from beadloom.infrastructure.doc_roots import (
 from beadloom.infrastructure.file_owner import decided_owners, get_file_owner
 from beadloom.infrastructure.repository import (
     covering_prefix,
-    get_beside_code_test_files,
     get_node_sources,
     get_owned_code_files,
     most_specific_owner,
+    read_recorded_tests,
 )
 
 if TYPE_CHECKING:
     import sqlite3
     from collections.abc import Collection, Mapping
+
+    from beadloom.infrastructure.repository import RecordedTests
 
 
 def _compute_symbols_hash(
@@ -165,10 +167,11 @@ def build_sync_state(conn: sqlite3.Connection) -> list[SyncPair]:
     :func:`find_unchecked_doc_nodes`, which names them. A file that no pair
     holds is named by :func:`check_source_coverage`.
 
-    A test file beside the code is the node's test, not its code, and pairs with
-    no document (BDL-UX #349): the code scan reads it, so ``file_index`` holds it
-    as code, and a one-line test edit read ``stale (hash_changed)`` on a document
-    that does not describe the test. The test binding still holds it.
+    A test is the node's test, not its code, and pairs with no document: a test
+    beside the code (BDL-UX #349) and a file under a test root declared inside a
+    source (BDL-UX #366), which the code scan reads, so ``file_index`` holds it as
+    code, and a one-line test edit read ``stale (hash_changed)`` on a document that
+    does not describe the test. The test binding still holds it.
     """
     doc_rows = conn.execute(
         "SELECT ref_id, path, hash FROM docs WHERE ref_id IS NOT NULL"
@@ -179,7 +182,7 @@ def build_sync_state(conn: sqlite3.Connection) -> list[SyncPair]:
     annotated = _annotated_files_by_ref(conn)
     annotated_anywhere = {path for files in annotated.values() for path, _hash in files}
     claimed = decided_owners(conn)
-    tests_beside_code = get_beside_code_test_files(conn)
+    tests = read_recorded_tests(conn)
     pairs: list[SyncPair] = []
 
     for doc_row in doc_rows:
@@ -189,7 +192,7 @@ def build_sync_state(conn: sqlite3.Connection) -> list[SyncPair]:
             for path, file_hash in _code_files_of(
                 conn, ref_id, annotated.get(ref_id, []), annotated_anywhere, claimed
             )
-            if path not in tests_beside_code
+            if path not in tests
         ]
         pairs.extend(
             SyncPair(
@@ -217,6 +220,7 @@ def find_unchecked_doc_nodes(conn: sqlite3.Connection) -> list[dict[str, str]]:
     today does not turn red on upgrade.
     """
     paired = {str(row["ref_id"]) for row in conn.execute("SELECT DISTINCT ref_id FROM sync_state")}
+    tests = read_recorded_tests(conn)
     rows = conn.execute(
         "SELECT DISTINCT d.ref_id AS ref_id, d.path AS doc_path, n.source AS source "
         "FROM docs d JOIN nodes n ON n.ref_id = d.ref_id "
@@ -226,15 +230,17 @@ def find_unchecked_doc_nodes(conn: sqlite3.Connection) -> list[dict[str, str]]:
         {
             "ref_id": str(row["ref_id"]),
             "doc_path": str(row["doc_path"]),
-            **_unchecked_reason(conn, str(row["source"] or "")),
+            **_unchecked_reason(conn, str(row["source"] or ""), tests=tests),
         }
         for row in rows
         if str(row["ref_id"]) not in paired
     ]
 
 
-def _unchecked_reason(conn: sqlite3.Connection, source: str) -> dict[str, str]:
-    """Say WHY a node contributes no pair, distinguishing the two causes.
+def _unchecked_reason(
+    conn: sqlite3.Connection, source: str, tests: RecordedTests | None = None
+) -> dict[str, str]:
+    """Say WHY a node contributes no pair, distinguishing the three causes.
 
     "No indexed code under X" would be false for a container whose every file
     belongs to a nested node — the reader would go looking for missing code
@@ -248,22 +254,33 @@ def _unchecked_reason(conn: sqlite3.Connection, source: str) -> dict[str, str]:
     It was the ONE place in this repository where the reason was exercised, and
     naming the residue accurately is the whole mechanism by which "clean means
     checked, and where it cannot, it says so" is worth anything.
+
+    A file of *tests* is indexed as code and pairs with no document (BDL-UX
+    #349, #366), so a source whose indexed files are all tests is neither empty
+    nor owned elsewhere: it reads ``only_test_files``, a reason of its own.
+    *tests* is read from *conn* when the caller has not read it once for many
+    nodes.
     """
     if not source:
         return {"reason": "no_source", "details": ""}
+    if tests is None:
+        tests = read_recorded_tests(conn)
     prefix = covering_prefix(source)
     if prefix.endswith("/"):
-        indexed = conn.execute(
-            "SELECT COUNT(*) FROM file_index WHERE kind = 'code' AND path LIKE ?",
+        rows = conn.execute(
+            "SELECT path FROM file_index WHERE kind = 'code' AND path LIKE ?",
             (f"{prefix}%",),
-        ).fetchone()
+        ).fetchall()
     else:
-        indexed = conn.execute(
-            "SELECT COUNT(*) FROM file_index WHERE kind = 'code' AND path = ?",
+        rows = conn.execute(
+            "SELECT path FROM file_index WHERE kind = 'code' AND path = ?",
             (prefix,),
-        ).fetchone()
-    if indexed is not None and int(indexed[0]) > 0:
+        ).fetchall()
+    indexed = [str(row[0]) for row in rows]
+    if any(path not in tests for path in indexed):
         return {"reason": "files_owned_by_nested_nodes", "details": source}
+    if indexed:
+        return {"reason": "only_test_files", "details": source}
     return {"reason": "no_indexed_code", "details": source}
 
 
@@ -1691,7 +1708,7 @@ def check_source_coverage(
     sync_paths_by_ref = _sync_paths_by_ref_id(conn)
     symbol_paths_by_ref = _symbol_paths_by_ref_id(conn)
     indexed_by_owner = _indexed_code_paths_by_owner(conn, ownership.sources)
-    tests_beside_code = get_beside_code_test_files(conn)
+    tests = read_recorded_tests(conn)
 
     results: list[dict[str, Any]] = []
 
@@ -1710,8 +1727,8 @@ def check_source_coverage(
             # No linked doc — skip, nothing to mark stale
             continue
 
-        # 4. The node's files, excluding boilerplate, the tests beside the
-        #    code, which pair with no document (BDL-UX #349), and every file a
+        # 4. The node's files, excluding boilerplate, the tests, which pair with
+        #    no document wherever they lie (BDL-UX #349, #366), and every file a
         #    node outside it owns, by an annotation's claim (BDL-UX #342) or by
         #    a more specific source such as a file that is the source of its
         #    own node (BDL-UX #347), which pairs with that node's document
@@ -1725,7 +1742,7 @@ def check_source_coverage(
             f
             for f in disk_files
             if Path(f).name not in _COVERAGE_EXCLUDE
-            and f not in tests_beside_code
+            and f not in tests
             and ownership.in_scope(ref_id, f)
         }
 
@@ -1798,6 +1815,7 @@ def check_doc_coverage(
         return []
 
     ownership = _Ownership.read(conn)
+    tests = read_recorded_tests(conn)
     results: list[dict[str, Any]] = []
 
     for node in node_rows:
@@ -1827,14 +1845,16 @@ def check_doc_coverage(
 
         doc_content = doc_file.read_text(encoding="utf-8")
 
-        # 5. List *.py files on disk (non-recursive), excluding boilerplate
-        #    and a module a node outside this one owns, which that node's
-        #    document names instead (BDL-UX #347).
+        # 5. List *.py files on disk (non-recursive), excluding boilerplate,
+        #    a test, which is no module of the node (BDL-UX #366), and a module
+        #    a node outside this one owns, which that node's document names
+        #    instead (BDL-UX #347).
         missing_modules: list[str] = []
         for py_file in sorted(source_dir.glob("*.py")):
-            if py_file.name in _COVERAGE_EXCLUDE:
+            module_path = py_file.relative_to(project_root).as_posix()
+            if py_file.name in _COVERAGE_EXCLUDE or module_path in tests:
                 continue
-            if not ownership.in_scope(ref_id, py_file.relative_to(project_root).as_posix()):
+            if not ownership.in_scope(ref_id, module_path):
                 continue
 
             # 6. Get stem and check if it appears as a word in doc content

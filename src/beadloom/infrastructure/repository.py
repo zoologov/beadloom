@@ -688,27 +688,46 @@ def read_unbound_test_files(conn: sqlite3.Connection) -> list[tuple[str, str]]:
     return [(str(row[0]), str(row[1])) for row in rows]
 
 
-def get_beside_code_test_files(conn: sqlite3.Connection) -> frozenset[str]:
-    """The recorded test files that sit beside the code, outside every test root.
+@dataclass(frozen=True)
+class RecordedTests:
+    """The files the index recorded as tests: its test files and its test roots.
 
-    A test beside the code is read by the code scan, so ``file_index`` holds it as code;
-    ``test_files`` is where the index says it is a test. The roots are the recorded
-    layout's (its test roots and the build tools' test trees), so a test a node's
-    ``tests:`` list binds (``override``) is beside the code when no root holds it. An
-    index that recorded no layout states no root, and its ``beside_code`` placement is
-    read instead. Empty for an index without the test tables, as
-    :func:`count_test_files_by_placement` is (BDL-UX #349).
+    A file is a test wherever it lies when the test index recorded it, or when a recorded
+    test root or build-tool test tree holds it (the owner's ruling of 2026-10-20, BDL-UX
+    #366). The root decides for a file no pattern recorded, such as a helper or the runner's
+    configuration under a browser-test root, and for a root declared inside a source, where
+    the code scan reads every file and ``file_index`` holds it as code. Membership is the
+    whole interface: ``path in tests``.
+    """
+
+    files: frozenset[str]
+    #: The recorded roots, each in its POSIX spelling and ending in ``/``.
+    roots: tuple[str, ...]
+
+    def __contains__(self, path: object) -> bool:
+        if not isinstance(path, str):
+            return False
+        posix = posix_spelling(path)
+        return posix in self.files or any(posix.startswith(root) for root in self.roots)
+
+
+def read_recorded_tests(conn: sqlite3.Connection) -> RecordedTests:
+    """The tests the index recorded, read from ``test_files`` and the recorded layout.
+
+    The roots are the recorded layout's test roots and the build tools' test trees. An
+    index that recorded no layout states no root, so its test files alone are its tests.
+    An index without the test tables records no test file, as
+    :func:`count_test_files_by_placement` reads it (BDL-UX #349, #366).
     """
     try:
-        rows = conn.execute("SELECT path, placement FROM test_files").fetchall()
+        rows = conn.execute("SELECT path FROM test_files").fetchall()
     except sqlite3.OperationalError:
-        return frozenset()
+        rows = []
     layout = read_test_layout(conn)
-    if layout is None:
-        return frozenset(str(row[0]) for row in rows if row[1] == PLACEMENT_BESIDE_CODE)
-    roots = [f"{root.rstrip('/')}/" for root in (*layout.roots, *layout.mirror_roots)]
-    return frozenset(
-        str(row[0]) for row in rows if not any(source_covers(root, str(row[0])) for root in roots)
+    declared = () if layout is None else (*layout.roots, *layout.mirror_roots)
+    return RecordedTests(
+        files=frozenset(posix_spelling(str(row[0])) for row in rows),
+        roots=tuple(f"{posix_spelling(root).rstrip('/')}/" for root in declared if root),
     )
 
 
