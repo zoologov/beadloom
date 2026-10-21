@@ -26,7 +26,10 @@ reaches these reads through the `graph-reads` application facade.
 Typed rows:
 
 - `NodeRow(ref_id, kind, summary, source=None)`
-- `EdgeRow(src_ref_id, dst_ref_id, kind)`
+- `EdgeRow(src_ref_id, dst_ref_id, kind, from_tests=False)` — `from_tests` is set by
+  `get_all_edges` from `edges.from_tests` (an edge only tests import through, BDL-UX #338),
+  read as `False` on an index nobody has migrated; the other edge reads leave it `False`
+  (BDL-UX #371)
 - `SymbolRow(symbol_name, kind, line_start)`
 
 Node reads: `get_all_nodes`, `get_node`, `get_node_with_source`,

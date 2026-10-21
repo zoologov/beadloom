@@ -4,11 +4,14 @@
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import logging
 from typing import TYPE_CHECKING, Any
 
 from rich.text import Text
 from textual.widgets import Static
+
+from beadloom.context_oracle.why import FROM_TESTS_MARK, TEST_EDGES_HEADING, tree_test_edges
 
 if TYPE_CHECKING:
     from beadloom.tui.data_providers import WhyDataProvider
@@ -59,7 +62,9 @@ def _render_tree_node(
     text.append(node.ref_id, style="bold cyan")
     text.append(f" ({node.kind})", style="dim")
     if hasattr(node, "edge_kind") and node.edge_kind:
-        text.append(f" [{node.edge_kind}]", style="yellow")
+        # An edge only tests import through reads as `why` reads it (BDL-UX #371).
+        mark = FROM_TESTS_MARK if getattr(node, "edge_from_tests", False) else ""
+        text.append(f" [{node.edge_kind}{mark}]", style="magenta" if mark else "yellow")
     text.append("\n")
 
     children = node.children if hasattr(node, "children") else ()
@@ -123,6 +128,16 @@ def _render_dependency_tree(
             depth=0,
         )
 
+    # The test edges of the tree shown, under a heading of their own, only when one
+    # exists; the summary counts them always, zero included, as `why` does (BDL-UX #371).
+    test_edges = _shown_test_edges(result, direction=direction)
+    if test_edges:
+        text.append("\n  ")
+        text.append(TEST_EDGES_HEADING, style="bold magenta")
+        for edge in test_edges:
+            text.append(f"\n  - {edge.src} \u2014[{edge.kind}]\u2192 {edge.dst}", style="magenta")
+        text.append("\n")
+
     # Impact summary
     impact = result.impact
     text.append("\n  ")
@@ -137,8 +152,20 @@ def _render_dependency_tree(
     text.append(f"  {impact.stale.label.capitalize()}: ", style="dim")
     stale_style = "red bold" if impact.stale.count > 0 else "green"
     text.append(str(impact.stale.count), style=stale_style)
+    text.append(f"  {TEST_EDGES_HEADING}: ", style="dim")
+    text.append(str(len(test_edges)), style="bold")
 
     return text
+
+
+def _shown_test_edges(result: Any, *, direction: str) -> tuple[Any, ...]:
+    """The test edges of the one tree the widget shows, by `why`'s own collection.
+
+    The widget shows one direction at a time, so it names and counts the test edges of
+    that tree; ``beadloom why`` prints both trees and counts both.
+    """
+    other = "downstream" if direction == "upstream" else "upstream"
+    return tree_test_edges(dataclasses.replace(result, **{other: ()}))
 
 
 class DependencyPathWidget(Static):

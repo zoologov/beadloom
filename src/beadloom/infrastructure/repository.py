@@ -25,6 +25,8 @@ import sqlite3
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from beadloom.infrastructure.db import from_tests_column
+
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Mapping
 
@@ -46,6 +48,9 @@ class EdgeRow:
     src_ref_id: str
     dst_ref_id: str
     kind: str
+    #: Whether only test files import through the edge (``edges.from_tests``, BDL-UX #338);
+    #: read by :func:`get_all_edges`, the TUI's edge read (BDL-UX #371).
+    from_tests: bool = False
 
 
 @dataclass(frozen=True)
@@ -124,12 +129,21 @@ def get_node_sources(conn: sqlite3.Connection) -> dict[str, str]:
 
 
 def get_all_edges(conn: sqlite3.Connection) -> list[EdgeRow]:
-    """Return every edge ordered by ``src_ref_id``."""
+    """Return every edge ordered by ``src_ref_id``, each saying whether it is from tests.
+
+    ``from_tests`` is read through :func:`~beadloom.infrastructure.db.from_tests_column`,
+    so an index nobody has migrated reads every edge as from code (BDL-UX #371). The order
+    is spelled out to the primary key's: it is the order the covering index gave this
+    query before it read the column, which the index no longer covers.
+    """
     rows = conn.execute(
-        "SELECT src_ref_id, dst_ref_id, kind FROM edges ORDER BY src_ref_id"
+        f"SELECT src_ref_id, dst_ref_id, kind, {from_tests_column(conn)} AS from_tests "  # noqa: S608
+        "FROM edges ORDER BY src_ref_id, dst_ref_id, kind, contract_key"
     ).fetchall()
     return [
-        EdgeRow(str(r["src_ref_id"]), str(r["dst_ref_id"]), str(r["kind"]))
+        EdgeRow(
+            str(r["src_ref_id"]), str(r["dst_ref_id"]), str(r["kind"]), bool(r["from_tests"])
+        )
         for r in rows
     ]
 

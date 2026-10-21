@@ -23,6 +23,8 @@ WATCHER_CHANGES = "changes"
 class StatusBarWidget(Static):
     """Bottom status bar showing node/edge/doc/stale counts, watcher status, and last action.
 
+    The edge count says how many of the edges come from tests (BDL-UX #371).
+
     Watcher states:
     - ``"watching"`` — watcher active, no pending changes (green).
     - ``"changes"`` — watcher detected file changes (yellow + count).
@@ -46,6 +48,7 @@ class StatusBarWidget(Static):
         super().__init__(id=widget_id)
         self._node_count: int = 0
         self._edge_count: int = 0
+        self._test_edge_count: int = 0
         self._doc_count: int = 0
         self._stale_count: int = 0
         self._watcher_active: bool = False
@@ -64,7 +67,11 @@ class StatusBarWidget(Static):
 
         # Node/edge/doc counts
         text.append(f" {self._node_count} nodes", style="bold")
-        text.append(f"  {self._edge_count} edges", style="bold")
+        # How many of the edges only tests import through, zero included: the bar is a
+        # population, and a population names what it holds (BDL-UX #371).
+        text.append(
+            f"  {self._edge_count} edges, {self._test_edge_count} from tests", style="bold"
+        )
         text.append(f"  {self._doc_count} docs", style="bold")
 
         # Stale count with color. It printed a bare "N stale" — a number with
@@ -99,6 +106,7 @@ class StatusBarWidget(Static):
         *,
         node_count: int = 0,
         edge_count: int = 0,
+        test_edge_count: int = 0,
         doc_count: int = 0,
         stale_count: int = 0,
     ) -> None:
@@ -108,6 +116,7 @@ class StatusBarWidget(Static):
         """
         self._node_count = node_count
         self._edge_count = edge_count
+        self._test_edge_count = test_edge_count
         self._doc_count = doc_count
         self._stale_count = stale_count
         self._last_action = ""

@@ -28,6 +28,8 @@ behavior identical.
 - Edges: `get_all_edges`, `get_part_of_children`, `get_part_of_containers`,
   `get_outgoing_edges`, `get_incoming_edges`, `count_edges_touching`.
   `get_part_of_containers` (BDL-078) lets the TUI roll a box's activity up as the reindex does.
+  The rows of `get_all_edges` carry `from_tests` (BDL-UX #371), so the TUI shows an edge only
+  tests import through apart from a code edge, as every other reader does.
 - Docs: `get_doc_ref_ids`, `count_docs`, `count_docs_for_ref`,
   `get_docs_for_ref`.
 - Sync: `get_stale_pairs_for_ref`, `count_stale_pairs`, `stale_node_refs`, and

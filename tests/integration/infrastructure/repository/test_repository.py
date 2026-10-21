@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import sqlite3
 from typing import TYPE_CHECKING
 
 from beadloom.infrastructure import repository as repo
 
 if TYPE_CHECKING:
-    import sqlite3
+    from pathlib import Path
 
 
 def _seed(conn: sqlite3.Connection) -> None:
@@ -103,6 +104,31 @@ class TestEdgeReads:
         }
         # ordered by src_ref_id
         assert edges == sorted(edges, key=lambda e: e.src_ref_id)
+
+    def test_get_all_edges_carries_from_tests(self, schema_db: sqlite3.Connection) -> None:
+        """An edge only tests import through reads as one (BDL-UX #371, ``beadloom-1mpi``)."""
+        _seed(schema_db)
+        schema_db.execute(
+            "UPDATE edges SET from_tests = 1 WHERE src_ref_id = 'feat' AND dst_ref_id = 'comp'"
+        )
+        edges = repo.get_all_edges(schema_db)
+        assert {
+            (e.src_ref_id, e.dst_ref_id) for e in edges if getattr(e, "from_tests", None) is True
+        } == {("feat", "comp")}
+
+    def test_an_unmigrated_index_reads_every_edge_as_from_code(self, tmp_path: Path) -> None:
+        """An index written before the column reads as it did: every edge from code."""
+        conn = sqlite3.connect(tmp_path / "old.db")
+        conn.row_factory = sqlite3.Row
+        try:
+            conn.execute(
+                "CREATE TABLE edges (src_ref_id TEXT, dst_ref_id TEXT, kind TEXT, "
+                "contract_key TEXT NOT NULL DEFAULT '')"
+            )
+            conn.execute("INSERT INTO edges VALUES ('a', 'b', 'depends_on', '')")
+            assert [getattr(e, "from_tests", None) for e in repo.get_all_edges(conn)] == [False]
+        finally:
+            conn.close()
 
     def test_get_part_of_children(self, schema_db: sqlite3.Connection) -> None:
         _seed(schema_db)

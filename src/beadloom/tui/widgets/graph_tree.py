@@ -35,6 +35,9 @@ _EMPTY_LABEL = "No nodes found"
 # Root label for the tree
 _ROOT_LABEL = "Architecture"
 
+# What a badge says after the count of a node's edges only tests import through
+_FROM_TESTS_BADGE = " from tests"
+
 
 class NodeSelected(Message):
     """Emitted when a node is selected in the graph tree."""
@@ -68,10 +71,13 @@ def _build_node_label(
     doc_ref_ids: set[str],
     stale_ref_ids: set[str],
     edge_counts: dict[str, int],
+    test_edge_counts: dict[str, int] | None = None,
 ) -> str:
     """Build a display label for a tree node.
 
-    Format: ``<indicator> <ref_id> [<N> edge(s)]`` (omitted when *N* == 0).
+    Format: ``<indicator> <ref_id> [<N> edge(s)]`` (omitted when *N* == 0), and
+    ``[<N> edge(s), <K> from tests]`` when *K* of them only tests import through
+    (BDL-UX #371). The badge omits a zero, as it omits a node with no edge.
     """
     indicator, _style = _doc_status_indicator(
         ref_id, doc_ref_ids=doc_ref_ids, stale_ref_ids=stale_ref_ids
@@ -79,16 +85,19 @@ def _build_node_label(
     count = edge_counts.get(ref_id, 0)
     if count == 0:
         return f"{indicator} {ref_id}"
-    if count == 1:
-        return f"{indicator} {ref_id} [1 edge]"
-    return f"{indicator} {ref_id} [{count} edges]"
+    noun = "edge" if count == 1 else "edges"
+    from_tests = (test_edge_counts or {}).get(ref_id, 0)
+    if from_tests == 0:
+        return f"{indicator} {ref_id} [{count} {noun}]"
+    return f"{indicator} {ref_id} [{count} {noun}, {from_tests}{_FROM_TESTS_BADGE}]"
 
 
 class GraphTreeWidget(Tree[str]):
     """Interactive tree widget showing the architecture graph hierarchy.
 
     Nodes are organized by part_of edges: root -> domains -> features/services.
-    Each node label includes a doc status indicator and edge count badge.
+    Each node label includes a doc status indicator and edge count badge, which says
+    how many of the edges come from tests when any does (BDL-UX #371).
 
     Messages:
         NodeSelected: Emitted when the user selects a tree node.
@@ -133,6 +142,7 @@ class GraphTreeWidget(Tree[str]):
 
         hierarchy = self._graph_provider.get_hierarchy()
         edge_counts = self._graph_provider.get_edge_counts()
+        test_edge_counts = self._graph_provider.get_test_edge_counts()
         doc_ref_ids = self._graph_provider.get_doc_ref_ids()
 
         # Get stale ref_ids from sync provider
@@ -168,6 +178,7 @@ class GraphTreeWidget(Tree[str]):
                 doc_ref_ids=doc_ref_ids,
                 stale_ref_ids=stale_ref_ids,
                 edge_counts=edge_counts,
+                test_edge_counts=test_edge_counts,
             )
             if hierarchy.get(ref_id):
                 branch = root.add(label, data=ref_id)
@@ -178,6 +189,7 @@ class GraphTreeWidget(Tree[str]):
                     doc_ref_ids=doc_ref_ids,
                     stale_ref_ids=stale_ref_ids,
                     edge_counts=edge_counts,
+                    test_edge_counts=test_edge_counts,
                     nodes=nodes,
                 )
             else:
@@ -194,6 +206,7 @@ class GraphTreeWidget(Tree[str]):
         doc_ref_ids: set[str],
         stale_ref_ids: set[str],
         edge_counts: dict[str, int],
+        test_edge_counts: dict[str, int],
         nodes: list[dict[str, str]],
     ) -> None:
         """Recursively add children to a tree node."""
@@ -210,6 +223,7 @@ class GraphTreeWidget(Tree[str]):
                 doc_ref_ids=doc_ref_ids,
                 stale_ref_ids=stale_ref_ids,
                 edge_counts=edge_counts,
+                test_edge_counts=test_edge_counts,
             )
             if hierarchy.get(child_ref_id):
                 branch = parent_node.add(label, data=child_ref_id)
@@ -220,6 +234,7 @@ class GraphTreeWidget(Tree[str]):
                     doc_ref_ids=doc_ref_ids,
                     stale_ref_ids=stale_ref_ids,
                     edge_counts=edge_counts,
+                    test_edge_counts=test_edge_counts,
                     nodes=nodes,
                 )
             else:

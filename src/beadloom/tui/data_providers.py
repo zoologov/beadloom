@@ -19,6 +19,15 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def _count_endpoints(edges: list[dict[str, str]]) -> dict[str, int]:
+    """How many of *edges* each ref_id is an end of, an edge counted once at each end."""
+    counts: dict[str, int] = {}
+    for edge in edges:
+        for ref_id in (edge["src"], edge["dst"]):
+            counts[ref_id] = counts.get(ref_id, 0) + 1
+    return counts
+
+
 @dataclass
 class GraphDataProvider:
     """Read-only access to architecture graph nodes and edges."""
@@ -28,6 +37,10 @@ class GraphDataProvider:
 
     _nodes: list[dict[str, str]] = field(default_factory=list, init=False, repr=False)
     _edges: list[dict[str, str]] = field(default_factory=list, init=False, repr=False)
+    #: The edges only test files import through (``edges.from_tests``, BDL-UX #371) and
+    #: the rest, each a subset of ``_edges`` in its order.
+    _test_edges: list[dict[str, str]] = field(default_factory=list, init=False, repr=False)
+    _code_edges: list[dict[str, str]] = field(default_factory=list, init=False, repr=False)
 
     def refresh(self) -> None:
         """Reload nodes and edges from the database."""
@@ -37,10 +50,11 @@ class GraphDataProvider:
             {"ref_id": n.ref_id, "kind": n.kind, "summary": n.summary}
             for n in graph_reads.get_all_nodes(self.conn)
         ]
-        self._edges = [
-            {"src": e.src_ref_id, "dst": e.dst_ref_id, "kind": e.kind}
-            for e in graph_reads.get_all_edges(self.conn)
-        ]
+        rows = graph_reads.get_all_edges(self.conn)
+        self._edges = [{"src": e.src_ref_id, "dst": e.dst_ref_id, "kind": e.kind} for e in rows]
+        paired = list(zip(self._edges, rows, strict=True))
+        self._test_edges = [edge for edge, row in paired if row.from_tests]
+        self._code_edges = [edge for edge, row in paired if not row.from_tests]
 
     def get_nodes(self) -> list[dict[str, str]]:
         """Return all graph nodes."""
@@ -53,6 +67,18 @@ class GraphDataProvider:
         if not self._edges:
             self.refresh()
         return list(self._edges)
+
+    def get_code_edges(self) -> list[dict[str, str]]:
+        """Return the edges some code file imports through, or that are declared."""
+        if not self._edges:
+            self.refresh()
+        return list(self._code_edges)
+
+    def get_test_edges(self) -> list[dict[str, str]]:
+        """Return the edges only test files import through (BDL-UX #371)."""
+        if not self._edges:
+            self.refresh()
+        return list(self._test_edges)
 
     def get_node(self, ref_id: str) -> dict[str, str] | None:
         """Return a single node by ref_id, or None if not found."""
@@ -93,14 +119,14 @@ class GraphDataProvider:
 
     def get_edge_counts(self) -> dict[str, int]:
         """Return mapping of ref_id to total edge count (in + out)."""
-        edges = self.get_edges()
-        counts: dict[str, int] = {}
-        for edge in edges:
-            src = edge["src"]
-            dst = edge["dst"]
-            counts[src] = counts.get(src, 0) + 1
-            counts[dst] = counts.get(dst, 0) + 1
-        return counts
+        return _count_endpoints(self.get_edges())
+
+    def get_test_edge_counts(self) -> dict[str, int]:
+        """Return mapping of ref_id to the count of its edges from tests (in + out).
+
+        A node with none is absent, as a node with no edge is from :meth:`get_edge_counts`.
+        """
+        return _count_endpoints(self.get_test_edges())
 
     def get_doc_ref_ids(self) -> set[str]:
         """Return set of ref_ids that have associated docs."""

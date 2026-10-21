@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING
 from rich.text import Text
 from textual.widgets import Static
 
+from beadloom.context_oracle.why import TEST_EDGES_HEADING
+
 if TYPE_CHECKING:
     from beadloom.tui.data_providers import GraphDataProvider
 
@@ -22,13 +24,52 @@ _SEPARATOR = "\u2500" * 40  # horizontal line
 _KIND_GLYPHS: dict[str, str] = {"function": "\u0192", "class": "C", "type": "T"}
 
 
+#: What the Connections section says when a node has no edge at all, and when the
+#: only edges it has are edges from tests.
+_NO_CONNECTIONS = "(no connections)"
+_NO_CODE_CONNECTIONS = "(no code connections)"
+
+
+def _touching(
+    edges: list[dict[str, str]], ref_id: str
+) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+    """The edges of *edges* leaving *ref_id* and those entering it, self-edges left out."""
+    outgoing = [e for e in edges if e["src"] == ref_id and e["dst"] != ref_id]
+    incoming = [e for e in edges if e["dst"] == ref_id and e["src"] != ref_id]
+    return outgoing, incoming
+
+
+def _touching_either_way(edges: list[dict[str, str]], ref_id: str) -> list[dict[str, str]]:
+    """The edges of *edges* with *ref_id* at either end, outgoing first, in their order."""
+    outgoing, incoming = _touching(edges, ref_id)
+    return outgoing + incoming
+
+
+def _kind_counts(edges: list[dict[str, str]]) -> str:
+    """``kind(count)`` for each kind of *edges*, in the order the kinds first appear."""
+    counts: dict[str, int] = {}
+    for edge in edges:
+        counts[edge["kind"]] = counts.get(edge["kind"], 0) + 1
+    return ", ".join(f"{kind}({count})" for kind, count in counts.items())
+
+
+def _append_test_edges(text: Text, test_edges: list[dict[str, str]]) -> None:
+    """List *test_edges* under a heading of their own, each named as ``why`` names it."""
+    text.append("\n\n")
+    text.append(f"  {_SEPARATOR}\n", style="dim")
+    text.append(f"  {TEST_EDGES_HEADING} ({len(test_edges)})\n", style="bold underline")
+    lines = [f"  - {e['src']} \u2014[{e['kind']}]\u2192 {e['dst']}" for e in test_edges]
+    text.append("\n".join(lines), style="magenta")
+
+
 def _render_node_detail(
     ref_id: str,
     graph_provider: GraphDataProvider | None,
 ) -> Text:
     """Render detailed node information as Rich Text.
 
-    Displays ref_id, kind, summary, source path, edges, and doc status.
+    Displays ref_id, kind, summary, source path, edges, and doc status. An edge only
+    tests import through is listed under a heading of its own, out of Connections.
     """
     text = Text()
     text.append("Node Detail", style="bold underline")
@@ -66,38 +107,32 @@ def _render_node_detail(
     else:
         text.append("  (no source path)", style="dim")
 
-    # Connections (grouped summary of edges)
+    # Connections (grouped summary of the code edges); the edges only tests import
+    # through follow under a heading of their own, only when one exists (BDL-UX #371).
     text.append("\n\n")
     text.append(f"  {_SEPARATOR}\n", style="dim")
     text.append("  Connections\n", style="bold underline")
 
-    edges = graph_provider.get_edges()
-    outgoing = [e for e in edges if e["src"] == ref_id and e["dst"] != ref_id]
-    incoming = [e for e in edges if e["dst"] == ref_id and e["src"] != ref_id]
+    outgoing, incoming = _touching(graph_provider.get_code_edges(), ref_id)
+    test_edges = _touching_either_way(graph_provider.get_test_edges(), ref_id)
 
     if not outgoing and not incoming:
-        text.append("  (no connections)", style="dim")
+        empty = _NO_CODE_CONNECTIONS if test_edges else _NO_CONNECTIONS
+        text.append(f"  {empty}", style="dim")
     else:
         if outgoing:
-            out_counts: dict[str, int] = {}
-            for e in outgoing:
-                edge_kind = e["kind"]
-                out_counts[edge_kind] = out_counts.get(edge_kind, 0) + 1
-            out_parts = ", ".join(f"{k}({v})" for k, v in out_counts.items())
             text.append(
-                f"  \u2192 {len(outgoing)} outgoing: {out_parts}\n",
+                f"  \u2192 {len(outgoing)} outgoing: {_kind_counts(outgoing)}\n",
                 style="yellow",
             )
         if incoming:
-            in_counts: dict[str, int] = {}
-            for e in incoming:
-                edge_kind = e["kind"]
-                in_counts[edge_kind] = in_counts.get(edge_kind, 0) + 1
-            in_parts = ", ".join(f"{k}({v})" for k, v in in_counts.items())
             text.append(
-                f"  \u2190 {len(incoming)} incoming: {in_parts}",
+                f"  \u2190 {len(incoming)} incoming: {_kind_counts(incoming)}",
                 style="cyan",
             )
+
+    if test_edges:
+        _append_test_edges(text, test_edges)
 
     # Symbols (top-level functions/classes from code indexer)
     text.append("\n\n")
