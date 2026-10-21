@@ -178,6 +178,12 @@ leaves them out of a document's pairs, out of the untracked files and the module
 and names a node whose only indexed files are tests `only_test_files`. An index that recorded
 no layout has its test files and no root, and an index without the test tables has no test
 file. It replaces `get_beside_code_test_files` (BDL-UX #349), whose population it contains.
+It is the one answer to whether a file is a test: the graph's `edges.from_tests` flag reads
+it as well (`graph.edge_origin.edges_from_tests`, BDL-UX #338 with #366, `beadloom-evgb`), so
+a helper under a test root inside a source that leaves a document's pairs also makes the edge
+it derives a test edge. Only the missing `test_files` table of an index built before the test
+index reads as no test file; every other `sqlite3.OperationalError`, a locked database among
+them, raises (S4R Minor 6).
 Where the recorded layout reads tests beside the code, a file its recorded patterns name is a
 test too, by `path_patterns.is_test_path` (BDL-UX #375): `sync-check`'s untracked-file check
 reads files the index has not read yet, and a test added beside the code since the last

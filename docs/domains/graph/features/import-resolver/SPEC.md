@@ -519,25 +519,36 @@ def mark_test_edges(conn: sqlite3.Connection) -> int
 A spec file beside the code is read by the code scan, so its imports derive `depends_on`
 edges like the code's do. Since BDL-UX #338 (`beadloom-rq15`, the owner's ruling of
 2026-10-21) the edge itself says so: `edges.from_tests` is `1` on a derived edge whose
-importing files are ALL recorded test files, and `0` on every other edge. A test is a row of
-`test_files` — beside the code, under a test root, or bound by a node's `tests:` list — so the
-test index decides which files are tests, and nothing here classifies a file again. One
-importer that is not a test makes the edge a code edge: the code dependency exists whatever
-the tests do. A YAML-declared edge keeps its row and is never marked.
+importing files are ALL recorded tests, and `0` on every other edge. Which files are tests is
+`infrastructure.repository.read_recorded_tests`, the one reader doc-sync's pairs and coverage
+read too (BDL-UX #338 with #366, `beadloom-evgb`): a row of `test_files` (beside the code,
+under a test root, or bound by a node's `tests:` list), and every file under a recorded test
+root or build-tool test tree, so a helper under a root inside a source is a test for the edge
+as it is for the pairs. Nothing here classifies a file again. One importer that is not a test
+makes the edge a code edge: the code dependency exists whatever the tests do. A YAML-declared
+edge keeps its row and is never marked.
 
-The decision and the write are `graph/edge_origin.py` (`edges_from_tests_only`,
-`record_test_edges`, `recorded_test_paths`). `create_import_edges` marks against the test
-index as it stands, and both reindex paths call `mark_test_edges` again after they rebuild the
-test index, because a full reindex derives the edges before `test_files` exists and an
-incremental one before a new spec file is recorded. Returns the number of edges recorded as
-from tests.
+The decision and the write are `graph/edge_origin.py`: `edges_from_tests` reads the recorded
+tests and decides through `edges_from_tests_only`, and `record_test_edges` writes the result.
+`create_import_edges` marks against the test index as it stands, and both reindex paths call
+`mark_test_edges` again after they rebuild the test index, because a full reindex derives the
+edges before `test_files` exists and an incremental one before a new spec file is recorded.
+Returns the number of edges recorded as from tests. An index built before the test tables
+marks no edge. Every other database error, a locked index among them, raises from the read
+rather than marking every test edge a code edge (S4R Minor 6).
 
 Measured on a copy of the monorepo fixture on 2026-10-21: the edge
 `app-styles -> entities-metric`, whose only importer is `base.spec.ts`, reads `from_tests 1`,
 and `widgets-kpi-panel -> entities-metric` reads `0`; a new spec file's edge reads `1` after an
-incremental reindex as after a full one. This repository derives no test edge (0 of 529
-derived edges). What a rule does with the attribute is the rule's: a layer rule includes or
-excludes test edges by its `test_edges:` key (see the [rule-engine SPEC](../rule-engine/SPEC.md)).
+incremental reindex as after a full one. Measured on 2026-10-21 at `bceeb704`, before
+`beadloom-evgb`, on a copy with `backend/src/file_history/checks` declared a test root and a
+helper `checks/support.py` under it importing `digest.sections`: the helper left the file
+history's pairs, yet `file-history -> digest`, whose only importer is the helper, read
+`from_tests 0`, because the flag read the rows of `test_files` alone. After it the edge reads
+`1`. This repository derives no test edge: 0 of 454 import-derived edges, measured on
+2026-10-21 before and after `beadloom-evgb`. What a rule does with the attribute is the
+rule's: a layer rule includes or excludes test edges by its `test_edges:` key (see the
+[rule-engine SPEC](../rule-engine/SPEC.md)).
 
 ### Derived-Edge Refresh
 
@@ -780,7 +791,7 @@ class ImportInfo:
 - Self-references (source node == target node) never generate `depends_on` edges.
 - Each `(source_ref_id, target_ref_id)` pair generates at most one `depends_on` edge (collected once per pair in `create_import_edges`, and `INSERT OR IGNORE`).
 - A derived edge carries `via: "@x"` only when EVERY import behind it lands on the target's `@x/<importer's folder>` API; a mixed edge carries `partly_via` and `not_via` instead, never `via`.
-- A derived edge reads `from_tests = 1` only when EVERY importing file behind it is a recorded test file; a declared edge always reads `0`.
+- A derived edge reads `from_tests = 1` only when EVERY importing file behind it is a test by `repository.read_recorded_tests`, the reader the pairs read; a declared edge always reads `0`.
 - Imports are upserted with `ON CONFLICT(file_path, line_number, import_path) DO UPDATE`, ensuring idempotent reindexing.
 - `extract_imports` returns an empty list (never raises) for unsupported languages, unreadable files, or empty files.
 - Resolution strategies are tried in strict order: file ownership, then annotation lookup, then source-prefix matching.
@@ -844,6 +855,11 @@ class ImportInfo:
   `from_tests`, a code importer beside it makes it a code edge, a new spec file's edge is a
   test edge after an incremental reindex as after a full one, and the export, `ctx`, `why`
   and `graph` carry the attribute.
+- `a_helper_under_a_test_root_makes_a_test_edge.feature` (4 scenarios, BDL-UX #338 with
+  #366, `beadloom-evgb`): on the monorepo fixture a helper under a test root inside the file
+  history's source makes `file-history -> digest` a test edge as it leaves the pairs, a layer
+  rule with `test_edges: exclude` leaves the edge out and counts it, the default rule judges it
+  and counts it as from tests, and an incremental reindex marks it as a full one does.
 - `relative_js_ts_imports.feature` (5 scenarios): a TS package and a JS package with `index.js`/`index.mjs` facades get exactly their real edges, and `beadloom why` lists the dependents.
 - `a_foreign_scan_path_adds_no_false_edges.feature` (3 scenarios): a Python service beside a JS theme scan path owned by a node above it gets no false edge.
 - `vue_and_dynamic_imports.feature` (2 scenarios): `why` on a composable lists the component, the import is on its `.vue` line, a lazy `import('../charts/bar')` is an edge.

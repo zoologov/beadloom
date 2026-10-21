@@ -55,6 +55,12 @@ definitions the rest of Beadloom depends on.
   it does not, so a reader opened read-only over an index nobody migrated yet
   reads every edge as from code instead of failing with `no such column`
   (BDL-UX #338).
+- `is_missing_table_error(exc)` — whether a `sqlite3.OperationalError` is SQLite's
+  `no such table` and no other error. A reader of a table an older index does not hold
+  catches that one case and re-raises the rest, so a locked or corrupt database is never
+  read as an empty population (S4R Minor 6, `beadloom-evgb`). The reindex reaches it as
+  `application.reindex.models._is_missing_table_error`, and `repository.read_recorded_tests`
+  reads through it.
 - `get_meta(conn, key, default=None)` / `set_meta(conn, key, value)` — the
   `meta` key/value helpers.
 - `SCHEMA_VERSION` — the schema version constant (currently `"4"`).

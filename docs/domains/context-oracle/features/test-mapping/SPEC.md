@@ -408,6 +408,14 @@ the `test_files` table records each file's placement.
   (BDL-074 F1), each with the folder it was recognised by and whether `tests.kinds`
   declared that folder (BDL-074 G2). See the
   [rule-engine SPEC](../../../graph/features/rule-engine/SPEC.md).
+- **Whether a file is a test.** `infrastructure.repository.read_recorded_tests` is the one
+  answer, read by membership: a row of `test_files`, every file under a recorded test root or
+  build-tool test tree (a helper no pattern matched included), and, where the layout reads
+  tests beside the code, a file the recorded patterns name. Doc-sync's pairs and coverage read
+  it, and so does the graph's `edges.from_tests` flag (BDL-UX #338 with #366,
+  `beadloom-evgb`), so a file is a test or code for all three alike. See the
+  [sync-check SPEC](../../../doc-sync/features/sync-check/SPEC.md) and the
+  [import-resolver SPEC](../../../graph/features/import-resolver/SPEC.md).
 - **Per-change mutation.** `beadloom mutation --changed-since` selects the files bound to
   a changed node whatever placement bound them, and lists the `unplaced` files as the
   runner's fallback. Its `Binding:` line states the unplaced share over the folders of the

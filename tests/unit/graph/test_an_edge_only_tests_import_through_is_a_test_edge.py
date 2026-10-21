@@ -1,17 +1,21 @@
 """A derived ``depends_on`` edge whose importers are all test files records ``from_tests``.
 
-BDL-083 S4, BDL-UX #338, ``beadloom-rq15``, the owner's ruling of 2026-10-21. A test is a
-row of ``test_files`` — beside the code, under a test root, or bound by a node's ``tests:``
-list. One importer that is not a test makes the edge a code edge, because the code
-dependency exists whatever the tests do. An edge the graph YAML declares is never marked,
-whatever imports also derive it.
+BDL-083 S4, BDL-UX #338, ``beadloom-rq15``, the owner's ruling of 2026-10-21. A test is what
+``repository.read_recorded_tests`` answers, the one reader the pairs and the coverage read
+too (``beadloom-evgb``, #338 with #366): a row of ``test_files``, or any file under a
+recorded test root, a helper no test pattern matched included. The root's cases read a
+recorded layout and are pinned in
+``tests/integration/graph/import_resolver/test_an_edge_reads_the_tests_the_pairs_read.py``.
+One importer that is not a test makes the edge a code edge, because the code dependency
+exists whatever the tests do. An edge the graph YAML declares is never marked, whatever
+imports also derive it.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from beadloom.graph.edge_origin import edges_from_tests_only, recorded_test_paths
+from beadloom.graph.edge_origin import edges_from_tests_only
 from beadloom.graph.import_resolver import create_import_edges, mark_test_edges
 from tests.support.in_memory_graph import open_graph
 
@@ -72,11 +76,6 @@ class TestTheDecision:
     def test_an_edge_with_no_importer_is_not_from_tests(self) -> None:
         assert edges_from_tests_only({("styles", "metric"): []}, {SPEC}) == frozenset()
 
-    def test_an_index_without_the_test_table_records_no_test(self) -> None:
-        import sqlite3 as sqlite
-
-        assert recorded_test_paths(sqlite.connect(":memory:")) == frozenset()
-
 
 class TestTheIndex:
     def test_create_marks_the_edge_a_recorded_test_alone_imports_through(self) -> None:
@@ -119,6 +118,15 @@ class TestTheIndex:
 
         conn.execute("DELETE FROM test_files")
         assert mark_test_edges(conn) == 0
+
+        assert _from_tests(conn, "styles", "metric") == 0
+
+    def test_an_index_without_the_test_table_marks_no_edge(self) -> None:
+        conn = _graph()
+        conn.execute("DROP TABLE test_files")
+        _import(conn, SPEC, "metric")
+
+        create_import_edges(conn)
 
         assert _from_tests(conn, "styles", "metric") == 0
 

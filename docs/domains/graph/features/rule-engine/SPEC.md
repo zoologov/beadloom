@@ -448,9 +448,10 @@ This repository titles `architecture-layers` `DDD architecture` and `site-fsd-la
 `FSD architecture`.
 
 **`test_edges:` — whether a rule judges the edges only tests import through (BDL-UX #338).**
-A derived `depends_on` edge whose importing files are all recorded test files carries
+A derived `depends_on` edge whose importing files are all recorded tests carries
 `edges.from_tests = 1` (see the [import-resolver SPEC](../import-resolver/SPEC.md), **Test
-Edges**). `test_edges: include`, the value when the key is absent, judges such an edge like any
+Edges**). A recorded test is what `repository.read_recorded_tests` answers, the reader
+doc-sync's pairs read, so a helper under a test root counts (`beadloom-evgb`). `test_edges: include`, the value when the key is absent, judges such an edge like any
 other, which is the verdict every layer rule gave before the key existed: a layer violation in a
 test is a finding. `test_edges: exclude` hands the rule none of them. An excluded edge is in no
 count the rule states and no finding it makes, and it stays in the graph, marked. The exclusion
@@ -467,7 +468,12 @@ monorepo fixture on 2026-10-21: as written, `fsd-layers judged 7 of 9 live depen
 1 from tests only, 0 test edge(s) excluded`; with `test_edges: exclude` on `fsd-layers`, 6 of 8,
 0 from tests only, 1 excluded. With the KPI panel's spec file importing `@/app/styles`,
 `lint --strict` exits 1 on `widgets-kpi-panel -> app-styles` by default and 0 under `exclude`,
-the edge still in the graph with `from_tests = 1`. This repository declares no `test_edges:`.
+the edge still in the graph with `from_tests = 1`. With `backend/src/file_history/checks`
+declared a test root and a helper under it importing `digest.sections`, measured on
+2026-10-21: before `beadloom-evgb` the edge `file-history -> digest` read from code and
+`backend-layers` under `exclude` found against it as a peer edge, `lint --strict` exit 1,
+`judged 3 of 9, 0 from tests only, 1 excluded`; after it, exit 0 and `judged 2 of 8, 0 from
+tests only, 2 excluded`. This repository declares no `test_edges:`.
 
 #### `LayerExemption`
 

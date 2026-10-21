@@ -10,6 +10,7 @@ so it is pinned against rows written straight into an index.
 
 from __future__ import annotations
 
+import sqlite3
 from typing import TYPE_CHECKING
 
 import pytest
@@ -25,7 +26,6 @@ from beadloom.infrastructure.repository import (
 )
 
 if TYPE_CHECKING:
-    import sqlite3
     from collections.abc import Iterator
     from pathlib import Path
 
@@ -196,3 +196,36 @@ def test_a_file_in_a_folder_the_test_index_never_reads_is_no_test(
 
     assert "frontend/src/node_modules/lib/index.spec.js" not in tests
     assert "frontend/src/panel/__snapshots__/Panel.spec.ts" not in tests
+
+
+# --- A database error is not an index without tests (S4R Minor 6, ``beadloom-evgb``) -------
+#
+# The read tolerates exactly one error: the missing table of an index built before the test
+# index existed. A locked database, or any other operational error, is a fact the caller must
+# meet; read as "no test recorded" it would turn every test into code for the pairs and the
+# edges alike, and nothing would say so.
+
+
+def test_a_locked_index_is_an_error_and_not_an_index_without_tests(tmp_path: Path) -> None:
+    db = tmp_path / "locked.db"
+    writer = sqlite3.connect(db, isolation_level=None)  # a rollback journal, so a lock blocks
+    create_schema(writer)
+    writer.execute("BEGIN EXCLUSIVE")
+    reader = sqlite3.connect(db, timeout=0)
+    try:
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            read_recorded_tests(reader)
+    finally:
+        reader.close()
+        writer.execute("ROLLBACK")
+        writer.close()
+
+
+def test_an_index_without_the_test_tables_is_the_one_error_read_as_no_test(
+    conn: sqlite3.Connection,
+) -> None:
+    conn.execute("DROP TABLE test_files")
+
+    tests = read_recorded_tests(conn)
+
+    assert tests.files == frozenset()

@@ -14,11 +14,7 @@ from typing import TYPE_CHECKING
 from tree_sitter import Parser
 
 from beadloom.context_oracle.code_indexer import get_lang_config, script_blocks
-from beadloom.graph.edge_origin import (
-    edges_from_tests_only,
-    record_test_edges,
-    recorded_test_paths,
-)
+from beadloom.graph.edge_origin import edges_from_tests, record_test_edges
 from beadloom.graph.exact_case import first_existing_file
 from beadloom.graph.expo_modules import ExpoModules, refresh_bridge_edges
 from beadloom.graph.go_modules import GoModules
@@ -1374,7 +1370,7 @@ def _derived_edge_importers(conn: sqlite3.Connection) -> dict[tuple[str, str], l
 def _record_test_edges(
     conn: sqlite3.Connection, importers: Mapping[tuple[str, str], list[str]]
 ) -> int:
-    from_tests = edges_from_tests_only(importers, recorded_test_paths(conn))
+    from_tests = edges_from_tests(conn, importers)
     return record_test_edges(conn, from_tests, derived_by=_DERIVED_BY_IMPORTS)
 
 

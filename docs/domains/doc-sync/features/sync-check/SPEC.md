@@ -158,6 +158,10 @@ it contains. Three readers leave such a file out of a node: `build_sync_state` g
 pair, `check_source_coverage` counts it as no untracked file, and `check_doc_coverage`
 does not require the document to name it as a module, so a Python test beside the code no
 longer reads `missing_modules` (the finding of `beadloom-js85`).
+The same reader answers for the graph: the `edges.from_tests` flag reads it too
+(`beadloom-evgb`, BDL-UX #338 with #366), so a helper under such a root is a test for the
+edge it derives as it is for the pairs. A database error other than the missing test tables
+of an older index raises from the read rather than reading as no test recorded.
 
 On this repository the declared surface went from 851 pairs to 797, all 54 of them
 `services/vitepress-site.md` with a file under `src/beadloom/site_scaffold/e2e/`, and

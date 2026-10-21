@@ -25,7 +25,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from beadloom.infrastructure.db import from_tests_column
+from beadloom.infrastructure.db import from_tests_column, is_missing_table_error
 from beadloom.infrastructure.path_patterns import is_test_path
 
 if TYPE_CHECKING:
@@ -729,10 +729,19 @@ def read_recorded_tests(conn: sqlite3.Connection) -> RecordedTests:
     index that recorded no layout states no root, so its test files alone are its tests.
     An index without the test tables records no test file, as
     :func:`count_test_files_by_placement` reads it (BDL-UX #349, #366).
+
+    It is the one answer to whether a file is a test: doc-sync's pairs and coverage and the
+    graph's ``from_tests`` edge flag all read it (BDL-UX #338 with #366, ``beadloom-evgb``).
+
+    Raises :class:`sqlite3.OperationalError` for every error but the missing table, a
+    locked database among them: read as "no test recorded", such an error would turn every
+    test into code for each of those readers and say nothing.
     """
     try:
         rows = conn.execute("SELECT path FROM test_files").fetchall()
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError as exc:  # an index built before the test index existed
+        if not is_missing_table_error(exc):
+            raise
         rows = []
     layout = read_test_layout(conn)
     declared = () if layout is None else (*layout.roots, *layout.mirror_roots)

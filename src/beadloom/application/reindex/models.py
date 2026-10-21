@@ -15,11 +15,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from beadloom.infrastructure.db import is_missing_table_error
 from beadloom.infrastructure.scan_paths import CODE_EXTENSIONS
 
 if TYPE_CHECKING:
-    import sqlite3
-
     from beadloom.infrastructure.git_activity import GitHistory
 
 # Meta key recording that the index's derived ``depends_on`` edges carry their
@@ -130,10 +129,7 @@ class _SyncPairSnapshot:
     doc_hash_at_sync: str = ""
 
 
-def _is_missing_table_error(exc: sqlite3.OperationalError) -> bool:
-    """Return True only when *exc* is SQLite's "no such table" error.
-
-    Used to handle the first-run case (a table not yet created) without
-    swallowing other operational errors (corruption, locking, etc.).
-    """
-    return "no such table" in str(exc).lower()
+#: Whether an operational error is SQLite's "no such table" and no other: the first run's
+#: missing table is tolerated, a lock or a corrupt file is not. Defined once, in
+#: :mod:`beadloom.infrastructure.db`, which the index's readers reach as well.
+_is_missing_table_error = is_missing_table_error

@@ -403,6 +403,17 @@ def _table_exists(conn: sqlite3.Connection, table: str) -> bool:
     return row is not None
 
 
+def is_missing_table_error(exc: sqlite3.OperationalError) -> bool:
+    """Whether *exc* is SQLite's "no such table" error, and no other operational error.
+
+    An index built before a table existed holds none of its rows, and a reader may answer
+    that with an empty population. Every other operational error, a locked database, a
+    corrupt file or a failed disk among them, is the caller's to meet and never an empty
+    answer (S4R Minor 6, ``beadloom-evgb``).
+    """
+    return "no such table" in str(exc).lower()
+
+
 def ensure_schema_migrations(conn: sqlite3.Connection) -> None:
     """Apply incremental schema migrations for new columns and tables.
 
