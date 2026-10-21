@@ -62,6 +62,7 @@
 | 371 | 2026-10-21 | medium | the TUI's graph tree shows an edge only tests import through as a code edge, while `ctx`, `why`, the Mermaid graph, C4, `docs polish`, the portal and the viewer show it apart after entry 338; the ruling names every reader | `beadloom-1mpi` |
 | 372 | 2026-10-21 | medium | `sync-update --pair <doc> --code <file>` narrowed to one pair also marks the document's other pairs ok (observed by two beads on 2026-10-21: four site-generation SPEC pairs, then two doc-sync README pairs that read `symbols_changed`), so a narrowed attestation attests more than it names and says nothing about it | `beadloom-e8ds` |
 | 373 | 2026-10-21 | high | an incremental reindex after a committed code edit reads the pair `ok` when no `sync-check` ran between the full reindex and the edit (observed once by the bead of entry 366 on the fixture; with a first check the same sequence reads stale), so the first judgement over an edit is made after its hash is recorded | `beadloom-gri6` |
+| 374 | 2026-10-21 | high | no verdict names the beadloom that produced it: a released 9.0.0 installed ahead of `.venv/bin` on PATH measured the branch's tree and index with the old code for an hour, `landing-check` answered `No such command`, a bead's attestations re-ran the defect it was fixing, and two of the three observations behind entry 372 had most likely run the same way | `beadloom-ub74` |
 | 365 | 2026-10-20 | medium | a contract's unknown key (`body_from`) is indexed and exported without a word, so a producer that points at an AsyncAPI document federates `CONFIRMED` over a body nobody read | `beadloom-xvjf` |
 | 364 | 2026-10-20 | low | `init --mode import` names the domains it imports after the document file (`readme`, `readme-domain`) instead of the directory the document describes | `beadloom-ix7o` |
 | 363 | 2026-10-20 | medium | `init --bootstrap` exits 0 while it prints that `ci` will fail its lint step on the graph it leaves | `beadloom-dw74` |
@@ -171,6 +172,17 @@
 
 ### Entries
 
+374. [2026-10-21] [HIGH] no verdict names the beadloom that produced it, so a released binary ahead of the tree's on PATH measures the tree with another instrument and nothing says so
+
+    **Severity:** high (the S1 family, a gate that lies: a `uv tool install` of the released 9.0.0 at 10:00 put `~/.local/bin/beadloom` ahead of `.venv/bin` on PATH, and from then on every plain `beadloom` call in this checkout ran the released code against the branch's tree and index; the coordinator's `landing-check` answered `No such command`, a bead's first attestations re-ran the defect it was fixing, and two of the three observations behind entry 372 had most likely run the same way)
+    **Command:** `beadloom sync-check`, `beadloom ci`, `beadloom sync-update`, `beadloom landing-check`, every command with a verdict
+    **Context:** found 2026-10-21 on the S4 code (`features/BDL-083` at `5ebe55f6`) by `beadloom-e8ds` (entry 372), which noticed that the README's pairs with `scope_check.py` and `axes_section.py` read ok again after its own narrowed attestation, and traced it to the binary on PATH; the symlink `~/.local/bin/beadloom` is dated 2026-10-21 10:00.
+    **Issue:** a verdict reads the same whichever beadloom computed it; the version is printed by `--version` only, and no command compares the running beadloom with the one the project's own environment resolves.
+    **Expected:** every command that prints a verdict or a population line names its instrument in that line, `beadloom <version> from <import path>`, in the plain output, the JSON (an `instrument` key), the hook line and the Gate summary alike; and when the project's own environment (`.venv/bin/beadloom`, or the beadloom its lockfile pins) resolves a different beadloom than the running one, the command prints one line saying so before the verdict, exit code unchanged (whether the Gate blocks on it is the owner's call); reproduced red first by assertion on a verdict line with no instrument and on a fake project environment whose beadloom differs from the running one.
+    **Workaround:** call `.venv/bin/beadloom` (or `uv run beadloom`) by path in this checkout; `uv tool uninstall beadloom` removes the shadow.
+    **Bead:** `beadloom-ub74` (filed by the coordinator on 2026-10-21 from the hand-back of entry 372; S4, P1, before S4T)
+    **measured_on:** 2026-10-21 9.0.0 (the released binary against the S4 code at `5ebe55f6`)
+
 373. [2026-10-21] [HIGH] an incremental reindex after a committed code edit reads the pair `ok` when no `sync-check` ran before the edit
 
     **Severity:** high (a false `ok` is the verdict a push meets and nothing clears it, the opposite half of the false-stale family; observed once, so the bead's first step is the red reproduction)
@@ -190,7 +202,7 @@
     **Issue:** the narrowing by `--code` holds for the document named and not for the pairs it attests: every pair of the document reads ok after the command, and the output names only the pair the caller asked for.
     **Expected:** the command attests exactly the pair it names, never another pair of the same document or code file, and its output states the population — how many pairs it attested and how many of the document's pairs it left as they were, zero included; reproduced red first on the monorepo fixture with one document paired with two stale code files.
     **Workaround:** re-run `sync-check` after every narrowed attestation and read the pairs that moved.
-    **Bead:** `beadloom-e8ds` (filed by the coordinator on 2026-10-21 from the hand-backs of entries 338 and 347; S4, before S4T)
+    **Bead:** `beadloom-e8ds` (filed by the coordinator on 2026-10-21 from the hand-backs of entries 338 and 347; S4, before S4T; landed `4715d07e`: the cause was `attest_ref` handing the node's symbol surface to every pair it did not attest and the rebuild giving every pair of a node one hash; the bead also found that two of the three observations above had most likely run through the released 9.0.0 on PATH (entry 374), so the mechanism reproduced red on the fixture is the evidence that stands)
     **measured_on:** 2026-10-21 9.0.0 (the S4 code at `c20ef172` and `6218a4ef`)
 
 371. [2026-10-21] [MEDIUM] the TUI shows an edge only tests import through as a code edge, after every other reader learned to show it apart
