@@ -43,7 +43,13 @@ This closes the historic `graph -> application.reindex` layering inversion
 
 - `application/reindex/` uses it for the full/incremental scan and re-exports
   it for backward-compatible import paths; `change_detection._scan_project_files` reads the
-  code files through `scan_code_files`.
+  code files through `scan_code_files`, and since BDL-UX #376 so does
+  `indexing._index_code_files`, which fills `code_symbols` and walked the scan paths itself.
+- `onboarding/scanner/constants.py` reads `CODE_EXTENSIONS` (BDL-UX #376) and leaves out the
+  `.swift` that `init` reads through `Package.swift` only. It crosses to infrastructure under a
+  stated `onboarding-no-direct-infra` exemption.
+- `application/watcher.py` watches `CODE_EXTENSIONS` beside the graph's YAML and the documents
+  (`WATCH_EXTENSIONS`, BDL-UX #376), and the TUI's file watcher reads that set.
 - `doc_sync/source_reach.py` reads `scan_code_files` and `CODE_EXTENSIONS` for the
   untracked-file check and the population `sync-check` states beside its verdict.
 - `graph/import_resolver.py` uses it to enumerate source files for import
@@ -51,5 +57,5 @@ This closes the historic `graph -> application.reindex` layering inversion
 - `application/rooms.py` reads the packaging `census_packaging` chooses, so a monorepo whose
   Python project is `backend/pyproject.toml` declares its interpreters and distribution.
 
-> Component doc (BDL-059 S3; BDL-083 S4, `beadloom-m9b6`). Public surface verified against
-> `scan_paths.py`.
+> Component doc (BDL-059 S3; BDL-083 S4, `beadloom-m9b6`, `beadloom-gzla`). Public surface
+> verified against `scan_paths.py`.

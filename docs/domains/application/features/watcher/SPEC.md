@@ -30,19 +30,22 @@ DEFAULT_DEBOUNCE_MS = 500
 
 Default debounce interval in milliseconds. Changes within this window are batched into a single reindex.
 
-#### `_WATCH_EXTENSIONS`
+#### `WATCH_EXTENSIONS`
 
-Frozen set of file extensions that the watcher considers relevant:
+Frozen set of file extensions that the watcher considers relevant: the index's one list of code
+extensions, `infrastructure.scan_paths.CODE_EXTENSIONS` (20 extensions), beside the graph's
+YAML and the documents.
 
 ```python
-_WATCH_EXTENSIONS = frozenset({
-    ".yml", ".yaml",           # graph
-    ".md",                     # docs
-    ".py", ".ts", ".tsx",      # code
-    ".js", ".jsx",             # code
-    ".go", ".rs",              # code
-})
+_GRAPH_AND_DOCUMENT_EXTENSIONS = frozenset({".yml", ".yaml", ".md"})
+WATCH_EXTENSIONS = CODE_EXTENSIONS | _GRAPH_AND_DOCUMENT_EXTENSIONS
 ```
+
+The TUI's file watcher (`tui/file_watcher.py`) imports this set, so the two watchers react to
+one set of files. Until BDL-UX #376 (`beadloom-gzla`) each kept a list of its own, `.yml`,
+`.yaml`, `.md` and seven code extensions (`.py`, `.ts`, `.tsx`, `.js`, `.jsx`, `.go`, `.rs`).
+An edit to a `.vue`, `.mjs`, `.cjs`, `.kt`, `.kts`, `.java`, `.swift`, Objective-C or C-family
+file under a watched folder therefore started no reindex, although the reindex reads that file.
 
 ### Watched Directories
 
@@ -72,7 +75,7 @@ If any file in a debounced batch is a graph change, the entire batch triggers a 
 `_filter_relevant(changes, project_root)` applies the following filters to raw file system events:
 
 1. **Temp file exclusion**: Skip files whose name starts with `~` or ends with `.tmp`.
-2. **Extension filter**: Skip files whose suffix is not in `_WATCH_EXTENSIONS`.
+2. **Extension filter**: Skip files whose suffix is not in `WATCH_EXTENSIONS`.
 3. **Relative path check**: Skip files that are not relative to `project_root`.
 4. **Hidden directory exclusion**: Skip files inside hidden directories (name starts with `.`), with the explicit exception of `.beadloom`. Only directory components are checked, not the filename itself.
 
@@ -189,7 +192,10 @@ DEFAULT_DEBOUNCE_MS: int = 500
 
 ## Testing
 
-Test files: `tests/unit/application/watcher/test_watcher.py`
+Test files: `tests/unit/application/watcher/test_watcher.py`,
+`tests/unit/application/watcher/test_the_watcher_sees_every_extension_the_index_reads.py`,
+`tests/integration/tui/test_the_file_watcher_sees_every_extension_the_index_reads.py` and the
+scenarios of `tests/acceptance/application/watcher/an_edit_to_any_file_the_index_reads_starts_a_reindex.feature`.
 
 Tests should cover the following scenarios:
 

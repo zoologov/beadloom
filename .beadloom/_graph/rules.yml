@@ -511,6 +511,22 @@ rules:
           until: >-
             the rule is re-scoped to what it actually means (open no index, run
             no git) — BDL-UX #150 follow-up
+        - from: "src/beadloom/onboarding/scanner/constants.py"
+          to: "beadloom/infrastructure/scan_paths"
+          reason: >-
+            Which files are code is one list, CODE_EXTENSIONS, and the index reads
+            it from scan_paths (BDL-UX #375). The scanner kept a second list that
+            had `.rb` and lacked `.mjs`, `.cjs`, `.kts` and the C family, so `init`
+            scanned a set the index does not read (BDL-UX #376). The scanner's
+            constants read the one list, less the Swift `init` reads through a
+            manifest, and the rest of the scanner reads the constants, so this is
+            the one crossing. A frozenset opens no index and runs no git.
+            Rejected: a copy in onboarding, which is the defect, and a re-export
+            through a domain, which satisfies the glob without changing a
+            dependency.
+          until: >-
+            the rule is re-scoped to what it actually means (open no index, run
+            no git) — BDL-UX #150 follow-up
 
   # ai_agents is a leaf consumer (BDL-051 / S2): it MAY consume application /
   # context_oracle / graph / doc_sync read APIs + the bd/beadloom shells, but it

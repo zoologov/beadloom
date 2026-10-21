@@ -9,25 +9,21 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from beadloom.infrastructure.scan_paths import CODE_EXTENSIONS
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
 DEFAULT_DEBOUNCE_MS = 500
 
-_WATCH_EXTENSIONS = frozenset(
-    {
-        ".yml",
-        ".yaml",  # graph
-        ".md",  # docs
-        ".py",
-        ".ts",
-        ".tsx",
-        ".js",
-        ".jsx",  # code
-        ".go",
-        ".rs",  # code
-    }
-)
+#: The graph's YAML and the documents: a change to either can move the index, beside its code.
+_GRAPH_AND_DOCUMENT_EXTENSIONS = frozenset({".yml", ".yaml", ".md"})
+
+#: The extensions a change to which starts a reindex: the index's one list of code
+#: extensions (BDL-UX #376), beside the graph and the documents. A list kept here named seven
+#: of the index's code extensions, so an edit to a ``.vue`` or a ``.kt`` file started none.
+#: The TUI's file watcher reads this set too.
+WATCH_EXTENSIONS = CODE_EXTENSIONS | _GRAPH_AND_DOCUMENT_EXTENSIONS
 
 
 def _get_watch_paths(project_root: Path) -> list[Path]:
@@ -71,7 +67,7 @@ def _filter_relevant(
             continue
 
         # Ignore files without a watched extension.
-        if p.suffix not in _WATCH_EXTENSIONS:
+        if p.suffix not in WATCH_EXTENSIONS:
             continue
 
         # Compute the relative path from project root to check for hidden dirs.

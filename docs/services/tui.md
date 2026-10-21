@@ -180,7 +180,7 @@ The TUI includes a background file watcher powered by `watchfiles` (optional dep
 **Behavior:**
 
 - 500ms debounce window to avoid event spam
-- Filters by watched extensions: `.py`, `.yml`, `.yaml`, `.md`, `.ts`, `.tsx`, `.js`, `.jsx`, `.go`, `.rs`
+- Filters by the application watcher's `WATCH_EXTENSIONS`: the index's code extensions (`infrastructure.scan_paths.CODE_EXTENSIONS`) beside `.yml`, `.yaml` and `.md`; until BDL-UX #376 it kept its own list of seven code extensions
 - Skips temporary files (`~` prefix, `.tmp` suffix) and hidden directories (except `.beadloom`)
 - Posts `ReindexNeeded` message with changed paths to the app
 - Status bar shows "changes detected (N)" badge when files change

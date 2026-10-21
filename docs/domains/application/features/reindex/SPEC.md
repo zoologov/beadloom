@@ -58,7 +58,11 @@ _CODE_EXTENSIONS = frozenset({
 })
 ```
 
-`.mjs` and `.cjs` joined in BDL-080 S3a (closing `beadloom-zd4m`). The reindex and the change
+`.mjs` and `.cjs` joined in BDL-080 S3a (closing `beadloom-zd4m`). Since BDL-UX #376 every
+other reader of "is this file code" reads this set too: the onboarding scanner (less the `.swift`
+`init` reads through `Package.swift`), `beadloom watch` and the TUI's file watcher (beside the
+graph's YAML and the documents). A test reads the source tree and fails when any other module
+writes a set of extensions spanning two language families. The reindex and the change
 detector both read this one set, so a `.mjs` file is indexed, hashed and re-read like a `.js`
 one. Measured on this repository: the four `.mjs` files under `site_scaffold` became indexed
 and paired with `docs/services/vitepress-site.md`.
@@ -401,7 +405,9 @@ def _index_code_files(
 ) -> tuple[int, list[str]]
 ```
 
-Scan source files, extract symbols, insert into SQLite, and create `touches_code` edges for annotated symbols. Returns `(symbols_indexed, warnings)`.
+Extract the symbols of every file `infrastructure.scan_paths.scan_code_files` names, insert them into SQLite, and create `touches_code` edges for annotated symbols. Returns `(symbols_indexed, warnings)`.
+
+The files are the walk `file_index` is filled from, since BDL-UX #376 (`beadloom-gzla`, from the review `beadloom-pbi2`). Before, this function walked each scan path itself with `rglob` over the same list, so the two agreed only while nothing told them apart: two scan paths that overlap (`src` and `src/app`) had each file below both read twice and each of its symbols recorded twice in `code_symbols`, while `file_index` held the file once. On this repository, whose only scan path is `src`, the symbol count is the same before and after.
 
 ```python
 def _build_initial_sync_state(

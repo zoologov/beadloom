@@ -14,10 +14,9 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Any
 
-from beadloom.application.reindex.models import _CODE_EXTENSIONS
 from beadloom.context_oracle.code_indexer import extract_symbols
 from beadloom.doc_sync.doc_indexer import DocIndexResult
-from beadloom.infrastructure.scan_paths import resolve_scan_paths
+from beadloom.infrastructure.scan_paths import scan_code_files
 
 if TYPE_CHECKING:
     import sqlite3
@@ -160,46 +159,35 @@ def _index_code_files(
     count = 0
     warnings: list[str] = []
 
-    # Scan directories from config.yml (or defaults).
-    scan_dirs = [project_root / d for d in resolve_scan_paths(project_root)]
-    for scan_dir in scan_dirs:
-        if not scan_dir.is_dir():
-            continue
-        for file_path in sorted(scan_dir.rglob("*")):
-            if file_path.suffix not in _CODE_EXTENSIONS:
-                continue
-            if not file_path.is_file():
-                continue
+    # The index's one walk, the one `file_index` is filled from (BDL-UX #376): a walk of
+    # its own here read a file under two overlapping scan paths twice.
+    for rel_path in scan_code_files(project_root):
+        for sym in extract_symbols(project_root / rel_path):
+            conn.execute(
+                "INSERT INTO code_symbols (file_path, symbol_name, kind, "
+                "line_start, line_end, annotations, file_hash) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    rel_path,
+                    sym["symbol_name"],
+                    sym["kind"],
+                    sym["line_start"],
+                    sym["line_end"],
+                    json.dumps(sym["annotations"], ensure_ascii=False),
+                    sym["file_hash"],
+                ),
+            )
+            count += 1
 
-            symbols = extract_symbols(file_path)
-            rel_path = file_path.relative_to(project_root).as_posix()
-
-            for sym in symbols:
-                conn.execute(
-                    "INSERT INTO code_symbols (file_path, symbol_name, kind, "
-                    "line_start, line_end, annotations, file_hash) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (
-                        rel_path,
-                        sym["symbol_name"],
-                        sym["kind"],
-                        sym["line_start"],
-                        sym["line_end"],
-                        json.dumps(sym["annotations"], ensure_ascii=False),
-                        sym["file_hash"],
-                    ),
-                )
-                count += 1
-
-                # Create touches_code edges for annotated symbols.
-                annotations: dict[str, Any] = sym["annotations"]
-                for _key, ref_id in annotations.items():
-                    if ref_id in seen_ref_ids:
-                        conn.execute(
-                            "INSERT OR IGNORE INTO edges "
-                            "(src_ref_id, dst_ref_id, kind) VALUES (?, ?, ?)",
-                            (ref_id, ref_id, "touches_code"),
-                        )
+            # Create touches_code edges for annotated symbols.
+            annotations: dict[str, Any] = sym["annotations"]
+            for _key, ref_id in annotations.items():
+                if ref_id in seen_ref_ids:
+                    conn.execute(
+                        "INSERT OR IGNORE INTO edges "
+                        "(src_ref_id, dst_ref_id, kind) VALUES (?, ?, ?)",
+                        (ref_id, ref_id, "touches_code"),
+                    )
 
     conn.commit()
     return count, warnings

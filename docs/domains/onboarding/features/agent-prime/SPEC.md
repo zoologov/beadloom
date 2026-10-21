@@ -227,6 +227,21 @@ directory unless a stack's layout says otherwise:
 | Java, Kotlin | `scanner/jvm_layout.py`: every folder holding `src/<set>/<java\|kotlin>/` with a `.java` or `.kt` file | in the root module, the subpackages of the common base package, with their own subpackages as children; a module below the root is one cluster named by its path, with its top-level packages as children | the production roots, `src/<set>/<java\|kotlin>/`, and any other code folder in a module's folder | through the packages the files declare (`graph/jvm_packages.py`), so Kotlin's layout that omits the root package from the folders resolves; a package declared in several folders reaches the one holding the imported class, and draws no edge when different clusters hold the folders it reaches |
 | Swift | `scanner/swift_layout.py`: every `Package.swift`, read as text | a library, executable, macro or plugin target whose folder holds `.swift`; a package below the root is one cluster with its targets as children | the target folders, and any other code folder in a package's folder | through the target the manifest declares |
 
+**Which files the folder tree reads as code** is the index's one list,
+`infrastructure/scan_paths.CODE_EXTENSIONS`, less `.swift`, which `init` reads through
+`Package.swift` only. `scanner/constants._CODE_EXTENSIONS` is that set, and
+`_READ_THROUGH_A_MANIFEST` names the Swift it leaves out; every walk of the scanner
+(`scan_project`, the clustering, `unclaimed_code`, the FSD and Expo readers) reads it. Until
+BDL-UX #376 the scanner kept a list of its own, which had `.rb` and lacked `.mjs`, `.cjs`,
+`.kts` and the C family. A folder holding only ES modules or C code was then no source folder
+to `init`, although the index reads both, and a folder holding only Ruby was one, although the
+index reads no Ruby. Measured with `scan_project` on this repository's tree at `812ca26d`:
+588 files (`.js` 172, `.py` 389, `.vue` 27) before and 592 after, the four `.mjs` files of
+`src/beadloom/site_scaffold/` added. The bootstrapped graph differs in one line: the
+`site_scaffold` summary counts symbols over the first 20 files of its cluster, which now open
+with `.vitepress/*.mjs`, and reads `82 fns` where it read `104 fns`. The monorepo fixture
+(22 files, `.py` and `.ts`) bootstraps the same graph before and after.
+
 A test source set (`test`, `integrationTest`, `testFixtures`, `androidTest`, `it`) and a Swift
 test target are never nodes and never scan paths: each is written into `tests.mirrors`, to the
 production root or target it tests, and a written `mirrors` replaces the default trees. A
@@ -489,7 +504,8 @@ Unit: `tests/unit/onboarding/test_an_fsd_project_is_detected_before_every_other_
 `tests/unit/onboarding/scanner/test_init_gives_a_frontend_its_steiger_script.py`,
 `tests/unit/onboarding/scanner/test_alias_scan.py`,
 `tests/unit/onboarding/scanner/test_expo_layout.py`,
-`tests/unit/onboarding/scanner/test_expo_router.py`. Integration:
+`tests/unit/onboarding/scanner/test_expo_router.py`,
+`tests/unit/onboarding/scanner/test_init_scans_the_extensions_the_index_reads.py`. Integration:
 `tests/integration/onboarding/scanner/test_init_writes_the_aliases_a_bundler_declares.py`,
 `tests/integration/onboarding/scanner/test_lint_judges_an_fsd_projects_layers_straight_after_init.py`,
 `tests/integration/onboarding/scanner/test_init_names_the_root_after_a_relative_project_path.py`,
@@ -500,7 +516,8 @@ Acceptance, under `tests/acceptance/onboarding/agent-prime/`:
 `init_on_an_fsd_app_with_expo_router.feature`,
 `init_reads_layer_named_folders_as_fsd_only_on_a_frontend.feature`,
 `init_keeps_a_frontends_package_json_as_it_was_written.feature`,
-`init_reads_slice_groups_and_pages_first.feature`.
+`init_reads_slice_groups_and_pages_first.feature`,
+`init_scans_the_files_the_index_reads.feature`.
 
 ## API
 

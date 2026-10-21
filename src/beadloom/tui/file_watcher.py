@@ -16,6 +16,10 @@ from typing import TYPE_CHECKING
 from textual.message import Message
 from textual.worker import Worker, WorkerCancelled, get_current_worker
 
+# The application watcher's set: the index's one list of code extensions beside the graph and
+# the documents (BDL-UX #376). A list kept here named seven of the index's code extensions.
+from beadloom.application.watcher import WATCH_EXTENSIONS as _WATCH_EXTENSIONS
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -25,22 +29,6 @@ logger = logging.getLogger(__name__)
 
 # Default debounce window (milliseconds) — matches application watcher.
 DEFAULT_DEBOUNCE_MS: int = 500
-
-# Extensions we care about (reused from application.watcher concept).
-_WATCH_EXTENSIONS: frozenset[str] = frozenset(
-    {
-        ".yml",
-        ".yaml",
-        ".md",
-        ".py",
-        ".ts",
-        ".tsx",
-        ".js",
-        ".jsx",
-        ".go",
-        ".rs",
-    }
-)
 
 
 # ---------------------------------------------------------------------------
