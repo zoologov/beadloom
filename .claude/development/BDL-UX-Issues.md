@@ -60,6 +60,7 @@
 | 369 | 2026-10-21 | low | a ruled-out scope-check finding repeats the axis names once per table that rules the node out (`callers`, `branches`, `callers`, `branches` on `axes_section.py`) | `beadloom-jbbi` |
 | 370 | 2026-10-21 | high | a CRLF code file reads `stale (hash_changed)` on every run of a freshly indexed, committed tree: the index hashes the bytes and sync-check hashes the newline-translated text, so a checkout with autocrlf reads every code file stale forever (the Windows class entry 353 left unmeasured); which content both sides hash waits for the owner's word | `beadloom-tvap` |
 | 371 | 2026-10-21 | medium | the TUI's graph tree shows an edge only tests import through as a code edge, while `ctx`, `why`, the Mermaid graph, C4, `docs polish`, the portal and the viewer show it apart after entry 338; the ruling names every reader | `beadloom-1mpi` |
+| 372 | 2026-10-21 | medium | `sync-update --pair <doc> --code <file>` narrowed to one pair also marks the document's other pairs ok (observed by two beads on 2026-10-21: four site-generation SPEC pairs, then two doc-sync README pairs that read `symbols_changed`), so a narrowed attestation attests more than it names and says nothing about it | `beadloom-e8ds` |
 | 365 | 2026-10-20 | medium | a contract's unknown key (`body_from`) is indexed and exported without a word, so a producer that points at an AsyncAPI document federates `CONFIRMED` over a body nobody read | `beadloom-xvjf` |
 | 364 | 2026-10-20 | low | `init --mode import` names the domains it imports after the document file (`readme`, `readme-domain`) instead of the directory the document describes | `beadloom-ix7o` |
 | 363 | 2026-10-20 | medium | `init --bootstrap` exits 0 while it prints that `ci` will fail its lint step on the graph it leaves | `beadloom-dw74` |
@@ -168,6 +169,17 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+372. [2026-10-21] [MEDIUM] `sync-update --pair <doc> --code <file>` narrowed to one pair also marks the document's other pairs ok
+
+    **Severity:** medium (an attestation is a human's word that a document describes a code file; one that silently covers pairs nobody looked at turns a stale verdict green without anybody having said so, and the command prints no population to show it)
+    **Command:** `beadloom sync-update --pair <document> --code <file>`
+    **Context:** observed twice on 2026-10-21 on the S4 code by beads that never touched each other's files: `beadloom-ba9w.31` at `c20ef172` narrowed an attestation to one application pair and found four site-generation SPEC pairs marked ok in the local index, code files it had not touched; `beadloom-su66` at `6218a4ef` attested `domains/doc-sync/README.md` against `engine.py` and found the README's pairs with `scope_check.py` and `axes_section.py` turned from `symbols_changed` to ok, while the scope-check SPEC's pair with `scope_check.py` stayed stale.
+    **Issue:** the narrowing by `--code` holds for the document named and not for the pairs it attests: every pair of the document reads ok after the command, and the output names only the pair the caller asked for.
+    **Expected:** the command attests exactly the pair it names, never another pair of the same document or code file, and its output states the population — how many pairs it attested and how many of the document's pairs it left as they were, zero included; reproduced red first on the monorepo fixture with one document paired with two stale code files.
+    **Workaround:** re-run `sync-check` after every narrowed attestation and read the pairs that moved.
+    **Bead:** `beadloom-e8ds` (filed by the coordinator on 2026-10-21 from the hand-backs of entries 338 and 347; S4, before S4T)
+    **measured_on:** 2026-10-21 9.0.0 (the S4 code at `c20ef172` and `6218a4ef`)
 
 371. [2026-10-21] [MEDIUM] the TUI shows an edge only tests import through as a code edge, after every other reader learned to show it apart
 
