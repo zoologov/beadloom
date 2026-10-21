@@ -72,6 +72,63 @@ class WhyResult:
     impact: ImpactSummary
 
 
+@dataclass(frozen=True)
+class FromTestsEdge:
+    """An edge a ``why`` tree reaches a node through, when only tests import through it.
+
+    Named in the direction the edge points, whichever tree reached it: an upstream node
+    is the edge's target, a downstream node its source (BDL-UX #338,
+    ``beadloom-ba9w.31``).
+    """
+
+    src: str
+    dst: str
+    kind: str
+
+
+#: What a tree line adds to its edge's kind when only tests import through the edge.
+FROM_TESTS_MARK = ", from tests"
+
+#: The heading the test edges of the trees are listed under, and the summary's label.
+TEST_EDGES_HEADING = "Test edges"
+
+
+def _collect_test_edges(
+    parent: str,
+    trees: tuple[TreeNode, ...],
+    *,
+    upstream: bool,
+    found: dict[FromTestsEdge, None],
+) -> None:
+    for tnode in trees:
+        if tnode.edge_from_tests:
+            src, dst = (parent, tnode.ref_id) if upstream else (tnode.ref_id, parent)
+            found.setdefault(FromTestsEdge(src=src, dst=dst, kind=tnode.edge_kind), None)
+        _collect_test_edges(tnode.ref_id, tnode.children, upstream=upstream, found=found)
+
+
+def tree_test_edges(result: WhyResult) -> tuple[FromTestsEdge, ...]:
+    """The edges from tests the trees of *result* reach their nodes through, each once.
+
+    Upstream first, then downstream, in tree order. An edge both trees reach, which a
+    cycle through the node makes possible, is one edge and is named once.
+    """
+    found: dict[FromTestsEdge, None] = {}
+    root = result.node.ref_id
+    _collect_test_edges(root, result.upstream, upstream=True, found=found)
+    _collect_test_edges(root, result.downstream, upstream=False, found=found)
+    return tuple(found)
+
+
+def _edge_label(tnode: TreeNode) -> str:
+    """The edge a tree line names: its kind, marked when only tests import through it."""
+    return f"{tnode.edge_kind}{FROM_TESTS_MARK}" if tnode.edge_from_tests else tnode.edge_kind
+
+
+def _describe_edge(edge: FromTestsEdge) -> str:
+    return f"{edge.src} —[{edge.kind}]→ {edge.dst}"
+
+
 def _build_tree(
     conn: sqlite3.Connection,
     start_ref_id: str,
@@ -341,7 +398,7 @@ def _render_tree(
     from rich.markup import escape
 
     for tnode in tree_nodes:
-        edge = escape(f"--[{tnode.edge_kind}]--")
+        edge = escape(f"--[{_edge_label(tnode)}]--")
         label = f"[bold]{escape(tnode.ref_id)}[/] ({escape(tnode.kind)}) [dim]{edge}[/]"
         if tnode.summary:
             label += f" {escape(tnode.summary)}"
@@ -388,6 +445,15 @@ def render_why(result: WhyResult, console: Console) -> None:
 
     console.print()
 
+    # The edges from tests, under a heading of their own, only when one exists.
+    test_edges = tree_test_edges(result)
+    if test_edges:
+        test_tree = Tree(f"[bold magenta]{TEST_EDGES_HEADING}[/]")
+        for test_edge in test_edges:
+            test_tree.add(escape(_describe_edge(test_edge)))
+        console.print(test_tree)
+        console.print()
+
     # Impact summary panel. The stale row's name is the count's own label, so the
     # number and the word for it cannot drift apart; the
     # column is padded rather than spaced by hand for the same reason.
@@ -397,6 +463,7 @@ def render_why(result: WhyResult, console: Console) -> None:
         f"Transitive dependents: {result.impact.downstream_transitive}",
         f"Doc coverage:          {result.impact.doc_coverage:.0f}%",
         f"{stale_label:<23}{result.impact.stale.count}",
+        f"{TEST_EDGES_HEADING + ':':<23}{len(test_edges)}",
     ]
     console.print(
         Panel(
@@ -420,7 +487,7 @@ def _render_plain_tree(
     for i, tnode in enumerate(tree_nodes):
         is_last = i == len(tree_nodes) - 1
         connector = "\u2514\u2500\u2500 " if is_last else "\u251c\u2500\u2500 "
-        label = f"{tnode.ref_id} ({tnode.kind}) [{tnode.edge_kind}]"
+        label = f"{tnode.ref_id} ({tnode.kind}) [{_edge_label(tnode)}]"
         if tnode.summary:
             label += f" {tnode.summary}"
         lines.append(f"{prefix}{connector}{label}")
@@ -465,12 +532,19 @@ def render_why_tree(result: WhyResult) -> str:
         lines.append("No downstream dependents.")
     lines.append("")
 
+    test_edges = tree_test_edges(result)
+    if test_edges:
+        lines.append(f"{TEST_EDGES_HEADING}:")
+        lines.extend(f"  - {_describe_edge(test_edge)}" for test_edge in test_edges)
+        lines.append("")
+
     lines.append("Impact Summary:")
     lines.append(f"  Direct dependents:     {result.impact.downstream_direct}")
     lines.append(f"  Transitive dependents: {result.impact.downstream_transitive}")
     lines.append(f"  Doc coverage:          {result.impact.doc_coverage:.0f}%")
     stale_label = f"{result.impact.stale.label.capitalize()}:"
     lines.append(f"  {stale_label:<23}{result.impact.stale.count}")
+    lines.append(f"  {TEST_EDGES_HEADING + ':':<23}{len(test_edges)}")
 
     return "\n".join(lines)
 
@@ -513,5 +587,8 @@ def result_to_dict(result: WhyResult) -> dict[str, object]:
             "downstream_transitive": result.impact.downstream_transitive,
             "doc_coverage": result.impact.doc_coverage,
             "stale_count": result.impact.stale.count,
+            # The edges from tests the trees reach through, zero included: the
+            # population the text prints under its Impact Summary.
+            "test_edges": len(tree_test_edges(result)),
         },
     }

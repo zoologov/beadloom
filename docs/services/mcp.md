@@ -258,6 +258,9 @@ Impact analysis: show upstream dependencies and downstream dependents for a node
 ```
 
 Returns: `ref_id`, flattened `upstream` list, flattened `downstream` list, and `impact_summary`.
+A flattened node reached through an edge only tests import through carries
+`"edge_from_tests": true` (BDL-UX #338, `beadloom-ba9w.31`), and `impact_summary.test_edges`
+counts such edges, zero included, as `why --json` does.
 
 #### diff
 

@@ -312,9 +312,10 @@ def handle_why(
     result = analyze_node(conn, ref_id, depth=depth)
     data = result_to_dict(result)
 
-    # Flatten tree nodes to simple lists for MCP consumers
-    def _flatten(tree_nodes: list[dict[str, object]]) -> list[dict[str, str]]:
-        flat: list[dict[str, str]] = []
+    # Flatten tree nodes to simple lists for MCP consumers. A node reached through
+    # an edge only tests import through keeps its mark (BDL-UX #338).
+    def _flatten(tree_nodes: list[dict[str, object]]) -> list[dict[str, object]]:
+        flat: list[dict[str, object]] = []
         for node in tree_nodes:
             flat.append(
                 {
@@ -322,6 +323,7 @@ def handle_why(
                     "kind": str(node["kind"]),
                     "summary": str(node["summary"]),
                     "edge_kind": str(node["edge_kind"]),
+                    **({"edge_from_tests": True} if node.get("edge_from_tests") else {}),
                 }
             )
             children = node.get("children")

@@ -109,8 +109,20 @@ Algorithm (BFS with parent tracking):
 
 `from_tests` is read through `infrastructure/db.from_tests_column`, which reads `0` on an index
 written before the column (BDL-UX #338). The JSON carries `"edge_from_tests": true` on a node
-reached through an edge only tests import through and no such key otherwise; how the tree shows
-it is `beadloom-ba9w.31`'s.
+reached through an edge only tests import through and no such key otherwise.
+
+### Test Edges: `tree_test_edges`
+
+```python
+def tree_test_edges(result: WhyResult) -> tuple[FromTestsEdge, ...]
+```
+
+The edges the two trees reach a node through when only tests import through them
+(`beadloom-ba9w.31`). Each is a `FromTestsEdge(src, dst, kind)` named in the direction the edge
+points: an upstream node is the edge's target, a downstream node its source. Upstream comes
+first, then downstream, in tree order, and an edge both trees reach (a cycle through the node
+makes that possible) is named once. Every renderer reads the edges shown apart from here, so the
+heading and the count cannot disagree.
 
 ### Node Counting: `_count_tree_nodes`
 
@@ -145,9 +157,10 @@ def render_why(result: WhyResult, console: Console) -> None
 Rich terminal output consisting of:
 
 1. **Header Panel** (`border_style="blue"`): `ref_id (kind)` and summary.
-2. **Upstream Tree** (`Tree` with cyan label `"Upstream (dependencies)"`): Each node rendered as `[bold]ref_id[/] (kind) [dim]--[edge_kind]--[/] summary`. If empty, prints `"No upstream dependencies."`.
+2. **Upstream Tree** (`Tree` with cyan label `"Upstream (dependencies)"`): Each node rendered as `[bold]ref_id[/] (kind) [dim]--[edge_kind]--[/] summary`; a node reached through a test edge reads `--[depends_on, from tests]--`. If empty, prints `"No upstream dependencies."`.
 3. **Downstream Tree** (`Tree` with green label `"Downstream (dependents)"`): Same format. If empty, prints `"No downstream dependents."`.
-4. **Impact Summary Panel** (`border_style="yellow"`): Direct dependents, transitive dependents, doc coverage percentage, and a `Recorded stale pairs:` row whose name is the count's own label (`beadloom-r9t5`: the number is the one the index holds).
+4. **Test Edges Tree** (`Tree` with magenta label `"Test edges"`): one child per edge of `tree_test_edges`, `src —[kind]→ dst`. Printed only when one exists.
+5. **Impact Summary Panel** (`border_style="yellow"`): Direct dependents, transitive dependents, doc coverage percentage, and a `Recorded stale pairs:` row whose name is the count's own label (`beadloom-r9t5`: the number is the one the index holds). The last row, `Test edges:`, counts the edges of `tree_test_edges`, zero included: the population `why` shows apart.
 
 The graph's own text — `ref_id`, kind, summary and the bracketed edge kind — is passed through
 `rich.markup.escape` before Rich reads a label as markup. Unescaped, Rich took `[part_of]` for a
@@ -177,10 +190,19 @@ Converts a `WhyResult` to a JSON-serializable dict with structure:
     "downstream_direct": 5,
     "downstream_transitive": 12,
     "doc_coverage": 80.0,
-    "stale_count": 2
+    "stale_count": 2,
+    "test_edges": 1
   }
 }
 ```
+
+`impact.test_edges` is the number of edges `tree_test_edges` returns, present always, zero
+included.
+
+The plain tree (`render_why_tree`, `--format tree`) carries the same three things: a test edge's
+line reads `[depends_on, from tests]`, a `Test edges:` heading after the downstream tree lists
+each as `  - src —[kind]→ dst` only when one exists, and the Impact Summary ends with
+`  Test edges:            N`.
 
 ### CLI Integration
 
@@ -223,6 +245,12 @@ def result_to_dict(result: WhyResult) -> dict[str, object]
 
 Serialize a `WhyResult` to a JSON-compatible dictionary.
 
+```python
+def tree_test_edges(result: WhyResult) -> tuple[FromTestsEdge, ...]
+```
+
+The edges from tests the trees reach their nodes through, each once.
+
 ### Public Classes
 
 ```python
@@ -239,6 +267,13 @@ class TreeNode:
     summary: str
     edge_kind: str
     children: tuple[TreeNode, ...] = ()
+    edge_from_tests: bool = False
+
+@dataclass(frozen=True)
+class FromTestsEdge:
+    src: str
+    dst: str
+    kind: str
 
 @dataclass(frozen=True)
 class ImpactSummary:

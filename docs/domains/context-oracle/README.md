@@ -269,6 +269,11 @@ Bidirectional BFS from a target node, producing upstream dependency trees and do
 
 Supports a `reverse` mode that emphasizes upstream dependencies: when enabled, upstream traversal uses the full `depth` while downstream traversal is reduced to `max(depth // 2, 1)`. The `render_why_tree` function provides a plain-text tree rendering suitable for CI pipelines and piped output (no Rich markup).
 
+An edge only tests import through is shown apart in every rendering (BDL-UX #338,
+`beadloom-ba9w.31`): its tree line reads `[depends_on, from tests]`, a `Test edges` heading lists
+every such edge the trees reach (`tree_test_edges`) when one exists, and the Impact Summary
+counts them on a `Test edges:` row, zero included, as the JSON's `impact.test_edges` does.
+
 ## Invariants
 
 - BFS does not cycle (visited set)
@@ -318,14 +323,16 @@ def bfs_subgraph(
 
 BFS traversal from focus nodes, expanding by edge priority. Returns `(nodes, edges)`. An edge is
 `{src, dst, kind}`, plus `from_tests: true` on an edge only tests import through
-(`edges.from_tests`, BDL-UX #338); an edge from code carries no such key.
+(`edges.from_tests`, BDL-UX #338); an edge from code carries no such key. `ctx`'s markdown lists
+such an edge under `### Test edges`, after `### Edges`, and only when one exists.
 
 ```python
 def read_all_edges(conn: sqlite3.Connection) -> list[dict[str, Any]]
 ```
 
 Every edge of the index in the shape `bfs_subgraph` returns; `beadloom graph` without a focus
-prints it, so `graph --json` carries `from_tests` the way `ctx --json` does.
+prints it, so `graph --json` carries `from_tests` the way `ctx --json` does. The Mermaid output
+draws such an edge dotted, `src -.->|depends_on, from tests| dst`.
 
 ```python
 def collect_chunks(
@@ -741,6 +748,11 @@ class TreeNode:
     children: tuple[TreeNode, ...]
     edge_from_tests: bool = False   # the edge to the parent comes from tests only (BDL-UX #338)
 
+class FromTestsEdge:              # an edge a tree reaches a node through, from tests only
+    src: str
+    dst: str
+    kind: str
+
 class ImpactSummary:
     downstream_direct: int
     downstream_transitive: int
@@ -780,6 +792,13 @@ def render_why_tree(result: WhyResult) -> str
 ```
 
 Render a WhyResult as a plain-text dependency tree with box-drawing characters. Suitable for CI/piping -- no Rich markup, no panels. Returns a multi-line string.
+
+```python
+def tree_test_edges(result: WhyResult) -> tuple[FromTestsEdge, ...]
+```
+
+The edges from tests the trees reach their nodes through, each once and in the direction it
+points; the source of the `Test edges` heading and the count both renderers print.
 
 ```python
 def result_to_dict(result: WhyResult) -> dict[str, object]

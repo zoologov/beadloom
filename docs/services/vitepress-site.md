@@ -298,7 +298,11 @@ case of the keys and the buttons names, in its failure message, the zoom, the ca
 extent and every box drawn larger at each fit. `edges.spec.js` holds the legend against the canvas
 at every level, comparing each sample's colour and dash with the lines drawn in it, a
 "several kinds" entry per colour such lines are drawn in where one is drawn and none where
-none is (BDL-082 S2c), and an aggregated line of one kind keeping that kind's dash;
+none is (BDL-082 S2c), and an aggregated line of one kind keeping that kind's dash. Since
+BDL-083 `beadloom-ba9w.31` (BDL-UX #338) `serveEveryEdgeKind` (`e2e/support/viewer.js`) also
+marks one plain import as a test edge, so the style, legend, colour and weight cases of
+`edges.spec.js`, `look.spec.js` and `colours.spec.js` read six styles, the test edge's among
+them, and `card.spec.js` holds a test edge listed under a title of its own;
 `metrics.spec.js` that opening any top-level box at the fit moves no line and no pill of the
 other top-level nodes. Since BDL-082 `beadloom-us5r.4` the test handle reads where a node is
 drawn (`positions`) apart from where it is laid out (`homes`): `look.spec.js` compares the

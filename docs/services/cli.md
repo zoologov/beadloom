@@ -253,6 +253,11 @@ activity recorded before changed lines were counted is said in commits (`3 commi
 days`). `--json` carries the recorded activity under `focus.activity`, `lines_30d` and
 `lines_90d` included.
 
+The Markdown lists the subgraph's edges under `### Edges`, and an edge only tests import through
+(`from_tests: true` in `--json`, BDL-UX #338) under `### Test edges` after it, so a test's import
+is not read as the code's (`beadloom-ba9w.31`). The Markdown prints no population line, so the
+second heading appears only when such an edge exists.
+
 `--json` carries the same counts as `test_placements`, test files by placement, the
 sentence itself as `test_unplaced` (`null` when no file is unplaced) and the last line's
 clause as `test_recognition` (`null` for an index with no recorded test layout).
@@ -306,6 +311,10 @@ beadloom graph --format c4 --level component --scope graph [--project DIR]
   - `container` (default) -- System and Container nodes
   - `component` -- Children of a specific container (requires `--scope`)
 - `--scope` -- ref_id of the container to zoom into when `--level=component`. Required for component-level diagrams.
+
+An edge only tests import through (BDL-UX #338) is drawn apart from a code edge in every format:
+the Mermaid flowchart draws it dotted as `src -.->|depends_on, from tests| dst`, a C4 `Rel()`
+is labelled `depends_on, from tests`, and a `--json` edge carries `from_tests: true`.
 
 C4 level assignment uses `part_of` depth: root nodes become Systems, depth 1 becomes Containers, depth 2+ becomes Components. Nodes can override this by setting `c4_level` in their YAML `extra` field. Nodes tagged `external` render as `_Ext` variants; nodes tagged `database` or `storage` render as `Db` variants.
 
@@ -834,6 +843,12 @@ beadloom why REF_ID [--depth N] [--json] [--reverse] [--format {panel,tree}] [--
 
 - `--reverse` -- focus on what this node depends on (upstream only) instead of the default full analysis.
 - `--format` -- output format: `panel` (Rich panels, default) or `tree` (plain text for CI/scripting).
+
+A node reached through an edge only tests import through (BDL-UX #338) reads
+`[depends_on, from tests]` in both formats, and such edges are listed again under a
+`Test edges` heading, `src —[depends_on]→ dst`, when one exists. The Impact Summary counts
+them on a `Test edges:` row, zero included, and `--json` carries the count as
+`impact.test_edges` beside `"edge_from_tests": true` on each node reached that way.
 
 ### beadloom lint
 
@@ -1481,6 +1496,12 @@ beadloom docs polish [--format {text,json}] [--ref-id REF_ID] [--project DIR]
 - `text` (default) -- human-readable summary with enrichment instructions
 - `json` -- structured JSON with nodes (symbols, dependencies, existing docs), Mermaid diagram, and AI prompt
 - `--ref-id` -- filter to a single node
+
+A node's `depends_on` and `used_by` hold its code dependencies only. A `depends_on` edge only
+tests import through (BDL-UX #338) is listed under `test_depends_on` and `test_used_by`, keys
+present only when they hold an edge, and the text names them on `Test dependencies:` and
+`Test dependents:` lines; the AI prompt then asks for them under a heading of their own, so the
+refreshed document does not describe a test as a dependency of the code (`beadloom-ba9w.31`).
 
 ### beadloom prime
 

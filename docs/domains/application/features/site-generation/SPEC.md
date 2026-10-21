@@ -376,6 +376,10 @@ One feature node covers the cooperating modules below (all annotated
   target's `@x` cross-import API — the fact the reindex recorded, read with
   `read_cross_import_facts`; an edge without that fact has no `via` key, and a mixed edge's
   `partly_via` is not carried.
+  A `depends_on` edge only tests import through carries `from_tests: true`, read from
+  `edges.from_tests` (BDL-UX #338, `beadloom-ba9w.31`); an edge from code has no such key, so a
+  project without test edges ships the data file it shipped before. The viewer draws such an
+  edge in a style of its own with a legend entry, and the layer verdict on it stays the rules'.
   Since BDL-080 S1b it also writes every layer rule the project declares (`layer_rules`) and,
   per node, the rule that places it (`layer_rule`, `layer_rule_rank`), read through
   `layer_rules_view.py`. The original keys `layers`, `layer_order`, `layer` and `layer_rank`
@@ -585,7 +589,11 @@ One feature node covers the cooperating modules below (all annotated
   consumers (who consumes this node; no separate "Depended on by" section) — and **Parts** —
   incoming `part_of` child nodes. Incoming refs are link-safe (a ref with a generated page
   links to it, one without renders as plain text — never a dead link); self-edges are skipped;
-  an incoming section with no entries is omitted (a leaf shows neither). Deterministic
+  an incoming section with no entries is omitted (a leaf shows neither). A `depends_on` edge
+  only tests import through (`edges.from_tests`, BDL-UX #338) leaves Relationships for a
+  **Test dependencies** section after it, under the sentence "Only test files import through
+  these edges.", outgoing as `depends_on` and incoming as **Used by**; the section is written
+  only when such an edge exists (`beadloom-ba9w.31`). Deterministic
   (sorted). `node_page_path(kind, ref_id)` is where a node's page is written (`<dir>/<ref>`,
   under `other/` for a kind with no directory of its own), and `node_page_urls(conn)` maps
   every node of every kind to `/<dir>/<ref>`. The architecture data file links each node

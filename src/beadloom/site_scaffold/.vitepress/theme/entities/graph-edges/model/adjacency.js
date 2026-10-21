@@ -10,7 +10,7 @@
 // architecture's impact does not follow it; the landscape, whose every edge is
 // a contract from a producer to a consumer, names its own table.
 
-import { DRAWN_KINDS, EDGE_STYLES, isDrawnKind, isViolation } from "./edgeKinds.js";
+import { CARD_GROUPS, DRAWN_KINDS, EDGE_STYLES, cardGroupOf, isDrawnKind, isViolation } from "./edgeKinds.js";
 
 /** The kinds a neighbourhood walks: every kind drawn as a line. */
 export const NEIGHBOURHOOD_KINDS = DRAWN_KINDS;
@@ -74,8 +74,11 @@ export function dependentsOf(edges, dependentEnds, ids) {
 /**
  * A node's drawn edges grouped by kind and direction, for its card.
  *
- * `[{ kind, direction, title, targets: [{ id, violation }] }]`, in the order
- * of `EDGE_STYLES` and outgoing before incoming; a group with no edge is left out.
+ * `[{ kind, group, direction, title, targets: [{ id, violation }] }]`, in the
+ * order of `CARD_GROUPS` and outgoing before incoming; a group with no edge is
+ * left out. A test edge (`isTestEdge`) is listed in a group of its own, `group`
+ * the test edge's style key, under its own title; every other edge's `group` is
+ * its kind.
  */
 export function edgeGroupsOf(id, edges) {
   const groups = new Map();
@@ -84,22 +87,23 @@ export function edgeGroupsOf(id, edges) {
     const direction = edge.src === id ? "out" : edge.dst === id ? "in" : null;
     if (!direction) continue;
     const other = direction === "out" ? edge.dst : edge.src;
-    const key = `${edge.kind}:${direction}`;
-    if (!groups.has(key)) groups.set(key, new Map());
-    const targets = groups.get(key);
+    const key = `${cardGroupOf(edge)}:${direction}`;
+    if (!groups.has(key)) groups.set(key, { kind: edge.kind, targets: new Map() });
+    const { targets } = groups.get(key);
     targets.set(other, Boolean(targets.get(other)) || isViolation(edge));
   }
   const ordered = [];
-  for (const kind of NEIGHBOURHOOD_KINDS) {
+  for (const group of CARD_GROUPS) {
     for (const direction of ["out", "in"]) {
-      const targets = groups.get(`${kind}:${direction}`);
-      if (!targets) continue;
-      const style = EDGE_STYLES[kind];
+      const found = groups.get(`${group}:${direction}`);
+      if (!found) continue;
+      const style = EDGE_STYLES[group];
       ordered.push({
-        kind,
+        kind: found.kind,
+        group,
         direction,
         title: direction === "out" ? style.outgoing : style.incoming,
-        targets: [...targets].sort(([a], [b]) => a.localeCompare(b)).map(([other, violation]) => ({ id: other, violation })),
+        targets: [...found.targets].sort(([a], [b]) => a.localeCompare(b)).map(([other, violation]) => ({ id: other, violation })),
       });
     }
   }

@@ -21,6 +21,8 @@ from collections import deque
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from beadloom.infrastructure.db import from_tests_column
+
 if TYPE_CHECKING:
     import sqlite3
 
@@ -29,6 +31,10 @@ logger = logging.getLogger(__name__)
 
 # Edge kinds that map to C4 Rel() relationships
 _RELATIONSHIP_EDGE_KINDS = frozenset({"uses", "depends_on"})
+
+#: What a relationship's label adds to its kind when only tests import through the edge
+#: (``edges.from_tests``, BDL-UX #338, ``beadloom-ba9w.31``).
+_FROM_TESTS_LABEL = ", from tests"
 
 # Pattern for characters that are invalid in Mermaid/PlantUML identifiers
 _SANITIZE_RE = re.compile(r"[^a-zA-Z0-9_]")
@@ -57,7 +63,7 @@ class C4Relationship:
 
     src: str
     dst: str
-    label: str  # edge kind: "uses" | "depends_on"
+    label: str  # edge kind: "uses" | "depends_on", ", from tests" after it on a test edge
 
 
 def _compute_depths(
@@ -155,8 +161,10 @@ def _load_edges(
         A tuple of (parent_of, relationships) where parent_of maps
         child -> parent via part_of edges.
     """
+    from_tests = from_tests_column(conn)
     edge_rows = conn.execute(
-        "SELECT src_ref_id, dst_ref_id, kind FROM edges ORDER BY src_ref_id, dst_ref_id"
+        f"SELECT src_ref_id, dst_ref_id, kind, {from_tests} AS from_tests FROM edges "  # noqa: S608
+        "ORDER BY src_ref_id, dst_ref_id"
     ).fetchall()
 
     parent_of: dict[str, str] = {}
@@ -172,7 +180,8 @@ def _load_edges(
                 continue  # skip self-referencing part_of
             parent_of[src] = dst
         elif edge_kind in _RELATIONSHIP_EDGE_KINDS:
-            relationships.append(C4Relationship(src=src, dst=dst, label=edge_kind))
+            label = f"{edge_kind}{_FROM_TESTS_LABEL}" if erow["from_tests"] else edge_kind
+            relationships.append(C4Relationship(src=src, dst=dst, label=label))
 
     return parent_of, relationships
 

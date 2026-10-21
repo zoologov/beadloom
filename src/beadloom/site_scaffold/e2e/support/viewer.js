@@ -204,15 +204,20 @@ export const SELECTED_VIEW = Object.freeze({
 
 /**
  * The data file with every drawn kind present: one `depends_on` edge marked as a
- * violation, and one `uses`, one `consumes` and one `produces` edge added, so the
- * styles are checked whether or not the served graph carries them. A project whose
- * graph has only `depends_on` edges, as most do, still has every style read.
+ * violation, one marked as a test edge (`from_tests`, BDL-UX #338), and one
+ * `uses`, one `consumes` and one `produces` edge added, so the styles are checked
+ * whether or not the served graph carries them. A project whose graph has only
+ * `depends_on` edges, as most do, still has every style read. A graph with two
+ * plain imports and no third has its test edge added, between two nodes the
+ * served edges already join.
  */
 export async function serveEveryEdgeKind(page, request) {
   const data = await architectureData(request);
-  const plain = data.edges.filter((e) => e.kind === "depends_on" && !e.violation);
-  const [first, second] = plain;
+  const plain = data.edges.filter((e) => e.kind === "depends_on" && !e.violation && !e.from_tests);
+  const [first, second, third] = plain;
   first.violation = true;
+  if (third) third.from_tests = true;
+  else data.edges.push({ src: second.dst, dst: first.src, kind: "depends_on", from_tests: true });
   data.edges.push({ src: second.src, dst: second.dst, kind: "uses" });
   data.edges.push({ src: second.src, dst: second.dst, kind: "consumes" });
   data.edges.push({ src: second.dst, dst: second.src, kind: "produces" });

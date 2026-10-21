@@ -65,6 +65,12 @@ This ensures `_build_doc_ref_map()` in reindex links docs to nodes correctly, so
 - Opens `.beadloom/beadloom.db` (read-only, best-effort)
 - Queries `edges` table for `depends_on` edges (forward and reverse)
 - Merges into node data, deduplicating with YAML edges
+- An edge only tests import through (`edges.from_tests`, BDL-UX #338) goes to
+  `test_depends_on` / `test_used_by` instead of `depends_on` / `used_by`; the two keys are
+  present only when they hold an edge, `format_polish_text` names them on `Test dependencies:` /
+  `Test dependents:` lines, and the instructions ask for them under a heading of their own only
+  when a node carries one (`beadloom-ba9w.31`), so a refreshed document does not describe a
+  test as a dependency of the code
 - Graceful fallback when DB or `edges` table is missing
 
 ## Polish Symbols
@@ -161,6 +167,9 @@ by name, with `_`-prefixed names excluded. `_symbols_on_disk` parses them with
 
 Every node document also carries a **Dependencies** section: the `depends_on` and
 `used_by` edges of the graph files, excluding structural `part_of`.
+A skeleton reads the declared edges of the graph files only, and a declared edge is never a test
+edge, so its Dependencies section holds no test edge and the skeleton has no test heading to
+write: the test dependencies reach the document through the polish data it is refreshed from.
 
 ## Internal Functions
 
@@ -188,7 +197,7 @@ Every node document also carries a **Dependencies** section: the `depends_on` an
 | `_generate_mermaid` | `graph LR` from `depends_on`/`part_of` edges |
 | `_write_if_missing` | Idempotent file writer |
 | `_patch_docs_field` | Write `docs:` back to graph YAML for newly created files, through `graph_files.each_graph_file` |
-| `_enrich_edges_from_sqlite` | Read `depends_on` edges from SQLite into node data |
+| `_enrich_edges_from_sqlite` | Read `depends_on` edges from SQLite into node data, test edges into `test_depends_on` / `test_used_by` |
 | `format_polish_text` | Render polish data as human-readable multi-line text |
 
 ## Design Decisions

@@ -698,6 +698,27 @@ def _patch_docs_field(graph_dir: Path, docs_map: dict[str, str]) -> None:
 # ------------------------------------------------------------------
 
 
+#: The polish keys of a node's dependencies only tests import through (BDL-UX #338,
+#: ``beadloom-ba9w.31``), present only when they hold an edge.
+TEST_DEPENDS_ON_KEY = "test_depends_on"
+TEST_USED_BY_KEY = "test_used_by"
+
+#: What the polish instructions add when a node carries a test dependency.
+_TEST_DEPENDENCIES_INSTRUCTION = (
+    " List a node's test dependencies (test_depends_on, test_used_by) under a heading of"
+    " their own, apart from its code dependencies: only its tests import through them."
+)
+
+
+def _merge_unique(node_data: dict[str, Any], key: str, refs: list[str]) -> None:
+    """Append each of *refs* to ``node_data[key]`` that it does not hold yet."""
+    existing = set(node_data.get(key) or [])
+    for ref in refs:
+        if ref not in existing:
+            node_data.setdefault(key, []).append(ref)
+            existing.add(ref)
+
+
 def _enrich_edges_from_sqlite(
     project_root: Path,
     node_data_list: list[dict[str, Any]],
@@ -707,7 +728,11 @@ def _enrich_edges_from_sqlite(
     At bootstrap time only ``part_of`` edges exist in the YAML graph files.
     Real ``depends_on`` edges are created by the import resolver during
     ``reindex``.  This function reads those edges from SQLite and merges
-    them into the node data dictionaries (without duplicates).
+    them into the node data dictionaries (without duplicates). An edge only
+    tests import through (``edges.from_tests``) is merged into
+    ``test_depends_on`` / ``test_used_by`` instead, so the document refreshed
+    from this data does not describe a test as a dependency of the code
+    (BDL-UX #338, ``beadloom-ba9w.31``).
 
     Modifies *node_data_list* in place.  Silently skips when the database
     does not exist or the edges table is missing.
@@ -720,40 +745,44 @@ def _enrich_edges_from_sqlite(
 
     import sqlite3
 
+    from beadloom.infrastructure.db import from_tests_column
+
+    # (the end this node is at, the far end, the code key, the test key)
+    directions = (
+        ("src_ref_id", "dst_ref_id", "depends_on", TEST_DEPENDS_ON_KEY),
+        ("dst_ref_id", "src_ref_id", "used_by", TEST_USED_BY_KEY),
+    )
     try:
         conn = sqlite3.connect(str(db_path))
         try:
+            from_tests = from_tests_column(conn)
             for node_data in node_data_list:
-                ref_id: str = node_data["ref_id"]
-
-                # Forward: this node depends on …
-                rows = conn.execute(
-                    "SELECT dst_ref_id FROM edges WHERE src_ref_id = ? AND kind = 'depends_on'",
-                    (ref_id,),
-                ).fetchall()
-                if rows:
-                    existing = set(node_data.get("depends_on") or [])
-                    for (dst,) in rows:
-                        if dst not in existing:
-                            node_data.setdefault("depends_on", []).append(dst)
-                            existing.add(dst)
-
-                # Reverse: … depends on this node
-                rows = conn.execute(
-                    "SELECT src_ref_id FROM edges WHERE dst_ref_id = ? AND kind = 'depends_on'",
-                    (ref_id,),
-                ).fetchall()
-                if rows:
-                    existing = set(node_data.get("used_by") or [])
-                    for (src,) in rows:
-                        if src not in existing:
-                            node_data.setdefault("used_by", []).append(src)
-                            existing.add(src)
+                for near, far, code_key, test_key in directions:
+                    where = f"WHERE {near} = ? AND kind = 'depends_on'"
+                    params = (node_data["ref_id"],)
+                    # The edges in the order this read has always returned them;
+                    # the test edges asked apart, so splitting them off moves no
+                    # code edge's place in the list.
+                    query = f"SELECT {far} FROM edges {where}"  # noqa: S608
+                    refs = [r for (r,) in conn.execute(query, params)]
+                    tests = {
+                        r
+                        for (r,) in conn.execute(
+                            f"SELECT {far} FROM edges {where} AND {from_tests} = 1",  # noqa: S608
+                            params,
+                        )
+                    }
+                    _merge_unique(node_data, code_key, [r for r in refs if r not in tests])
+                    _merge_unique(node_data, test_key, [r for r in refs if r in tests])
         finally:
             conn.close()
     except sqlite3.OperationalError:
         # Table may not exist yet — graceful degradation.
         pass
+
+
+def _has_test_dependencies(node_data_list: list[dict[str, Any]]) -> bool:
+    return any(TEST_DEPENDS_ON_KEY in nd or TEST_USED_BY_KEY in nd for nd in node_data_list)
 
 
 # ------------------------------------------------------------------
@@ -964,6 +993,8 @@ def generate_polish_data(
         "docs are likely stale and need updating to reflect API changes. "
         "Use the update_node MCP tool to save improved summaries."
     )
+    if _has_test_dependencies(node_data_list):
+        instructions += _TEST_DEPENDENCIES_INSTRUCTION
 
     return {
         "nodes": node_data_list,
@@ -973,6 +1004,24 @@ def generate_polish_data(
         },
         "instructions": instructions,
     }
+
+
+def _dependency_lines(node: dict[str, Any]) -> list[str]:
+    """A polish node's dependency lines: code always, from tests only when it has one."""
+    depends_on: list[str] = node.get("depends_on", [])
+    used_by: list[str] = node.get("used_by", [])
+    lines = [
+        f"   Depends on: {', '.join(depends_on) if depends_on else '(none)'}",
+        f"   Used by: {', '.join(used_by) if used_by else '(none)'}",
+    ]
+    for key, label in (
+        (TEST_DEPENDS_ON_KEY, "Test dependencies"),
+        (TEST_USED_BY_KEY, "Test dependents"),
+    ):
+        refs: list[str] = node.get(key, [])
+        if refs:
+            lines.append(f"   {label}: {', '.join(refs)}")
+    return lines
 
 
 def format_polish_text(data: dict[str, Any]) -> str:
@@ -996,8 +1045,6 @@ def format_polish_text(data: dict[str, Any]) -> str:
         kind: str = node.get("kind", "?")
         source: str = node.get("source", "")
         summary: str = node.get("summary", "")
-        depends_on: list[str] = node.get("depends_on", [])
-        used_by: list[str] = node.get("used_by", [])
         symbols: list[dict[str, Any]] = node.get("symbols", [])
         doc_path: str | None = node.get("doc_path")
         doc_status: str = node.get("doc_status", "missing")
@@ -1005,10 +1052,7 @@ def format_polish_text(data: dict[str, Any]) -> str:
         lines.append(f"## {ref_id} ({kind})")
         lines.append(f"   Source: {source}")
         lines.append(f"   Summary: {summary}")
-        dep_str = ", ".join(depends_on) if depends_on else "(none)"
-        used_str = ", ".join(used_by) if used_by else "(none)"
-        lines.append(f"   Depends on: {dep_str}")
-        lines.append(f"   Used by: {used_str}")
+        lines.extend(_dependency_lines(node))
 
         if symbols:
             # Show public symbols only (skip _private).

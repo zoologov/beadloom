@@ -31,8 +31,11 @@ const LEGEND_ZOOM_STEPS = 30;
 /** A dash pattern's proportion, dash to gap, or "solid": a dash is drawn in pixels on screen, so its proportion is what a zoom keeps. */
 const proportionOf = (dash) => (dash.length ? (dash[0] / dash[1]).toFixed(2) : "solid");
 
-/** The style key the viewer draws an edge of the architecture's data file with: the violation's, else its kind. */
-const styleKeyOfEdge = (edge) => (edge.kind === "depends_on" && edge.violation === true ? "violation" : edge.kind);
+/** The style key the viewer draws an edge of the architecture's data file with: the violation's, else a test edge's, else its kind. */
+const styleKeyOfEdge = (edge) => {
+  if (edge.kind === "depends_on" && edge.violation === true) return "violation";
+  return edge.kind === "depends_on" && edge.from_tests === true ? "from_tests" : edge.kind;
+};
 
 /** The legend's entries as the browser paints them: `{ key: { colour, dash } }`, `dash` the sample's pattern, empty when solid. */
 async function legendEntries(page) {
@@ -144,13 +147,12 @@ async function legendAtEveryLevel(page, data) {
   return { wrong, read };
 }
 
-/** The legend keys the data file calls for: each drawn edge kind, plus `violation`. */
+/** The legend keys the data file calls for: the style each drawn edge is drawn in, `violation` and `from_tests` among them. */
 function expectedKeys(data) {
   const keys = new Set();
   for (const e of data.edges) {
     if (e.kind === "part_of") continue;
-    keys.add(e.kind);
-    if (e.kind === "depends_on" && e.violation === true) keys.add("violation");
+    keys.add(styleKeyOfEdge(e));
   }
   return [...keys].sort();
 }
@@ -229,7 +231,7 @@ test("an aggregated line that carries edges of one kind keeps that kind's dash, 
   expect(wrong).toEqual([]);
 });
 
-test("each edge kind has its own line style, and a violation is red and dashed, at the weight of every other line", async ({
+test("each edge kind has its own line style, a test edge one of its own, and a violation is red and dashed, at the weight of every other line", async ({
   page,
   request,
 }) => {
@@ -238,7 +240,7 @@ test("each edge kind has its own line style, and a violation is red and dashed, 
   await openEveryBox(page);
   const drawn = await viewer(page, "drawnEdgeKinds");
   expect(drawn).toEqual(expectedKeys(data));
-  expect(drawn).toEqual(["consumes", "depends_on", "produces", "uses", "violation"]);
+  expect(drawn).toEqual(["consumes", "depends_on", "from_tests", "produces", "uses", "violation"]);
   const styles = {};
   for (const key of drawn) styles[key] = await viewer(page, "edgeStyle", key);
   const dashes = Object.fromEntries(
@@ -251,9 +253,10 @@ test("each edge kind has its own line style, and a violation is red and dashed, 
     const [dash, gap] = dashes[key] || [];
     return dash === undefined ? "solid" : (dash / gap).toFixed(2);
   };
-  const expected = { depends_on: "solid", uses: (1.5 / 2.5).toFixed(2), consumes: (6 / 3).toFixed(2), produces: (2 / 3).toFixed(2), violation: (8 / 4).toFixed(2) };
+  const expected = { depends_on: "solid", from_tests: (3 / 4).toFixed(2), uses: (1.5 / 2.5).toFixed(2), consumes: (6 / 3).toFixed(2), produces: (2 / 3).toFixed(2), violation: (8 / 4).toFixed(2) };
   for (const [key, pattern] of Object.entries(expected)) expect(proportion(key), key).toBe(pattern);
   expect(styles.consumes.colour).not.toBe(styles.produces.colour);
+  expect(styles.from_tests.colour).not.toBe(styles.depends_on.colour);
   expect(styles.violation.lineStyle).toBe("dashed");
   for (const key of drawn) expect(styles[key].width, key).toBe(styles.depends_on.width);
   const [r, g, b] = styles.violation.colour.match(/\d+/g).map(Number);
@@ -306,7 +309,7 @@ for (const colorScheme of ["light", "dark"]) {
 
       const looks = (await viewer(page, "lineLooks")).filter((look) => !look.aggregated);
       expect(new Set(looks.map((look) => look.styleKey))).toEqual(
-        new Set(["consumes", "depends_on", "produces", "uses", "violation"])
+        new Set(["consumes", "depends_on", "from_tests", "produces", "uses", "violation"])
       );
       expect(looks.filter((look) => look.sourceArrow !== "none").map((look) => look.id)).toEqual([]);
       // A line into an open box that its node's lines run on into is their stub: their heads are its

@@ -266,7 +266,7 @@ const placements = computed(() =>
     <section data-card-field="edges">
       <h4>Edges</h4>
       <p v-if="!edgeGroups.length" class="bl-card-none">{{ NONE }}</p>
-      <template v-for="group in edgeGroups" :key="`${group.kind}:${group.direction}`">
+      <template v-for="group in edgeGroups" :key="`${group.group}:${group.direction}`">
         <h5>{{ group.title }}</h5>
         <ul>
           <li v-for="target in group.targets" :key="target.id">
@@ -275,6 +275,7 @@ const placements = computed(() =>
               class="bl-card-link"
               :class="{ 'bl-card-violation': target.violation }"
               :data-edge-kind="group.kind"
+              :data-edge-group="group.group"
               :data-edge-direction="group.direction"
               :data-edge-target="target.id"
               :title="target.violation ? 'Against the declared layers' : ''"

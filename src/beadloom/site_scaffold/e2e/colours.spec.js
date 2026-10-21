@@ -46,7 +46,7 @@ test("switching to the dark theme rebuilds the colours from the dark tokens", as
 });
 
 
-// Every drawn edge kind, the violation style included, in a page that opens in
+// Every drawn edge kind, the violation and test-edge styles included, in a page that opens in
 // each theme: a project's graph may carry no violation, and then its own data
 // would leave the violation colour and the dark theme's first build unread.
 for (const colorScheme of ["light", "dark"]) {
@@ -66,7 +66,8 @@ for (const colorScheme of ["light", "dark"]) {
       );
 
       const colours = await viewer(page, "colours");
-      expect(new Set((await viewer(page, "edgeLooks")).map((look) => look.styleKey)).size).toBe(5);
+      // One style per drawn kind, the violation's and the test edge's among them (BDL-UX #338).
+      expect(new Set((await viewer(page, "edgeLooks")).map((look) => look.styleKey)).size).toBe(6);
       expect(unresolvedColours(colours)).toEqual([]);
       expect(rejected).toEqual([]);
     });

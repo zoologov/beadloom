@@ -47,7 +47,9 @@ In order, the card shows:
   the node itself;
 - its public symbols, the first 50 with the number left out;
 - its edges grouped by kind and direction, a violation marked, and a click on the other end
-  selects that node;
+  selects that node; an edge only tests import through is grouped apart under "Depends on, in
+  its tests" or "Depended on by the tests of" (BDL-UX #338), each link carrying its group as
+  `data-edge-group`;
 - its rule findings with their severity. Where the data file carries the top-level `lint`
   (BDL-080 S4a), the section names lint's reach over the whole project, so "none" is not read as
   "lint never ran": on this repository's portal, measured on 2026-10-10, a node without

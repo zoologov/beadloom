@@ -43,7 +43,10 @@ Each feature has its own `SPEC.md`:
   each rule (`layer_rules`) and the rule that places each node (`layer_rule`,
   `layer_rule_rank`), and an edge is drawn red when any rule finds against it. Since BDL-082 S1a
   a `depends_on` edge every import of which goes through the target's `@x` cross-import API
-  carries `via: "@x"` in the data file, the fact the reindex recorded on it. BDL-076 K1 moved the portal's modules
+  carries `via: "@x"` in the data file, the fact the reindex recorded on it. Since BDL-083
+  `beadloom-ba9w.31` (BDL-UX #338) an edge only tests import through carries `from_tests: true`
+  there, and a node page lists such edges under **Test dependencies** rather than
+  **Relationships**. BDL-076 K1 moved the portal's modules
   here from this directory (`site.py` became `site/generate.py`, `site_pages.py` became
   `site/node_pages.py`, `site_dashboard/` became `site/dashboard/`, and so on; no shim was
   left), because their symbols counted against this domain: 183 against a limit of 180 after

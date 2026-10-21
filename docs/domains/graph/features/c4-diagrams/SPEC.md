@@ -46,7 +46,7 @@ All dataclasses are frozen (immutable).
 |---------|-------|-------------------------------------------|
 | `src`   | `str` | Source node ref_id.                       |
 | `dst`   | `str` | Destination node ref_id.                  |
-| `label` | `str` | Edge kind (`"uses"` or `"depends_on"`).   |
+| `label` | `str` | Edge kind (`"uses"` or `"depends_on"`), followed by `", from tests"` on an edge only tests import through (`edges.from_tests`, BDL-UX #338, `beadloom-ba9w.31`), so a `Rel()` drawn from a test's import says so. |
 
 ### Algorithm
 
@@ -178,7 +178,7 @@ class C4Node:
 class C4Relationship:
     src: str
     dst: str
-    label: str                # "uses" | "depends_on"
+    label: str                # "uses" | "depends_on", ", from tests" after it on a test edge
 ```
 
 ### Constants

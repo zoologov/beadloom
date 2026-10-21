@@ -58,7 +58,7 @@ def _format_markdown(bundle: dict[str, object]) -> str:
     from beadloom.context_oracle.test_binding import describe_unplaced
 
     focus = cast("dict[str, str]", bundle["focus"])
-    graph = cast("dict[str, list[dict[str, str]]]", bundle["graph"])
+    graph = cast("dict[str, list[dict[str, Any]]]", bundle["graph"])
     text_chunks = cast("list[dict[str, str]]", bundle["text_chunks"])
     code_symbols = cast("list[dict[str, Any]]", bundle["code_symbols"])
     sync_status = cast("dict[str, Any]", bundle["sync_status"])
@@ -120,9 +120,16 @@ def _format_markdown(bundle: dict[str, object]) -> str:
     for node in graph["nodes"]:
         lines.append(f"- **{node['ref_id']}** ({node['kind']}): {node['summary']}")
     lines.append("")
-    if graph["edges"]:
-        lines.append("### Edges")
-        for edge in graph["edges"]:
+    # An edge only tests import through is listed under a heading of its own
+    # (BDL-UX #338, ``beadloom-ba9w.31``); the markdown has no population line, so
+    # the heading is printed only when such an edge exists.
+    code_edges = [edge for edge in graph["edges"] if not edge.get("from_tests")]
+    test_edges = [edge for edge in graph["edges"] if edge.get("from_tests")]
+    for heading, edges in (("### Edges", code_edges), ("### Test edges", test_edges)):
+        if not edges:
+            continue
+        lines.append(heading)
+        for edge in edges:
             lines.append(f"- {edge['src']} —[{edge['kind']}]→ {edge['dst']}")
         lines.append("")
 
@@ -331,9 +338,14 @@ def ctx(
 # beadloom:domain=graph-format
 def _format_mermaid(
     nodes: list[dict[str, str]],
-    edges: list[dict[str, str]],
+    edges: list[dict[str, Any]],
 ) -> str:
-    """Format graph as Mermaid flowchart."""
+    """Format graph as Mermaid flowchart.
+
+    An edge only tests import through (``from_tests``, BDL-UX #338) is drawn dotted
+    and labelled ``<kind>, from tests``, so the diagram tells it from a code edge
+    without a legend (``beadloom-ba9w.31``).
+    """
     lines = ["graph LR"]
     for node in nodes:
         rid = node["ref_id"]
@@ -343,7 +355,10 @@ def _format_mermaid(
     for edge in edges:
         src = edge["src"].replace("-", "_")
         dst = edge["dst"].replace("-", "_")
-        lines.append(f"    {src} -->|{edge['kind']}| {dst}")
+        if edge.get("from_tests"):
+            lines.append(f"    {src} -.->|{edge['kind']}, from tests| {dst}")
+        else:
+            lines.append(f"    {src} -->|{edge['kind']}| {dst}")
     return "\n".join(lines)
 
 

@@ -2,14 +2,18 @@
 // Public API of the `graph-edges` entity.
 
 export {
+  CARD_GROUPS,
   CONTAINMENT_KIND,
   DOT_PATTERN,
   DRAWN_KINDS,
   EDGE_STYLES,
+  TEST_EDGE_KEY,
   VIOLATION_KEY,
+  cardGroupOf,
   contractStyleKey,
   dashOf,
   isDrawnKind,
+  isTestEdge,
   isViolation,
   legendKeysOf,
   styleKeyOf,
