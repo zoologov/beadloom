@@ -63,6 +63,7 @@
 | 372 | 2026-10-21 | medium | `sync-update --pair <doc> --code <file>` narrowed to one pair also marks the document's other pairs ok (observed by two beads on 2026-10-21: four site-generation SPEC pairs, then two doc-sync README pairs that read `symbols_changed`), so a narrowed attestation attests more than it names and says nothing about it | `beadloom-e8ds` |
 | 373 | 2026-10-21 | high | an incremental reindex after a committed code edit reads the pair `ok` when no `sync-check` ran between the full reindex and the edit (observed once by the bead of entry 366 on the fixture; with a first check the same sequence reads stale), so the first judgement over an edit is made after its hash is recorded | `beadloom-gri6` |
 | 374 | 2026-10-21 | high | no verdict names the beadloom that produced it: a released 9.0.0 installed ahead of `.venv/bin` on PATH measured the branch's tree and index with the old code for an hour, `landing-check` answered `No such command`, a bead's attestations re-ran the defect it was fixing, and two of the three observations behind entry 372 had most likely run the same way | `beadloom-ub74` |
+| 375 | 2026-10-21 | high | `sync-check` reports no untracked file for a committed source file that is not a `*.py` directly in the node's directory: a `.ts` file or a nested `.py` reads rc 0 with no row until a reindex (found by S4T on `68e8aa8d` and the S4 code alike; the rule waits for the owner's word) | `beadloom-m9b6` |
 | 365 | 2026-10-20 | medium | a contract's unknown key (`body_from`) is indexed and exported without a word, so a producer that points at an AsyncAPI document federates `CONFIRMED` over a body nobody read | `beadloom-xvjf` |
 | 364 | 2026-10-20 | low | `init --mode import` names the domains it imports after the document file (`readme`, `readme-domain`) instead of the directory the document describes | `beadloom-ix7o` |
 | 363 | 2026-10-20 | medium | `init --bootstrap` exits 0 while it prints that `ci` will fail its lint step on the graph it leaves | `beadloom-dw74` |
@@ -171,6 +172,17 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+375. [2026-10-21] [HIGH] `sync-check` reports no untracked file for a committed source file that is not a `*.py` directly in the node's directory
+
+    **Severity:** high (a committed `.ts` file under a node's source, or a `.py` file in a subdirectory, reads rc 0 with no `untracked_files` row until a reindex, and the population line counts the rows without it; the first client's monorepo is TypeScript, so it is a false fresh on the project class the tool is adopted on; the Gate reindexes first, a plain `sync-check` does not)
+    **Command:** `git add <node-source>/new.ts && git commit`, then `beadloom sync-check` with no reindex
+    **Context:** found 2026-10-21 by S4T (`beadloom-7hlj`) on `68e8aa8d` and on the S4 code at `0f504a9b` alike, so it predates S4 and is no regression; seen while re-running entry 348's Command, whose own case was frontend files.
+    **Issue:** `check_source_coverage` (`doc_sync/engine.py`) lists `*.py` files directly in a node's source directory and nothing else, so the untracked check never sees a file of another language or at a deeper level; `reindex --full` then shows one row more.
+    **Expected:** the check reads every file the index would read, every configured language's extensions, at any depth under the node's source, the owner rule of entry 347 deciding whose file it is and the test rules of entries 349 and 366 excluding tests; its details and population line state what it read (N file(s) under the source, M extension(s)); reproduced red first on the monorepo fixture with a committed `.ts` under a frontend node and a `.py` in a subdirectory of a backend node, both reported with rc 2 before and after `reindex --full`; the rule is agreed with the owner before code.
+    **Workaround:** run `beadloom reindex` before `sync-check`, as the Gate does.
+    **Bead:** `beadloom-m9b6` (filed by the coordinator on 2026-10-21 from the S4T hand-back; S4, P1, after S4T, reviewed by `beadloom-pbi2` before S4W; code waits for the owner's ruling)
+    **measured_on:** 2026-10-21 9.0.0 (`68e8aa8d` and the S4 code at `0f504a9b`)
 
 374. [2026-10-21] [HIGH] no verdict names the beadloom that produced it, so a released binary ahead of the tree's on PATH measures the tree with another instrument and nothing says so
 
