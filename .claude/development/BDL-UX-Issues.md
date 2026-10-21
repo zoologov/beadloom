@@ -61,6 +61,7 @@
 | 370 | 2026-10-21 | high | a CRLF code file reads `stale (hash_changed)` on every run of a freshly indexed, committed tree: the index hashes the bytes and sync-check hashes the newline-translated text, so a checkout with autocrlf reads every code file stale forever (the Windows class entry 353 left unmeasured); which content both sides hash waits for the owner's word | `beadloom-tvap` |
 | 371 | 2026-10-21 | medium | the TUI's graph tree shows an edge only tests import through as a code edge, while `ctx`, `why`, the Mermaid graph, C4, `docs polish`, the portal and the viewer show it apart after entry 338; the ruling names every reader | `beadloom-1mpi` |
 | 372 | 2026-10-21 | medium | `sync-update --pair <doc> --code <file>` narrowed to one pair also marks the document's other pairs ok (observed by two beads on 2026-10-21: four site-generation SPEC pairs, then two doc-sync README pairs that read `symbols_changed`), so a narrowed attestation attests more than it names and says nothing about it | `beadloom-e8ds` |
+| 373 | 2026-10-21 | high | an incremental reindex after a committed code edit reads the pair `ok` when no `sync-check` ran between the full reindex and the edit (observed once by the bead of entry 366 on the fixture; with a first check the same sequence reads stale), so the first judgement over an edit is made after its hash is recorded | `beadloom-gri6` |
 | 365 | 2026-10-20 | medium | a contract's unknown key (`body_from`) is indexed and exported without a word, so a producer that points at an AsyncAPI document federates `CONFIRMED` over a body nobody read | `beadloom-xvjf` |
 | 364 | 2026-10-20 | low | `init --mode import` names the domains it imports after the document file (`readme`, `readme-domain`) instead of the directory the document describes | `beadloom-ix7o` |
 | 363 | 2026-10-20 | medium | `init --bootstrap` exits 0 while it prints that `ci` will fail its lint step on the graph it leaves | `beadloom-dw74` |
@@ -169,6 +170,17 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+373. [2026-10-21] [HIGH] an incremental reindex after a committed code edit reads the pair `ok` when no `sync-check` ran before the edit
+
+    **Severity:** high (a false `ok` is the verdict a push meets and nothing clears it, the opposite half of the false-stale family; observed once, so the bead's first step is the red reproduction)
+    **Command:** `beadloom reindex --full`, an edit to a paired code file, `git commit`, `beadloom reindex`, `beadloom sync-check`
+    **Context:** observed 2026-10-21 on the S4 code (`features/BDL-083` at `291fdd66`) by `beadloom-ba9w.30` (entry 366) while writing its scenario on the monorepo fixture; the scenario now records a `sync-check` verdict before the edit, and with that first run the same sequence reads the pair `stale (hash_changed)`.
+    **Issue:** without a check between the full reindex and the edit, the first `sync-check` after the incremental reindex printed the edited pair `ok`: the edited hash is recorded as the baseline before any judgement is made over the edit.
+    **Expected:** the first `sync-check` over a tree judges an edit made since the index was built exactly as a second run would, so a pair whose code changed since the last recorded state reads stale whether or not a check ever ran before; reproduced red first on the fixture with and without the first check, with committed and uncommitted edits, and the recording step named (the incremental reindex's `sync_state` step of entry 348 or the two-phase record of entry 361).
+    **Workaround:** run `sync-check` once right after `reindex --full`, before any edit.
+    **Bead:** `beadloom-gri6` (filed by the coordinator on 2026-10-21 from the hand-back of entry 366; S4, after `beadloom-ba9w.30`, before S4T)
+    **measured_on:** 2026-10-21 9.0.0 (the S4 code at `291fdd66`)
 
 372. [2026-10-21] [MEDIUM] `sync-update --pair <doc> --code <file>` narrowed to one pair also marks the document's other pairs ok
 
