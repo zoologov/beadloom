@@ -697,7 +697,7 @@ The eight seeds below are the modules S4's beads landed in or declare (`beadloom
 | callers | context-oracle | 1 — `src/beadloom/context_oracle/vue_sfc.py:53` | none | yes | S4 work site — `ba9w.31` declares it |
 | callers | debt-report | 3 — `src/beadloom/application/debt_report/collect.py:50` | none | yes | S4 work site — #362 changed `collect.py`, `render.py` |
 | callers | doc-generator | 1 — `src/beadloom/onboarding/doc_generator.py:801` | none | yes | S4 work site — `ba9w.31` (#338 clause 3) declares it |
-| callers | doc-indexer | 1 — `src/beadloom/doc_sync/doc_indexer.py:216` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | doc-indexer | 1 — `src/beadloom/doc_sync/doc_indexer.py:216` | none | yes | the owner's ruling of 2026-10-21 on #370: every freshness hash comes from one function over the bytes, and `_insert_document` writes `docs.hash` from the document's text — `beadloom-tvap` routes it through `content_digest` (ruled in 2026-10-21) |
 | callers | doc-sync | 1 — `src/beadloom/doc_sync/surface.py:228` | none | yes | S4 work site — #346 added `symbol_surface.py` |
 | callers | file-owner | 2 — `src/beadloom/infrastructure/file_owner.py:83` | none | yes | S4 work site — #342 (`kela`) created the component |
 | callers | flow-guards | 1 — `src/beadloom/application/guards/firing.py:160` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
@@ -829,7 +829,7 @@ The eight seeds below are the modules S4's beads landed in or declare (`beadloom
 | branches | test-mapping | `describe_unbound`: 3 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
 | branches | context-oracle | `script_blocks`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — `ba9w.31` declares it |
 | branches | why | `analyze_node`: 3 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #362 changed `why.py` |
-| branches | doc-indexer | `_insert_document`: 1 branch(es), 0 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | doc-indexer | `_insert_document`: 1 branch(es), 0 exit form(s), over every call, from a caller's seat | none | yes | the same ruling: `_insert_document` takes the digest the one function computed (`beadloom-tvap`, ruled in 2026-10-21) |
 | branches | sync-check | `_compute_symbols_hash`: 1 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
 | branches | sync-check | `_code_files_of`: 1 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
 | branches | sync-check | `build_sync_state`: 1 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #348, #342, #362 changed `engine.py`; `zl7e`, `su66`, `ba9w.30` declare it |
