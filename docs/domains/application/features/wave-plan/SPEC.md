@@ -778,6 +778,18 @@ come to disagree about what one work item approved, and a work item nothing can
 be read from arrives as a `WorkItemAxes` carrying its reason rather than as an
 absence dropped at the edge.
 
+`WorkItemAxes.blocks` carries the section's derivation blocks as `AxesBlock`
+values — one per heading since BDL-UX #316, each with its heading, line, seed,
+unresolved field and the number of rows read under it — and `seed` and
+`unresolved` stay their union. `derivation_lines()` is the one wording of the two
+fields: a flat section prints `seed:` and `the derivation could not reach:` on one
+line each, and a section of several blocks prints one line per block under each,
+naming the block's heading and line beside the number of blocks read. A heading
+stating no seed and reading no row groups other blocks, so it is counted and gets
+no line. The union was printed alone until BDL-UX #368, measured as one `seed:`
+line of 2638 characters on BDL-083's RFC with 19 blocks; per block, its longest
+line is 247.
+
 The six file-observed media are gathered by the command and handed to
 `plan_waves` as a `WaveEnvironment`, so the decision stays runnable without git,
 without a repository, without a hook and without a scaffolded flow — each absence
@@ -957,6 +969,7 @@ not tell them apart.
 | `compare_declarations(scopes, axes)` | one verdict per declared ref, plus one per axis row naming no node |
 | `unguarded_axes(waves, scopes, axes)` | per concurrent wave, the approved nodes none of its beads declares |
 | `remedy_for(reason, *, axes)` | what to do about an unresolved scope, given what else is known |
+| `WorkItemAxes.derivation_lines()` | the seed and what the derivation could not reach, one line per derivation block when the section has several |
 | `resolve_scope(conn, record)` | what one bead occupies, or why that is unknown |
 | `parse_declaration(text)` | the refs a declaration names, the words it dropped, and whether it was anchored |
 | `compose_declaration(record)` | the tracker's four fields as the one string the parser reads |

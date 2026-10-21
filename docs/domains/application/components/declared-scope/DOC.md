@@ -121,6 +121,9 @@ section's own `Unresolved` field, because a plan compared against an incomplete 
 has to say so and `beadloom impact` is measurably incomplete on this layout (BDL-UX #225).
 The undecided rows are also NAMED here rather than counted: `DeclaredScope` carries a count,
 which is all a commit gate needs, while a wave plan compares a named declaration against them.
+The section's derivation blocks travel as `WorkItemAxes.blocks`, one `AxesBlock` per heading
+with its own seed and `Unresolved` field, so the plan can state each run apart rather than
+only their union (BDL-UX #368).
 
 An unreadable work item comes back as a `WorkItemAxes` carrying the reason rather than as
 `None`, so the reason travels with the plan instead of being dropped at the edge.

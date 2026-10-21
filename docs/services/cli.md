@@ -1973,11 +1973,19 @@ Plan-time precondition of each shared medium:
 Every plan prints that block and every medium is measured in it, a fully serial
 plan included.
 
+The `Declared axes` block states the seed the work item's axes were derived from and
+what the derivation could not reach. A flat `## Axes` section prints each on one line
+(`seed: ...`, `the derivation could not reach: ...`). A section of several derivation
+blocks, one per heading, prints one line per block under each field, naming the block's
+heading and line, beside the number of blocks read (BDL-UX #368). A heading that states
+no seed and reads no row groups other blocks: it is counted and gets no line.
+
 `--json` carries the same facts: `waves[]` (`index`, `beads`, `gate_owner`),
 `rooms` (bead id to clean-room path), `beads[]`, `scopes[]`, `conflicts[]`,
 `overrides[]`, `shared_media[]`, `media_checks[]` (`medium`, `status`, `detail`),
 `axes` (the work item, its document, the seed and what the derivation could not
-reach), `agreements[]` (`bead`, `ref`, `verdict`, `detail`), `unguarded_axes[]`,
+reach as their union over every derivation block, and `blocks[]` with each block's
+`heading`, `line`, `seed`, `unresolved` and `rows`), `agreements[]` (`bead`, `ref`, `verdict`, `detail`), `unguarded_axes[]`,
 `findings[]` and `exit_code`.
 
 ### beadloom clean-room

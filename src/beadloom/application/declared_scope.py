@@ -34,7 +34,7 @@ from beadloom.application.doc_shape import planning_documents
 from beadloom.application.impact.answer import source_root_of
 from beadloom.application.impact.boundary import open_boundary
 from beadloom.application.scope_base import working_branch
-from beadloom.application.waves.models import WorkItemAxes
+from beadloom.application.waves.models import AxesBlock, WorkItemAxes
 from beadloom.doc_sync.axes_section import (
     AXES_HEADING,
     AxesSection,
@@ -292,6 +292,23 @@ def work_item_axes(project_root: Path, *, branch: str | None = None) -> WorkItem
         ruled_out=frozenset(scope.ruled_out),
         undecided=_undecided(section),
         unattributed=_unattributed(section),
+        blocks=_blocks(section),
+    )
+
+
+def _blocks(section: AxesSection | None) -> tuple[AxesBlock, ...]:
+    """The section's derivation blocks, each with the seed and the limits it states."""
+    if section is None:
+        return ()
+    return tuple(
+        AxesBlock(
+            heading=block.heading,
+            line=block.line,
+            seed=block.seed,
+            unresolved=block.unresolved,
+            rows=len(block.axes),
+        )
+        for block in section.blocks
     )
 
 

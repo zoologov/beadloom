@@ -116,6 +116,28 @@ AXES_NOT_GATHERED = (
 
 
 @dataclass(frozen=True)
+class AxesBlock:
+    """One derivation block of a work item's ``## Axes`` section, as a plan states it.
+
+    A section is one block per heading since BDL-UX #316, each naming the run its own
+    rows came from. The plan keeps them apart so a reader can tell which run a seed
+    belongs to (BDL-UX #368).
+    """
+
+    heading: str
+    line: int = 0
+    seed: str = ""
+    unresolved: str = ""
+    #: The axis rows read under this heading.
+    rows: int = 0
+
+
+def _block_line(block: AxesBlock, value: str) -> str:
+    """One block's field, under the heading and the line a reader finds it at."""
+    return f"    {block.heading} (line {block.line}): {value}"
+
+
+@dataclass(frozen=True)
 class WorkItemAxes:
     """The derivation a work item recorded, as the wave plan compares against it.
 
@@ -159,6 +181,9 @@ class WorkItemAxes:
     undecided: frozenset[str] = frozenset()
     #: Axis names whose row attributes no node.
     unattributed: tuple[str, ...] = ()
+    #: The section's derivation blocks in document order; ``seed`` and
+    #: ``unresolved`` above are their union.
+    blocks: tuple[AxesBlock, ...] = ()
     reason: str | None = None
 
     @property
@@ -186,6 +211,32 @@ class WorkItemAxes:
         against, so a name nobody chose is a name every commit may touch.
         """
         return self.kept
+
+    def derivation_lines(self) -> list[str]:
+        """What the axes were derived from and what the derivation could not reach.
+
+        A flat section is one block and prints its two fields as it always has. A
+        section of several blocks prints one line per block under each field, naming
+        the block's heading, because their union joins every run's seed into one line
+        nobody can attribute (BDL-UX #368: 2479 characters on BDL-083's RFC). A block
+        that states no seed and reads no row is a heading that groups others: it is
+        counted among the blocks read and given no line of its own.
+        """
+        if len(self.blocks) <= 1:
+            lines = [f"  seed: {self.seed or 'not stated'}"]
+            if self.unresolved:
+                lines.append(f"  the derivation could not reach: {self.unresolved}")
+            return lines
+        read = f"{len(self.blocks)} derivation block(s) read"
+        seeded = [block for block in self.blocks if block.seed or block.rows]
+        stating = sum(1 for block in self.blocks if block.seed)
+        lines = [f"  seed — {read}, {stating} state one:"]
+        lines.extend(_block_line(block, block.seed or "not stated") for block in seeded)
+        unreached = [block for block in self.blocks if block.unresolved]
+        if unreached:
+            lines.append(f"  the derivation could not reach — {read}, {len(unreached)} state it:")
+            lines.extend(_block_line(block, block.unresolved) for block in unreached)
+        return lines
 
     def spell_approved(self) -> str:
         """The approved nodes as a finding spells them out."""

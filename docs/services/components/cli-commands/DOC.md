@@ -217,7 +217,9 @@ arrived with BDL-UX #250, when a node stopped being approved for having been swe
 such a node `not_derived` would state something false, so it is counted under a name of its
 own. That block is printed for a clean plan too, because the
 counts are how a reader tells a plan whose declarations agreed from one whose declarations
-nothing could be compared against (BDL-UX #232).
+nothing could be compared against (BDL-UX #232). The seed and what the derivation could not
+reach below those counts are the lines `WorkItemAxes.derivation_lines()` returns, printed as
+they are; `--json` carries the same blocks under `axes.blocks` (BDL-UX #368).
 
 `clean_room.py` builds the room `waves.py` names. It is the same spelling — the path comes
 from `room_for`, so the room a plan prints and the room a command creates cannot diverge — and

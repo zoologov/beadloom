@@ -501,6 +501,16 @@ def _plan_as_dict(plan: WavePlan) -> dict[str, Any]:
             "document": plan.axes.document,
             "seed": plan.axes.seed,
             "unresolved": plan.axes.unresolved,
+            "blocks": [
+                {
+                    "heading": block.heading,
+                    "line": block.line,
+                    "seed": block.seed,
+                    "unresolved": block.unresolved,
+                    "rows": block.rows,
+                }
+                for block in plan.axes.blocks
+            ],
             "approved": sorted(plan.axes.approved),
             "reason": plan.axes.reason,
         },
@@ -686,9 +696,8 @@ def _render_axes(plan: WavePlan) -> None:
         f"{counts[AXIS_SWEPT_UNDECIDED]} swept and not ruled on, "
         f"{counts[AXIS_NOT_ATTRIBUTED]} axis row(s) name no node."
     )
-    click.echo(f"  seed: {axes.seed or 'not stated'}")
-    if axes.unresolved:
-        click.echo(f"  the derivation could not reach: {axes.unresolved}")
+    for line in axes.derivation_lines():
+        click.echo(line)
     for agreement in plan.agreements:
         if agreement.verdict == AXIS_AGREES:
             continue
