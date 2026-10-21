@@ -316,7 +316,16 @@ def bfs_subgraph(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]
 ```
 
-BFS traversal from focus nodes, expanding by edge priority. Returns `(nodes, edges)`.
+BFS traversal from focus nodes, expanding by edge priority. Returns `(nodes, edges)`. An edge is
+`{src, dst, kind}`, plus `from_tests: true` on an edge only tests import through
+(`edges.from_tests`, BDL-UX #338); an edge from code carries no such key.
+
+```python
+def read_all_edges(conn: sqlite3.Connection) -> list[dict[str, Any]]
+```
+
+Every edge of the index in the shape `bfs_subgraph` returns; `beadloom graph` without a focus
+prints it, so `graph --json` carries `from_tests` the way `ctx --json` does.
 
 ```python
 def collect_chunks(
@@ -730,6 +739,7 @@ class TreeNode:
     summary: str
     edge_kind: str
     children: tuple[TreeNode, ...]
+    edge_from_tests: bool = False   # the edge to the parent comes from tests only (BDL-UX #338)
 
 class ImpactSummary:
     downstream_direct: int
@@ -785,7 +795,7 @@ The context-oracle domain exposes functionality through CLI commands registered 
   - `beadloom ctx REF_IDS... [--json] [--markdown] [--depth N] [--max-nodes N] [--max-chunks N] [--project DIR]` -- Build and display context bundle
   - `beadloom search QUERY [--kind KIND] [--limit N] [--json] [--project DIR]` -- FTS5 search with LIKE fallback. `KIND` is a node kind or one of the three documentation spaces (`to_be`/`as_is`/`working`), because a document bound to no node is indexed under its space (BDL-061 S5)
   - `beadloom why REF_ID [--depth N] [--reverse] [--format panel|tree] [--json] [--project DIR]` -- Impact analysis
-  - `beadloom graph [REF_IDS...] [--json] [--depth N] [--format mermaid|c4|c4-plantuml] [--level context|container|component] [--scope REF_ID] [--project DIR]` -- Architecture graph (Mermaid, C4-Mermaid, C4-PlantUML, or JSON). C4 formats use `--level` for diagram granularity and `--scope` to show internals of one container (only with `--level=component`).
+  - `beadloom graph [REF_IDS...] [--json] [--depth N] [--format mermaid|c4|c4-plantuml] [--level context|container|component] [--scope REF_ID] [--project DIR]` -- Architecture graph (Mermaid, C4-Mermaid, C4-PlantUML, or JSON; a JSON edge carries `from_tests: true` when only tests import through it, BDL-UX #338). C4 formats use `--level` for diagram granularity and `--scope` to show internals of one container (only with `--level=component`).
 - **`services/commands/federation.py`** — federation, gate, and lint commands:
   - `beadloom lint [--strict] [--fail-on-warn] [--no-reindex] [--staged] [--format rich|json|porcelain|github] [--project DIR]` -- Architecture lint rules. `--staged` judges only the nodes that own a path the commit stages and leads with one sentence counting what it left to the pre-push Gate; the composed pre-commit hook runs it (BDL-083 S1a, BDL-UX #326). The `github` format emits GitHub Actions `::error` annotations for CI integration, led by a `::notice` per layer rule stating how much of its edge set that rule judged (BDL-070 A3); `porcelain` states the same fact on a `# `-marked line ahead of its violation records.
   - The Gate renderers live here too. `_format_gate_rich` prints one line per step through `application.gate.gate_step_line` (`[STATUS] name: summary`) rather than spelling that shape itself, because `beadloom init` quotes the same line to say what `beadloom ci` will report about the graph it just judged (BDL-067 `.14`). All three renderers also print the ROOM the verdict was taken in and how many declared rooms the run did not enter (BDL-068 S3.2), from the census `GateResult.room` carries — one computation, three renderings, so the formats cannot say different things about one run. Since BDL-068 S6 they print a second qualification read from the same result — the verifications the project's pipeline declares that no step of the run performed (`GateResult.coverage`), whose block every surface quotes from `application.gate_coverage.gate_coverage_lines` for the same reason (BDL-UX #247). Since BDL-083 S1e each renderer also counts the steps that raised, from `application.gate.crashed_clause` — the rich verdict reads `FAIL — 1 step(s) crashed: <steps> — gate blocked` with a `Crashed` block under it, the JSON carries `error` per step and `crashed`, and the GitHub format one `::notice::` (BDL-UX #318). Since BDL-083 S1e2 `ci` writes the rendered report through `infrastructure.console_streams.write_whole`, which survives a non-blocking pipe whose reader is slow, and `--tee FILE` writes a copy the pre-push hook reads its verdict from (BDL-UX #226). Since BDL-083 S2a a census that derived no room is printed as `rooms: not derived — <reason>` in the rich and GitHub formats and carried as `room.not_derived` in the JSON, where 9.0.0 printed `0 of 0 declared room(s)` (BDL-UX #332).

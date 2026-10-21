@@ -1,6 +1,6 @@
 {
   "declared_docs": 144,
-  "declared_pairs": 849,
+  "declared_pairs": 851,
   "pairs": [
     ["architecture.md", "src/beadloom/__init__.py"],
     ["architecture.md", "src/beadloom/services/__init__.py"],
@@ -356,6 +356,7 @@
     ["domains/graph/README.md", "src/beadloom/graph/asyncapi.py"],
     ["domains/graph/README.md", "src/beadloom/graph/contracts.py"],
     ["domains/graph/README.md", "src/beadloom/graph/diff.py"],
+    ["domains/graph/README.md", "src/beadloom/graph/edge_origin.py"],
     ["domains/graph/README.md", "src/beadloom/graph/exact_case.py"],
     ["domains/graph/README.md", "src/beadloom/graph/expo_modules.py"],
     ["domains/graph/README.md", "src/beadloom/graph/federation/export.py"],
@@ -422,6 +423,7 @@
     ["domains/graph/features/federation/SPEC.md", "src/beadloom/graph/federation/refs.py"],
     ["domains/graph/features/graph-diff/SPEC.md", "src/beadloom/graph/diff.py"],
     ["domains/graph/features/graph-diff/SPEC.md", "src/beadloom/services/commands/index_ops.py"],
+    ["domains/graph/features/import-resolver/SPEC.md", "src/beadloom/graph/edge_origin.py"],
     ["domains/graph/features/import-resolver/SPEC.md", "src/beadloom/graph/exact_case.py"],
     ["domains/graph/features/import-resolver/SPEC.md", "src/beadloom/graph/expo_modules.py"],
     ["domains/graph/features/import-resolver/SPEC.md", "src/beadloom/graph/go_modules.py"],
@@ -852,5 +854,5 @@
     ["services/vitepress-site/url-state.md", "src/beadloom/site_scaffold/.vitepress/theme/features/url-state/lib/queryState.js"],
     ["services/vitepress-site/url-state.md", "src/beadloom/site_scaffold/.vitepress/theme/features/url-state/model/useUrlState.js"]
   ],
-  "recorded_at": "2026-10-20T19:53:39.741987+00:00"
+  "recorded_at": "2026-10-20T23:52:27.969523+00:00"
 }

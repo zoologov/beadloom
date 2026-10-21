@@ -50,6 +50,7 @@ def _serialize_rule(rule: object) -> tuple[str, dict[str, object]]:
     slice rules (SlicePublicApiRule, SliceShapeRule).
     """
     from beadloom.graph.rule_engine import (
+        TEST_EDGES_INCLUDE,
         CardinalityRule,
         CycleRule,
         DenyRule,
@@ -135,6 +136,12 @@ def _serialize_rule(rule: object) -> tuple[str, dict[str, object]]:
         # from here like the scope; written only when declared, for the same reason.
         if rule.title is not None:
             rule_def["title"] = rule.title
+        # Whether the rule judges the edges only tests import through (BDL-UX #338).
+        # The view asks the indexed rule which edges to draw red, so an `exclude`
+        # dropped here would be honoured by the Gate and ignored by the portal.
+        # Written only when it is not the default, for the reason the scope is.
+        if rule.test_edges != TEST_EDGES_INCLUDE:
+            rule_def["test_edges"] = rule.test_edges
         return ("layers", rule_def)
 
     if isinstance(rule, CardinalityRule):

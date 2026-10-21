@@ -179,7 +179,7 @@ def reindex(project_root: Path, *, docs_dir: Path | None = None) -> ReindexResul
 
     # 3b. Extract and index code imports.
     from beadloom.application.import_aliases import import_aliases
-    from beadloom.graph.import_resolver import index_imports
+    from beadloom.graph.import_resolver import index_imports, mark_test_edges
 
     result.imports_indexed = index_imports(
         project_root, conn, aliases=import_aliases(project_root)
@@ -213,6 +213,11 @@ def reindex(project_root: Path, *, docs_dir: Path | None = None) -> ReindexResul
     result.test_files_indexed = tests.total
     result.test_files_unplaced = tests.unplaced
     result.warnings.extend(tests.warnings)
+
+    # 3i. Record which derived edges only tests import through (BDL-UX #338). After
+    # the test index, because it is the test index that says which files are tests,
+    # and the edges were derived in 3b, before `test_files` existed.
+    mark_test_edges(conn)
 
     # 4. Build initial sync state.
     _build_initial_sync_state(

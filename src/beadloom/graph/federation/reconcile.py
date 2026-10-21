@@ -271,6 +271,10 @@ def _resolve_edge(
     }
     if landscape is not None:
         resolved["landscape"] = landscape
+    # An edge only the satellite's tests import through (BDL-UX #338): carried as the
+    # export states it, and absent on an edge from code, as it is in the export.
+    if edge.get("from_tests") is True:
+        resolved["from_tests"] = True
     contract = _edge_contract_payload(edge)
     if contract is not None:
         resolved["contract"] = _normalize_contract_surface(contract)

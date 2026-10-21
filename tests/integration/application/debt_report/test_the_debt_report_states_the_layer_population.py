@@ -76,7 +76,9 @@ class TestTheDebtReportStatesThePopulation:
     def test_the_rich_report_prints_it(self, partly_layered_project: Path) -> None:
         with connection(partly_layered_project / ".beadloom" / "beadloom.db") as conn:
             report = compute_debt_score(collect_debt_data(conn, partly_layered_project))
-        assert THE_PHRASE in _plain(format_debt_report(report))
+        # The terminal wraps a line longer than its width, so the words are compared
+        # with the wrapping taken out (the phrase grew two counts with BDL-UX #338).
+        assert THE_PHRASE in " ".join(_plain(format_debt_report(report)).split())
 
     def test_a_project_with_no_layer_rule_prints_nothing(self, unlayered_project: Path) -> None:
         with connection(unlayered_project / ".beadloom" / "beadloom.db") as conn:

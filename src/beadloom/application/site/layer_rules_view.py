@@ -34,6 +34,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from beadloom.graph.rule_engine import (
+    TEST_EDGES_INCLUDE,
+    VALID_TEST_EDGES,
     LayerDef,
     LayerExemption,
     LayerRule,
@@ -98,6 +100,10 @@ def _rule_from_row(row: sqlite3.Row) -> LayerRule | None:
         return None
     scope = definition.get("scope")
     title = definition.get("title")
+    # The loader refused any other value before it could be indexed, so a value this
+    # reader does not know is read as the default, which is what the rule did before
+    # the key existed (BDL-UX #338).
+    test_edges = definition.get("test_edges")
     return LayerRule(
         name=name,
         description=str(row["description"] or ""),
@@ -108,6 +114,7 @@ def _rule_from_row(row: sqlite3.Row) -> LayerRule | None:
         exempt=_declared_exemptions(definition),
         scope=scope if isinstance(scope, str) and scope else None,
         title=title if isinstance(title, str) and title else None,
+        test_edges=test_edges if test_edges in VALID_TEST_EDGES else TEST_EDGES_INCLUDE,
     )
 
 

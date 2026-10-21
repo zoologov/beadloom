@@ -419,6 +419,7 @@ Enforces dependency direction between ordered architecture layers.
 | `exempt`     | `tuple[LayerExemption, ...]` | Same-layer crossings the rule excuses (default empty). |
 | `scope`      | `str \| None`         | The node whose `part_of` subtree the rule judges inside (BDL-080 S1b); `None` for the whole graph. |
 | `title`      | `str \| None`         | The name the portal shows the rule by (BDL-080 S1e); `None` shows the `name`. |
+| `test_edges` | `str`                 | `"include"` (default) or `"exclude"`: whether the edges only tests import through are judged (BDL-UX #338). |
 
 **`scope:` — a rule that judges inside one container (BDL-080 S1b).** A frontend's layering
 declared beside a backend's names its own service, so a node elsewhere that carries one of its
@@ -445,6 +446,28 @@ Rule '<name>': 'title' must be a non-empty string, the name the portal shows the
 
 This repository titles `architecture-layers` `DDD architecture` and `site-fsd-layers`
 `FSD architecture`.
+
+**`test_edges:` — whether a rule judges the edges only tests import through (BDL-UX #338).**
+A derived `depends_on` edge whose importing files are all recorded test files carries
+`edges.from_tests = 1` (see the [import-resolver SPEC](../import-resolver/SPEC.md), **Test
+Edges**). `test_edges: include`, the value when the key is absent, judges such an edge like any
+other, which is the verdict every layer rule gave before the key existed: a layer violation in a
+test is a finding. `test_edges: exclude` hands the rule none of them. An excluded edge is in no
+count the rule states and no finding it makes, and it stays in the graph, marked. The exclusion
+applies inside the rule's `scope:`, so an edge outside the scope is neither judged nor counted as
+excluded. Any other value is refused at load (the owner's ruling of 2026-10-21):
+
+```
+Rule '<name>': invalid test_edges value '<value>', must be one of ['exclude', 'include']: whether the rule judges the edges only tests import through
+```
+
+The reindex writes the key into the indexed rule only when it is `exclude`, and the architecture
+view reads it back, so the portal draws the verdict the Gate gives. Measured on copies of the
+monorepo fixture on 2026-10-21: as written, `fsd-layers judged 7 of 9 live depends_on edge(s),
+1 from tests only, 0 test edge(s) excluded`; with `test_edges: exclude` on `fsd-layers`, 6 of 8,
+0 from tests only, 1 excluded. With the KPI panel's spec file importing `@/app/styles`,
+`lint --strict` exits 1 on `widgets-kpi-panel -> app-styles` by default and 0 under `exclude`,
+the edge still in the graph with `from_tests = 1`. This repository declares no `test_edges:`.
 
 #### `LayerExemption`
 
@@ -1545,9 +1568,19 @@ class LayerReach:
     rule_name: str
     edge_kind: str
     population: LayerPopulation   # what the rule decides on, by own tag or by container
+    from_tests: int = 0           # handed edges only tests import through (BDL-UX #338)
+    excluded_tests: int = 0       # edges `test_edges: exclude` kept back
 
-def reach_of(rule, edges, parents, tags) -> LayerReach  # pure; narrows to the rule's scope first
-def scoped_reach(rule, scoped_edges, parents, scoped_tags) -> LayerReach  # already narrowed
+@dataclass(frozen=True)
+class HandedEdges:                # the edges a rule is handed after its `test_edges:` key
+    edges: tuple[tuple[str, str], ...]
+    from_tests: int
+    excluded: int
+
+def handed_edges(rule, edges, test_edges) -> HandedEdges  # pure; on edges already scoped
+def live_test_edges_of_kind(conn, edge_kind) -> frozenset[tuple[str, str]]
+def reach_of(rule, edges, parents, tags, *, test_edges=frozenset()) -> LayerReach  # scope, then test_edges
+def scoped_reach(rule, handed, parents, scoped_tags) -> LayerReach  # already narrowed
 def layer_rule_reach(conn, rule) -> LayerReach
 def layer_rule_reaches(conn, rules) -> list[LayerReach]   # one read of the graph for the whole list
 def population_statement(rule, reach) -> list[Violation]  # the finding, with its remediation
@@ -1609,7 +1642,10 @@ graph nobody edited.
   that declares one — and moves to the next edge only when an end is in no declared layer at all.
   Measured on this repository on 2026-09-13 over a warm full rebuild of the index: **365** live
   `depends_on` edges, **357 judged**, **8 skipped** because an end is inside nothing that declares
-  a layer. The porcelain record is `# layer_population:architecture-layers:depends_on:357:365:8`.
+  a layer. The porcelain record was `...:357:365:8`; in the shape BDL-UX #338 gave it, which adds
+  the edges from tests only and the excluded ones, it reads
+  `# layer_population:architecture-layers:depends_on:357:365:8:0:0` — this repository derives no
+  edge only tests import through (0 of 529 derived edges, measured 2026-10-21).
   The lineage is part of the figure and not a detail of how it was taken — see the note below on
   BDL-UX #290, which is why older measurements quoted in this section read 362 and 363 over the
   same repository.
@@ -1644,10 +1680,10 @@ own idiom rather than parsing another's prose:
 
 | Rendering | How the population appears |
 |---|---|
-| `format_rich` | a clause on the summary line, on the GREEN line and the RED one alike: `, architecture-layers judged 357 of 365 live depends_on edge(s)` |
-| `format_json` | `summary.layer_populations[]` — `rule`, `edge_kind`, `evaluated`, `total`, `skipped_untagged`. Additive against the keys `lint --format json` carried before BDL-070 |
+| `format_rich` | a clause on the summary line, on the GREEN line and the RED one alike: `, architecture-layers judged 357 of 365 live depends_on edge(s), 0 from tests only, 0 test edge(s) excluded` |
+| `format_json` | `summary.layer_populations[]` — `rule`, `edge_kind`, `evaluated`, `total`, `skipped_untagged`, `from_tests`, `excluded_tests`. Additive against the keys `lint --format json` carried before BDL-070; the last two since BDL-UX #338 |
 | `format_github` | one leading `::notice::` per rule — `notice`, not `warning`, because the fraction is not a finding against anyone's code and must not colour a pull request |
-| `format_porcelain` | one leading marked line, `# layer_population:rule:edge_kind:evaluated:total:skipped`. The `# ` marker is the same one `scope-check --porcelain` leads its verdict with, and a rule name cannot begin with it, so a consumer drops the marked lines and reads exactly the seven-field records it read before |
+| `format_porcelain` | one leading marked line, `# layer_population:rule:edge_kind:evaluated:total:skipped_untagged:from_tests:excluded_tests`. The `# ` marker is the same one `scope-check --porcelain` leads its verdict with, and a rule name cannot begin with it, so a consumer drops the marked lines and reads exactly the seven-field records it read before |
 | `beadloom lint`'s clean line | `0 violations, N rules evaluated` gains the same clause |
 
 The number the clause prints has a lineage: an index carried forward and an index built fresh over
@@ -1683,7 +1719,7 @@ Five surfaces report a lint result without being `beadloom lint`, and two of the
 | Surface | How the population appears |
 |---|---|
 | `application/gate.py` `lint_step` | the clause, appended to the step summary beside `_suppressed_note`, from the linter's own formatter so the Gate line cannot drift from the command it summarises |
-| `services/mcp_server.py` `handle_lint` | `summary.layer_populations[]`, the same five keys `lint --format json` carries — it emits `reach.to_dict()`, so there is one shape and not a copy of it. Additive, and outside the severity filter: a finding filter must not be able to hide something that is not a finding |
+| `services/mcp_server.py` `handle_lint` | `summary.layer_populations[]`, the same seven keys `lint --format json` carries — it emits `reach.to_dict()`, so there is one shape and not a copy of it. Additive, and outside the severity filter: a finding filter must not be able to hide something that is not a finding |
 | `tui/data_providers.py` + `widgets/lint_panel.py` | past `lint()`. The provider carries the finding's `rule_type` and `message`, which it dropped before, and the panel leads its list with the population rows, rendering the MESSAGE — a population row carries no `from_ref_id`, and the rule description beside it describes the boundary rather than how much of it was looked at |
 | `application/debt_report/collect.py` | past `lint()`. Counts the reaches over the same rules it evaluated and carries `population_phrase` on `DebtData` → `DebtReport`; the Rich report prints `counted over: ...` under Rule Violations, and `format_debt_json` carries `layer_populations` |
 | `onboarding/scanner/prime.py` | the clause on the `Health:` line, and `health.layer_populations` in `--format json`. One clause per DECLARED layer rule rather than per finding, so the list `prime` caps at ten findings can grow without this growing with it |
@@ -1692,6 +1728,13 @@ Five surfaces report a lint result without being `beadloom lint`, and two of the
 single "is there anything to say" filter. `linter._population_note` and `format_github` were
 rewritten to call them, so the six places that state the fraction cannot drift into six wordings —
 the defect this epic is about, at the scale of a sentence.
+
+**The clause names the test edges, zero included (BDL-UX #338).** Since the owner's ruling of
+2026-10-21 the clause reads
+`<rule> judged N of M live <kind> edge(s), K from tests only, J test edge(s) excluded`
+on every run that states the rule: `K` counts the handed edges only tests import
+through, `J` the ones `test_edges: exclude` kept back, and `M` holds `K` and not `J`. A count printed
+only above zero cannot be told from a count nobody took, so both numbers are printed at zero too.
 
 **A4 states; it does not re-count.** Every number these five surfaces printed before it, they
 print after it — the population advisory is still counted among the warnings, exactly as A2 left
@@ -2116,6 +2159,13 @@ beadloom lint [--format {rich,json,porcelain}] [--strict] [--no-reindex] [--stag
   title is refused at load.
 - **Scenarios** (`tests/acceptance/graph/rule-engine/layer_scope.feature`, three scenarios, one of
   them the unscoped control).
+- **Test edges** (`tests/unit/graph/rules/test_a_layer_rule_includes_or_excludes_test_edges.py`,
+  BDL-UX #338). The key read and refused, the edges a rule is handed, a test edge outside the scope
+  neither judged nor excluded, the phrase and the porcelain record at zero, and the verdict with and
+  without `exclude`. The indexed rule keeps the key
+  (`tests/unit/application/site/layer_rules_view/test_an_indexed_layer_rule_keeps_its_test_edges_key.py`),
+  and `tests/acceptance/graph/rule-engine/a_layer_rule_includes_or_excludes_test_edges.feature`
+  holds the four scenarios on the monorepo fixture.
 
 ### Liveness Tests (`tests/integration/graph/rules/test_rule_liveness_all_types.py`)
 

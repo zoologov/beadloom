@@ -33,6 +33,7 @@ Recursive tree structure representing one node in the upstream or downstream tre
 | `summary` | `str` | Node summary |
 | `edge_kind` | `str` | Edge type connecting this node to its parent in the tree |
 | `children` | `tuple[TreeNode, ...]` | Child nodes (default `()`) |
+| `edge_from_tests` | `bool` | Whether the edge connecting this node to its parent comes from tests only (`edges.from_tests`, BDL-UX #338); default `False` |
 
 #### ImpactSummary (frozen dataclass)
 
@@ -103,8 +104,13 @@ Algorithm (BFS with parent tracking):
 
 | Direction | SQL Query | Meaning |
 |-----------|-----------|---------|
-| `upstream` | `SELECT dst_ref_id, kind FROM edges WHERE src_ref_id = ?` | Outgoing edges: what this node depends on |
-| `downstream` | `SELECT src_ref_id, kind FROM edges WHERE dst_ref_id = ?` | Incoming edges: what depends on this node |
+| `upstream` | `SELECT dst_ref_id AS neighbor, kind, from_tests FROM edges WHERE src_ref_id = ?` | Outgoing edges: what this node depends on |
+| `downstream` | `SELECT src_ref_id AS neighbor, kind, from_tests FROM edges WHERE dst_ref_id = ?` | Incoming edges: what depends on this node |
+
+`from_tests` is read through `infrastructure/db.from_tests_column`, which reads `0` on an index
+written before the column (BDL-UX #338). The JSON carries `"edge_from_tests": true` on a node
+reached through an edge only tests import through and no such key otherwise; how the tree shows
+it is `beadloom-ba9w.31`'s.
 
 ### Node Counting: `_count_tree_nodes`
 
@@ -162,6 +168,7 @@ Converts a `WhyResult` to a JSON-serializable dict with structure:
     {
       "ref_id": "...", "kind": "...", "summary": "...",
       "edge_kind": "...",
+      "edge_from_tests": true,
       "children": [ ... ]
     }
   ],

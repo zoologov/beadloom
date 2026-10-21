@@ -292,6 +292,13 @@ def incremental_reindex(
     result.test_files_unplaced = tests.unplaced
     result.warnings.extend(tests.warnings)
 
+    # Record which derived edges only tests import through (BDL-UX #338), after the
+    # test index for the reason the full path gives: the edges were refreshed above,
+    # before a new spec file was recorded as a test.
+    from beadloom.graph.import_resolver import mark_test_edges
+
+    mark_test_edges(conn)
+
     # Rebuild sync_state (cheap full rebuild) using preserved baselines.
     conn.execute("DELETE FROM sync_state")
     _build_initial_sync_state(

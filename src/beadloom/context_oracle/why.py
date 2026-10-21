@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from beadloom.context_oracle.builder import suggest_ref_id
+from beadloom.infrastructure.db import from_tests_column
 from beadloom.infrastructure.repository import StaleCount, count_stale_pairs
 
 if TYPE_CHECKING:
@@ -17,6 +18,11 @@ if TYPE_CHECKING:
 
     from rich.console import Console
     from rich.tree import Tree
+
+
+#: The edge a tree node is reached through: its kind, and whether only tests import
+#: through it (BDL-UX #338).
+_Edge = tuple[str, bool]
 
 
 @dataclass(frozen=True)
@@ -37,6 +43,9 @@ class TreeNode:
     summary: str
     edge_kind: str
     children: tuple[TreeNode, ...] = ()
+    #: Whether the edge this node is reached through comes from tests only
+    #: (BDL-UX #338), read from ``edges.from_tests``.
+    edge_from_tests: bool = False
 
 
 @dataclass(frozen=True)
@@ -94,49 +103,49 @@ def _build_tree(
     visited: set[str] = {start_ref_id}
     node_count = 0
 
-    # BFS queue: (current_ref_id, current_depth, parent_ref_id, edge_kind)
-    queue: deque[tuple[str, int, str, str]] = deque()
+    # BFS queue: (current_ref_id, current_depth)
+    queue: deque[tuple[str, int]] = deque()
 
-    # Children map: parent_ref_id -> list of (child_ref_id, edge_kind)
-    children_map: dict[str, list[tuple[str, str]]] = {}
+    # Children map: parent_ref_id -> list of (child_ref_id, the edge reaching it)
+    children_map: dict[str, list[tuple[str, _Edge]]] = {}
     # Node info cache
     node_cache: dict[str, tuple[str, str]] = {}  # ref_id -> (kind, summary)
 
     # Seed the queue with immediate neighbors
     neighbors = _get_neighbors(conn, start_ref_id, direction)
-    for neighbor_id, edge_kind in neighbors:
+    for neighbor_id, edge in neighbors:
         if neighbor_id not in visited and node_count < max_nodes:
             visited.add(neighbor_id)
             node_count += 1
-            queue.append((neighbor_id, 1, start_ref_id, edge_kind))
-            children_map.setdefault(start_ref_id, []).append((neighbor_id, edge_kind))
+            queue.append((neighbor_id, 1))
+            children_map.setdefault(start_ref_id, []).append((neighbor_id, edge))
             _cache_node(conn, neighbor_id, node_cache)
 
     # BFS expansion
     while queue:
-        current_id, current_depth, _parent, _ekind = queue.popleft()
+        current_id, current_depth = queue.popleft()
         if current_depth >= depth:
             continue
         if node_count >= max_nodes:
             break
 
         next_neighbors = _get_neighbors(conn, current_id, direction)
-        for neighbor_id, edge_kind in next_neighbors:
+        for neighbor_id, edge in next_neighbors:
             if neighbor_id in visited:
                 continue
             if node_count >= max_nodes:
                 break
             visited.add(neighbor_id)
             node_count += 1
-            queue.append((neighbor_id, current_depth + 1, current_id, edge_kind))
-            children_map.setdefault(current_id, []).append((neighbor_id, edge_kind))
+            queue.append((neighbor_id, current_depth + 1))
+            children_map.setdefault(current_id, []).append((neighbor_id, edge))
             _cache_node(conn, neighbor_id, node_cache)
 
     # Build tree recursively from children_map
     def _build(parent_id: str) -> tuple[TreeNode, ...]:
         child_list = children_map.get(parent_id, [])
         result: list[TreeNode] = []
-        for child_id, edge_kind in child_list:
+        for child_id, (edge_kind, edge_from_tests) in child_list:
             kind, summary = node_cache.get(child_id, ("", ""))
             result.append(
                 TreeNode(
@@ -145,6 +154,7 @@ def _build_tree(
                     summary=summary,
                     edge_kind=edge_kind,
                     children=_build(child_id),
+                    edge_from_tests=edge_from_tests,
                 )
             )
         return tuple(result)
@@ -156,24 +166,22 @@ def _get_neighbors(
     conn: sqlite3.Connection,
     ref_id: str,
     direction: str,
-) -> list[tuple[str, str]]:
+) -> list[tuple[str, _Edge]]:
     """Get neighbors in the given direction.
 
-    Returns list of (neighbor_ref_id, edge_kind).
+    Returns list of (neighbor_ref_id, (edge_kind, edge_from_tests)).
     """
-    if direction == "upstream":
-        # Outgoing edges: this node depends on / uses something
-        rows = conn.execute(
-            "SELECT dst_ref_id, kind FROM edges WHERE src_ref_id = ?",
-            (ref_id,),
-        ).fetchall()
-        return [(row["dst_ref_id"], row["kind"]) for row in rows]
-    # downstream: incoming edges — something depends on this node
+    from_tests = from_tests_column(conn)
+    # Outgoing edges upstream (this node depends on / uses something), incoming
+    # edges downstream (something depends on this node).
+    upstream = direction == "upstream"
+    near, far = ("src_ref_id", "dst_ref_id") if upstream else ("dst_ref_id", "src_ref_id")
     rows = conn.execute(
-        "SELECT src_ref_id, kind FROM edges WHERE dst_ref_id = ?",
+        f"SELECT {far} AS neighbor, kind, {from_tests} AS from_tests "  # noqa: S608
+        f"FROM edges WHERE {near} = ?",
         (ref_id,),
     ).fetchall()
-    return [(row["src_ref_id"], row["kind"]) for row in rows]
+    return [(row["neighbor"], (row["kind"], bool(row["from_tests"]))) for row in rows]
 
 
 def _cache_node(
@@ -474,6 +482,7 @@ def _tree_node_to_dict(tnode: TreeNode) -> dict[str, object]:
         "kind": tnode.kind,
         "summary": tnode.summary,
         "edge_kind": tnode.edge_kind,
+        **({"edge_from_tests": True} if tnode.edge_from_tests else {}),
         "children": [_tree_node_to_dict(child) for child in tnode.children],
     }
 

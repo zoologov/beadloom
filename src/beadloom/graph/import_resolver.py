@@ -14,6 +14,11 @@ from typing import TYPE_CHECKING
 from tree_sitter import Parser
 
 from beadloom.context_oracle.code_indexer import get_lang_config, script_blocks
+from beadloom.graph.edge_origin import (
+    edges_from_tests_only,
+    record_test_edges,
+    recorded_test_paths,
+)
 from beadloom.graph.exact_case import first_existing_file
 from beadloom.graph.expo_modules import ExpoModules, refresh_bridge_edges
 from beadloom.graph.go_modules import GoModules
@@ -1318,7 +1323,31 @@ def create_import_edges(conn: sqlite3.Connection, *, project_root: Path | None =
     BDL-082 RFC D1): ``via: "@x"`` when every one does, ``partly_via`` and
     ``not_via`` when some do. Without it no edge records the fact.
 
+    Each edge also records whether only tests import through it
+    (:func:`mark_test_edges`, BDL-UX #338), against the test index as it stands; the
+    reindex marks the edges again once it has rebuilt that index.
+
     Returns the number of edges created.
+    """
+    edges = _derived_edge_importers(conn)
+    facts = _cross_import_facts(conn, edges, project_root) if project_root is not None else {}
+    for edge_key in edges:
+        conn.execute(
+            "INSERT OR IGNORE INTO edges (src_ref_id, dst_ref_id, kind, extra) "
+            "VALUES (?, ?, 'depends_on', ?)",
+            (*edge_key, edge_extra(_DERIVED_BY_IMPORTS, facts.get(edge_key))),
+        )
+
+    conn.commit()
+    _record_test_edges(conn, edges)
+    return len(edges)
+
+
+def _derived_edge_importers(conn: sqlite3.Connection) -> dict[tuple[str, str], list[str]]:
+    """Each derived edge, in the order it is first met, with the importing files behind it.
+
+    The one derivation both the edge set and its ``from_tests`` attribute are read from,
+    so an edge and the files said to import through it cannot come from two answers.
     """
     rows = conn.execute(
         "SELECT DISTINCT file_path, resolved_ref_id "
@@ -1326,7 +1355,6 @@ def create_import_edges(conn: sqlite3.Connection, *, project_root: Path | None =
     ).fetchall()
 
     ancestors = _part_of_ancestors(conn)
-    # Each edge, in the order it is first met, with the importing files behind it.
     edges: dict[tuple[str, str], list[str]] = {}
 
     for row in rows:
@@ -1340,17 +1368,25 @@ def create_import_edges(conn: sqlite3.Connection, *, project_root: Path | None =
         if source_ref_id in ancestors.get(target_ref_id, ()):
             continue
         edges.setdefault((source_ref_id, target_ref_id), []).append(rel_path)
+    return edges
 
-    facts = _cross_import_facts(conn, edges, project_root) if project_root is not None else {}
-    for edge_key in edges:
-        conn.execute(
-            "INSERT OR IGNORE INTO edges (src_ref_id, dst_ref_id, kind, extra) "
-            "VALUES (?, ?, 'depends_on', ?)",
-            (*edge_key, edge_extra(_DERIVED_BY_IMPORTS, facts.get(edge_key))),
-        )
 
-    conn.commit()
-    return len(edges)
+def _record_test_edges(
+    conn: sqlite3.Connection, importers: Mapping[tuple[str, str], list[str]]
+) -> int:
+    from_tests = edges_from_tests_only(importers, recorded_test_paths(conn))
+    return record_test_edges(conn, from_tests, derived_by=_DERIVED_BY_IMPORTS)
+
+
+def mark_test_edges(conn: sqlite3.Connection) -> int:
+    """Record, on every derived ``depends_on`` edge, whether only tests import through it.
+
+    Against the test index as it stands now (:mod:`beadloom.graph.edge_origin`). Both
+    reindex paths call this after they rebuild the test index: a full reindex derives the
+    edges before ``test_files`` exists, and an incremental one before a new spec file is
+    recorded as a test. Returns the number of edges recorded as from tests.
+    """
+    return _record_test_edges(conn, _derived_edge_importers(conn))
 
 
 _TS_EXTENSIONS = frozenset({*_SCRIPT_EXTENSIONS, _VUE_EXTENSION})

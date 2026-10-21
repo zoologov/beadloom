@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 from beadloom.context_oracle.intent import select_intent
 from beadloom.context_oracle.test_binding import describe_test_file_recognition, describe_unplaced
-from beadloom.infrastructure.db import get_meta
+from beadloom.infrastructure.db import from_tests_column, get_meta
 from beadloom.infrastructure.repository import count_test_files_by_placement, read_test_layout
 
 if TYPE_CHECKING:
@@ -113,6 +113,34 @@ def suggest_ref_id(conn: sqlite3.Connection, ref_id: str) -> list[str]:
     return combined[:_MAX_SUGGESTIONS]
 
 
+def _edge_dict(row: sqlite3.Row) -> dict[str, Any]:
+    """One edge as a bundle carries it: ``src``, ``dst``, ``kind``, and its origin.
+
+    ``from_tests: True`` on an edge only tests import through (BDL-UX #338), and no
+    such key on an edge from code, as the federation export writes it: a reader that
+    shows test edges apart reads the attribute here instead of deriving it again.
+    """
+    edge: dict[str, Any] = {
+        "src": row["src_ref_id"],
+        "dst": row["dst_ref_id"],
+        "kind": row["kind"],
+    }
+    if row["from_tests"]:
+        edge["from_tests"] = True
+    return edge
+
+
+def read_all_edges(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Every edge of the index, each as :func:`_edge_dict` carries it."""
+    from_tests = from_tests_column(conn)
+    return [
+        _edge_dict(row)
+        for row in conn.execute(
+            f"SELECT src_ref_id, dst_ref_id, kind, {from_tests} AS from_tests FROM edges"  # noqa: S608
+        ).fetchall()
+    ]
+
+
 # beadloom:domain=context-oracle
 def bfs_subgraph(
     conn: sqlite3.Connection,
@@ -123,11 +151,13 @@ def bfs_subgraph(
     """BFS traversal from focus nodes, expanding by edge priority.
 
     Returns (nodes, edges) where nodes are dicts with ref_id/kind/summary
-    and edges are dicts with src/dst/kind.
+    and edges are dicts with src/dst/kind, and ``from_tests: True`` on an edge
+    only tests import through (:func:`_edge_dict`).
     """
     visited: set[str] = set()
     collected_nodes: list[dict[str, Any]] = []
     collected_edges: list[dict[str, Any]] = []
+    from_tests = from_tests_column(conn, table_alias="e")
 
     # Seed with focus nodes.
     queue: deque[tuple[str, int]] = deque()
@@ -153,43 +183,31 @@ def bfs_subgraph(
         if current_depth >= depth:
             continue
 
-        # Gather neighbors from both outgoing and incoming edges.
-        neighbors: list[tuple[str, str, str, str]] = []  # (neighbor_id, src, dst, kind)
+        # Gather neighbors from both outgoing and incoming edges:
+        # (neighbor_id, the edge as the bundle carries it).
+        neighbors: list[tuple[str, dict[str, Any]]] = []
 
         # Outgoing edges.
         for erow in conn.execute(
-            "SELECT e.src_ref_id, e.dst_ref_id, e.kind FROM edges e WHERE e.src_ref_id = ?",
+            f"SELECT e.src_ref_id, e.dst_ref_id, e.kind, {from_tests} AS from_tests "  # noqa: S608
+            "FROM edges e WHERE e.src_ref_id = ?",
             (current_id,),
         ).fetchall():
-            neighbors.append(
-                (
-                    erow["dst_ref_id"],
-                    erow["src_ref_id"],
-                    erow["dst_ref_id"],
-                    erow["kind"],
-                )
-            )
+            neighbors.append((erow["dst_ref_id"], _edge_dict(erow)))
 
         # Incoming edges.
         for erow in conn.execute(
-            "SELECT e.src_ref_id, e.dst_ref_id, e.kind FROM edges e WHERE e.dst_ref_id = ?",
+            f"SELECT e.src_ref_id, e.dst_ref_id, e.kind, {from_tests} AS from_tests "  # noqa: S608
+            "FROM edges e WHERE e.dst_ref_id = ?",
             (current_id,),
         ).fetchall():
-            neighbors.append(
-                (
-                    erow["src_ref_id"],
-                    erow["src_ref_id"],
-                    erow["dst_ref_id"],
-                    erow["kind"],
-                )
-            )
+            neighbors.append((erow["src_ref_id"], _edge_dict(erow)))
 
         # Sort by edge priority.
-        neighbors.sort(key=lambda x: _EDGE_PRIORITY.get(x[3], 99))
+        neighbors.sort(key=lambda x: _EDGE_PRIORITY.get(str(x[1]["kind"]), 99))
 
-        for neighbor_id, src, dst, ekind in neighbors:
+        for neighbor_id, edge_dict in neighbors:
             # Record edge regardless of visit status.
-            edge_dict = {"src": src, "dst": dst, "kind": ekind}
             if edge_dict not in collected_edges:
                 collected_edges.append(edge_dict)
 

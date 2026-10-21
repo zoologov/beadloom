@@ -389,7 +389,7 @@ def graph(
     project: Path | None,
 ) -> None:
     """Show architecture graph (Mermaid, C4-Mermaid, C4-PlantUML, or JSON)."""
-    from beadloom.context_oracle.builder import bfs_subgraph
+    from beadloom.context_oracle.builder import bfs_subgraph, read_all_edges
     from beadloom.infrastructure.db import open_db
 
     project_root = project or Path.cwd()
@@ -437,10 +437,7 @@ def graph(
         nodes = [
             {"ref_id": r["ref_id"], "kind": r["kind"], "summary": r["summary"]} for r in node_rows
         ]
-        edge_rows = conn.execute("SELECT src_ref_id, dst_ref_id, kind FROM edges").fetchall()
-        edges = [
-            {"src": r["src_ref_id"], "dst": r["dst_ref_id"], "kind": r["kind"]} for r in edge_rows
-        ]
+        edges = read_all_edges(conn)
 
     if output_json:
         click.echo(json.dumps({"nodes": nodes, "edges": edges}, ensure_ascii=False, indent=2))

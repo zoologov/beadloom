@@ -251,7 +251,10 @@ class TestTheRichRendering:
         text = format_rich(_run(partly_layered_project))
 
         summary = next(line for line in text.splitlines() if line.startswith("Errors:"))
-        assert "architecture-layers judged 1 of 2 live depends_on edge(s)" in summary
+        assert (
+            "architecture-layers judged 1 of 2 live depends_on edge(s)"
+            ", 0 from tests only, 0 test edge(s) excluded"
+        ) in summary
 
     def test_the_green_line_carries_it(self, fully_layered_project: Path) -> None:
         """A population is not a consolation for a failure.
@@ -265,7 +268,10 @@ class TestTheRichRendering:
 
         assert result.violations == []
         summary = next(line for line in text.splitlines() if "No violations found" in line)
-        assert "architecture-layers judged 1 of 1 live depends_on edge(s)" in summary
+        assert (
+            "architecture-layers judged 1 of 1 live depends_on edge(s)"
+            ", 0 from tests only, 0 test edge(s) excluded"
+        ) in summary
 
     def test_a_project_with_no_layer_rule_keeps_the_line_it_had(
         self, unlayered_project: Path
@@ -309,6 +315,8 @@ class TestTheJsonRendering:
                 "evaluated": 1,
                 "total": 2,
                 "skipped_untagged": 1,
+                "from_tests": 0,
+                "excluded_tests": 0,
             }
         ]
 
@@ -363,6 +371,7 @@ class TestTheGithubRendering:
 
         assert lines[0] == (
             "::notice::architecture-layers judged 1 of 2 live depends_on edge(s)"
+            ", 0 from tests only, 0 test edge(s) excluded"
         )
 
     def test_a_clean_run_is_no_longer_silent(self, fully_layered_project: Path) -> None:
@@ -371,6 +380,7 @@ class TestTheGithubRendering:
         assert result.violations == []
         assert format_github(result) == (
             "::notice::architecture-layers judged 1 of 1 live depends_on edge(s)"
+            ", 0 from tests only, 0 test edge(s) excluded"
         )
 
     def test_a_project_with_no_layer_rule_stays_silent(self, unlayered_project: Path) -> None:
@@ -384,7 +394,7 @@ class TestThePorcelainRendering:
         lines = format_porcelain(_run(partly_layered_project)).splitlines()
 
         assert lines[0] == (
-            f"{POPULATION_MARKER}layer_population:architecture-layers:depends_on:1:2:1"
+            f"{POPULATION_MARKER}layer_population:architecture-layers:depends_on:1:2:1:0:0"
         )
 
     def test_the_violation_records_are_untouched(self, partly_layered_project: Path) -> None:
@@ -412,7 +422,7 @@ class TestThePorcelainRendering:
 
         assert result.violations == []
         assert format_porcelain(result) == (
-            f"{POPULATION_MARKER}layer_population:architecture-layers:depends_on:1:1:0"
+            f"{POPULATION_MARKER}layer_population:architecture-layers:depends_on:1:1:0:0:0"
         )
 
     def test_a_project_with_no_layer_rule_stays_silent(self, unlayered_project: Path) -> None:
@@ -442,7 +452,10 @@ class TestTheCleanLineTheCommandPrints:
         output = self._run_cli(fully_layered_project, "porcelain")
 
         clean = next(line for line in output.splitlines() if line.startswith("0 violations"))
-        assert "architecture-layers judged 1 of 1 live depends_on edge(s)" in clean
+        assert (
+            "architecture-layers judged 1 of 1 live depends_on edge(s)"
+            ", 0 from tests only, 0 test edge(s) excluded"
+        ) in clean
 
     def test_the_clean_line_still_prints_beside_the_marked_line(
         self, fully_layered_project: Path

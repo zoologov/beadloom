@@ -29,7 +29,9 @@ from beadloom.graph.rules.import_glob import (
 from beadloom.graph.rules.layer_crossings import same_layer_statements
 from beadloom.graph.rules.layer_declaration import declaration_statement
 from beadloom.graph.rules.layer_reach import (
+    handed_edges,
     live_edges_of_kind,
+    live_test_edges_of_kind,
     part_of_parents,
     population_statement,
     scoped_reach,
@@ -727,11 +729,16 @@ def evaluate_layer_rules(conn: sqlite3.Connection, rules: list[LayerRule]) -> li
         # A scoped rule is handed its subtree only (BDL-080 S1b): the edges with
         # both ends inside it and the tags of the nodes inside it, so every
         # statement below is about the population the rule declares it judges.
-        all_edges, rule_tags = within_scope(
+        # Inside the scope, `test_edges: exclude` keeps back the edges only tests
+        # import through (BDL-UX #338): they are handed to no statement below, and
+        # the population counts them as excluded.
+        scoped_edges, rule_tags = within_scope(
             rule.scope, live_edges_of_kind(conn, rule.edge_kind), parents, tags
         )
+        handed = handed_edges(rule, scoped_edges, live_test_edges_of_kind(conn, rule.edge_kind))
+        all_edges = handed.edges
         violations.extend(
-            population_statement(rule, scoped_reach(rule, all_edges, parents, rule_tags))
+            population_statement(rule, scoped_reach(rule, handed, parents, rule_tags))
         )
         violations.extend(
             declaration_statement(

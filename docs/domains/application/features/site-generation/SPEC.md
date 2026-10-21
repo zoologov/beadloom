@@ -480,8 +480,10 @@ One feature node covers the cooperating modules below (all annotated
   draws it (BDL-080 S1b, RFC D2). The view drew one stratification, the first `layers` rule by
   name, so a repository with a backend and a frontend drew its frontend grey while
   `beadloom lint` judged it. `declared_layer_rules(conn)` reads every `layers` rule from the
-  indexed `rules` table, ordered by name, with its `exempt:` entries, its `scope` and its
-  `title`. A row that is not readable JSON, or declares no layer, is left out and logged, so one
+  indexed `rules` table, ordered by name, with its `exempt:` entries, its `scope`, its
+  `title` and, since BDL-UX #338, its `test_edges` (a value it does not know reads as
+  `include`, the default the loader would have given), so a test edge the Gate excludes is not
+  drawn red. A row that is not readable JSON, or declares no layer, is left out and logged, so one
   unreadable rule does not take the others' strata with it. `layer_rules_view(rules, parents,
   tags)` builds a `LayerRulesView` in which each rule reads only the tags inside its scope
   (`graph.rules.layers.within_scope`, the narrowing the linter applies). The view answers three

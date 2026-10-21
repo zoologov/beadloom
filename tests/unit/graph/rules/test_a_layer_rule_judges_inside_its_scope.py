@@ -17,7 +17,7 @@ import pytest
 
 from beadloom.graph.rules import layers as layers_module
 from beadloom.graph.rules.evaluators import evaluate_layer_rules
-from beadloom.graph.rules.layer_reach import reach_of, scoped_reach
+from beadloom.graph.rules.layer_reach import handed_edges, reach_of, scoped_reach
 from beadloom.graph.rules.layers import subtree_of, within_scope
 from beadloom.graph.rules.loader import load_rules
 from beadloom.graph.rules.types import LayerDef, LayerRule
@@ -161,7 +161,8 @@ class TestTheEvaluatorNarrowsOnce:
         """Counting what the evaluator narrowed equals counting the whole graph."""
         rule = _scoped_rule("portal")
         edges, tags = within_scope(rule.scope, EDGES, PARENTS, TAGS)
-        assert scoped_reach(rule, edges, PARENTS, tags) == reach_of(rule, EDGES, PARENTS, TAGS)
+        handed = handed_edges(rule, edges, frozenset())
+        assert scoped_reach(rule, handed, PARENTS, tags) == reach_of(rule, EDGES, PARENTS, TAGS)
 
 
 def _scoped_rule(scope: str) -> LayerRule:

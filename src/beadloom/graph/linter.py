@@ -596,7 +596,9 @@ def format_porcelain(result: LintResult) -> str:
 
     Each layer rule's population leads the output on its own line, marked with
     :data:`POPULATION_MARKER` and shaped
-    ``# layer_population:rule:edge_kind:evaluated:total:skipped``. The
+    ``# layer_population:rule:edge_kind:evaluated:total:skipped:from_tests:excluded_tests``
+    (the last two since BDL-UX #338: the edges only tests import through that the rule
+    was handed, and the ones its ``test_edges: exclude`` left out). The
     marker is what keeps the two forms apart — a rule name cannot begin with
     ``"# "`` — so a consumer that reads violation records drops the marked
     lines and reads exactly the seven-field records it read before. Returns an
@@ -605,7 +607,7 @@ def format_porcelain(result: LintResult) -> str:
     lines: list[str] = [
         f"{POPULATION_MARKER}layer_population:{reach.rule_name}:{reach.edge_kind}"
         f":{reach.population.evaluated}:{reach.population.total}"
-        f":{reach.population.skipped_untagged}"
+        f":{reach.population.skipped_untagged}:{reach.from_tests}:{reach.excluded_tests}"
         for reach in _stated_populations(result)
     ]
     for v in result.violations:

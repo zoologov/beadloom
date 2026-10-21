@@ -23,9 +23,11 @@ from beadloom.graph.rules.types import (
     DEFAULT_DOC_AREA_THRESHOLD,
     DEFAULT_SLICE_SEGMENTS,
     SUPPORTED_SCHEMA_VERSIONS,
+    TEST_EDGES_INCLUDE,
     VALID_EDGE_KINDS,
     VALID_NODE_KINDS,
     VALID_RULE_SEVERITIES,
+    VALID_TEST_EDGES,
     CardinalityRule,
     CycleRule,
     DenyRule,
@@ -508,7 +510,26 @@ def _parse_layer_rule(
         exempt=exempt,
         scope=_parse_layer_scope(name, rule_data),
         title=_parse_layer_title(name, rule_data),
+        test_edges=_parse_layer_test_edges(name, rule_data),
     )
+
+
+def _parse_layer_test_edges(name: str, rule_data: dict[str, object]) -> str:
+    """Whether a layer rule judges the edges only tests import through (BDL-UX #338).
+
+    Absent, ``include``: the verdict the rule gave before the key existed. Any value but
+    the two is refused rather than read as one of them, because a misspelt ``exclude``
+    read as ``include`` would judge the test edges its author meant to leave out.
+    """
+    value = rule_data.get("test_edges", TEST_EDGES_INCLUDE)
+    if not isinstance(value, str) or value not in VALID_TEST_EDGES:
+        msg = (
+            f"Rule '{name}': invalid test_edges value {value!r}, "
+            f"must be one of {sorted(VALID_TEST_EDGES)}: whether the rule judges the "
+            "edges only tests import through"
+        )
+        raise ValueError(msg)
+    return value
 
 
 def _parse_layer_title(name: str, rule_data: dict[str, object]) -> str | None:

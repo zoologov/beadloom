@@ -33,7 +33,10 @@ definitions the rest of Beadloom depends on.
   BDL-076 J3, `code_symbols` (row ids kept, `idx_symbols_file` recreated), `sync_state.baseline_source`,
   `sync_state.file_symbols_hash` and, since BDL-UX #346, `sync_state.file_symbols`
   (both added after the table rebuilds, which copy an explicit column list and
-  would drop a column added before them),
+  would drop a column added before them), and, since BDL-UX #338,
+  `edges.from_tests` (`INTEGER NOT NULL DEFAULT 0`, added after the `edges`
+  rebuilds for the same reason; an existing edge reads from code until the next
+  reindex marks it),
   the four-verdict `sync_state.status` rebuild, `declared_docs`, the
   `docs.space` column, …). `docs.space` records which documentation space a
   file belongs to — `to_be`, `as_is` or `working` — and defaults to `as_is`,
@@ -46,6 +49,12 @@ definitions the rest of Beadloom depends on.
   prefixes a node declares. Indexes `idx_test_files_ref` and
   `idx_test_imports_file`. Tests live here and never in `code_symbols`,
   `code_imports` or `file_index`, so they do not become code.
+- `FROM_TESTS_COLUMN` (`"from_tests"`) and `from_tests_column(conn, *,
+  table_alias=None)` — the SQL expression a `SELECT` reads the edge attribute
+  through: the column where the index has it, the literal `0` (from code) where
+  it does not, so a reader opened read-only over an index nobody migrated yet
+  reads every edge as from code instead of failing with `no such column`
+  (BDL-UX #338).
 - `get_meta(conn, key, default=None)` / `set_meta(conn, key, value)` — the
   `meta` key/value helpers.
 - `SCHEMA_VERSION` — the schema version constant (currently `"4"`).

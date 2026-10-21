@@ -80,7 +80,7 @@ class TestTheReachIsCountedOverTheEdgesItIsHanded:
         # Assert
         assert (reach.rule_name, reach.edge_kind) == ("tier-order", "uses")
 
-    def test_the_json_form_is_flat_and_carries_the_three_numbers(self) -> None:
+    def test_the_json_form_is_flat_and_carries_the_five_numbers(self) -> None:
         # Act
         payload = _reach(evaluated=3, skipped=2).to_dict()
 
@@ -91,6 +91,8 @@ class TestTheReachIsCountedOverTheEdgesItIsHanded:
             "evaluated": 3,
             "total": 5,
             "skipped_untagged": 2,
+            "from_tests": 0,
+            "excluded_tests": 0,
         }
 
 
@@ -145,7 +147,10 @@ class TestOneWordingForEverySurface:
         phrase = population_phrase(_reach(evaluated=1, skipped=1))
 
         # Assert
-        assert phrase == "tier-order judged 1 of 2 live depends_on edge(s)"
+        assert phrase == (
+            "tier-order judged 1 of 2 live depends_on edge(s), "
+            "0 from tests only, 0 test edge(s) excluded"
+        )
 
     def test_only_a_reach_with_a_denominator_is_stated(self) -> None:
         # Arrange

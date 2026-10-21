@@ -65,6 +65,9 @@ CREATE TABLE IF NOT EXISTS nodes (
 -- node pair (BDL-037 #102): defaults to '' for plain edges (so their identity
 -- stays effectively (src,dst,kind)), and carries the contract message_type for
 -- AMQP contract edges so N message types on one pair don't collapse.
+-- ``from_tests`` is 1 on a ``depends_on`` edge derived from imports whose importing
+-- files are ALL recorded test files, and 0 on every other edge (BDL-UX #338): a test's
+-- import and the code's import are told apart by the edge, not by a reader.
 CREATE TABLE IF NOT EXISTS edges (
     src_ref_id TEXT NOT NULL REFERENCES nodes(ref_id) ON DELETE CASCADE,
     dst_ref_id TEXT NOT NULL REFERENCES nodes(ref_id) ON DELETE CASCADE,
@@ -73,6 +76,7 @@ CREATE TABLE IF NOT EXISTS edges (
     lifecycle  TEXT NOT NULL DEFAULT 'active'
         CHECK(lifecycle IN ('active','planned','deprecated','dead','external')),
     contract_key TEXT NOT NULL DEFAULT '',
+    from_tests INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (src_ref_id, dst_ref_id, kind, contract_key)
 );
 
@@ -462,6 +466,40 @@ def ensure_schema_migrations(conn: sqlite3.Connection) -> None:
     # would be silently dropped by the rebuild.
     _migrate_file_symbols_hash(conn)
     _migrate_file_symbols(conn)
+    # After every rebuild of `edges` above, for the same reason: those rebuilds copy
+    # an explicit column list, which predates this column.
+    _migrate_edges_from_tests(conn)
+
+
+#: The edge attribute that says only tests import through the edge (BDL-UX #338).
+FROM_TESTS_COLUMN = "from_tests"
+
+
+def _migrate_edges_from_tests(conn: sqlite3.Connection) -> None:
+    """Add ``edges.from_tests`` to an index written before BDL-UX #338.
+
+    Additive and ``0`` by default, which reads as "from code": every edge of such an
+    index was judged as code before, and is until the next reindex marks it.
+    """
+    columns = _table_columns(conn, "edges")
+    if columns and FROM_TESTS_COLUMN not in columns:
+        conn.execute(
+            f"ALTER TABLE edges ADD COLUMN {FROM_TESTS_COLUMN} INTEGER NOT NULL DEFAULT 0"
+        )
+        conn.commit()
+
+
+def from_tests_column(conn: sqlite3.Connection, *, table_alias: str | None = None) -> str:
+    """The SQL expression that reads ``edges.from_tests`` in a ``SELECT``.
+
+    The column itself where the index has it, and the literal ``0`` (from code) where
+    it does not: a reader opened read-only over an index nobody has migrated yet reads
+    every edge as from code, which is what that index's edges were, instead of failing
+    with ``no such column``. *table_alias* qualifies the column for a joined query.
+    """
+    if FROM_TESTS_COLUMN not in _table_columns(conn, "edges"):
+        return "0"
+    return f"{table_alias}.{FROM_TESTS_COLUMN}" if table_alias else FROM_TESTS_COLUMN
 
 
 def _migrate_file_symbols(conn: sqlite3.Connection) -> None:
