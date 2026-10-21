@@ -668,11 +668,11 @@ The eight seeds below are the modules S4's beads landed in or declare (`beadloom
 | callers | cli-commands | 1 — `src/beadloom/services/commands/index_ops.py:40` | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
 | callers | mcp-server | 1 — `src/beadloom/services/mcp_server.py:99` | none | yes | S4 work site — `ba9w.31` (#338 clause 3) changed `mcp_server.py` (the MCP `why` tool carries `edge_from_tests`) |
 | callers | tui | 1 — `src/beadloom/tui/app.py:330` | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |
-| callers | watcher | 1 — `src/beadloom/application/watcher.py:112` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | watcher | 1 — `src/beadloom/application/watcher.py:112` | none | yes | S4 work site — #376: the watcher reads the index's one extension list (`beadloom-gzla`, ruled in 2026-10-21); #377 (`beadloom-ywff`) makes it watch the scan paths |
 | branches | reindex | `incremental_reindex`: 7 branch(es), 2 exit form(s) | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
 | branches | reindex | `_refresh_imports`: 0 branch(es), 1 exit form(s) | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
 | branches | ci-gate | `_step_reindex`: 1 branch(es), 3 exit form(s), from a caller's seat | none | yes | S4 work site — #362 changed `gate.py` |
-| branches | watcher | `watch`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | watcher | `watch`: 1 branch(es), 1 exit form(s), from a caller's seat | none | yes | the same ruling (`beadloom-gzla`, `beadloom-ywff`) |
 | branches | cli-commands | `reindex`: 1 branch(es), 0 exit form(s), from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
 | branches | mcp-server | `_ensure_fresh_index`: 1 branch(es), 2 exit form(s), from a caller's seat | none | yes | S4 work site — `ba9w.31` (#338 clause 3) changed `mcp_server.py` (the MCP `why` tool carries `edge_from_tests`) |
 | branches | tui | `action_reindex`: 1 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | yes | S4 work site — #362 changed five TUI modules |

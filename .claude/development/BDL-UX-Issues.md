@@ -65,6 +65,7 @@
 | 374 | 2026-10-21 | high | no verdict names the beadloom that produced it: a released 9.0.0 installed ahead of `.venv/bin` on PATH measured the branch's tree and index with the old code for an hour, `landing-check` answered `No such command`, a bead's attestations re-ran the defect it was fixing, and two of the three observations behind entry 372 had most likely run the same way | `beadloom-ub74` |
 | 375 | 2026-10-21 | high | `sync-check` reports no untracked file for a committed source file that is not a `*.py` directly in the node's directory: a `.ts` file or a nested `.py` reads rc 0 with no row until a reindex (found by S4T on `68e8aa8d` and the S4 code alike; the rule waits for the owner's word) | `beadloom-m9b6` |
 | 376 | 2026-10-21 | medium | four lists say which files are code and the onboarding scanner's differs from the index's (`.rb` in, `.mjs`, `.cjs`, `.kts`, `.swift` and the C family out), so `init` scans a different set than the index reads; the watchers and the reindex walk keep copies too | `beadloom-gzla` |
+| 377 | 2026-10-21 | medium | `beadloom watch` watches the fixed folders `docs`, `src`, `lib`, `app` and not the scan paths, so on a monorepo it watches no code folder; the two watchers keep two filters, and the docs-audit language fact keeps a mapping that disagrees with the index's | `beadloom-ywff` |
 | 365 | 2026-10-20 | medium | a contract's unknown key (`body_from`) is indexed and exported without a word, so a producer that points at an AsyncAPI document federates `CONFIRMED` over a body nobody read | `beadloom-xvjf` |
 | 364 | 2026-10-20 | low | `init --mode import` names the domains it imports after the document file (`readme`, `readme-domain`) instead of the directory the document describes | `beadloom-ix7o` |
 | 363 | 2026-10-20 | medium | `init --bootstrap` exits 0 while it prints that `ci` will fail its lint step on the graph it leaves | `beadloom-dw74` |
@@ -173,6 +174,17 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+377. [2026-10-21] [MEDIUM] `beadloom watch` watches four fixed folders, so on a monorepo it watches no code folder; two watcher filters and a second language mapping beside it
+
+    **Severity:** medium (on a project whose code lives under `frontend/` and `backend/`, the first client's shape, `beadloom watch` and the TUI's watcher never see a code edit and reindex nothing; the docs-audit language fact counts languages the index does not read and misses `.mjs`, `.cjs`, `.vue`, `.kts`, `.mm`)
+    **Command:** `beadloom watch` on the monorepo fixture, then an edit under `frontend/`
+    **Context:** found 2026-10-21 on the S4 code (`features/BDL-083` at `a5a81ed8`) by `beadloom-gzla` (entry 376) while making every reader take the index's extension list.
+    **Issue:** `application/watcher._get_watch_paths` watches `docs`, `src`, `lib` and `app` rather than the project's `scan_paths`; `_filter_relevant` and `tui/file_watcher._filter_paths` are two copies of one filter; `doc_sync/audit._EXT_TO_LANGUAGE` disagrees with `reindex/unread_code.LANGUAGE_OF`.
+    **Expected:** the watchers watch the scan paths the index reads, docs paths included, and name them in their first line (N path(s) watched); one filter serves both; the audit's language fact reads the index's one mapping; reproduced red first on the monorepo fixture (the watched paths name `frontend/` and `backend/`, a `.ts` edit under `frontend/` triggers a reindex) and on a tree with `.mjs` and `.vue` (the audit's count equals the index's).
+    **Workaround:** run `beadloom reindex` by hand after an edit outside `src/`.
+    **Bead:** `beadloom-ywff` (filed by the coordinator on 2026-10-21 from the hand-back of entry 376; S4, before the S4R re-run)
+    **measured_on:** 2026-10-21 9.0.0 (the S4 code at `a5a81ed8`)
 
 376. [2026-10-21] [MEDIUM] four lists say which files are code, and the onboarding scanner's differs from the index's
 
