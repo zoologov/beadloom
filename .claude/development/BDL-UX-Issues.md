@@ -64,6 +64,7 @@
 | 373 | 2026-10-21 | high | an incremental reindex after a committed code edit reads the pair `ok` when no `sync-check` ran between the full reindex and the edit (observed once by the bead of entry 366 on the fixture; with a first check the same sequence reads stale), so the first judgement over an edit is made after its hash is recorded | `beadloom-gri6` |
 | 374 | 2026-10-21 | high | no verdict names the beadloom that produced it: a released 9.0.0 installed ahead of `.venv/bin` on PATH measured the branch's tree and index with the old code for an hour, `landing-check` answered `No such command`, a bead's attestations re-ran the defect it was fixing, and two of the three observations behind entry 372 had most likely run the same way | `beadloom-ub74` |
 | 375 | 2026-10-21 | high | `sync-check` reports no untracked file for a committed source file that is not a `*.py` directly in the node's directory: a `.ts` file or a nested `.py` reads rc 0 with no row until a reindex (found by S4T on `68e8aa8d` and the S4 code alike; the rule waits for the owner's word) | `beadloom-m9b6` |
+| 376 | 2026-10-21 | medium | four lists say which files are code and the onboarding scanner's differs from the index's (`.rb` in, `.mjs`, `.cjs`, `.kts`, `.swift` and the C family out), so `init` scans a different set than the index reads; the watchers and the reindex walk keep copies too | `beadloom-gzla` |
 | 365 | 2026-10-20 | medium | a contract's unknown key (`body_from`) is indexed and exported without a word, so a producer that points at an AsyncAPI document federates `CONFIRMED` over a body nobody read | `beadloom-xvjf` |
 | 364 | 2026-10-20 | low | `init --mode import` names the domains it imports after the document file (`readme`, `readme-domain`) instead of the directory the document describes | `beadloom-ix7o` |
 | 363 | 2026-10-20 | medium | `init --bootstrap` exits 0 while it prints that `ci` will fail its lint step on the graph it leaves | `beadloom-dw74` |
@@ -172,6 +173,17 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+376. [2026-10-21] [MEDIUM] four lists say which files are code, and the onboarding scanner's differs from the index's
+
+    **Severity:** medium (`init` scans a different set of files than the index reads: the scanner's list has `.rb` and lacks `.mjs`, `.cjs`, `.kts`, `.swift` and the C family, so a bootstrapped graph can name files the index never pairs and miss files it does; the two watchers keep lists of their own, and the reindex walk is a second walk with the same list)
+    **Command:** `beadloom init --bootstrap` on a project with a `.mjs` or `.swift` file, then `beadloom reindex` and `sync-check`
+    **Context:** found 2026-10-21 on the S4 code (`features/BDL-083` at `ec45810c`) by `beadloom-m9b6` (entry 375) while making the untracked check read the index's own list (`infrastructure/scan_paths.CODE_EXTENSIONS`, 20 extensions, and `scan_code_files`).
+    **Issue:** `onboarding/scanner/constants.py` keeps a second `_CODE_EXTENSIONS`, `tui/file_watcher.py` and `application/watcher.py` each a `_WATCH_EXTENSIONS`, and `reindex/indexing._index_code_files` walks the tree itself rather than through `scan_code_files`.
+    **Expected:** one list and one walk, read by every reader; the scanner changes to the index's set and the change in what `init` scans is measured and stated on this repository and on the monorepo fixture; a test pins every module to the one list, red while any copy exists.
+    **Workaround:** none; a file of an extension the scanner skips is added to the graph by hand.
+    **Bead:** `beadloom-gzla` (filed by the coordinator on 2026-10-21 from the hand-back of entry 375; S4, before the S4R re-run)
+    **measured_on:** 2026-10-21 9.0.0 (the S4 code at `ec45810c`)
 
 375. [2026-10-21] [HIGH] `sync-check` reports no untracked file for a committed source file that is not a `*.py` directly in the node's directory
 

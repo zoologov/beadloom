@@ -1012,7 +1012,7 @@ The eight seeds below are the modules S4's beads landed in or declare (`beadloom
 | callers | debt-report | 1 — `src/beadloom/application/debt_report/collect.py:207` | none | yes | S4 work site — #362 changed `collect.py`, `render.py` |
 | callers | mutation-scope | 1 — `src/beadloom/application/mutation_scope/change.py:243` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
 | callers | reindex | 3 — `src/beadloom/application/reindex/test_index.py:208` | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
-| callers | test-layout | 1 — `src/beadloom/context_oracle/test_layout.py:278` | none | no | reached as callers only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| callers | test-layout | 1 — `src/beadloom/context_oracle/test_layout.py:278` | none | yes | the owner's ruling of 2026-10-21 on #375: `pattern_matches` moved down to `infrastructure/path_patterns.py` and is re-exported here (`beadloom-m9b6`, ruled in 2026-10-21) |
 | branches | test-mapping | `is_test_file`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
 | branches | test-mapping | `name_frameworks`: 1 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
 | branches | test-mapping | `bind_test_file`: 9 branch(es), 9 exit form(s), over every call | none | yes | S4 work site — #339 (`5xrz`) changed `test_binding.py` |
@@ -1044,7 +1044,7 @@ The eight seeds below are the modules S4's beads landed in or declare (`beadloom
 | branches | reindex | `index_test_files`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
 | branches | reindex | `_rebuild_extra_tests`: 2 branch(es), 0 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #348, #339 changed `incremental.py`, `models.py`, `sync_state.py`, `test_index.py`; `rq15` writes the test-edge marker in both reindex paths |
 | branches | context-builder | `build_context`: 3 branch(es), 2 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #338 changed `builder.py` (`rq15`: `ctx --json` carries `from_tests`; `ba9w.31`: `ctx` lists test edges under `### Test edges`) |
-| branches | test-layout | `layout_from_config`: 3 branch(es), 3 exit form(s), over every call, from a caller's seat | none | no | reached as branches only; no S4 bead edits its files — blast radius to re-measure at S4T |
+| branches | test-layout | `layout_from_config`: 3 branch(es), 3 exit form(s), over every call, from a caller's seat | none | yes | the same ruling: the module re-exports the pattern reader the untracked check and the test index share (`beadloom-m9b6`, ruled in 2026-10-21) |
 | branches | cli-commands | `_format_markdown`: 17 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | S4 work site — #346, #349, #362 changed `docsync.py`, `query.py`, `status.py`; `ba9w.30` declares it |
 
 ### `src/beadloom/application/doctor.py`
