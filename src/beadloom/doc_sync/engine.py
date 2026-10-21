@@ -22,7 +22,7 @@ from beadloom.doc_sync.doc_shape import (
     check_section_shape,
 )
 from beadloom.doc_sync.git_baseline import changed_paths
-from beadloom.doc_sync.source_reach import UntrackedReach, read_sources
+from beadloom.doc_sync.source_reach import SourceRead, UntrackedReach, read_sources
 from beadloom.doc_sync.symbol_surface import (
     annotated_symbols,
     describe_move,
@@ -829,7 +829,7 @@ def check_sync(
     conn.commit()
 
     # --- Phase 2: Source coverage checks ---
-    source_gaps = check_source_coverage(conn, project_root)
+    source_gaps, source_reads = _source_coverage(conn, project_root)
     # The files the index has read: an untracked file outside them is one a
     # reindex pairs, so its remedy names the reindex first (BDL-UX #348).
     read_by_index = {
@@ -848,7 +848,7 @@ def check_sync(
         files = _untracked_details(conn, gap_ref_id, untracked)
         # The details state what the check read under the source as well as the files it
         # found untracked (BDL-UX #375); the remedy names the files alone.
-        details = f"{files}; {gap['read']}"
+        details = f"{files}; {source_reads[gap_ref_id].sentence()}"
         # The files, and those the index has not read, ride the row for the remedy alone:
         # the JSON pairs name their keys, so the output's shape does not move (#348).
         unread_names = ", ".join(Path(f).name for f in untracked if f not in read_by_index)
@@ -1703,13 +1703,26 @@ def check_source_coverage(
     or a module a folder deeper waited for a reindex to be seen.
 
     Returns list of dicts with ``ref_id``, ``doc_path``, ``untracked_files``
-    and ``read`` (what was read under the source, in words) for nodes that have
-    gaps.
+    for nodes that have gaps.
+    """
+    return _source_coverage(conn, project_root)[0]
+
+
+def _source_coverage(
+    conn: sqlite3.Connection,
+    project_root: Path,
+) -> tuple[list[dict[str, Any]], dict[str, SourceRead]]:
+    """The gaps of :func:`check_source_coverage`, and what was read for each node judged.
+
+    Returns the gaps, dicts with ``ref_id``, ``doc_path`` and ``untracked_files``,
+    and each judged node's :class:`SourceRead` by ``ref_id``, whose sentence the
+    rows' details end with.
     """
     docs_dir = resolve_docs_dir(project_root)
     reads = read_sources(conn, project_root, _doc_paths_by_ref_id(conn))
+    reads_by_ref = {read.ref_id: read for read in reads}
     if not reads:
-        return []
+        return [], reads_by_ref
 
     # Set-based prefetch of all per-node lookups (#123): replaces the former
     # ~5N per-node queries (doc lookup, sync_state, edges, child sync_state,
@@ -1777,11 +1790,10 @@ def check_source_coverage(
                     "ref_id": ref_id,
                     "doc_path": doc_path,
                     "untracked_files": untracked,
-                    "read": read.sentence(),
                 }
             )
 
-    return results
+    return results, reads_by_ref
 
 
 def untracked_reach(conn: sqlite3.Connection, project_root: Path) -> UntrackedReach:

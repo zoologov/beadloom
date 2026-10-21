@@ -270,8 +270,13 @@ class TestSourceCoverageAFileAPartOwns:
 
         rows = [r for r in check_sync(conn, project) if r["reason"] == "untracked_files"]
 
+        # What the check read under the source follows the files (BDL-UX #375).
         assert [(r["ref_id"], r["details"]) for r in rows] == [
-            ("mymod", "auth.py (owned by auth); stray.py (owned by mymod)")
+            (
+                "mymod",
+                "auth.py (owned by auth); stray.py (owned by mymod); "
+                "read 2 file(s) under src/mymodule/, 20 extension(s), depth unlimited",
+            )
         ]
 
     def test_a_file_a_part_owns_is_credited_by_the_parts_pair(
