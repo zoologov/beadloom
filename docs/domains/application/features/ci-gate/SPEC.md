@@ -482,6 +482,26 @@ claim that can pass or fail: the same `ok`, the same exit code, the same finding
 changes is that a green is answerable — a reader can see which of the declared rooms it covers.
 Do not read a room-naming verdict as a stronger one.
 
+### The verdict names the beadloom that measured it
+
+Since BDL-UX #374 (`beadloom-ub74`) `GateResult.instrument` carries the beadloom the run was
+measured by, `beadloom <version> from <import path>`, from
+`application/instrument.measure_instrument` (the
+[Verdict Room DOC](../../components/verdict-room/DOC.md) states the rule). Measured on this
+repository on 2026-10-21: the released version, installed as a tool ahead of `.venv/bin` on PATH,
+measured the branch's tree and index for an hour, and no verdict said which copy ran.
+
+- `rich`: inside the verdict line, `PASS — measured by <instrument> — gate clean`, and
+  `FAIL — [N step(s) crashed: … — ]measured by <instrument> — gate blocked`. Inside rather than
+  after it, because the line still ends on `gate clean` / `gate blocked`, so a pre-push hook
+  installed before this change still finds it by `GATE_VERDICT_PATTERN`.
+- `--format json`: an `instrument` object, `{version, path, mismatch}`.
+- `--format github`: `::notice::measured by <instrument>`, the first notice.
+- When `.venv/bin/beadloom` beside the project root imports another package directory than the
+  running beadloom, one `Instrument mismatch: …` line goes to stderr before the report, naming
+  both import paths and the executable. The exit code is the one the steps decided; whether a
+  mismatch should block is the owner's decision and was not taken.
+
 ### The verdict names what no step of it performed
 
 `beadloom ci` does not run the test suite, and until BDL-UX #247 it never said so — while
@@ -569,17 +589,26 @@ the hook with, the hook exited 0 and printed nothing, measured at `fbc24284` wit
 `PATH=/usr/bin:/bin`. And any non-zero exit of the gate was reported as stale documentation,
 a crash included. The hook text is `services/commands/hook_templates.HOOK_TEMPLATE_PRE_PUSH`.
 
-- Without `beadloom` on the `PATH`, the hook exits 1 with three sentences on stderr: the push
-  was not judged and is refused, how to put `beadloom` on that `PATH` or remove the hook, and
-  `git push --no-verify`.
-- Before the gate, the hook runs `beadloom landing-check --stdin` over the refs git hands it
+- The hook runs the project's own environment's beadloom, `.venv/bin/beadloom` (or
+  `.venv/Scripts/beadloom.exe`) beside the repository's top level, and only without one the
+  `beadloom` on the `PATH` (BDL-UX #374). The choice is made when the hook runs, as
+  `$beadloom_bin`, and every call and presence check goes through it. Through 9.0.0 the hook
+  called a bare `beadloom`: measured on this repository on 2026-10-21, PATH resolved it to the
+  released version installed as a tool, and `landing-check` answered `No such command`.
+- The hook's verdict lines name the executable that ran: `Landing lock: … -- run by <path>`,
+  `Running Beadloom Gate (<path> ci)...`, and `Beadloom Gate: <verdict> -- run by <path>` on a
+  pass, `Beadloom Gate blocked this push: <verdict> -- run by <path>` on a block.
+- Without a beadloom in either place, the hook exits 1 with three sentences on stderr: the push
+  was not judged and is refused, how to create the project's environment, put `beadloom` on that
+  `PATH` or remove the hook, and `git push --no-verify`.
+- Before the gate, the hook runs `"$beadloom_bin" landing-check --stdin` over the refs git hands it
   (BDL-083 S2g, BDL-UX #354, RFC D12). A push whose exported `.beads/issues.jsonl` at the
   pushed commit holds the merge slot for a bead the pushed commits carry by their `Bead:`
   trailer exits 1 with `Landing lock: REFUSED -- ...` and the landing sequence, and the gate
   does not run for that push. 9.0.0 pushed it with exit 0. Any other verdict, `NOT CHECKED`
   included, is printed and never blocks. The reading rule is the
   [Landing Slot DOC](../../components/landing-slot/DOC.md).
-- The gate runs as `beadloom ci --format rich --tee <temporary file>`. `--format rich` because
+- The gate runs as `"$beadloom_bin" ci --format rich --tee <temporary file>`. `--format rich` because
   it is the format that prints a verdict line whatever git's stdout is. The report goes to the
   hook's output through `console_streams.write_whole` and a copy goes to the file, and the
   verdict is read from the copy by `hook_templates.GATE_VERDICT_PATTERN`. A report the shell
@@ -642,6 +671,10 @@ that raised.
   verified.
 - The room census never changes the verdict. It adds no step, no finding and no
   exit code, and `tests/test_gate_verdict_room.py` fails if it starts to.
+- The instrument never changes the verdict: naming it, and naming a project environment that
+  resolves another beadloom, adds no step, no finding and no exit code, and
+  `tests/integration/services/commands/test_every_verdict_names_its_instrument.py` fails if a
+  command's exit code moves with it.
 - The coverage block never changes the verdict either, and
   `tests/test_gate_not_run.py` fails if it starts to. It names a verification
   only when the project's own pipeline declares one this report can read.
@@ -711,7 +744,8 @@ Module `src/beadloom/application/gate.py`:
 - `GateResult` — aggregate: `steps`, the room census (`room`, a
   `RoomCensus | None`), the coverage statement (`coverage`, a
   `GateCoverage | None`), the ownership report (`ownership`, a
-  `GateOwnership | None`), plus the `ok`, `findings` and `crashed` properties (the last
+  `GateOwnership | None`), the instrument (`instrument`, an `Instrument | None`, the beadloom
+  the run was measured by), plus the `ok`, `findings` and `crashed` properties (the last
   is the steps whose `error` is set, in step order). `None` means nothing derived it, and
   a surface that was not told makes no claim. `room_reason` and `coverage_reason` are the
   sentence a census or a coverage report that raised left in its place, and `None` otherwise.
@@ -759,5 +793,7 @@ fault injected in each step in turn, and the scenarios in
 `tests/test_gate_not_run.py`, `tests/test_gate_finding_owner.py` (and the scenarios in
 `tests/acceptance/application/gate-ownership/ownership_by_changed_files.feature`),
 `tests/test_f3_gate_coverage.py`, `tests/test_the_gate_blocks_each_break_class.py`,
-`tests/test_a_remediation_can_be_followed.py`, `tests/test_a_stale_line_names_its_pair.py`;
+`tests/test_a_remediation_can_be_followed.py`, `tests/test_a_stale_line_names_its_pair.py`,
+`tests/integration/services/commands/test_every_verdict_names_its_instrument.py` (and the
+scenarios in `tests/acceptance/application/ci-gate/every_verdict_names_its_instrument.feature`);
 scenarios in `tests/acceptance/features/remediation_that_can_be_followed.feature`

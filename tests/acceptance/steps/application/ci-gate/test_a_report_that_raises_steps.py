@@ -12,6 +12,7 @@ temporary directory nor reads the author's real tracker.
 from __future__ import annotations
 
 import json
+import re
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -82,7 +83,13 @@ def _verdict_stands(world: dict[str, Any], verdict: str) -> None:
     result = world["result"]
     assert result.exception is None, result.output
     assert result.exit_code == 0, result.output
-    assert verdict in result.stdout.splitlines(), result.stdout
+    # The verdict as the scenario states it, the instrument clause BDL-UX #374 put inside
+    # the line set aside: that clause has a scenario of its own.
+    lines = [_INSTRUMENT_CLAUSE.sub(" — ", line) for line in result.stdout.splitlines()]
+    assert verdict in lines, result.stdout
+
+
+_INSTRUMENT_CLAUSE = re.compile(r" — measured by beadloom \S+ from .+? — ")
 
 
 @then(parsers.parse('the report says "{reason}"'))

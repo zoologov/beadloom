@@ -460,7 +460,7 @@ def test_coherence_block_guarded_and_runs_active_sync(tmp_path: Path, mode: str)
     assert "ACTIVE / tracker coherence" in content
     assert "command -v bd >/dev/null 2>&1" in content
     # `--stage` restages EXACTLY the reconciled ACTIVE.md(s) + the exported jsonl.
-    assert "beadloom active-sync --stage" in content
+    assert '"$beadloom_bin" active-sync --stage' in content
     # The old broad `git add -u` over the features subtree (which over-staged an
     # unrelated concurrently-edited doc) is gone.
     assert "git add -u .claude/development/docs/features" not in content
@@ -476,7 +476,9 @@ def test_block_template_guards_active_sync_behind_bd_check(tmp_path: Path) -> No
     # The active-sync call must be INSIDE the `command -v bd` guard, so a bd-less
     # adopter never runs it.
     content = _install_hook(tmp_path, "block")
-    guard = "if command -v bd >/dev/null 2>&1 && command -v beadloom >/dev/null 2>&1; then"
+    guard = (
+        'if command -v bd >/dev/null 2>&1 && command -v "$beadloom_bin" >/dev/null 2>&1; then'
+    )
     assert guard in content
     after_guard = content.split(guard, 1)[1]
     assert "beadloom active-sync" in after_guard

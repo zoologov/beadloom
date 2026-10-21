@@ -12,12 +12,14 @@ import click
 
 if TYPE_CHECKING:
     from beadloom.application.gate import GateResult
+    from beadloom.application.instrument import Instrument
     from beadloom.graph.federation import GateFailure
     from beadloom.graph.lint_scope import CommitLintScope
     from beadloom.graph.linter import LintResult
 
 from beadloom import __version__
-from beadloom.services.commands._root import main
+from beadloom.application.instrument import MEASURED_BY
+from beadloom.services.commands._root import announce_instrument, main
 
 
 # beadloom:domain=graph
@@ -325,6 +327,7 @@ def lint(
     from beadloom.graph.linter import lint as run_lint
 
     project_root = project or Path.cwd()
+    instrument = announce_instrument(project_root)
 
     # Resolve output format: explicit flag > TTY detection.
     if fmt is None:
@@ -350,9 +353,9 @@ def lint(
         "porcelain": _format_porcelain,
         "github": _format_github,
     }
-    output = formatters[fmt](result)
+    output = _with_instrument(formatters[fmt](result), fmt, instrument)
     if commit_scope is not None:
-        output = _with_commit_scope(output, commit_scope, fmt)
+        output = _with_commit_scope(output, commit_scope, fmt, instrument)
     if output:
         click.echo(output)
     if not result.violations and fmt in _FORMATS_SILENT_WHEN_CLEAN:
@@ -368,9 +371,11 @@ def lint(
         # two formats it exists for, and the population would have read as the
         # verdict it only qualifies.
         click.echo(
-            f"0 violations, {result.rules_evaluated} rules evaluated"
-            f"{_suppressed_note(result)}{_unattributed_note(result)}"
-            f"{_population_note(result)}"
+            instrument.measured(
+                f"0 violations, {result.rules_evaluated} rules evaluated"
+                f"{_suppressed_note(result)}{_unattributed_note(result)}"
+                f"{_population_note(result)}"
+            )
         )
 
     if fail_on_warn and result.fails_on_warn:
@@ -418,11 +423,31 @@ def _lint_commit_scope(project_root: Path, result: LintResult) -> CommitLintScop
         )
 
 
-def _with_commit_scope(output: str, scope: CommitLintScope, fmt: str) -> str:
+def _with_instrument(output: str, fmt: str, instrument: Instrument) -> str:
+    """*output* naming the beadloom that produced it, in the idiom of each format.
+
+    BDL-UX #374. The rich report ends on its summary line, which names it; json carries
+    it as an object. Porcelain and github print records rather than a verdict, and their
+    one verdict line, the clean sentence, names it where it is printed.
+    """
+    if fmt == "json":
+        payload = json.loads(output)
+        payload["instrument"] = instrument.payload()
+        return json.dumps(payload, indent=2)
+    if fmt != "rich" or not output:
+        return output
+    head, newline, summary = output.rpartition("\n")
+    return f"{head}{newline}{instrument.measured(summary)}"
+
+
+def _with_commit_scope(
+    output: str, scope: CommitLintScope, fmt: str, instrument: Instrument
+) -> str:
     """*output* led by the commit-scope sentence, in the idiom of each format.
 
     Porcelain marks it as a statement rather than a violation record, github as a
-    notice, and json carries it as an object beside the findings.
+    notice, and json carries it as an object beside the findings. The sentence is the
+    verdict the pre-commit hook prints, so it names the instrument (BDL-UX #374).
     """
     from beadloom.graph.linter import POPULATION_MARKER
 
@@ -436,7 +461,8 @@ def _with_commit_scope(output: str, scope: CommitLintScope, fmt: str) -> str:
         }
         return json.dumps(payload, indent=2)
     lead = {"porcelain": POPULATION_MARKER, "github": "::notice::"}.get(fmt, "")
-    return "\n".join(line for line in (f"{lead}{scope.sentence}", output) if line)
+    sentence = instrument.measured(scope.sentence)
+    return "\n".join(line for line in (f"{lead}{sentence}", output) if line)
 
 
 # beadloom:domain=application
@@ -532,6 +558,10 @@ def ci(
         tracker=BdWorkTracker(project_root),
     )
 
+    # Before the report, so the line naming another copy precedes the verdict it
+    # qualifies; on stderr, so neither the JSON nor the copy the hook reads changes shape.
+    if result.instrument is not None and result.instrument.mismatch_line is not None:
+        click.echo(result.instrument.mismatch_line, err=True)
     output = _format_gate(result, fmt)
     if tee is not None:
         # Before the terminal, so a reader that closed early cannot take the copy the
@@ -596,14 +626,18 @@ def _gate_verdict_line(result: GateResult) -> str:
 
     The clause sits INSIDE the line, before ``gate blocked``: the pre-push hook finds
     the verdict by ``GATE_VERDICT_PATTERN``, which ends on those words, and a verdict
-    it cannot find is reported as a Gate that did not run.
+    it cannot find is reported as a Gate that did not run. The instrument that took the
+    verdict is named there too (BDL-UX #374).
     """
     from beadloom.application.gate import crashed_clause
 
-    if result.ok:
-        return "PASS — gate clean"
-    clause = crashed_clause(result.steps)
-    return f"FAIL — {clause} — gate blocked" if clause else "FAIL — gate blocked"
+    clauses = [] if result.ok else [crashed_clause(result.steps)]
+    if result.instrument is not None:
+        # Inside the line as well, for the same reason: an installed hook from before
+        # BDL-UX #374 greps this line and must still find its end.
+        clauses.append(f"{MEASURED_BY}{result.instrument.line}")
+    middle = "".join(f"{clause} — " for clause in clauses if clause)
+    return f"PASS — {middle}gate clean" if result.ok else f"FAIL — {middle}gate blocked"
 
 
 def _gate_crashed_lines(result: GateResult) -> list[str]:
@@ -734,6 +768,8 @@ def _format_gate_json(result: GateResult) -> str:
         from beadloom.application.gate_ownership import ownership_payload
 
         payload["ownership"] = ownership_payload(ownership)
+    if result.instrument is not None:
+        payload["instrument"] = result.instrument.payload()
     census = result.room
     if census is not None:
         payload["room"] = {
@@ -765,6 +801,8 @@ def _format_gate_github(result: GateResult) -> str:
     from beadloom.application.rooms import NOT_DERIVED_PREFIX, room_line
 
     lines: list[str] = []
+    if result.instrument is not None:
+        lines.append(f"::notice::{MEASURED_BY}{result.instrument.line}")
     if result.room is not None and result.room.not_derived is not None:
         lines.append(
             f"::notice::room {room_line(result.room.current)} — "

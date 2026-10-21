@@ -312,6 +312,24 @@ class TestOneContractForEveryCaller:
         assert f"{len(payload['conflicts'])} serialisation(s)" in human.output
         assert f"{len(payload['findings'])} finding(s)" in human.output
 
+    def test_the_plan_names_the_beadloom_that_decided_it(
+        self, tmp_path: Path, bd: Any
+    ) -> None:
+        """BDL-UX #374 (`beadloom-ub74`): the verdict line and the JSON name the instrument."""
+        from pathlib import Path as _Path
+
+        import beadloom
+
+        project = _project(tmp_path)
+        bd({"a": _record("a", "billing")})
+        runner = CliRunner()
+        human = runner.invoke(main, ["waves", "a", "--project", str(project)])
+        machine = runner.invoke(main, ["waves", "a", "--json", "--project", str(project)])
+        running = _Path(beadloom.__file__).resolve().parent
+        measured = f"measured by beadloom {beadloom.__version__} from {running}"
+        assert human.stdout.splitlines()[0].endswith(measured), human.stdout
+        assert json.loads(machine.stdout)["instrument"]["path"] == str(running)
+
     def test_the_summary_line_survives_a_pipe(
         self, tmp_path: Path, bd: Any
     ) -> None:

@@ -4,8 +4,8 @@ The rooms a verdict can be taken in: the one this run is in, the ones the projec
 the ones the run did not enter.
 
 **Source:** `src/beadloom/application/rooms.py`, with `src/beadloom/application/gitlab_pipeline.py`
-(the GitLab reader) and `src/beadloom/application/pipeline_sources.py` (which pipeline files are
-read) beside it
+(the GitLab reader), `src/beadloom/application/pipeline_sources.py` (which pipeline files are
+read) and `src/beadloom/application/instrument.py` (which beadloom took the verdict) beside it
 
 ---
 
@@ -220,6 +220,38 @@ beyond `extra ==`**, so whether this environment installed it cannot be decided 
 present. A job that installs nothing runs no verdict and declares no environment, so it is not
 reported as an absence.
 
+## The instrument a verdict was measured by
+
+The room names the machine a verdict was taken on; `instrument.py` names the beadloom that took
+it, as `beadloom <version> from <import path>` (BDL-UX #374, `beadloom-ub74`). Measured on this
+repository on 2026-10-21: a `uv tool install` of the released version put `~/.local/bin/beadloom`
+ahead of `.venv/bin` on PATH, and for an hour every plain `beadloom` call measured the branch's
+tree and index with the released code. Both copies reported one version, so only the import path
+could tell them apart, and no verdict printed either.
+
+- `running_instrument()` is the beadloom this process runs: `beadloom.__version__` and the
+  resolved directory of the imported package.
+- `measure_instrument(project_root)` adds the comparison. The project's own environment is
+  `.venv` beside the project root. When it holds a `beadloom` (`bin/beadloom`, or
+  `Scripts/beadloom.exe`), its interpreter is run as `python -I -c` with a probe that asks
+  `importlib.util.find_spec("beadloom")` where the package would be imported from, without
+  importing it. A different directory, or an answer that cannot be read, is an
+  `OtherInstrument` on `Instrument.mismatch`.
+- The probe is skipped when `sys.prefix` is that environment, which is the case of
+  `uv run beadloom` and `.venv/bin/beadloom`; otherwise it costs one interpreter start, 25 ms
+  measured on this repository's environment.
+- `Instrument.measured(verdict)` appends `; measured by <instrument>` to a verdict line, its
+  closing period dropped. `Instrument.payload()` is the JSON shape every verdict carries under
+  `instrument`: `version`, `path`, and `mismatch`, which is `null` or
+  `{executable, path, reason}`.
+- `Instrument.mismatch_line` is the one line a command prints on stderr before its verdict when
+  the project's environment resolves another beadloom. It moves no exit code: whether a mismatch
+  should block is the owner's decision, and it was not taken here.
+
+Not covered: an environment outside `.venv` (`UV_PROJECT_ENVIRONMENT`, a conda prefix) and the
+beadloom a lockfile pins but no environment holds yet. The comparison reads what is installed,
+because an installed copy is the one a call would run.
+
 ## Where a room is reported
 
 ```bash
@@ -231,7 +263,9 @@ beadloom rooms --dimension locale         # the locales this project's legs decl
 beadloom ci                               # the verdict, with the room beside it
 ```
 
-`beadloom ci` prints the room under its verdict in all three formats, and the MCP `complete_bead`
+`beadloom ci` prints the room under its verdict in all three formats, and names the instrument
+inside the verdict line (`PASS — measured by <instrument> — gate clean`), in a `::notice::` of the
+github format and under `instrument` in the JSON. The MCP `complete_bead`
 tool carries it on the verdict a bead is closed on. `beadloom mutation` names the same room beside
 its score through `describe_room`, which composes it here so both surfaces print one sentence.
 

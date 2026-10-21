@@ -39,6 +39,7 @@ from beadloom.application.gate_document_pairs import step_readme_pair
 from beadloom.application.gate_issue_log import step_issue_log
 from beadloom.application.gate_ownership import GateOwnership, derive_gate_ownership
 from beadloom.application.gate_step import Finding, GateStep, gate_step_line
+from beadloom.application.instrument import Instrument, measure_instrument
 from beadloom.application.rooms import RoomCensus, take_census
 from beadloom.doc_sync.declared_docs import count_declared_docs
 from beadloom.doc_sync.doc_shape import (
@@ -193,6 +194,15 @@ class GateResult:
     prints.
     """
 
+    instrument: Instrument | None = None
+    """The beadloom this run was measured by, and the other copy the project holds.
+
+    BDL-UX #374: the released 9.0.0 on PATH measured this repository's branch for an
+    hour and no verdict said so. Carried on the result for the reason ``room`` is, so
+    every format names the same instrument; ``None`` means nothing measured it, and a
+    surface that was not told makes no claim about it.
+    """
+
     @property
     def ok(self) -> bool:
         """True only if every step passed (honest single verdict)."""
@@ -293,6 +303,7 @@ def run_ci_gate(
         room_reason=room_reason,
         coverage=coverage,
         coverage_reason=coverage_reason,
+        instrument=measure_instrument(project_root),
     )
     if tracker is None:
         return result
@@ -1067,7 +1078,7 @@ def _step_doctor(project_root: Path) -> GateStep:
     advisory and never block the build (no false gate): the clean Beadloom repo
     carries non-error advisories and MUST still exit 0.
     """
-    from beadloom.application.doctor import Severity
+    from beadloom.application.doctor import Severity, doctor_summary
     from beadloom.infrastructure.db import connection
 
     db_path = project_root / ".beadloom" / "beadloom.db"
@@ -1088,30 +1099,8 @@ def _step_doctor(project_root: Path) -> GateStep:
     errors = [c for c in checks if c.severity is Severity.ERROR]
     findings = [_doctor_finding(c) for c in errors]
     return GateStep(
-        "doctor", passed=not errors, findings=findings, summary=_doctor_summary(checks)
+        "doctor", passed=not errors, findings=findings, summary=doctor_summary(checks)
     )
-
-
-def _doctor_summary(checks: list[Check]) -> str:
-    """Count the CHECKS, and never call a warning clean.
-
-    ``run_checks`` returns one entry per FINDING, so ``len(checks)`` counted
-    problems, not checks: deleting a declared doc added a ``nodes_without_docs``
-    warning and the gate reported ``21 check(s) clean`` where it had reported 20
-    — the count rose while the tree shrank (BDL-UX #174). The distinct check
-    names are the number of checks; the severities say what they found.
-    """
-    from beadloom.application.doctor import Severity
-
-    ran = len({c.name for c in checks})
-    errors = sum(1 for c in checks if c.severity is Severity.ERROR)
-    if errors:
-        return f"{errors} integrity error(s) across {ran} check(s)"
-    warnings = sum(1 for c in checks if c.severity is Severity.WARNING)
-    infos = sum(1 for c in checks if c.severity is Severity.INFO)
-    if not warnings and not infos:
-        return f"{ran} check(s) clean"
-    return f"{ran} check(s): 0 error(s), {warnings} warning(s), {infos} info"
 
 
 def _step_federate(

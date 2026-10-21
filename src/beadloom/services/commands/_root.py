@@ -1,4 +1,4 @@
-"""The shared Click ``main`` group + the missing-parser warning helpers."""
+"""The shared Click ``main`` group, the missing-parser warnings and the instrument line."""
 # beadloom:component=cli-commands
 
 from __future__ import annotations
@@ -13,6 +13,8 @@ from beadloom.infrastructure.console_streams import tolerate_unencodable_output
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from beadloom.application.instrument import Instrument
 
 
 class TolerantOutputGroup(click.Group):
@@ -143,3 +145,20 @@ def _echo_unread_code(project_root: Path, *, prefix: str = "") -> bool:
             f" \u2014 install with: {_INSTALL_LANGUAGES}"
         )
     return bool(unread_code)
+
+
+def announce_instrument(project_root: Path) -> Instrument:
+    """The beadloom this run is measured by, the other copy named on stderr first.
+
+    BDL-UX #374. Called by every command that prints a verdict, before it prints one, so
+    the line naming a project environment that resolves another beadloom precedes the
+    verdict it qualifies. stderr, because the line changes no exit code and must not
+    change what a reader of stdout parses either: the JSON carries the same fact under
+    ``instrument.mismatch``.
+    """
+    from beadloom.application.instrument import measure_instrument
+
+    instrument = measure_instrument(project_root)
+    if instrument.mismatch_line is not None:
+        click.echo(instrument.mismatch_line, err=True)
+    return instrument

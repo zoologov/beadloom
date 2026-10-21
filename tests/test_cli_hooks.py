@@ -176,7 +176,7 @@ class TestInstallHooksPrePush:
         assert "beadloom ci" in content
         # POSIX sh + guard.
         assert content.startswith("#!/bin/sh")
-        assert "command -v beadloom" in content
+        assert 'command -v "$beadloom_bin"' in content
 
     @staticmethod
     def _shim_beadloom(tmp_path: Path, exit_code: int) -> str:
@@ -227,6 +227,7 @@ class TestInstallHooksPrePush:
         assert proc.returncode == 1
         assert "Beadloom Gate did not run" in proc.stderr
         assert "'beadloom' is not on the PATH" in proc.stderr
+        assert "no .venv/bin/beadloom beside the repository" in proc.stderr
         assert "install-hooks --remove --pre-push" in proc.stderr
         assert "git push --no-verify" in proc.stderr
 
@@ -420,7 +421,7 @@ class TestPrePushHookFailSafe:
 
     def test_guard_precedes_gate(self, tmp_path: Path) -> None:
         content = self._pre_push(tmp_path)
-        assert content.index("command -v beadloom") < content.index("beadloom ci")
+        assert content.index('command -v "$beadloom_bin"') < content.index('"$beadloom_bin" ci')
 
     def test_guard_exits_one_before_running_ci(self, tmp_path: Path) -> None:
         content = self._pre_push(tmp_path)
@@ -536,7 +537,7 @@ class TestIdempotentNoDuplication:
         # Clean overwrite, not append: re-install leaves identical content with no
         # extra Gate invocation lines.
         assert first == second
-        assert second.count("\nbeadloom ci --format rich --tee ") == 1
+        assert second.count('\n"$beadloom_bin" ci --format rich --tee ') == 1
 
     def test_block_mode_with_both_hooks(self, tmp_path: Path) -> None:
         project = _setup_git_project(tmp_path)
@@ -581,7 +582,7 @@ class TestThePrePushVerdictIsReadFromTheGatesOwnLine:
         )
 
         assert f"grep -E '{GATE_VERDICT_PATTERN}'" in HOOK_TEMPLATE_PRE_PUSH
-        assert "beadloom ci --format rich" in HOOK_TEMPLATE_PRE_PUSH
+        assert '"$beadloom_bin" ci --format rich' in HOOK_TEMPLATE_PRE_PUSH
 
 
 class TestThePrePushHookWritesNothingTheShellCouldDrop:
@@ -595,8 +596,8 @@ class TestThePrePushHookWritesNothingTheShellCouldDrop:
     def test_the_report_is_not_captured_for_the_shell_to_print(self) -> None:
         from beadloom.services.commands.hook_templates import HOOK_TEMPLATE_PRE_PUSH
 
-        assert "$(beadloom ci" not in HOOK_TEMPLATE_PRE_PUSH
-        assert '\nbeadloom ci --format rich --tee "$gate_copy"\n' in HOOK_TEMPLATE_PRE_PUSH
+        assert '$("$beadloom_bin" ci' not in HOOK_TEMPLATE_PRE_PUSH
+        assert '\n"$beadloom_bin" ci --format rich --tee "$gate_copy"\n' in HOOK_TEMPLATE_PRE_PUSH
         assert "\"$gate_copy\" | tail -n 1" in HOOK_TEMPLATE_PRE_PUSH
 
     def test_the_hook_s_sentences_fit_a_write_that_lands_whole(self) -> None:
@@ -634,7 +635,7 @@ class TestThePreCommitLegsSayWhenTheyDidNotRun:
 
         for blocking in (False, True):
             body = pre_commit_hook_body(blocking=blocking)
-            assert "beadloom lint --staged --strict --format rich" in body
+            assert '"$beadloom_bin" lint --staged --strict --format rich' in body
             # The hook finds the verdict by the lead the command prints it with.
             assert f"grep '^{COMMIT_SCOPE_LEAD}'" in body
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -36,7 +37,7 @@ from beadloom.doc_sync.engine import (
     content_remedy,
 )
 from beadloom.infrastructure.repository import StaleCount
-from beadloom.services.commands._root import main
+from beadloom.services.commands._root import announce_instrument, main
 
 # The hook text lives in `hook_templates` (BDL-083 S1a). This module writes the hooks and
 # its markdown report shares the re-attest wording, so those names are imported back. They
@@ -130,6 +131,7 @@ def sync_check(
     from beadloom.infrastructure.doc_roots import resolve_docs_dir
 
     project_root = project or Path.cwd()
+    instrument = announce_instrument(project_root)
     db_path = project_root / ".beadloom" / "beadloom.db"
 
     if not db_path.exists():
@@ -290,9 +292,12 @@ def sync_check(
                 }
                 for r in references
             ]
+        data["instrument"] = instrument.payload()
         click.echo(json.dumps(data, ensure_ascii=False, indent=2))
     elif output_report:
         click.echo(_build_sync_report(results, since_ref=since_ref))
+        click.echo("")
+        click.echo(f"_{instrument.measured('Doc sync report')}_")
     elif porcelain:
         # A record in the same five-column shape rather than a stray human line:
         # porcelain is what a hook parses, and a check that narrowed itself has
@@ -313,7 +318,7 @@ def sync_check(
         if commit_scope is not None:
             click.echo(commit_scope.describe())
         if not results and not references and not unchecked:
-            click.echo("No sync pairs found.")
+            click.echo(instrument.measured("No sync pairs found."))
         else:
             for r in results:
                 marker = _STATUS_MARKER.get(str(r["status"]), "[ok]")
@@ -386,9 +391,25 @@ def sync_check(
 
             if surface.message:
                 click.echo(f"  [warn] {surface.message}")
+            click.echo(instrument.measured(_population_line(results)))
 
     if has_blocking:
         sys.exit(2)
+
+
+#: The verdicts the closing line counts, in the order ``--json``'s summary names them.
+_POPULATION_STATUSES = ("ok", "stale", "missing", "unverified", "exempt", "incomplete")
+
+
+def _population_line(results: list[dict[str, Any]]) -> str:
+    """The closing line: every row the check judged, by verdict, zero included.
+
+    BDL-UX #374. The human output listed rows and stated no verdict of its own, so it had
+    no line to name its instrument in; this is the ``--json`` summary in words.
+    """
+    counts = Counter(str(r["status"]) for r in results)
+    by_status = ", ".join(f"{counts[status]} {status}" for status in _POPULATION_STATUSES)
+    return f"Sync check: {len(results)} row(s): {by_status}"
 
 
 def _refuse_since_below_the_git_root(project_root: Path) -> None:

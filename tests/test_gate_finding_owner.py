@@ -748,7 +748,7 @@ class TestTheSurfacesSayTheSameThing:
         _claim_beads(monkeypatch, _bead("bd-1", "alpha"))
         result = CliRunner().invoke(main, ["ci", "--project", str(root), "--format", "rich"])
         assert ATTRIBUTION_RULE in result.output
-        assert result.output.index("FAIL — gate blocked") < result.output.index(
+        assert result.output.index("— gate blocked") < result.output.index(
             "Findings by owner"
         )
 

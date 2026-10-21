@@ -572,7 +572,7 @@ class TestWhatACommitterActuallySees:
     def test_beadloom_absent_from_path_reads_as_not_checked(self, tmp_path: Path) -> None:
         project, bindir = _hook_project(tmp_path, SRC_LAYOUT)
         out = _run_hook(project, bindir, HOOK_TEMPLATE_WARN, on_path=False).stdout
-        assert "Typed surface: NOT CHECKED -- uv or beadloom is not on PATH here" in out
+        assert "Typed surface: NOT CHECKED -- uv or beadloom is not available here" in out
 
     def test_a_real_error_arrives_in_mypys_own_words(self, tmp_path: Path) -> None:
         project, bindir = _hook_project(tmp_path, SRC_LAYOUT)

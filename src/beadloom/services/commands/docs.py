@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from beadloom.application.site.scaffold import ScaffoldReport
     from beadloom.application.site.source_ref import SourceRef
 
-from beadloom.services.commands._root import main
+from beadloom.services.commands._root import announce_instrument, main
 
 
 # beadloom:domain=onboarding
@@ -893,6 +893,7 @@ def docs_quality(
     from beadloom.application.planning_report import CHECK_NAMES, planning_report
 
     project_root = project or Path.cwd()
+    instrument = announce_instrument(project_root)
     unknown = [c for c in only_checks if c not in CHECK_NAMES]
     if unknown:
         click.echo(
@@ -981,6 +982,7 @@ def docs_quality(
                         }
                         for f in findings
                     ],
+                    "instrument": instrument.payload(),
                 },
                 ensure_ascii=False,
                 indent=2,
@@ -990,9 +992,11 @@ def docs_quality(
         # A skip always says why (S1's discipline): "no findings" over no
         # documents is not a clean bill of health.
         click.echo(
-            "No planning documents found under "
-            f"{', '.join(planning_document_globs(project_root))} — nothing checked. "
-            "Set `doc_quality.paths` in .beadloom/config.yml to point at yours."
+            instrument.measured(
+                "No planning documents found under "
+                f"{', '.join(planning_document_globs(project_root))} — nothing checked. "
+                "Set `doc_quality.paths` in .beadloom/config.yml to point at yours."
+            )
         )
     else:
         for f in findings:
@@ -1041,7 +1045,7 @@ def docs_quality(
                 f"anything for these to read"
             )
         _echo_per_kind(report.quality)
-        click.echo(f"  {report.documents} document(s) read")
+        click.echo(f"  {instrument.measured(f'{report.documents} document(s) read')}")
 
     if strict and findings:
         sys.exit(1)

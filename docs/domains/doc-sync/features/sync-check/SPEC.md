@@ -200,6 +200,21 @@ it.
 `unverified` does not block, and is never counted as fresh. `beadloom ci` prints
 the sync-check step as **WARN** with the count, rather than `PASS`.
 
+The human output closes on the six verdicts counted, zero included, and names the beadloom
+that counted them (BDL-UX #374):
+
+```
+Sync check: N row(s): a ok, b stale, c missing, d unverified, e exempt, f incomplete; measured by beadloom <version> from <import path>
+```
+
+It is the `--json` `summary` in words; until then
+the output listed rows and printed no verdict line of its own, so it had nowhere to name its
+instrument. `--json` carries the same instrument under `instrument`, `{version, path,
+mismatch}`, in both the stored-baseline and the `--since` mode, and `--report` ends on an
+italic `Doc sync report; measured by …` line. When `.venv/bin/beadloom` beside the project
+root imports another copy than the running one, one `Instrument mismatch: …` line goes to
+stderr first. No exit code moves on either.
+
 ### The staleness fact is computed per FILE, and a sibling gets a different word
 
 `symbols_hash` is the symbol surface of the whole NODE. `file_symbols_hash` is

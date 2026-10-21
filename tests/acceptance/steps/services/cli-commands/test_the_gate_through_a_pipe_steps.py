@@ -194,7 +194,10 @@ def _mode_put_back(world: dict[str, Any]) -> None:
 
 @then("the hook says the Gate blocked this push and names the verdict")
 def _blocked(world: dict[str, Any]) -> None:
-    assert "Beadloom Gate blocked this push: FAIL — gate blocked" in _received(world)
+    # The instrument sits inside the verdict and the executable after it (BDL-UX #374).
+    received = _received(world)
+    assert "Beadloom Gate blocked this push: FAIL — " in received
+    assert "— gate blocked -- run by " in received
 
 
 @then("the hook says a step crashed and that what it checks was not checked")

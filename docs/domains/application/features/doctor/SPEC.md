@@ -211,7 +211,7 @@ beadloom doctor [--project DIR]
 - **Command source**: `src/beadloom/services/commands/index_ops.py` (registered on the shared `main` Click group from `beadloom.services.commands._root`; BDL-059 S4 split from the former monolithic `services/cli.py`).
 - `--project DIR`: Path to the project root (defaults to current directory).
 - The CLI opens the database via `open_db` from `beadloom.infrastructure.db` and passes `project_root` to `run_checks`, enabling the git-root check (check 10) and the agent instructions check (check 11).
-- Output: Formatted list of checks with severity markers (`[ok]`, `[info]`, `[warn]`, `[ERR]`) via `click.echo`.
+- Output: Formatted list of checks with severity markers (`[ok]`, `[info]`, `[warn]`, `[ERR]`) via `click.echo`, then one closing line, `Doctor: <doctor_summary(checks)>; measured by beadloom <version> from <import path>` (BDL-UX #374): the sentence the Gate's `doctor` step prints, naming the beadloom that measured it. When the project's `.venv/bin/beadloom` imports another copy, one `Instrument mismatch: …` line goes to stderr first; the exit code is unchanged by it.
 - Exits with error if the database file is not found at `<project>/.beadloom/beadloom.db`.
 - Exit codes: 0 when no check reads `ERROR`; 1 when one does (since BDL-083 S2e the git root above the project root, `_check_git_root`) or when the database is missing. The rule is the one the Gate's `doctor` step applies to the same rows.
 
@@ -228,6 +228,12 @@ def run_checks(
 ```
 
 Run all validation checks against the database and return the combined list of `Check` results. The connection must point to a populated beadloom database (i.e., after `beadloom reindex` has been run). When `project_root` is provided, the agent instructions freshness check (check 8) is also executed.
+
+```python
+def doctor_summary(checks: list[Check]) -> str
+```
+
+The one-line count over a `run_checks` result: `N check(s) clean`, `N check(s): 0 error(s), W warning(s), I info`, or `E integrity error(s) across N check(s)`. It counts distinct check names, never findings, and never calls a warning clean (BDL-UX #174). Moved here from the Gate in BDL-UX #374, because `beadloom doctor` now ends on the same line and one sentence about one run has one home.
 
 ```python
 def get_actual_version() -> str

@@ -152,6 +152,21 @@ uniformly: `rich` (default in a TTY), `json` (structured), or `github` (default
 when piped — emits `::error` annotations so violations show inline on the PR).
 `--tee FILE` writes a copy of the rendered report to `FILE` as well.
 
+The verdict names the beadloom that measured it (BDL-UX #374), inside the verdict line:
+
+```
+PASS — measured by beadloom <version> from <import path> — gate clean
+```
+
+`--format json` carries the `instrument` object, and `--format github` a
+`::notice::measured by …`. When `.venv/bin/beadloom` beside the project root
+imports another copy than the one running, one `Instrument mismatch: …` line goes to stderr
+before the report, naming both. It moves no exit code. Measured on this repository on
+2026-10-21: a released version installed as a tool sat ahead of `.venv/bin` on PATH and measured
+the branch's tree for an hour, and no verdict said which copy ran. The other verdict commands —
+`lint`, `sync-check`, `doctor`, `scope-check`, `landing-check`, `docs quality`, `config-check`,
+`waves` — end their verdict or population line the same way.
+
 | Step | What it enforces | Skipped when |
 |------|------------------|--------------|
 | `reindex` | rebuild the index from current code/graph | `--no-reindex` |
@@ -179,7 +194,7 @@ cross-service landscape step is opt-in via `--hub`.
 ### The JSON report
 
 `beadloom ci --format json` prints one object. Its top-level keys are `ok`, `steps`,
-`crashed`, `not_run`, `ownership` and `room`:
+`crashed`, `not_run`, `ownership`, `instrument` and `room`:
 
 | Key | Shape |
 |-----|-------|
@@ -189,6 +204,7 @@ cross-service landscape step is opt-in via `--hub`.
 | `not_run` | `{performed, not_performed, ...}`: the verifications the project's pipeline declares that no step performed |
 | `room` | `{current, entered, not_entered, ..., not_derived}`: the room the run was taken in; `not_derived` is `null`, or the reason the census derived no room (BDL-083 S2a) |
 | `ownership` | `{reason, rule, base, claimed, none_owned, claims, findings}`: who owns what the run found |
+| `instrument` | `{version, path, mismatch}`: the beadloom the run was measured by; `mismatch` is `null`, or `{executable, path, reason}` for the beadloom `.venv` beside the project root holds when it imports another copy (BDL-UX #374) |
 
 `room`, `not_run` and `ownership` are qualifications of the verdict, not steps, and none of
 them moves the exit code. Each is derived after the steps. A room census or a coverage report
@@ -214,7 +230,16 @@ uncommitted}`. The MCP `complete_bead` tool returns the same object as `owners`
 `beadloom install-hooks` writes two hooks, and an installed hook keeps the text it was
 written with: re-run the command after upgrading.
 
-- **pre-push** first runs `beadloom landing-check --stdin` over the refs git hands it
+Both hooks run the project's own environment's beadloom, `.venv/bin/beadloom` beside the
+repository, when it exists, and only otherwise the `beadloom` on the `PATH` git runs them with
+(BDL-UX #374). The choice is made each time a hook runs, so an environment created later is used
+without reinstalling. The pre-commit hook opens with `Beadloom pre-commit checks run <path>`, and
+the pre-push hook names the executable beside each verdict: `-- run by <path>`. Through 9.0.0
+both called a bare `beadloom`. Measured on this repository on 2026-10-21, PATH resolved it to a
+released version installed as a tool: `landing-check` answered `No such command`, and the
+pre-commit lint leg read `NOT CHECKED` because that release had no `lint --staged`.
+
+- **pre-push** first runs `landing-check --stdin` over the refs git hands it
   (BDL-083 S2g, BDL-UX #354, RFC D12). The merge slot is tracker state exported into
   `.beads/issues.jsonl`, so the trunk says what the last landed export says. A push whose
   export at the pushed commit still holds the slot for a bead its commits carry (by their
@@ -225,12 +250,13 @@ written with: re-run the command after upgrading.
   closed bead. A landing therefore runs acquire → commit → release → `bd export` → the export
   landed → push. A hold by a bead the push does not carry reads `clean`, and a check that gave
   no verdict or could not judge the push reads `NOT CHECKED` and never blocks.
-- **pre-push** then runs `beadloom ci --format rich --tee <temporary file>` and reads the verdict
+- **pre-push** then runs `ci --format rich --tee <temporary file>` and reads the verdict
   line from the copy, because a report captured and reprinted by the shell was lost on a
   non-blocking pipe (BDL-UX #226). A red verdict blocks the push. A run that leaves no
   verdict line is reported as `the Gate did not run: beadloom ci exited N without a verdict`
-  and blocks the push too, whatever `N` was. Without `beadloom` on the `PATH` git runs the
-  hook with, it exits 1 with a sentence saying the push was not judged (BDL-UX #326). Through
+  and blocks the push too, whatever `N` was. Without a beadloom, in the project's environment
+  or on the `PATH` git runs the hook with, it exits 1 with a sentence saying the push was not
+  judged (BDL-UX #326). Through
   9.0.0 that case exited 0 in silence. `git push --no-verify` skips the hook.
 - **pre-commit** judges the paths the commit stages. Its legs, in order: ruff over the staged
   Python files, run from the outermost directory holding a `pyproject.toml` above them, with

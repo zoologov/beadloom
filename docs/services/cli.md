@@ -400,7 +400,12 @@ Checks:
 
 Each row reads `[ok]`, `[info]`, `[warn]` or `[ERR]`. On this repository the Gate's doctor step
 reads 15 checks; among them `Every indexed path is POSIX.` and `No git root above the project
-root.`
+root.` The output closes on the line the Gate's doctor step prints, naming the beadloom that
+measured it (BDL-UX #374):
+
+```
+Doctor: N check(s): 0 error(s), W warning(s), I info; measured by beadloom <version> from <import path>
+```
 
 **`doctor` exits 1 on any `ERROR` row (BDL-083 S2e, `beadloom-7pd6`).** That was the rule of the
 Gate's doctor step over the same rows, and the command exited 0 on them. No built-in row
@@ -443,6 +448,17 @@ Error: sync-check --since refused — <sentence> Below the git root --since read
 
 9.0.0 exited 0 there with every pair `[ok]`. `sync-check` without
 `--since` is unchanged in that layout.
+
+The human output closes on one population line naming the beadloom that counted it
+(BDL-UX #374):
+
+```
+Sync check: N row(s): a ok, b stale, c missing, d unverified, e exempt, f incomplete; measured by beadloom <version> from <import path>
+```
+
+`--json` carries the same
+instrument as `instrument` (`{version, path, mismatch}`), in the `--since` mode too, and
+`--report` ends on a `Doc sync report; measured by …` line. `--porcelain` rows are unchanged.
 
 - `--porcelain` -- TAB-separated output for scripts. Format: `status\tref_id\tdoc_path\tcode_path\treason`.
 - `--json` -- structured JSON output with summary and pair details. Each pair includes `status`, `ref_id`, `doc_path`, `code_path`, `reason`, `baseline`, and optional `details`.
@@ -655,10 +671,10 @@ hook does not print the report a second time through the shell, because `printf`
 a non-blocking pipe: measured at `12c35cf3` under `dash`, the reader got 65575 bytes, no
 verdict line and no sentence from the hook (BDL-UX #226). Its own sentences are retried while
 the pipe is full, and each is shorter than `PIPE_BUF`, so a retry repeats nothing.
-**Without `beadloom` on the `PATH` git runs the hook with, the push is refused** with three
-sentences on standard error: the Gate did not run, how to put `beadloom` on that `PATH` or
-remove the hook (`beadloom install-hooks --remove --pre-push`), and the `--no-verify`
-override. The hook is installed per clone, so a missing binary is a setup error the person
+**Without a beadloom — no `.venv/bin/beadloom` beside the repository and none on the `PATH` git
+runs the hook with — the push is refused** with three sentences on standard error: the Gate did
+not run, how to create the project's environment, put `beadloom` on that `PATH` or remove the
+hook (`beadloom install-hooks --remove --pre-push`), and the `--no-verify` override. The hook is installed per clone, so a missing binary is a setup error the person
 pushing must see. Before BDL-083 S1a this branch exited `0` in silence (BDL-UX #326), and the
 move to `1` is a change of exit code on an input the earlier release accepted. Since BDL-083 S2g
 the hook first runs [`landing-check --stdin`](#beadloom-landing-check) over the refs git hands
@@ -669,6 +685,21 @@ push, prints `NOT CHECKED` and never blocks. The full Gate lives in pre-push (no
 because pushes are less frequent than commits; the pre-commit hook stays the
 lighter warn/block check. `--no-verify` is the documented (discouraged) escape
 hatch.
+
+**Both hooks run the project's own beadloom (BDL-UX #374).** Each hook chooses, when it runs,
+`.venv/bin/beadloom` beside the repository's top level (or `.venv/Scripts/beadloom.exe`) when it
+is executable, and only otherwise the `beadloom` on the `PATH` git runs it with; every call and
+every presence check goes through that choice. The pre-commit hook opens with
+`Beadloom pre-commit checks run <path>`, and the pre-push hook prints `-- run by <path>` after
+the landing verdict, names it in `Running Beadloom Gate (<path> ci)...`, and closes on
+`Beadloom Gate: <verdict> -- run by <path>`, or on a block
+`Beadloom Gate blocked this push: <verdict> -- run by <path>`.
+Through 9.0.0 both hooks called a bare `beadloom`. Measured on this repository on 2026-10-21,
+PATH resolved it to a released version installed as a tool, ahead of `.venv/bin`: the pre-push
+`landing-check` answered `No such command`, the pre-commit lint leg read `Architecture lint: NOT
+CHECKED` because that release had no `lint --staged`, and its scope leg warned about two paths
+the tree's own scope check did not. A hook installed before this change keeps calling the bare
+`beadloom`, so re-run `install-hooks`.
 
 Both hooks are idempotent — re-running `install-hooks` overwrites cleanly.
 
@@ -3370,6 +3401,8 @@ Composes the existing checkers, in order, into ONE verdict with a single exit co
 12. `federate --fail-on` — the cross-service landscape gate, only when `--hub` export(s) are given (safe-default fail-set `breaking,drift,orphaned_consumer,undeclared_producer`; no-false-gate verdicts rejected).
 
 **The report survives a pipe that will not wait (BDL-083 S1e2, BDL-UX #226).** An agent's shell hands a command a pipe it reads when it gets to it and sets the write end non-blocking, so a write that does not fit fails with `EAGAIN` at once. `ci` used to write its whole report with one `click.echo`, and measured at `12c35cf3` on Darwin arm64, with the reader starting two seconds late, it exited `1` with `BlockingIOError: [Errno 35] write could not complete without blocking` after 83518 of the 229492 bytes the same run writes to a file. The report is now written through `console_streams.write_whole`: the descriptor is set blocking for the write and put back as it was found, and an `EAGAIN` that arrives anyway is retried once the pipe has room, on raw writes that report how many bytes they took, so nothing is dropped and nothing is written twice. Measured after, same room: the reader received every byte the same run writes to a file. `--tee FILE` writes the same report to `FILE` as well, before the terminal; the pre-push hook reads its verdict from that copy.
+
+**The verdict names the beadloom that measured it (BDL-UX #374).** The rich verdict line carries it inside, `PASS — measured by beadloom <version> from <import path> — gate clean` (a crashed-steps clause stays first on a `FAIL`), so the line still ends where the pre-push hook's `GATE_VERDICT_PATTERN` looks and a hook installed before this change still finds it. `--format json` carries an `instrument` object, `{version, path, mismatch}`, and `--format github` a `::notice::measured by …` first. When `.venv/bin/beadloom` beside the project root imports another package directory than the running beadloom, one `Instrument mismatch: …` line goes to stderr before the report, naming the running import path, the executable and what it imports; `mismatch` in the JSON carries the same as `{executable, path, reason}`. The exit code is the one the steps decided: whether a mismatch should block is the owner's decision and was not taken. Measured on this repository on 2026-10-21: a released version installed as a tool ahead of `.venv/bin` on PATH measured the branch's tree and index for an hour, and no verdict said so, because both copies report one version.
 
 **What `--no-reindex` changes about the verdict.** It skips step 1, so every later step describes the INDEX rather than the working tree. With an index older than the tree, the `lint` step reports `PASS` over a live error-severity violation that the same gate catches after a reindex (measured), and the `sync-check` step compares against whatever baseline the index holds. Use it only where something else has just reindexed.
 

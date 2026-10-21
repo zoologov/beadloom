@@ -474,7 +474,7 @@ class TestCiCommand:
         )
         assert result.exit_code == 1
         assert copy.read_text(encoding="utf-8") == result.stdout
-        assert "FAIL \u2014 gate blocked" in result.stdout
+        assert "\u2014 gate blocked" in result.stdout  # the instrument sits between (#374)
 
 
 # ---------------------------------------------------------------------------

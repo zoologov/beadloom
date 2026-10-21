@@ -61,9 +61,10 @@ from typing import TYPE_CHECKING, Any
 
 import click
 
-from beadloom.services.commands._root import main
+from beadloom.services.commands._root import announce_instrument, main
 
 if TYPE_CHECKING:
+    from beadloom.application.instrument import Instrument
     from beadloom.application.landing_slot import SlotHold
     from beadloom.application.waves import (
         BeadRecord,
@@ -601,8 +602,12 @@ def _plan_as_dict(plan: WavePlan) -> dict[str, Any]:
     }
 
 
-def _render(plan: WavePlan) -> None:
-    """Print the decided shape, its reasons, and what it did not decide."""
+def _render(plan: WavePlan, instrument: Instrument) -> None:
+    """Print the decided shape, its reasons, and what it did not decide.
+
+    The first line is the plan's verdict and names the beadloom that decided it
+    (BDL-UX #374).
+    """
     from beadloom.application.waves import (
         population_lines,
         room_for,
@@ -611,9 +616,11 @@ def _render(plan: WavePlan) -> None:
     )
 
     click.echo(
-        f"{len(plan.waves)} wave(s) for {len(plan.scopes)} bead(s), "
-        f"{len(plan.conflicts)} serialisation(s), {running_summary(plan.running)}, "
-        f"{len(plan.findings)} finding(s)."
+        instrument.measured(
+            f"{len(plan.waves)} wave(s) for {len(plan.scopes)} bead(s), "
+            f"{len(plan.conflicts)} serialisation(s), {running_summary(plan.running)}, "
+            f"{len(plan.findings)} finding(s)."
+        )
     )
     click.echo("")
     for wave in plan.waves:
@@ -752,6 +759,7 @@ def waves(
     from beadloom.services.bd_seam import BdUnavailableError
 
     project_root = project or Path.cwd()
+    instrument = announce_instrument(project_root)
     db_path = project_root / ".beadloom" / "beadloom.db"
     if not db_path.exists():
         click.echo("Error: database not found. Run `beadloom reindex` first.", err=True)
@@ -792,7 +800,8 @@ def waves(
         conn.close()
 
     if output_json:
-        click.echo(json.dumps(_plan_as_dict(plan), indent=2))
+        payload = {**_plan_as_dict(plan), "instrument": instrument.payload()}
+        click.echo(json.dumps(payload, indent=2))
     else:
-        _render(plan)
+        _render(plan, instrument)
     sys.exit(_EXIT_FINDINGS if plan.findings else _EXIT_CLEAN)

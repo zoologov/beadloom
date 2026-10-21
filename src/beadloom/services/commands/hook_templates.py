@@ -80,6 +80,47 @@ outside=$(git status --porcelain | awk 'substr($0, 2, 1) != " "' | wc -l | tr -d
 """
 )
 
+#: The beadloom every hook runs, chosen when the hook runs (BDL-UX #374, ``beadloom-ub74``).
+#:
+#: Through 9.0.0 the hooks called a bare ``beadloom`` and so let PATH choose the copy.
+#: Measured on this repository on 2026-10-21: a released 9.0.0 installed as a tool sat
+#: ahead of the project's environment on PATH, and both hooks judged the branch with it --
+#: ``landing-check`` answered ``No such command``, ``lint --staged``, which that release
+#: does not have, read NOT CHECKED, and the scope check warned about two paths the tree's
+#: own scope check did not. Every call and every presence check below goes through
+#: ``$beadloom_bin``, and the executable it resolved to is ``$beadloom_ran``, which the
+#: hooks name beside their verdicts.
+HOOK_BEADLOOM = r"""
+# --- The beadloom this hook runs ---
+# The project's own environment's, `.venv/bin/beadloom` beside the repository, when it
+# holds one, and only otherwise the beadloom on the PATH git runs this hook with. A bare
+# `beadloom` lets PATH choose the copy, and a copy installed as a tool ahead of the
+# project's environment then judges the tree with code that is not the tree's
+# (BDL-UX #374). Chosen when the hook runs, not when it was installed, so an environment
+# created later is used without re-running `beadloom install-hooks`.
+beadloom_top=$(git rev-parse --show-toplevel 2>/dev/null) || beadloom_top=.
+beadloom_bin=beadloom
+for beadloom_own in \
+  "$beadloom_top/.venv/bin/beadloom" "$beadloom_top/.venv/Scripts/beadloom.exe"; do
+  if [ -x "$beadloom_own" ]; then
+    beadloom_bin=$beadloom_own
+    break
+  fi
+done
+# The executable this hook names beside its verdicts: the path the choice resolved to.
+beadloom_ran=$(command -v "$beadloom_bin" 2>/dev/null) || beadloom_ran=""
+"""
+
+#: The pre-commit hook's statement of which beadloom judged the commit.
+_HOOK_PRE_COMMIT_INSTRUMENT = r"""
+if [ -n "$beadloom_ran" ]; then
+  echo "Beadloom pre-commit checks run $beadloom_ran"
+else
+  echo "Beadloom pre-commit checks: no beadloom here -- no .venv/bin/beadloom beside" \
+    "the repository and none on the PATH; the checks that need it say NOT CHECKED"
+fi
+"""
+
 #: The coherence block, and the decision it no longer takes for the committer.
 #:
 #: `active-sync --stage` used to ADD paths to a commit already in flight, and the
@@ -110,8 +151,8 @@ _HOOK_COHERENCE = """\
 # refreshes the tracked issues.jsonl, then re-stages ONLY those of them this
 # commit already stages. A correction to a path you did not stage is named here
 # and left in the working tree for you to decide about.
-if command -v bd >/dev/null 2>&1 && command -v beadloom >/dev/null 2>&1; then
-  withheld=$(beadloom active-sync --stage 2>/dev/null | grep '^  withheld: ')
+if command -v bd >/dev/null 2>&1 && command -v "$beadloom_bin" >/dev/null 2>&1; then
+  withheld=$("$beadloom_bin" active-sync --stage 2>/dev/null | grep '^  withheld: ')
   if [ -n "$withheld" ]; then
     echo "beadloom active-sync corrected path(s) this commit does not stage."
     echo "They were NOT added to it:"
@@ -157,7 +198,7 @@ _HOOK_DECLARED_AXES = r"""
 # BLOCKED would meet a repository that cannot satisfy it and be answered with
 # `--no-verify`, which is the failure BDL-UX #118 itself was. The branch-scoped
 # run in `beadloom ci` reports the same comparison where a reviewer reads it.
-axes_report=$(beadloom scope-check --porcelain 2>/dev/null)
+axes_report=$("$beadloom_bin" scope-check --porcelain 2>/dev/null)
 axes_verdict=$(echo "$axes_report" | sed -n 's/^# //p')
 axes_outside=$(echo "$axes_report" | grep -v '^# ')
 if [ -n "$axes_outside" ]; then
@@ -166,8 +207,8 @@ if [ -n "$axes_outside" ]; then
   echo ""
   echo "Run: beadloom scope-check   (for the axis each path fell outside)"
 fi
-# An empty verdict means the command produced none -- beadloom absent from PATH,
-# or a failure that swallowed its own answer. That is a comparison that could not
+# An empty verdict means the command produced none -- no beadloom here, or a
+# failure that swallowed its own answer. That is a comparison that could not
 # be made, and it prints a different word from one that passed.
 if [ -z "$axes_verdict" ]; then
   axes_verdict="Declared axes: NOT CHECKED -- beadloom scope-check returned no verdict here"
@@ -228,10 +269,10 @@ _HOOK_TYPE_CHECK_BODY = r"""
 # `scope-check --porcelain` uses, so this splits verdict from payload on a shape
 # rather than on an agreement between two spellings.
 if [ -n "$staged_py" ]; then
-  if ! command -v uv >/dev/null 2>&1 || ! command -v beadloom >/dev/null 2>&1; then
-    echo "Typed surface: NOT CHECKED -- uv or beadloom is not on PATH here"
+  if ! command -v uv >/dev/null 2>&1 || ! command -v "$beadloom_bin" >/dev/null 2>&1; then
+    echo "Typed surface: NOT CHECKED -- uv or beadloom is not available here"
   else
-    typed_report=$(echo "$staged_py" | beadloom typed-surface --filter 2>/dev/null)
+    typed_report=$(echo "$staged_py" | "$beadloom_bin" typed-surface --filter 2>/dev/null)
     typed_verdict=$(echo "$typed_report" | sed -n 's/^# //p')
     typed_staged=$(echo "$typed_report" | grep -v '^# ')
     # An empty verdict means the command produced none. That is a comparison
@@ -400,10 +441,10 @@ _HOOK_LINT_BODY = r"""
 # first. The verdict is the line `lint --staged` leads with; no such line is a lint that
 # did not run -- a missing index, a configuration error, a crash -- and is NOT CHECKED,
 # which never blocks.
-if ! command -v beadloom >/dev/null 2>&1; then
-  echo "Architecture lint: NOT CHECKED -- beadloom is not on PATH here"
+if ! command -v "$beadloom_bin" >/dev/null 2>&1; then
+  echo "Architecture lint: NOT CHECKED -- no beadloom here (no .venv/bin/beadloom, none on PATH)"
 else
-  lint_out=$(beadloom lint --staged --strict --format rich 2>&1)
+  lint_out=$("$beadloom_bin" lint --staged --strict --format rich 2>&1)
   lint_rc=$?
   lint_verdict=$(printf '%s\n' "$lint_out" | grep '^__LEAD__')
   if [ -z "$lint_verdict" ]; then
@@ -423,11 +464,13 @@ fi
 HOOK_TEMPLATE_WARN = """\
 #!/bin/sh
 # pre-commit hook managed by beadloom
-""" + HOOK_COMMIT_SCOPE + _hook_ruff_check(blocking=False) + hook_type_check(
+""" + HOOK_COMMIT_SCOPE + HOOK_BEADLOOM + _HOOK_PRE_COMMIT_INSTRUMENT + _hook_ruff_check(
+    blocking=False
+) + hook_type_check(
     blocking=False
 ) + _hook_architecture_lint(blocking=False) + """
 # --- Doc sync check, over the pairs this commit stages ---
-stale=$(beadloom sync-check --staged --porcelain 2>/dev/null)
+stale=$("$beadloom_bin" sync-check --staged --porcelain 2>/dev/null)
 exit_code=$?
 
 if [ $exit_code -eq 2 ]; then
@@ -452,11 +495,13 @@ HOOK_TEMPLATE_BLOCK = """\
 #!/bin/sh
 # pre-commit hook managed by beadloom
 failed=0
-""" + HOOK_COMMIT_SCOPE + _hook_ruff_check(blocking=True) + hook_type_check(
+""" + HOOK_COMMIT_SCOPE + HOOK_BEADLOOM + _HOOK_PRE_COMMIT_INSTRUMENT + _hook_ruff_check(
+    blocking=True
+) + hook_type_check(
     blocking=True
 ) + _hook_architecture_lint(blocking=True) + """
 # --- Doc sync check, over the pairs this commit stages ---
-stale=$(beadloom sync-check --staged --porcelain 2>/dev/null)
+stale=$("$beadloom_bin" sync-check --staged --porcelain 2>/dev/null)
 exit_code=$?
 
 if [ $exit_code -eq 2 ]; then
@@ -492,16 +537,18 @@ GATE_VERDICT_PATTERN = "^(PASS|FAIL) .*gate (clean|blocked)$"
 #: pre-commit hook judges the commit; the whole tree is judged here, once per push.
 HOOK_TEMPLATE_PRE_PUSH = r"""#!/bin/sh
 # pre-push hook managed by beadloom -- the blocking Beadloom Gate.
-
-# Without `beadloom` on the PATH git runs this hook with, the Gate cannot run, and a
-# push nobody judged is refused rather than let through (BDL-UX #326, BDL-083 ruling 3).
-# The hook is installed per clone by `beadloom install-hooks`, so a missing binary is a
-# setup error the person pushing must see. Through 9.0.0 this branch passed in silence.
-if ! command -v beadloom >/dev/null 2>&1; then
-  echo "Beadloom Gate did not run: 'beadloom' is not on the PATH this hook runs with," \
-    "so this push was not judged and is refused." >&2
-  echo "Put beadloom on that PATH (activate the project's environment, or install it" \
-    "as a tool), or remove the hook: beadloom install-hooks --remove --pre-push" >&2
+__BEADLOOM__
+# Without a beadloom -- neither the project's own environment's nor one on the PATH git
+# runs this hook with -- the Gate cannot run, and a push nobody judged is refused rather
+# than let through (BDL-UX #326, BDL-083 ruling 3). The hook is installed per clone by
+# `beadloom install-hooks`, so a missing binary is a setup error the person pushing must
+# see. Through 9.0.0 this branch passed in silence.
+if ! command -v "$beadloom_bin" >/dev/null 2>&1; then
+  echo "Beadloom Gate did not run: 'beadloom' is not on the PATH this hook runs with" \
+    "and there is no .venv/bin/beadloom beside the repository, so this push was not" \
+    "judged and is refused." >&2
+  echo "Create the project's environment (uv sync), or put beadloom on that PATH," \
+    "or remove the hook: beadloom install-hooks --remove --pre-push" >&2
   echo "To push without the Gate (discouraged): git push --no-verify" >&2
   exit 1
 fi
@@ -539,7 +586,7 @@ say() {
 # clone imports a hold by a closed bead and its `acquire` is refused. It runs before the
 # Gate and is cheap. A run with no verdict line, or one that could not judge the push, is
 # NOT CHECKED, which never blocks: this check refuses one thing and only that.
-landing_out=$(beadloom landing-check --stdin 2>&1)
+landing_out=$("$beadloom_bin" landing-check --stdin 2>&1)
 landing_rc=$?
 landing_verdict=$(printf '%s\n' "$landing_out" | grep '^__LANDING_LEAD__' | head -n 1)
 if [ -z "$landing_verdict" ]; then
@@ -554,7 +601,7 @@ case "$landing_rc:$landing_verdict" in
     exit 1
     ;;
   *)
-    say "$landing_verdict"
+    say "$landing_verdict -- run by $beadloom_ran"
     ;;
 esac
 
@@ -564,20 +611,20 @@ gate_copy=$(mktemp "${TMPDIR:-/tmp}/beadloom-gate.XXXXXX") || {
   exit 1
 }
 trap 'rm -f "$gate_copy"' EXIT
-say "Running Beadloom Gate (beadloom ci)..."
-beadloom ci --format rich --tee "$gate_copy"
+say "Running Beadloom Gate ($beadloom_ran ci)..."
+"$beadloom_bin" ci --format rich --tee "$gate_copy"
 gate_rc=$?
 gate_verdict=$(grep -E '__VERDICT__' "$gate_copy" | tail -n 1)
 if [ -z "$gate_verdict" ]; then
   gate_verdict="NOT CHECKED -- the Gate did not run: beadloom ci exited $gate_rc without a verdict"
   say ""
-  say "Beadloom Gate: $gate_verdict; its own words are above."
+  say "Beadloom Gate: $gate_verdict; its own words are above -- run by $beadloom_ran"
   say "To push without the Gate (discouraged): git push --no-verify"
   exit 1
 fi
 if [ $gate_rc -ne 0 ]; then
   say ""
-  say "Beadloom Gate blocked this push: $gate_verdict"
+  say "Beadloom Gate blocked this push: $gate_verdict -- run by $beadloom_ran"
   case "$gate_verdict" in
     *"step(s) crashed"*)
       say "A step that crashed checked nothing: what it checks was not checked in this" \
@@ -591,7 +638,11 @@ if [ $gate_rc -ne 0 ]; then
   say "To override (discouraged): git push --no-verify"
   exit 1
 fi
-""".replace("__VERDICT__", GATE_VERDICT_PATTERN).replace("__LANDING_LEAD__", LANDING_VERDICT_LEAD)
+# The verdict, and the executable that reached it (BDL-UX #374).
+say "Beadloom Gate: $gate_verdict -- run by $beadloom_ran"
+""".replace("__VERDICT__", GATE_VERDICT_PATTERN).replace(
+    "__LANDING_LEAD__", LANDING_VERDICT_LEAD
+).replace("__BEADLOOM__", HOOK_BEADLOOM)
 
 
 def pre_commit_hook_body(*, blocking: bool) -> str:

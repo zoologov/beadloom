@@ -187,7 +187,9 @@ class TestSyncCheckSinceCli:
         )
         assert result.exit_code == 2, result.output
         data = json.loads(result.stdout)
-        assert set(data.keys()) == {"summary", "pairs"}
+        # The ref-relative view keeps its shape; the instrument that measured it is the
+        # one key every verdict's JSON carries (BDL-UX #374).
+        assert set(data.keys()) == {"summary", "pairs", "instrument"}
         assert set(data["summary"].keys()) == {"total", "ok", "stale"}
         assert data["summary"]["stale"] == 1
         pair = data["pairs"][0]

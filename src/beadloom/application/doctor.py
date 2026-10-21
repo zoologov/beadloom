@@ -788,6 +788,29 @@ def _declared_stack(project_root: Path) -> tuple[str, ...]:
         return ()
 
 
+def doctor_summary(checks: list[Check]) -> str:
+    """Count the CHECKS, and never call a warning clean.
+
+    ``run_checks`` returns one entry per FINDING, so ``len(checks)`` counted
+    problems, not checks: deleting a declared doc added a ``nodes_without_docs``
+    warning and the gate reported ``21 check(s) clean`` where it had reported 20
+    — the count rose while the tree shrank (BDL-UX #174). The distinct check
+    names are the number of checks; the severities say what they found.
+
+    Moved here from the gate in BDL-UX #374 (``beadloom-ub74``), because ``beadloom
+    doctor`` now ends on the same line and one sentence about one run has one home.
+    """
+    ran = len({c.name for c in checks})
+    errors = sum(1 for c in checks if c.severity is Severity.ERROR)
+    if errors:
+        return f"{errors} integrity error(s) across {ran} check(s)"
+    warnings = sum(1 for c in checks if c.severity is Severity.WARNING)
+    infos = sum(1 for c in checks if c.severity is Severity.INFO)
+    if not warnings and not infos:
+        return f"{ran} check(s) clean"
+    return f"{ran} check(s): 0 error(s), {warnings} warning(s), {infos} info"
+
+
 def run_checks(
     conn: sqlite3.Connection,
     *,

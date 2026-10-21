@@ -38,7 +38,7 @@ is what holds that line.
 
 | Module | Commands |
 |---|---|
-| `_root.py` | the shared `main` group and the two missing-parser helpers — no command of its own. `_warn_missing_parsers` prints `⚠ No parser available for <extensions> files.`; `_echo_unread_code` (BDL-082 S2a) prints the unread-code line described under `reindex` below and returns whether it printed one; both name `_INSTALL_LANGUAGES`, the install command, runnable as printed. The summary `beadloom --help` prints is `help=_HELP`, derived from the package docstring rather than written as the group's own docstring: it was a third hand-written copy of the product description and shipped the 1.x sentence through both 3.0 patch releases (BDL-UX #211) |
+| `_root.py` | the shared `main` group, the two missing-parser helpers and `announce_instrument` — no command of its own. `announce_instrument(project_root)` (BDL-UX #374) measures the beadloom the run is taken with, prints the `Instrument mismatch: …` line on stderr when the project's `.venv/bin/beadloom` imports another copy, and returns the `Instrument` the command names in its verdict line. `_warn_missing_parsers` prints `⚠ No parser available for <extensions> files.`; `_echo_unread_code` (BDL-082 S2a) prints the unread-code line described under `reindex` below and returns whether it printed one; both name `_INSTALL_LANGUAGES`, the install command, runnable as printed. The summary `beadloom --help` prints is `help=_HELP`, derived from the package docstring rather than written as the group's own docstring: it was a third hand-written copy of the product description and shipped the 1.x sentence through both 3.0 patch releases (BDL-UX #211) |
 | `query.py` | `ctx`, `graph`, `why`, `search`, `prime` |
 | `index_ops.py` | `reindex`, `doctor`, `diff`, `link` |
 | `status.py` | `status` |
@@ -327,11 +327,12 @@ hook body is reachable as `pre_commit_hook_body(blocking=...)` so a test asserts
 the text that is actually installed rather than over a copy of it (BDL-UX #207).
 
 Since BDL-083 S1a no leg of the composed hooks passes without running (BDL-UX #326, #327).
-The pre-push hook without `beadloom` on the PATH git runs it with prints three sentences on
-standard error — the Gate did not run and the push is refused, how to put `beadloom` on that
-PATH or remove the hook, and `git push --no-verify` — and exits `1`; it exited `0` in silence
-before, and the move is one of BDL-083's three MAJOR ones. With `beadloom` present it runs
-`beadloom ci --format rich --tee <temporary file>`, because the rich format is the one that
+The pre-push hook without a beadloom — no `.venv/bin/beadloom` beside the repository and none
+on the PATH git runs it with — prints three sentences on standard error — the Gate did not run
+and the push is refused, how to create the project's environment, put `beadloom` on that PATH or
+remove the hook, and `git push --no-verify` — and exits `1`; it exited `0` in silence before,
+and the move is one of BDL-083's three MAJOR ones. With a beadloom present it runs
+`"$beadloom_bin" ci --format rich --tee <temporary file>`, because the rich format is the one that
 prints a verdict line whatever git's standard output is. The verdict is found in the copy by
 `GATE_VERDICT_PATTERN`, which a test holds against `_format_gate_rich`; an exit code with no
 verdict line is reported as "the Gate did not run" and refused whatever the code was, never as
@@ -349,7 +350,7 @@ crashed checked nothing" rather than "the findings above name their fixes", by t
 `step(s) crashed` clause a test holds against `crashed_clause`.
 
 Since BDL-083 S2g (`beadloom-89gm`, BDL-UX #354, RFC D12) the pre-push hook runs
-`beadloom landing-check --stdin` before the Gate, with git's own input: one line per pushed ref.
+`"$beadloom_bin" landing-check --stdin` before the Gate, with git's own input: one line per pushed ref.
 `landing_check.py` reads those lines with `application.landing_slot.pushed_refs` and prints the
 verdict `check_push` returns, led by `Landing lock: ` (`LANDING_VERDICT_LEAD` in the template):
 exit `1` and `REFUSED` when the export at the pushed commit still holds the merge slot for a
@@ -369,7 +370,7 @@ with each step's exception. `--format json` adds `error` to every step and a top
 `crashed` list, and `--format github` adds one `::notice::` with the clause.
 
 The pre-commit hook gained an architecture-lint leg, `_hook_architecture_lint`, that runs
-`beadloom lint --staged --strict --format rich` and finds its verdict by
+`"$beadloom_bin" lint --staged --strict --format rich` and finds its verdict by
 `graph.lint_scope.COMMIT_SCOPE_LEAD`. An error on a node the commit touches warns in the warn
 mode and blocks in the blocking one; no verdict line is `NOT CHECKED` and never blocks.
 Measured on this repository: 1.2 s with a warm index, 4.5 s when the incremental reindex
@@ -382,6 +383,40 @@ file, so `uv` finds the environment of the project that holds the file, and ruff
 nearest configuration above each file by itself. Outermost rather than nearest, because this
 repository holds whole projects as test data under `tests/fixtures/`, where `uv run` would
 build an environment inside the fixture.
+
+Since BDL-UX #374 (`beadloom-ub74`) both hooks run the project's own environment's beadloom.
+`HOOK_BEADLOOM`, the block each template opens with after the scope marker, sets
+`beadloom_bin` to `.venv/bin/beadloom` (or `.venv/Scripts/beadloom.exe`) beside
+`git rev-parse --show-toplevel` when it is executable, and to the bare `beadloom` otherwise, so
+PATH chooses only when the project holds no environment; `beadloom_ran` is the path the choice
+resolved to, by `command -v`. Every call and every presence check goes through
+`"$beadloom_bin"`, and `tests/unit/services/commands/test_the_hooks_call_no_bare_beadloom.py`
+fails on a line that runs `beadloom` by name. The choice is made when the hook runs, so an
+environment created after `install-hooks` is used without re-running it. Measured on this
+repository on 2026-10-21 before the change: both installed hooks called a bare `beadloom`, PATH
+resolved it to the released version installed as a tool, the pre-push `landing-check` answered
+`No such command`, the pre-commit lint leg read `Architecture lint: NOT CHECKED` because that
+release has no `lint --staged`, and its scope leg warned about two paths the tree's own scope
+check did not. The pre-commit hook opens with `Beadloom pre-commit checks run <path>`; the
+pre-push hook names the path in `Running Beadloom Gate (<path> ci)...`, after the landing verdict
+(`-- run by <path>`) and in its own verdict line, `Beadloom Gate: <verdict> -- run by <path>` on
+a pass and `Beadloom Gate blocked this push: <verdict> -- run by <path>` on a block.
+
+Every command that prints a verdict or a population line names the beadloom that produced it in
+that line, through `Instrument.measured`: `; measured by beadloom <version> from <import path>`.
+`ci` puts it inside its verdict line (`PASS — measured by … — gate clean`) so the line still
+ends where `GATE_VERDICT_PATTERN` looks; `lint` in its rich summary line, in its commit-scope
+sentence and in the clean `0 violations` sentence; `sync-check` in a closing population line,
+`Sync check: N row(s): a ok, b stale, c missing, d unverified, e exempt, f incomplete`, which the
+human output did not have, and in the `--report` footer; `doctor` in a closing
+`Doctor: <doctor_summary>` line, the sentence the Gate's doctor step prints; `scope-check` in
+its verdict, plain and `# `-marked porcelain alike, which the pre-commit hook prints;
+`landing-check` in its first line; `docs quality` in its `N document(s) read` line and in the
+no-documents sentence; `config-check` in both its verdicts; `waves` in its first line. Each
+`--json` (`ci`, `sync-check`, `lint`, `scope-check`, `docs quality`, `waves`) carries an
+`instrument` object, `{version, path, mismatch}`. Porcelain and github records other than those
+verdict lines are left as they were, because their consumers parse fixed fields. No exit code
+moves on any of it.
 
 `lint --staged`, in `federation.py`, composes git's staged paths (`doc_sync.git_baseline`)
 with the index's ownership rule (`infrastructure.repository.get_owning_ref_id`) and hands

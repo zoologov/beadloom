@@ -477,4 +477,6 @@ class TestTheCleanLineTheCommandPrints:
     ) -> None:
         output = self._run_cli(unlayered_project, "porcelain").strip()
 
-        assert output == "0 violations, 1 rules evaluated"
+        # The line it had, naming the beadloom that printed it since BDL-UX #374.
+        assert output.startswith("0 violations, 1 rules evaluated; measured by beadloom ")
+        assert "\n" not in output
