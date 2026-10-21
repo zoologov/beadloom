@@ -139,6 +139,11 @@ class _SyncPairSnapshot:
     #: the hash so a verdict after a rebuild can still name the symbols that moved and
     #: a recorded empty surface stays recorded (BDL-UX #346).
     file_symbols: str = ""
+    #: THIS pair's node-level ``symbols_hash``. The pairs of one node can hold two
+    #: values, because an attestation carries the node's current hash only to the
+    #: pairs it may (BDL-UX #372); a rebuild that gave every pair one of them would
+    #: clear a move nobody read, or invent one.
+    symbols_hash: str = ""
 
 
 def _is_missing_table_error(exc: sqlite3.OperationalError) -> bool:

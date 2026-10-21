@@ -1282,15 +1282,27 @@ def _grounded_pairs(
     }
 
 
-def _report_attestation(ref_id: str, attestation: Attestation) -> None:
+def _report_attestation(
+    ref_id: str, attestation: Attestation, *, documents: Collection[str] = ()
+) -> None:
     """Say what was claimed, pair by pair, and in the same breath what was not.
 
     Each attested pair is named on a line of its own under the count: ``attested 3
     pair(s)`` naming none hid that a spec file beside the code was one of the three
-    (BDL-UX #349). The unclaimed pairs stay a count, as they were.
+    (BDL-UX #349). Each document a pair was attested of, and each of *documents* (the
+    ones the run named), then gets its population: how many of its pairs were attested
+    and how many left as they were, zero included, because a narrowed attestation that
+    printed one pair and turned the document's others ok had nothing in its output to
+    show it (BDL-UX #372). The ref's unclaimed pairs stay a count, printed whatever it is.
     """
     claimed = len(attestation.attested)
     carried = len(attestation.carried)
+    if claimed == 0 and documents:
+        click.echo(
+            f"Nothing attested for {ref_id}: no pair it owns is both on --pair and on --code."
+        )
+        _report_documents(attestation, documents)
+        return
     if claimed == 0:
         click.echo(
             f"Nothing to attest for {ref_id}: no pair of its {carried} pair(s) is "
@@ -1302,12 +1314,40 @@ def _report_attestation(ref_id: str, attestation: Attestation) -> None:
     click.echo(f"Re-baselined {ref_id}: attested {claimed} pair(s).")
     for doc_path, code_path in attestation.attested:
         click.echo(f"  attested: {_pair_label({'doc_path': doc_path, 'code_path': code_path})}")
+    _report_documents(attestation, documents)
     if carried:
         click.echo(
             f"  Left unclaimed: {carried} pair(s) nobody read — their baseline "
             f"stands. Use `--pair <doc_path>` per document, or `--all-pairs` to "
             f"attest every pair of the ref."
         )
+    else:
+        click.echo("  Left unclaimed: 0 pair(s): every pair of the ref was attested.")
+
+
+def _report_documents(attestation: Attestation, named: Collection[str]) -> None:
+    """One line per document the run attested a pair of or named: its population.
+
+    The three counts add up to the document's pairs in the ref. A pair given only the
+    node's current symbol surface is counted apart from one left as it was, because
+    that fact clears its ``sibling_symbols_changed`` verdict; it is printed only when
+    there is one, since the other two counts already close the sum without it.
+    """
+    attested = set(attestation.attested)
+    refreshed = set(attestation.refreshed)
+    pairs = [*attestation.attested, *attestation.carried]
+    documents = sorted({doc for doc, _ in attestation.attested} | set(named))
+    for document in documents:
+        own = [pair for pair in pairs if pair[0] == document]
+        claimed = sum(1 for pair in own if pair in attested)
+        given = sum(1 for pair in own if pair in refreshed)
+        line = (
+            f"  {document}: {claimed} of its {len(own)} pair(s) attested, "
+            f"{len(own) - claimed - given} left as they were"
+        )
+        if given:
+            line += f", {given} given only the node's current symbol surface"
+        click.echo(line)
 
 
 def _mark_synced_noninteractive(
@@ -1374,7 +1414,7 @@ def _mark_synced_noninteractive(
     if not attestation.attested and not attestation.carried:
         click.echo(f"No sync pairs found for {ref_id}; nothing to re-baseline.")
         return
-    _report_attestation(ref_id, attestation)
+    _report_attestation(ref_id, attestation, documents=pair_docs)
     if attestation.attested:
         _report_left_stale(
             conn, project_root, ref_id=ref_id, attested=set(attestation.attested)
@@ -1429,7 +1469,10 @@ def _why_left(row: dict[str, Any], attested: Collection[tuple[str, str]]) -> str
     if not attestation_clears(reason):
         return content_remedy(row)
     if (row["doc_path"], row["code_path"]) not in attested:
-        return f"not claimed by this run; attest it with `--pair {row['doc_path']}`"
+        return (
+            f"not claimed by this run; attest it with "
+            f"`--pair {row['doc_path']} --code {row['code_path']}`"
+        )
     return f"attested by this run, and the re-check still found {reason}"
 
 

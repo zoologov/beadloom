@@ -1157,9 +1157,13 @@ class Attestation:
     #: ``(doc_path, code_path)`` pairs recorded as read: ``baseline_source``
     #: becomes ``attested`` and ``synced_at`` moves.
     attested: tuple[tuple[str, str], ...]
-    #: Pairs whose node-level ``symbols_hash`` was carried forward and about
-    #: which nothing was claimed.
+    #: Pairs about which nothing was claimed: their baseline stands.
     carried: tuple[tuple[str, str], ...]
+    #: The part of :attr:`carried` that was given the node's current ``symbols_hash``
+    #: and nothing else, which clears a ``sibling_symbols_changed`` verdict whose mover
+    #: has been read. Empty whenever a pair left unclaimed has a symbol move of its own
+    #: that nobody read (BDL-UX #372).
+    refreshed: tuple[tuple[str, str], ...] = ()
 
 
 def pairs_of_ref(conn: sqlite3.Connection, ref_id: str) -> list[tuple[str, str]]:
@@ -1185,12 +1189,18 @@ def attest_ref(
 
     **A fact and a claim were one UPDATE, and this splits them.** The node-level
     ``symbols_hash`` is a fact about the index — what the node's symbol surface
-    was when this ran — and it is carried forward for EVERY pair the ref owns,
-    so the ``unverified``/``sibling_symbols_changed`` verdict bead ``.78``
+    was when this ran — and it is carried forward to the pairs the run does not
+    claim, so the ``unverified``/``sibling_symbols_changed`` verdict bead ``.78``
     created clears once the file that caused it has been re-baselined. Leaving
     it behind would leave a verdict that names no mover (its cause is now
     re-baselined) standing on every later run, and a signal that cannot be
     cleared by reading is a signal people clear with ``--all-pairs``.
+
+    **The fact is carried only when it can hide no move nobody read.** The check
+    judges symbol drift only where a pair's node hash differs from the node's, so
+    carrying it to a pair whose OWN file moved turned that pair ok without anybody
+    having read it: one narrowed attestation cleared the document's other pairs
+    (BDL-UX #372). See :func:`_carry_the_node_surface`.
 
     The attestation is a claim about a DOCUMENT somebody read: ``doc_hash_at_sync``,
     ``code_hash_at_sync``, ``file_symbols_hash``, ``file_symbols``, ``synced_at`` and
@@ -1214,11 +1224,6 @@ def attest_ref(
 
     for doc_path, code_path in pairs:
         if (doc_path, code_path) not in claimed:
-            conn.execute(
-                "UPDATE sync_state SET symbols_hash = ? "
-                "WHERE doc_path = ? AND code_path = ?",
-                (symbols_hash, doc_path, code_path),
-            )
             continue
         doc_hash = _file_hash(project_root / docs_dir / doc_path)
         code_hash = _file_hash(project_root / code_path)
@@ -1245,11 +1250,56 @@ def attest_ref(
             ),
         )
 
+    carried = tuple(p for p in pairs if p not in claimed)
+    refreshed = _carry_the_node_surface(conn, ref_id, carried, symbols_hash)
     conn.commit()
     return Attestation(
         attested=tuple(p for p in pairs if p in claimed),
-        carried=tuple(p for p in pairs if p not in claimed),
+        carried=carried,
+        refreshed=refreshed,
     )
+
+
+def _carry_the_node_surface(
+    conn: sqlite3.Connection,
+    ref_id: str,
+    unclaimed: tuple[tuple[str, str], ...],
+    symbols_hash: str,
+) -> tuple[tuple[str, str], ...]:
+    """Give the *unclaimed* pairs the node's current *symbols_hash*, or none of them.
+
+    Only a pair whose stored node hash is behind the node's can be moved by the carry.
+    If any such pair has a symbol move of its own — its recorded file surface differs
+    from the tree's, or no file surface was recorded to tell — the move is one nobody
+    read, and the carry is withheld from every pair: that pair keeps reading
+    ``symbols_changed``, and its siblings keep naming it in ``sibling_symbols_changed``
+    until somebody attests it. Returns the pairs the carry moved.
+    """
+    behind = [
+        (row, (str(row["doc_path"]), str(row["code_path"])))
+        for row in conn.execute(
+            "SELECT doc_path, code_path, symbols_hash, file_symbols_hash, file_symbols "
+            "FROM sync_state WHERE ref_id = ?",
+            (ref_id,),
+        )
+        if (str(row["doc_path"]), str(row["code_path"])) in set(unclaimed)
+        and str(row["symbols_hash"] or "") != symbols_hash
+    ]
+    for row, (_, code_path) in behind:
+        moved_here, _ = _own_file_move(
+            conn,
+            ref_id,
+            code_path,
+            str(row["file_symbols_hash"] or ""),
+            str(row["file_symbols"] or ""),
+        )
+        if moved_here is None or moved_here:
+            return ()
+    conn.executemany(
+        "UPDATE sync_state SET symbols_hash = ? WHERE doc_path = ? AND code_path = ?",
+        [(symbols_hash, doc_path, code_path) for _, (doc_path, code_path) in behind],
+    )
+    return tuple(sorted(pair for _, pair in behind))
 
 
 def mark_synced_by_ref(

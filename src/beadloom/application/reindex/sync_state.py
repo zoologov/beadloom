@@ -64,6 +64,7 @@ def _snapshot_sync_baselines(
             if "file_symbols_hash" in columns
             else "",
             file_symbols=(row["file_symbols"] or "") if "file_symbols" in columns else "",
+            symbols_hash=sym_hash,
         )
     return symbols, pairs
 
@@ -89,23 +90,28 @@ def _baseline_provenance(snapshot: _SyncPairSnapshot | None) -> str:
     return snapshot.baseline_source or BASELINE_SOURCE_CARRIED
 
 
-def _node_in_drift(
-    conn: sqlite3.Connection,
+def _carried_symbols_hash(
     ref_id: str,
+    snapshot: _SyncPairSnapshot | None,
     preserved_symbols: dict[str, str] | None,
-    cache: dict[str, bool],
-) -> bool:
-    """Whether *ref_id* carries a symbol baseline the current tree no longer matches.
+) -> str:
+    """The node-level symbol baseline this pair carries into the rebuild, ``""`` if none.
 
-    A node with no carried baseline is not in drift: there is nothing for the
-    tree to disagree with. The answer is cached because every pair of a node
-    asks the same question about the same node.
+    The pair's own, when the earlier generation recorded one: the pairs of one node
+    can hold two values after an attestation that withheld the carry (BDL-UX #372).
+    The node's otherwise, for a pair the earlier generation did not have.
     """
+    if snapshot is not None and snapshot.symbols_hash:
+        return snapshot.symbols_hash
+    return (preserved_symbols or {}).get(ref_id, "")
+
+
+def _current_symbols_hash(conn: sqlite3.Connection, ref_id: str, cache: dict[str, str]) -> str:
+    """The node's symbol surface in the tree just indexed, computed once per node."""
     from beadloom.doc_sync.engine import _compute_symbols_hash
 
     if ref_id not in cache:
-        carried = (preserved_symbols or {}).get(ref_id, "")
-        cache[ref_id] = bool(carried) and carried != _compute_symbols_hash(conn, ref_id)
+        cache[ref_id] = _compute_symbols_hash(conn, ref_id)
     return cache[ref_id]
 
 
@@ -164,13 +170,12 @@ def _build_initial_sync_state(
         current) so that :func:`~beadloom.doc_sync.engine.check_sync` can
         detect code drift relative to the last doc edit.
     """
-    from beadloom.doc_sync.engine import _compute_symbols_hash, build_sync_state
+    from beadloom.doc_sync.engine import build_sync_state
 
     now = datetime.now(tz=timezone.utc).isoformat()
     pairs = build_sync_state(conn)
-    # Whether each node's carried hash still matches the tree, asked once per
-    # node rather than once per pair.
-    drift_by_ref: dict[str, bool] = {}
+    # Each node's surface in the tree, computed once per node rather than once per pair.
+    current_by_ref: dict[str, str] = {}
     for pair in pairs:
         pair_key = (pair.doc_path, pair.code_path)
         snapshot = (preserved_pairs or {}).get(pair_key)
@@ -202,11 +207,10 @@ def _build_initial_sync_state(
                 _baseline_provenance(snapshot),
             ),
         )
-        # Preserve old symbols hash to detect drift, or compute fresh baseline.
-        if preserved_symbols is not None and pair.ref_id in preserved_symbols:
-            symbols_hash = preserved_symbols[pair.ref_id]
-        else:
-            symbols_hash = _compute_symbols_hash(conn, pair.ref_id)
+        # Preserve the pair's old symbols hash to detect drift, or compute a fresh baseline.
+        carried = _carried_symbols_hash(pair.ref_id, snapshot, preserved_symbols)
+        current = _current_symbols_hash(conn, pair.ref_id, current_by_ref)
+        symbols_hash = carried or current
 
         # The per-FILE baseline may never CONTRADICT the node one. A carried node
         # hash that no longer matches the tree beside a file hash computed from
@@ -222,7 +226,7 @@ def _build_initial_sync_state(
             pair.ref_id,
             pair.code_path,
             snapshot,
-            in_drift=_node_in_drift(conn, pair.ref_id, preserved_symbols, drift_by_ref),
+            in_drift=bool(carried) and carried != current,
         )
 
         # Preserve doc_hash_at_last_edit from previous state.

@@ -378,11 +378,12 @@ below where `.78` closed it.
 `attest_ref` splits the two things that were one `UPDATE`:
 
 - the node-level `symbols_hash` is a **fact about the index** and is carried
-  forward for every pair of the ref. Left behind, the
+  forward to the pairs outside the scope. Left behind, the
   `unverified/sibling_symbols_changed` verdict would stand forever on a pair
   whose mover has since been re-baselined and can therefore no longer be named,
   and a signal that reading cannot clear is a signal people clear with a bulk
-  re-attestation;
+  re-attestation. The carry is withheld from every such pair when one of them has
+  a symbol move of its own, or no recorded file surface to tell (see below);
 - `doc_hash_at_sync`, `code_hash_at_sync`, `file_symbols_hash`, `file_symbols`,
   `synced_at` and `baseline_source = attested` are a **claim about a document somebody read**,
   and are written only inside the scope.
@@ -404,6 +405,52 @@ would have recorded a reading of a change the operator had not seen.
 `--all-pairs` is the deliberate whole-ref attestation and is kept, because an
 operator who really did read all of a ref's documents must be able to say so in
 one command; taking that away would be its own cost.
+
+### A narrowed attestation attests the pair it names and no other (BDL-UX #372)
+
+`sync-update <ref> --yes --pair <doc> --code <file>` used to turn the document's other
+pairs ok as well. The check judges symbol drift only where a pair's node-level
+`symbols_hash` differs from the node's, and the attestation carried the node's current
+hash to every pair it did not claim, so a pair whose own file had moved passed the
+check without anybody having read it. Observed twice on this repository on 2026-10-21,
+by two beads that never touched each other's files, and measured on the monorepo
+fixture: the document `backend/digest.md` paired with two files whose symbols moved,
+both pairs `stale (symbols_changed)`; the narrowed run printed `attested 1 pair(s)`,
+and afterwards both pairs read `ok` and `sync-check` exited 0. Now the pair nobody
+named stays `stale (symbols_changed)` and `sync-check` exits 2.
+
+`attest_ref` gives the pairs outside the scope the node's current hash only when that
+can hide no move nobody read. Among the pairs whose stored hash is behind the node's,
+if any has a recorded file surface that differs from the tree's, or recorded none, the
+carry is withheld from all of them: that pair keeps reading `symbols_changed`, and its
+siblings keep reading `unverified/sibling_symbols_changed` and naming it, until somebody
+attests it. Once every pair of the moved file is attested, the next attestation carries
+the hash and the sibling verdicts clear, as before. A reindex keeps each pair's own
+`symbols_hash` rather than one per node, and judges the node in drift for a pair
+against that pair's own hash: before this, the rebuild gave every pair of a node the
+last row's value, which cleared the unread move again on the next `reindex`.
+
+The output states the population. Under the attested pairs, one line per document the
+run attested a pair of, and per document named by `--pair`, gives how many of the
+document's pairs it attested and how many it left as they were, zero included:
+
+```
+Re-baselined digest: attested 1 pair(s).
+  attested: backend/digest.md <-> backend/src/digest/sections.py
+  backend/digest.md: 1 of its 2 pair(s) attested, 1 left as they were
+  Left unclaimed: 1 pair(s) nobody read — their baseline stands. ...
+Still stale after this run: 1 pair(s) — the verdict on these did not move:
+  digest: backend/digest.md <-> backend/src/digest/__init__.py (symbols_changed: added heading; removed title) — not claimed by this run; attest it with `--pair backend/digest.md --code backend/src/digest/__init__.py`
+```
+
+A pair that received the node's current hash and nothing else is counted apart, as
+`N given only the node's current symbol surface`, because that fact clears its
+`sibling_symbols_changed` verdict; the clause is printed only when N is above zero,
+since the attested and left counts add up to the document's pairs without it. The
+`Left unclaimed` count of the ref is printed whatever it is, `0 pair(s)` included. A
+`--pair` and a `--code` whose pairs do not meet attest nothing and say so:
+`Nothing attested for <ref>: no pair it owns is both on --pair and on --code.`, then
+the document's line with `0 of its N pair(s) attested`.
 
 ### What re-attesting can clear, and what it cannot
 

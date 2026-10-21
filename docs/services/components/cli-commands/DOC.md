@@ -402,8 +402,12 @@ does not clear the reason and names `sync-update <ref> --yes` or `--pair <doc>` 
 BDL-UX #346 only `--report` named the re-attestation. `_report_attestation` prints the count of
 pairs a `sync-update --yes` attested and then each of them on a line of its own,
 `  attested: <doc> <-> <code>`: before BDL-UX #349 it printed `attested 3 pair(s)` and named
-none, so nobody could see that a spec file was one of the three. The unclaimed pairs stay a
-count. `sync-update --yes` re-runs the check after attesting and `_report_left_stale`
+none, so nobody could see that a spec file was one of the three. Under them `_report_documents`
+prints one line per document the run attested a pair of or named by `--pair`: how many of its
+pairs were attested and how many left as they were, zero included, and those given only the
+node's current symbol surface when there are any (BDL-UX #372: a narrowed run printed one pair
+and turned the document's others ok, with nothing in its output to show it). The unclaimed
+pairs of the ref stay a count, printed whatever it is. `sync-update --yes` re-runs the check after attesting and `_report_left_stale`
 names each pair the verdict did not move for, choosing between three causes in `_why_left`: the
 reason is one re-attesting cannot clear, the pair was outside what the run claimed, or it was
 attested and the re-check still found the reason. The exit code does not change. `_pair_label`

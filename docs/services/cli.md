@@ -540,10 +540,34 @@ Still stale after this run: 3 pair(s) — the verdict on these did not move:
 
 Before BDL-069 the run stopped after the second line, and an operator read it as
 the defect fixed. A pair the run left unclaimed — a second document outside
-`--pair` — says `not claimed by this run` instead, and a run that cleared
+`--pair`, or a second code file outside `--code` — says `not claimed by this run`
+with the `--pair <doc> --code <code>` that attests exactly it, and a run that cleared
 everything says `Re-checked after attesting: no pair … is still stale.` The exit
 code is unchanged: `--yes` exits 0 in every case, and what it attests is
 untouched.
+
+**It attests the pair it names and no other, and states the population.**
+`--pair DOC_PATH` names a document, `--code CODE_PATH` a code file, and the two
+together the one pair. A pair the run did not name keeps its verdict: before
+BDL-UX #372 a narrowed run turned the document's other pairs, stale by
+`symbols_changed`, to `ok` as well. Under the attested pairs, one line per
+document gives how many of its pairs the run attested and how many it left as
+they were, zero included, and the ref's `Left unclaimed` count follows whatever
+it is. Measured on the monorepo fixture, one document paired with two files whose
+symbols moved:
+
+```
+$ beadloom sync-update digest --yes --pair backend/digest.md --code backend/src/digest/sections.py
+Re-baselined digest: attested 1 pair(s).
+  attested: backend/digest.md <-> backend/src/digest/sections.py
+  backend/digest.md: 1 of its 2 pair(s) attested, 1 left as they were
+  Left unclaimed: 1 pair(s) nobody read — their baseline stands. …
+Still stale after this run: 1 pair(s) — the verdict on these did not move:
+  digest: backend/digest.md <-> backend/src/digest/__init__.py (symbols_changed: added heading; removed title) — not claimed by this run; attest it with `--pair backend/digest.md --code backend/src/digest/__init__.py`
+```
+
+`sync-check` then exits 2 over the pair nobody read; before the fix both pairs
+read `ok` and it exited 0.
 
 `REF_ID` also accepts the **path of a reference doc** (one carrying a
 `watches:` annotation). In that case `sync-update` recomputes and stores the

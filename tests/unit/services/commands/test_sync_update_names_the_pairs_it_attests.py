@@ -27,7 +27,7 @@ def test_each_attested_pair_is_named_on_a_line_of_its_own(
     _report_attestation(REF, Attestation(attested=((DOC, INDEX), (DOC, CODE)), carried=()))
 
     lines = capsys.readouterr().out.splitlines()
-    assert lines == [
+    assert lines[:3] == [
         f"Re-baselined {REF}: attested 2 pair(s).",
         f"  attested: {DOC} <-> {INDEX}",
         f"  attested: {DOC} <-> {CODE}",
@@ -44,7 +44,7 @@ def test_the_unclaimed_pairs_are_still_counted_after_the_named_ones(
         f"Re-baselined {REF}: attested 1 pair(s).",
         f"  attested: {DOC} <-> {CODE}",
     ]
-    assert lines[2].startswith("  Left unclaimed: 1 pair(s) nobody read")
+    assert lines[-1].startswith("  Left unclaimed: 1 pair(s) nobody read")
     assert INDEX not in "\n".join(lines)
 
 

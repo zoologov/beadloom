@@ -674,7 +674,9 @@ those paths as a stated exclusion is unfiled work.
 **Attestation is per pair when you name the pair.** `sync-update <ref> --yes` claims only the
 stale pairs of that node, and a pair whose own file did not move keeps its baseline. `--pair
 DOC_PATH` narrows the claim to a document you read, `--code CODE_PATH` to one code file, and
-`--all-pairs` is the deliberate whole-ref attestation. The residue of BDL-UX #133 this paragraph
+`--all-pairs` is the deliberate whole-ref attestation. A pair you did not name keeps its
+verdict, a neighbour's `symbols_changed` included, and the run prints each document's
+population: `<doc>: 1 of its 2 pair(s) attested, 1 left as they were` (BDL-UX #372). The residue of BDL-UX #133 this paragraph
 used to state, that a per-pair attestation had no CLI, no longer holds.
 
 ## See also
