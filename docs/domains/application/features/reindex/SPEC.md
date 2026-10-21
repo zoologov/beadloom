@@ -409,6 +409,8 @@ Populate `sync_state` table from docs and code_symbols with shared ref_ids. When
 
 `check_sync` corroborates an `index_build` pair against git rather than reporting it fresh.
 
+The pair's code baseline survives the rebuild when its document has not moved since the baseline was recorded (`_keeps_the_code_baseline`). The document's recorded hash is its `doc_hash_at_last_edit` where a check wrote one, and otherwise the `doc_hash_at_sync` the baseline was built with, which the snapshot carries for this reason. Until BDL-083 S4 the rebuild read the last edit alone, and only `check_sync` writes it, so on a tree indexed and never checked a code edit made since the build became the pair's new baseline: the first `sync-check` after `reindex` read a committed edit `ok` where a second run read `stale (hash_changed)` (BDL-UX #373). A document edited since the baseline still takes the code on disk with it, as an observed edit does.
+
 ```python
 def _load_rules_into_db(
     rules_path: Path,

@@ -144,6 +144,10 @@ class _SyncPairSnapshot:
     #: pairs it may (BDL-UX #372); a rebuild that gave every pair one of them would
     #: clear a move nobody read, or invent one.
     symbols_hash: str = ""
+    #: The document hash the pair's baseline was recorded with. A pair no check has
+    #: read yet carries no ``doc_hash_at_last_edit``, and the rebuild needs this one to
+    #: tell an unmoved document from an edited one there (BDL-UX #373).
+    doc_hash_at_sync: str = ""
 
 
 def _is_missing_table_error(exc: sqlite3.OperationalError) -> bool:

@@ -531,6 +531,13 @@ Two baselines live outside it, and both are committed:
    and the comparison reads that recorded baseline. Until BDL-083 S4 the run
    judged first, so a pair whose code had moved read `stale (hash_changed)`
    once and `ok` on the next run over the same tree (BDL-UX #361).
+   A reindex keeps a pair's code baseline while its doc has not moved since the
+   baseline was recorded, whether or not a check ever ran: the doc's recorded
+   hash is its last edit where a check wrote one, and otherwise the hash the
+   baseline was built with. Until BDL-083 S4 the rebuild read the last edit
+   alone, so on a tree indexed and never checked the first run after `reindex`
+   judged a committed code edit against itself and read `ok`, where a second
+   run read `stale (hash_changed)` (BDL-UX #373).
 2. **Surface size — `.beadloom/sync-surface.json`**, committed. It records how
    many pairs and declared docs there were, so a run whose count FELL can say so
    instead of printing a smaller number. Since BDL-083 S2f it also records the

@@ -65,8 +65,23 @@ def _snapshot_sync_baselines(
             else "",
             file_symbols=(row["file_symbols"] or "") if "file_symbols" in columns else "",
             symbols_hash=sym_hash,
+            doc_hash_at_sync=row["doc_hash_at_sync"] or "",
         )
     return symbols, pairs
+
+
+def _keeps_the_code_baseline(snapshot: _SyncPairSnapshot, doc_hash: str) -> bool:
+    """Whether the pair's recorded code baseline survives this rebuild (two-phase sync).
+
+    It does when the document has not moved since the baseline was recorded: the code
+    then still has to be judged against what the document last described. The document's
+    recorded hash is its last edit where a check wrote one, and otherwise the hash the
+    baseline was built with. Reading the last edit alone took the code on disk as the new
+    baseline for every pair no check had read, so the first check judged an edit made since
+    the build against itself and read ``ok`` where a second run read ``stale`` (BDL-UX #373).
+    """
+    recorded = snapshot.doc_hash_at_last_edit or snapshot.doc_hash_at_sync
+    return bool(recorded) and recorded == doc_hash
 
 
 def _baseline_provenance(snapshot: _SyncPairSnapshot | None) -> str:
@@ -180,15 +195,9 @@ def _build_initial_sync_state(
         pair_key = (pair.doc_path, pair.code_path)
         snapshot = (preserved_pairs or {}).get(pair_key)
 
-        # Two-phase sync: if doc_hash_at_last_edit is set and doc hasn't
-        # been edited since, preserve the old code_hash_at_sync baseline
-        # so check_sync can detect code drift since last doc edit.
-        if (
-            snapshot is not None
-            and snapshot.doc_hash_at_last_edit
-            and snapshot.doc_hash_at_last_edit == pair.doc_hash
-        ):
-            # Doc unchanged since last edit — keep old code baseline.
+        # Two-phase sync: a document unchanged since the baseline was recorded keeps
+        # the old code baseline, so check_sync can detect code drift since then.
+        if snapshot is not None and _keeps_the_code_baseline(snapshot, pair.doc_hash):
             effective_code_hash = snapshot.code_hash_at_sync
         else:
             effective_code_hash = pair.code_hash
