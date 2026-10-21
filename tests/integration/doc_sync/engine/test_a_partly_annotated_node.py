@@ -167,6 +167,8 @@ class TestCheckSourceCoverage:
                 "ref_id": "counter",
                 "doc_path": "counter.md",
                 "untracked_files": ["src/counter/ui/Badge.vue"],
+                # What the check read under the source (BDL-UX #375).
+                "read": "read 2 file(s) under src/counter/, 20 extension(s), depth unlimited",
             }
         ]
 

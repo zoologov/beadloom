@@ -1,0 +1,16 @@
+  # Component: a test file recognised by its path, the test patterns and the folders no test is
+  # read in (BDL-083 S4, `beadloom-m9b6`, BDL-UX #375). It sits in infrastructure because three
+  # layers decide by a path whether a file is a test -- the test layout in context_oracle, the
+  # test index in application, sync-check's untracked-file check in doc_sync -- and doc_sync may
+  # not import context_oracle.
+nodes:
+  - ref_id: path-patterns
+    kind: component
+    summary: "Test path patterns — whether a project path names a test by a pattern, and the folders no test is read in, for the test layout, the test index and sync-check alike"
+    source: src/beadloom/infrastructure/path_patterns.py
+    docs:
+      - docs/domains/infrastructure/components/path-patterns/DOC.md
+edges:
+  - src: path-patterns
+    dst: infrastructure
+    kind: part_of

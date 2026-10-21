@@ -139,3 +139,60 @@ def test_an_index_without_the_test_tables_holds_no_test(conn: sqlite3.Connection
     conn.execute("DROP TABLE test_files")
 
     assert SPEC not in read_recorded_tests(conn)
+
+
+# --- A test the index has not read yet (BDL-UX #375, ``beadloom-m9b6``) ---------------------
+#
+# The untracked-file check reads every file the index would read, so it meets a test added
+# since the last reindex, which ``test_files`` does not hold yet. Where the recorded layout
+# reads tests beside the code, such a file is one the next reindex records as a test, by the
+# patterns the layout recorded; it is a test now, or it reads untracked until that reindex.
+
+UNREAD_SPEC = "frontend/src/panel/model/format.spec.ts"
+
+
+def _patterned_layout(conn: sqlite3.Connection, *, beside_code: bool) -> None:
+    layout = RecordedTestLayout(
+        kind_prefixes={},
+        declared_kinds=frozenset(),
+        beside_code=beside_code,
+        roots=("backend/tests",),
+        frameworks=("jest", "pytest"),
+        patterns=(("jest", ("*.spec.*",)), ("pytest", ("test_*.py",))),
+    )
+    set_meta(conn, TEST_LAYOUT_KEY, layout.encode())
+
+
+def test_an_unread_file_a_recorded_pattern_names_beside_the_code_is_a_test(
+    conn: sqlite3.Connection,
+) -> None:
+    _patterned_layout(conn, beside_code=True)
+
+    tests = read_recorded_tests(conn)
+
+    assert UNREAD_SPEC in tests
+    assert "backend/src/digest/test_render.py" in tests
+    assert CODE not in tests
+
+
+def test_an_unread_file_is_no_test_where_the_layout_reads_none_beside_the_code(
+    conn: sqlite3.Connection,
+) -> None:
+    """This repository's layout: ``src/beadloom/context_oracle/test_binding.py`` is code."""
+    _patterned_layout(conn, beside_code=False)
+
+    tests = read_recorded_tests(conn)
+
+    assert UNREAD_SPEC not in tests
+    assert "src/beadloom/context_oracle/test_binding.py" not in tests
+
+
+def test_a_file_in_a_folder_the_test_index_never_reads_is_no_test(
+    conn: sqlite3.Connection,
+) -> None:
+    _patterned_layout(conn, beside_code=True)
+
+    tests = read_recorded_tests(conn)
+
+    assert "frontend/src/node_modules/lib/index.spec.js" not in tests
+    assert "frontend/src/panel/__snapshots__/Panel.spec.ts" not in tests

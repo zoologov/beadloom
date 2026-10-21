@@ -54,6 +54,7 @@ from beadloom.context_oracle.test_file_reader import TestFileContents, read_test
 from beadloom.context_oracle.test_layout import TestLayout, load_test_layout
 from beadloom.graph.import_resolver import resolve_import_to_node
 from beadloom.infrastructure.db import get_meta, set_meta
+from beadloom.infrastructure.path_patterns import is_test_path
 from beadloom.infrastructure.repository import (
     TEST_LAYOUT_KEY,
     RecordedTestLayout,
@@ -78,10 +79,6 @@ TEST_INDEX_VERSION = "1"
 
 #: The node key a ``tests:`` declaration is stored under by the graph loader.
 _TESTS_KEY = "tests"
-
-#: Directories that hold no test source: bytecode, jest snapshots (whose
-#: ``x.test.ts.snap`` names match ``*.test.*``) and installed packages.
-_SKIP_DIRS = frozenset({"__pycache__", "__snapshots__", "node_modules"})
 
 
 @dataclass(frozen=True)
@@ -206,8 +203,7 @@ def _under_a_test_root(path: str, layout: TestLayout) -> bool:
 
 
 def _is_test_path(relative: str, layout: TestLayout) -> bool:
-    parts = PurePosixPath(relative).parts
-    return not _SKIP_DIRS.intersection(parts) and layout.is_test_file(relative)
+    return is_test_path(relative, (pattern for _, group in layout.patterns for pattern in group))
 
 
 def _read(path: Path) -> str:

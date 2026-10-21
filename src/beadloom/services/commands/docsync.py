@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 
     from beadloom.application.active_table import ReconcileResult, StagingDecision
     from beadloom.doc_sync.engine import Attestation
+    from beadloom.doc_sync.source_reach import UntrackedReach
 
 from beadloom.doc_sync.doc_shape import STATUS_INCOMPLETE
 from beadloom.doc_sync.engine import (
@@ -124,6 +125,7 @@ def sync_check(
         check_sync,
         check_sync_since,
         find_unchecked_doc_nodes,
+        untracked_reach,
     )
     from beadloom.doc_sync.git_baseline import staged_paths
     from beadloom.doc_sync.surface_ledger import compare_surface, read_ledger, write_ledger
@@ -153,6 +155,8 @@ def sync_check(
         # git-ref baseline, so they are not evaluated in that mode.
         references: list[dict[str, Any]] = []
         unchecked: list[dict[str, str]] = []
+        # `--since` runs no untracked-file check, so it states no reach.
+        reach = None
     else:
         results = check_sync(
             conn,
@@ -164,6 +168,8 @@ def sync_check(
         # stops a green verdict from reading as "checked" (BDL-UX #146);
         # advisory, so the exit code is unaffected.
         unchecked = find_unchecked_doc_nodes(conn)
+        # What the untracked-file check read, stated beside the verdict (BDL-UX #375).
+        reach = untracked_reach(conn, project_root)
     declared_docs = count_declared_docs(conn)
     conn.close()
 
@@ -273,6 +279,8 @@ def sync_check(
                 1 for r in results if r["status"] == STATUS_INCOMPLETE
             )
             summary["unchecked"] = len(unchecked)
+            if reach is not None:
+                summary["untracked_check"] = reach.payload()
             data["unchecked"] = unchecked
             summary["surface_drift"] = len(drifted_refs)
             summary["declared_docs"] = declared_docs
@@ -391,7 +399,7 @@ def sync_check(
 
             if surface.message:
                 click.echo(f"  [warn] {surface.message}")
-            click.echo(instrument.measured(_population_line(results)))
+            click.echo(instrument.measured(_population_line(results, reach)))
 
     if has_blocking:
         sys.exit(2)
@@ -401,15 +409,19 @@ def sync_check(
 _POPULATION_STATUSES = ("ok", "stale", "missing", "unverified", "exempt", "incomplete")
 
 
-def _population_line(results: list[dict[str, Any]]) -> str:
+def _population_line(results: list[dict[str, Any]], reach: UntrackedReach | None) -> str:
     """The closing line: every row the check judged, by verdict, zero included.
 
     BDL-UX #374. The human output listed rows and stated no verdict of its own, so it had
-    no line to name its instrument in; this is the ``--json`` summary in words.
+    no line to name its instrument in; this is the ``--json`` summary in words. *reach* is
+    what the untracked-file check read (BDL-UX #375), ``None`` where it did not run.
     """
     counts = Counter(str(r["status"]) for r in results)
     by_status = ", ".join(f"{counts[status]} {status}" for status in _POPULATION_STATUSES)
-    return f"Sync check: {len(results)} row(s): {by_status}"
+    line = f"Sync check: {len(results)} row(s): {by_status}"
+    if reach is None:
+        return line
+    return f"{line}; untracked check read: {reach.sentence()}"
 
 
 def _refuse_since_below_the_git_root(project_root: Path) -> None:

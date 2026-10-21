@@ -81,4 +81,7 @@ def _an_untracked_module(world: dict[str, Any]) -> None:
 def _details_name_the_owner(world: dict[str, Any]) -> None:
     rows = [p for p in _pairs(world["root"]) if p.get("reason") == "untracked_files"]
     assert rows
-    assert {p["details"] for p in rows} == {f"gamma.py (owned by {project.REF_ID})"}
+    # What the check read under the source follows the files (BDL-UX #375).
+    assert {p["details"].split("; read ")[0] for p in rows} == {
+        f"gamma.py (owned by {project.REF_ID})"
+    }

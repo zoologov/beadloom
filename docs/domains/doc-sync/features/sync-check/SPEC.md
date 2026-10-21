@@ -70,12 +70,11 @@ was nothing there.
 `check_sync` re-reads files from disk to detect changes since the last sync,
 independently of reindex, and also runs source-coverage and doc-coverage checks
 to catch untracked files and missing module mentions. The source-coverage
-backstop (`check_source_coverage`) reads the `*.py` files directly in the node's
-source directory, which catches one added since the last reindex, and since K2
-also every code file `file_index` holds that the node owns, at any depth and in
-every language the reindex reads, so a `.vue` or `.js` file that loses its pair
-is named. The doc-coverage check (`missing_modules`) still reads only the `*.py`
-stems directly in the source directory. Both read only the files the directory's node, or
+backstop (`check_source_coverage`) reads every file the index would read under the
+node's source directory, in every extension the index reads and at any depth, from
+the disk (BDL-UX #375, below), so a file added since the last reindex is judged as
+the reindex will judge it. The doc-coverage check (`missing_modules`) still reads only
+the `*.py` stems directly in the source directory. Both read only the files the directory's node, or
 a part of it, owns (BDL-UX #347, below). `mark_synced` (and
 `mark_synced_by_ref`) re-baselines a pair once its doc is brought up to date.
 `check_sync_since` compares against a git ref for diff-based checks.
@@ -101,7 +100,7 @@ source) already paired with `docs-audit` alone, so the pair set is unchanged.
 
 ### A file with its own node is not the directory's (BDL-UX #347)
 
-The coverage backstop reads the `*.py` directly in a node's source directory from the disk,
+The coverage backstop read the `*.py` directly in a node's source directory from the disk,
 and until `beadloom-su66` it counted each one for the directory's node whoever owned it.
 Measured on 2026-10-21 over a copy of the monorepo fixture: a node `fh-auth` whose `source:`
 is `backend/src/file_history/auth.py`, `part_of` the backend service, made both pairs of
@@ -169,6 +168,42 @@ name. On a copy of the monorepo fixture with a test root declared inside the das
 page's source, the surface went from 21 pairs to 19 and an edit under the root read no stale
 pair.
 
+### The untracked-file check reads every file the index would read (BDL-UX #375)
+
+Until `beadloom-m9b6` the disk half of the coverage backstop listed the `*.py` directly in a
+node's source directory and nothing else. Measured on 2026-10-21 on Beadloom 9.0.0 over a
+copy of the monorepo fixture: a committed `frontend/src/entities/metric/model/format.ts` and
+a committed `backend/src/digest/render/plain.py`, with no reindex, read rc 0 over 22 rows,
+and neither file was in any row. `reindex --full` then read 24 rows, both files paired. The
+Gate reindexes first and hid it, and a plain `sync-check` did not.
+
+The owner's ruling of 2026-10-21: the check reads every file the index would read, in every
+extension the index reads, at any depth under the node's source. The extensions and the walk
+are the index's own, `infrastructure.scan_paths.CODE_EXTENSIONS` and `scan_code_files`, the
+walk that fills `file_index`, so the check keeps no second list to fall behind the index. A
+source outside every scan path reads nothing, as the index reads nothing there. Whose file it
+is follows #347, and a `part_of` child's files stay in its container's scope, so a part's new
+file also marks its container's document. Tests are left out by #349 and #366, and a test
+added beside the code since the last reindex is left out by the recorded layout's patterns,
+because the next reindex records it as a test (`RecordedTests`, through
+`infrastructure.path_patterns`).
+
+The check states what it read. Each `untracked_files` row's details end with the clause
+`read N file(s) under <source>, K extension(s), depth unlimited`, and the closing line and
+the `--json` summary state the run's population:
+
+```
+Sync check: 23 row(s): 14 ok, 6 stale, 0 missing, 0 unverified, 0 exempt, 3 incomplete; untracked check read: 23 file(s) under 11 source(s), 20 extension(s), depth unlimited; measured by beadloom <version> from <import path>
+```
+
+That is the fixture after the two commits and before any reindex: rc 2, six rows stale on
+`untracked_files` over four documents (the digest's two pairs, the metric entity's two, the
+backend README's pair, and one row for the frontend README, which has no pair of its own).
+After `reindex --full` the same 23 files are read, both files are paired, and the run reads
+rc 0 over 24 rows. A test committed beside the metric model with no reindex reads rc 0.
+On this repository no row read `untracked_files` before or after, and the run reads 592
+files under 55 sources. The two modules the change adds give four pairs, 805 rows to 809.
+
 ### The six verdicts — unverifiable is not clean
 
 `ok` and `stale` are outcomes of a comparison that HAPPENED. `missing` and
@@ -201,10 +236,11 @@ it.
 the sync-check step as **WARN** with the count, rather than `PASS`.
 
 The human output closes on the six verdicts counted, zero included, and names the beadloom
-that counted them (BDL-UX #374):
+that counted them (BDL-UX #374). Since BDL-UX #375 it also states what the untracked-file
+check read, a clause the `--since` mode omits because it runs no such check:
 
 ```
-Sync check: N row(s): a ok, b stale, c missing, d unverified, e exempt, f incomplete; measured by beadloom <version> from <import path>
+Sync check: N row(s): a ok, b stale, c missing, d unverified, e exempt, f incomplete; untracked check read: F file(s) under S source(s), K extension(s), depth unlimited; measured by beadloom <version> from <import path>
 ```
 
 It is the `--json` `summary` in words; until then
@@ -497,13 +533,14 @@ unmeasured reason gets "revise the document", which is true of every reason, and
 says that nothing has measured whether re-attesting clears it.
 
 The `untracked_files` wording depends on whether the index has read the file. The
-coverage backstop reads the `*.py` directly in a node's source from the disk, so a
-module added since the last reindex is untracked before any reindex has read it. For
+coverage backstop reads every file the index would read under a node's source from the
+disk, so a file added since the last reindex is untracked before any reindex has read it. For
 such a file the remedy names `beadloom reindex --full` as its first outcome, because a
 reindex pairs a file under the node's source. The annotation and the marker follow, for
 a file still untracked after it (BDL-UX #348, `beadloom-js85`). The files the index has
 not read ride the row as `unread` for the remedy only: `sync-check --json` names its
-keys, and its shape does not move.
+keys, and its shape does not move. The files themselves ride it as `untracked`, so the
+remedy names them without the details' closing clause on what was read (BDL-UX #375).
 
 Clearing a reason can reveal the next one. A pair stale on `hash_changed` whose
 document also lacks a module reads `missing_modules` once it is attested, because

@@ -397,8 +397,8 @@ def _check_source_coverage(conn: sqlite3.Connection) -> list[Check]:
     """Check for nodes with untracked source files.
 
     Uses :func:`beadloom.doc_sync.engine.check_source_coverage` to detect
-    Python files in a node's source directory that are not tracked in
-    sync_state or code_symbols.
+    files under a node's source directory, every file the index would read
+    there, that are not tracked in sync_state or code_symbols.
     """
     from pathlib import Path
 

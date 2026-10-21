@@ -22,6 +22,7 @@ from beadloom.doc_sync.doc_shape import (
     check_section_shape,
 )
 from beadloom.doc_sync.git_baseline import changed_paths
+from beadloom.doc_sync.source_reach import UntrackedReach, read_sources
 from beadloom.doc_sync.symbol_surface import (
     annotated_symbols,
     describe_move,
@@ -431,7 +432,8 @@ def content_remedy(row: Mapping[str, Any]) -> str:
     footer, and ``sync-update``'s account of what it left — so the instruction
     and the reason it answers cannot drift apart between them. An
     ``untracked_files`` row whose ``unread`` names files the index has not read
-    is told to reindex first (BDL-UX #348).
+    is told to reindex first (BDL-UX #348), and its files are named from the
+    row's ``untracked``, the details without what the check read (BDL-UX #375).
     """
     reason = str(row.get("reason", ""))
     unread = row.get("unread")
@@ -440,7 +442,7 @@ def content_remedy(row: Mapping[str, Any]) -> str:
     else:
         template = _CONTENT_REMEDIES.get(reason, _UNMEASURED_REMEDY)
     return template.format(
-        details=row.get("details") or "the files the check named",
+        details=row.get("untracked") or row.get("details") or "the files the check named",
         doc_path=row.get("doc_path") or "the document",
         ref_id=row.get("ref_id", ""),
         reason=reason,
@@ -843,11 +845,16 @@ def check_sync(
         gap_ref_id: str = gap["ref_id"]
         gap_doc_path: str = gap["doc_path"]
         untracked: list[str] = gap["untracked_files"]
-        details = _untracked_details(conn, gap_ref_id, untracked)
-        # The files the index has not read ride the row for the remedy alone: the
-        # JSON pairs name their keys, so the output's shape does not move (#348).
+        files = _untracked_details(conn, gap_ref_id, untracked)
+        # The details state what the check read under the source as well as the files it
+        # found untracked (BDL-UX #375); the remedy names the files alone.
+        details = f"{files}; {gap['read']}"
+        # The files, and those the index has not read, ride the row for the remedy alone:
+        # the JSON pairs name their keys, so the output's shape does not move (#348).
         unread_names = ", ".join(Path(f).name for f in untracked if f not in read_by_index)
-        unread: dict[str, str] = {"unread": unread_names} if unread_names else {}
+        unread: dict[str, str] = {"untracked": files}
+        if unread_names:
+            unread["unread"] = unread_names
 
         if gap_ref_id in ref_id_indices:
             # Update existing results: if any are "ok", change to "stale"
@@ -1640,26 +1647,6 @@ def _symbol_paths_by_ref_id(conn: sqlite3.Connection) -> dict[str, set[str]]:
     return symbol_paths
 
 
-def _indexed_code_paths_by_owner(
-    conn: sqlite3.Connection, sources: list[tuple[str, str]]
-) -> dict[str, set[str]]:
-    """Prefetch the indexed code files grouped by the node that OWNS each one.
-
-    Read from ``file_index``, which holds every file the reindex read as code,
-    in every language it reads, so this module keeps no list of extensions of
-    its own to fall behind the indexer's (``beadloom-oo4m``). Ownership is the
-    most-specific-source rule every other reader applies over *sources*, so a
-    file under a nested node is that node's, not its container's.
-    """
-    by_owner: dict[str, set[str]] = {}
-    for row in conn.execute("SELECT path FROM file_index WHERE kind = 'code'"):
-        path = str(row["path"])
-        owner = most_specific_owner(sources, path)
-        if owner is not None:
-            by_owner.setdefault(owner, set()).add(path)
-    return by_owner
-
-
 @dataclass(frozen=True)
 class _Ownership:
     """Who owns each file, read once for a coverage check (BDL-UX #342, #347).
@@ -1706,68 +1693,47 @@ def check_source_coverage(
 ) -> list[dict[str, Any]]:
     """Check if all source files in a node's directory are tracked in sync_state.
 
-    For each node with a ``source`` field ending in ``/`` (a directory),
-    compares its files against code_paths tracked in sync_state for that
-    ref_id. Its files are the Python files on disk directly inside the
-    directory, which catches one added since the last reindex, and every code
-    file the index holds that the node owns, at any depth and in every language
-    the reindex reads. Before ``beadloom-oo4m`` only the first set was read, so
-    a ``.vue`` or ``.js`` file that lost its pair was never named.
+    For each node with a ``source`` field ending in ``/`` (a directory) and a
+    document, compares its files against code_paths tracked in sync_state for
+    that ref_id. Its files are every file the index would read under the
+    directory, in every extension the index reads and at any depth
+    (:mod:`beadloom.doc_sync.source_reach`), so a file added since the last
+    reindex is judged as the reindex will judge it. Before BDL-UX #375 only the
+    ``*.py`` directly in the directory was read from the disk, and a ``.ts`` file
+    or a module a folder deeper waited for a reindex to be seen.
 
     Returns list of dicts with ``ref_id``, ``doc_path``, ``untracked_files``
-    for nodes that have gaps.
+    and ``read`` (what was read under the source, in words) for nodes that have
+    gaps.
     """
     docs_dir = resolve_docs_dir(project_root)
-    # 1. Query nodes with directory-based source (ending in /)
-    node_rows = conn.execute(
-        "SELECT ref_id, source FROM nodes WHERE source IS NOT NULL AND source LIKE '%/'"
-    ).fetchall()
-
-    if not node_rows:
+    reads = read_sources(conn, project_root, _doc_paths_by_ref_id(conn))
+    if not reads:
         return []
 
     # Set-based prefetch of all per-node lookups (#123): replaces the former
     # ~5N per-node queries (doc lookup, sync_state, edges, child sync_state,
     # per-ref_id symbol LIKE) with a small fixed number of scans.
-    doc_paths = _doc_paths_by_ref_id(conn)
     ownership = _Ownership.read(conn)
     children_by_parent = ownership.children
     sync_paths_by_ref = _sync_paths_by_ref_id(conn)
     symbol_paths_by_ref = _symbol_paths_by_ref_id(conn)
-    indexed_by_owner = _indexed_code_paths_by_owner(conn, ownership.sources)
     tests = read_recorded_tests(conn)
 
     results: list[dict[str, Any]] = []
 
-    for node in node_rows:
-        ref_id: str = node["ref_id"]
-        source: str = node["source"]
+    for read in reads:
+        ref_id = read.ref_id
+        doc_path = read.doc_path
 
-        # 2. Resolve directory on disk
-        source_dir = project_root / source
-        if not source_dir.is_dir():
-            continue
-
-        # 3. Find doc_path for this ref_id (sync_state precedence, then docs)
-        doc_path = doc_paths.get(ref_id)
-        if doc_path is None:
-            # No linked doc — skip, nothing to mark stale
-            continue
-
-        # 4. The node's files, excluding boilerplate, the tests, which pair with
-        #    no document wherever they lie (BDL-UX #349, #366), and every file a
-        #    node outside it owns, by an annotation's claim (BDL-UX #342) or by
-        #    a more specific source such as a file that is the source of its
-        #    own node (BDL-UX #347), which pairs with that node's document
-        #    instead: *.py on disk directly in the directory, and every indexed
-        #    code file the node owns.
-        disk_files = {
-            py_file.relative_to(project_root).as_posix() for py_file in source_dir.glob("*.py")
-        }
-        disk_files |= indexed_by_owner.get(ref_id, set())
+        # The node's files, excluding boilerplate, the tests, which pair with no
+        # document wherever they lie (BDL-UX #349, #366), and every file a node
+        # outside it owns, by an annotation's claim (BDL-UX #342) or by a more
+        # specific source such as a file that is the source of its own node
+        # (BDL-UX #347), which pairs with that node's document instead.
         disk_files = {
             f
-            for f in disk_files
+            for f in read.files
             if Path(f).name not in _COVERAGE_EXCLUDE
             and f not in tests
             and ownership.in_scope(ref_id, f)
@@ -1776,25 +1742,25 @@ def check_source_coverage(
         if not disk_files:
             continue
 
-        # 5. Collect tracked code_paths from sync_state for this ref_id and
-        #    its part_of children.
+        # Collect tracked code_paths from sync_state for this ref_id and its
+        # part_of children.
         child_ref_ids = children_by_parent.get(ref_id, [])
         all_ref_ids = [ref_id, *child_ref_ids]
 
         tracked: set[str] = set()
         for rid in all_ref_ids:
             tracked |= sync_paths_by_ref.get(rid, set())
-            # 6. Also include files from code_symbols annotated with this
-            #    ref_id OR any child ref_id.
+            # Also include files from code_symbols annotated with this ref_id
+            # OR any child ref_id.
             tracked |= symbol_paths_by_ref.get(rid, set())
 
-        # 6b. (#90) Honor explicit `beadloom:track=path` markers in the doc.
+        # (#90) Honor explicit `beadloom:track=path` markers in the doc.
         owned_ref_ids = set(all_ref_ids)
         tracked |= _tracked_paths_from_doc(
             project_root / docs_dir / doc_path, project_root
         )
 
-        # 6c. (#89) Honor file-level `# beadloom:domain/feature=` annotations.
+        # (#89) Honor file-level `# beadloom:domain/feature=` annotations.
         #     Symbol-less files (e.g. pure constants modules) produce no
         #     code_symbols rows, so the annotation is the only ownership
         #     signal — count the file as tracked when it declares this node.
@@ -1804,20 +1770,27 @@ def check_source_coverage(
             if _file_annotation_ref_ids(project_root / disk_file) & owned_ref_ids:
                 tracked.add(disk_file)
 
-        # 7. Find untracked files
         untracked = sorted(disk_files - tracked)
-
-        # 8. Report if gaps exist
         if untracked:
             results.append(
                 {
                     "ref_id": ref_id,
                     "doc_path": doc_path,
                     "untracked_files": untracked,
+                    "read": read.sentence(),
                 }
             )
 
     return results
+
+
+def untracked_reach(conn: sqlite3.Connection, project_root: Path) -> UntrackedReach:
+    """What :func:`check_source_coverage` reads over the whole project (BDL-UX #375).
+
+    The population ``sync-check`` states beside its verdict, so a reader sees which files
+    the untracked-file check read and in how many extensions, rather than its silence.
+    """
+    return UntrackedReach.of(read_sources(conn, project_root, _doc_paths_by_ref_id(conn)))
 
 
 def check_doc_coverage(

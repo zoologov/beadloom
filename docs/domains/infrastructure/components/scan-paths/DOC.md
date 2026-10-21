@@ -8,8 +8,8 @@ Internal building block of the infrastructure domain.
 
 ## Overview
 
-A small, domain-agnostic config reader that resolves the source scan
-directories for a project. It reads `scan_paths` from `.beadloom/config.yml`
+A small, domain-agnostic reader of what the code index scans: the source scan
+directories for a project, the extensions it reads in them and the files that gives. It reads `scan_paths` from `.beadloom/config.yml`
 and falls back to `["src", "lib", "app"]` when the config is absent or has no
 `scan_paths`.
 
@@ -24,6 +24,14 @@ This closes the historic `graph -> application.reindex` layering inversion
 
 - `resolve_scan_paths(project_root)` — return the list of scan directory names
   for the project, read from `config.yml` (or the default fallback).
+- `CODE_EXTENSIONS` (BDL-083 S4, BDL-UX #375) — the extensions the index reads as code under
+  a scan path, whether or not a grammar for one is installed: the index's one list, moved here
+  from `application/reindex/models.py`, which re-exports it as `_CODE_EXTENSIONS`.
+- `scan_code_files(project_root)` — every file the index reads as code, project-relative and
+  sorted: each scan directory on disk walked at any depth, a file read when its extension is in
+  `CODE_EXTENSIONS`. The reindex fills `file_index` from it, and `sync-check`'s untracked-file
+  check reads it under each node's source, so a file added since the last reindex is judged as
+  the reindex will judge it.
 - `find_python_projects(project_root)` (BDL-083 S2a, BDL-UX #332) — every Python project the
   project holds: a `pyproject.toml` at the root, between the root and a scan path, or under a
   scan path, with `node_modules`, `site-packages`, `venv`, `__pycache__` and hidden directories
@@ -34,10 +42,14 @@ This closes the historic `graph -> application.reindex` layering inversion
 ## Collaborators
 
 - `application/reindex/` uses it for the full/incremental scan and re-exports
-  it for backward-compatible import paths.
+  it for backward-compatible import paths; `change_detection._scan_project_files` reads the
+  code files through `scan_code_files`.
+- `doc_sync/source_reach.py` reads `scan_code_files` and `CODE_EXTENSIONS` for the
+  untracked-file check and the population `sync-check` states beside its verdict.
 - `graph/import_resolver.py` uses it to enumerate source files for import
   indexing.
 - `application/rooms.py` reads the packaging `census_packaging` chooses, so a monorepo whose
   Python project is `backend/pyproject.toml` declares its interpreters and distribution.
 
-> Component doc (BDL-059 S3). Public surface verified against `scan_paths.py`.
+> Component doc (BDL-059 S3; BDL-083 S4, `beadloom-m9b6`). Public surface verified against
+> `scan_paths.py`.

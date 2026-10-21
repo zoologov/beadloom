@@ -460,6 +460,8 @@ Module `src/beadloom/context_oracle/test_layout.py` (BDL-074 G2):
   pattern matches the end of a project-relative path: the file name for a pattern without
   a `/`, the last folders and the name for the folder form, `**` any number of folders.
   Case-sensitive on every platform.
+  Defined in `infrastructure/path_patterns.py` since BDL-UX #375 and re-exported from
+  `test_layout` under its old import path, so `sync-check` reads the same rule.
 - `load_test_layout(project_root) -> tuple[TestLayout, list[str]]` — the layout
   `.beadloom/config.yml` declares, and a sentence for each unusable part of it. An
   unreadable config yields the default layout and one sentence.

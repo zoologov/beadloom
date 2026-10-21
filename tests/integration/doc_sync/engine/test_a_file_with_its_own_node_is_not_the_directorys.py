@@ -82,4 +82,7 @@ def test_the_details_of_an_untracked_file_name_its_owner(tmp_path: Path) -> None
     rows = [row for row in project.verdicts(root) if row.get("reason") == "untracked_files"]
 
     assert rows
-    assert {row["details"] for row in rows} == {f"gamma.py (owned by {project.REF_ID})"}
+    # What the check read under the source follows the files (BDL-UX #375).
+    assert {row["details"].split("; read ")[0] for row in rows} == {
+        f"gamma.py (owned by {project.REF_ID})"
+    }

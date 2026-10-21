@@ -123,7 +123,7 @@ the row is advisory.
 
 #### 9. `_check_source_coverage`
 
-Checks for nodes with untracked source files. Uses `check_source_coverage()` from `doc_sync.engine` to detect Python files in a node's source directory that are not tracked in `sync_state` or `code_symbols`. Derives `project_root` from the database file path via `PRAGMA database_list`.
+Checks for nodes with untracked source files. Uses `check_source_coverage()` from `doc_sync.engine` to detect files under a node's source directory that are not tracked in `sync_state` or `code_symbols`: every file the index would read there, in every extension it reads and at any depth (BDL-UX #375). Derives `project_root` from the database file path via `PRAGMA database_list`.
 
 - **On error determining project root**: Returns `[Check("source_coverage", Severity.OK, "Could not determine project root — skipping source coverage check.")]`
 - **On check failure**: Returns `[Check("source_coverage", Severity.OK, "Source coverage check failed — skipping.")]`

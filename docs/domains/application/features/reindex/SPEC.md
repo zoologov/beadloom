@@ -47,7 +47,9 @@ _TABLES_TO_DROP = [
 
 #### `_CODE_EXTENSIONS`
 
-Frozen set of file extensions scanned for code symbols:
+Frozen set of file extensions scanned for code symbols. Since BDL-UX #375 it is
+`infrastructure.scan_paths.CODE_EXTENSIONS`, re-exported here under its old name, so that
+`sync-check`'s untracked-file check, a domain, reads the same set:
 
 ```python
 _CODE_EXTENSIONS = frozenset({
@@ -552,7 +554,9 @@ def _scan_project_files(
 ) -> dict[str, tuple[str, str]]
 ```
 
-Scan all project files and return `{relative_path: (sha256_hex, kind)}`.
+Scan all project files and return `{relative_path: (sha256_hex, kind)}`. The code files are
+`infrastructure.scan_paths.scan_code_files`, the walk `sync-check`'s untracked-file check
+reads under each node's source too (BDL-UX #375).
 
 ```python
 def _get_stored_file_index(conn: sqlite3.Connection) -> dict[str, tuple[str, str]]

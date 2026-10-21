@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from beadloom.infrastructure.db import from_tests_column
+from beadloom.infrastructure.path_patterns import is_test_path
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Mapping
@@ -698,17 +699,27 @@ class RecordedTests:
     configuration under a browser-test root, and for a root declared inside a source, where
     the code scan reads every file and ``file_index`` holds it as code. Membership is the
     whole interface: ``path in tests``.
+
+    Where the layout reads tests beside the code, a file its patterns name is a test too, so
+    a test added since the last reindex, which ``test_files`` does not hold yet, is the test
+    the next reindex records rather than an untracked file of its node (BDL-UX #375). For a
+    file the index has read the clause adds nothing: the test index recorded every such file.
     """
 
     files: frozenset[str]
     #: The recorded roots, each in its POSIX spelling and ending in ``/``.
     roots: tuple[str, ...]
+    #: Whether the recorded layout reads tests beside the code, and the patterns it reads by.
+    beside_code: bool = False
+    patterns: tuple[str, ...] = ()
 
     def __contains__(self, path: object) -> bool:
         if not isinstance(path, str):
             return False
         posix = posix_spelling(path)
-        return posix in self.files or any(posix.startswith(root) for root in self.roots)
+        if posix in self.files or any(posix.startswith(root) for root in self.roots):
+            return True
+        return self.beside_code and is_test_path(posix, self.patterns)
 
 
 def read_recorded_tests(conn: sqlite3.Connection) -> RecordedTests:
@@ -728,6 +739,8 @@ def read_recorded_tests(conn: sqlite3.Connection) -> RecordedTests:
     return RecordedTests(
         files=frozenset(posix_spelling(str(row[0])) for row in rows),
         roots=tuple(f"{posix_spelling(root).rstrip('/')}/" for root in declared if root),
+        beside_code=layout is not None and layout.beside_code,
+        patterns=() if layout is None else tuple(p for _, group in layout.patterns for p in group),
     )
 
 

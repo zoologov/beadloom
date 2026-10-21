@@ -16,9 +16,9 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
-from beadloom.application.reindex.models import _CODE_EXTENSIONS, _is_missing_table_error
+from beadloom.application.reindex.models import _is_missing_table_error
 from beadloom.infrastructure.content_digest import file_digest
-from beadloom.infrastructure.scan_paths import resolve_scan_paths
+from beadloom.infrastructure.scan_paths import scan_code_files
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -114,16 +114,9 @@ def _scan_project_files(
             rel = f.relative_to(project_root).as_posix()
             files[rel] = (_compute_file_hash(f), "doc")
 
-    # Code files
-    for dirname in resolve_scan_paths(project_root):
-        scan_dir = project_root / dirname
-        if not scan_dir.is_dir():
-            continue
-        for f in sorted(scan_dir.rglob("*")):
-            if f.suffix not in _CODE_EXTENSIONS or not f.is_file():
-                continue
-            rel = f.relative_to(project_root).as_posix()
-            files[rel] = (_compute_file_hash(f), "code")
+    # Code files: the one walk sync-check's untracked-file check reads too (BDL-UX #375).
+    for rel in scan_code_files(project_root):
+        files[rel] = (_compute_file_hash(project_root / rel), "code")
 
     return files
 

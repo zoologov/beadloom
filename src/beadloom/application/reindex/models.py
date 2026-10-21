@@ -6,13 +6,16 @@ This module owns the *data* of the reindex pipeline — the immutable shapes and
 constants that the orchestrators and helpers share. It holds no I/O and no
 orchestration, only the model: the :class:`ReindexResult` summary, the
 :class:`_SyncPairSnapshot` two-phase sync record, the table-drop order, and the
-file-extension/language tables that bound code scanning and route extraction.
+extension-to-language table that routes extraction. The code extensions that bound the
+scan are the index's, kept in :mod:`beadloom.infrastructure.scan_paths` and re-exported.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
+
+from beadloom.infrastructure.scan_paths import CODE_EXTENSIONS
 
 if TYPE_CHECKING:
     import sqlite3
@@ -62,33 +65,10 @@ _EXT_TO_LANG: dict[str, str] = {
     ".proto": "protobuf",
 }
 
-# File extensions to scan for code symbols.
-_CODE_EXTENSIONS = frozenset(
-    {
-        ".py",
-        ".ts",
-        ".tsx",
-        ".js",
-        ".jsx",
-        # ES and CommonJS modules (BDL-080, closing `beadloom-zd4m`): read here,
-        # where both the reindex and the change detector read the code extensions.
-        ".mjs",
-        ".cjs",
-        ".vue",
-        ".go",
-        ".rs",
-        ".kt",
-        ".kts",
-        ".java",
-        ".swift",
-        ".m",
-        ".mm",
-        ".c",
-        ".h",
-        ".cpp",
-        ".hpp",
-    }
-)
+# File extensions to scan for code symbols: the index's one list, kept in
+# `infrastructure/scan_paths.py` since BDL-UX #375 so that sync-check's untracked-file
+# check, a domain, reads the same list, and re-exported here under its old name.
+_CODE_EXTENSIONS = CODE_EXTENSIONS
 
 
 @dataclass

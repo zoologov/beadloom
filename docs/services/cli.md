@@ -450,11 +450,14 @@ Error: sync-check --since refused — <sentence> Below the git root --since read
 `--since` is unchanged in that layout.
 
 The human output closes on one population line naming the beadloom that counted it
-(BDL-UX #374):
+(BDL-UX #374) and, outside `--since`, what the untracked-file check read (BDL-UX #375):
 
 ```
-Sync check: N row(s): a ok, b stale, c missing, d unverified, e exempt, f incomplete; measured by beadloom <version> from <import path>
+Sync check: N row(s): a ok, b stale, c missing, d unverified, e exempt, f incomplete; untracked check read: F file(s) under S source(s), K extension(s), depth unlimited; measured by beadloom <version> from <import path>
 ```
+
+`--json` carries that population as `summary.untracked_check`
+(`{files, sources, extensions, depth}`), in the stored-baseline mode only.
 
 `--json` carries the same
 instrument as `instrument` (`{version, path, mismatch}`), in the `--since` mode too, and
@@ -491,7 +494,7 @@ Human-readable output includes reason-aware formatting. **Every line names its p
 - `missing` status: `[missing]` with which side is gone (`the linked doc file is gone`, `the paired code file is gone`, `declared in the graph, not on disk`).
 - `unverified` status: `[not verified]` with the reason it was not verified — either there was no baseline, or this pair's own file did not move while a named sibling of the same node did (`sibling_symbols_changed`).
 - `incomplete` status: `[warn]` naming either the document and its missing sections, or the node KIND and the ratio behind a section its documents do not use (`Source (5/39)`).
-- `untracked_files` reason: displays list of untracked files in `details`.
+- `untracked_files` reason: displays the untracked files in `details`, each with its owner, then what the check read under the node's source: `format.ts (owned by entities-metric); read 3 file(s) under frontend/src/entities/metric/, 20 extension(s), depth unlimited`. The check reads every file the index would read under the source, at any depth (BDL-UX #375).
 - `missing_modules` reason: displays list of missing modules in `details`.
 - Other stale reasons (e.g. `symbols_changed`, `content_changed`): displays `reason` next to the code path.
 

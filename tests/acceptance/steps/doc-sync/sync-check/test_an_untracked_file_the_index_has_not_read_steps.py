@@ -82,7 +82,10 @@ def _untracked(world: dict[str, Any]) -> None:
     report = json.loads(_cli(root, "sync-check", "--json").stdout)
     rows = [p for p in report["pairs"] if p["ref_id"] == DIGEST and p["status"] == "stale"]
     assert rows
-    assert {(row["reason"], row.get("details")) for row in rows} == {("untracked_files", DETAILS)}
+    # The details go on to state what the check read under the source (BDL-UX #375).
+    assert {(row["reason"], row["details"].split("; read ")[0]) for row in rows} == {
+        ("untracked_files", DETAILS)
+    }
 
 
 @then("the report tells the reader to run beadloom reindex --full before anything else")

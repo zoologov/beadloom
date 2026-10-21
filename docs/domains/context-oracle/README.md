@@ -694,7 +694,8 @@ itself or a folder outside it (`.`, `/`, `..`) is refused whole. `TestLayout` an
 keeps, patterns included; its `roots` are *present_roots* (`None`: all of them) and
 `absent_roots` the rest (`beadloom-2mj3.17`). `pattern_matches(pattern, path)` (`beadloom-2mj3.15`) says whether a pattern matches
 the end of a path: the file name for a pattern without `/`, the last folders and the name for
-the folder form (`__tests__/**`), where `**` is any number of folders. Constants:
+the folder form (`__tests__/**`), where `**` is any number of folders; since BDL-UX #375 it lives in
+`infrastructure/path_patterns.py`, which `doc_sync` can read, and is re-exported here. Constants:
 `DEFAULT_ROOTS` (`tests`, `test`, `spec`, `__tests__`), `DEFAULT_PATTERNS` (`pytest`, `go_test`, `jest`, `junit`, `xctest`),
 `DEFAULT_MIRRORS`, `CONFIG_PATH`, `CONFIG_KEY`, `KIND_UNIT`, `KIND_INTEGRATION`,
 `MIRRORED_KINDS`, `KINDS`. The defaults per language are in the
