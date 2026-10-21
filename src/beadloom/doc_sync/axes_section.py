@@ -140,6 +140,10 @@ class Axis:
     #: no such column. ``None`` is "not stated" — every table written before the
     #: column existed — and never "owns nothing unread", which is a stated ``none``.
     owns_unread: str | None = None
+    #: The table the row was read from, numbered from 1 over the whole section, so a reader
+    #: can tell two rows of one table from two tables (BDL-UX #369). ``0`` for a row nobody
+    #: read from a document.
+    table: int = 0
 
     @property
     def unread_count(self) -> int | None:
@@ -247,13 +251,17 @@ def read_axes_section(text: str) -> AxesSection | None:
 
 def _read_section(section: Section, nested: Sequence[Section]) -> AxesSection:
     """The section as the union of its own block and one block per nested heading."""
-    blocks = (
-        _read_body(section.title, section.lineno, section.body, every_table=True),
-        *(
-            _read_body(heading.title, heading.lineno, heading.body, every_table=False)
-            for heading in nested
-        ),
-    )
+    blocks = [_read_body(section.title, section.lineno, section.body, every_table=True)]
+    for heading in nested:
+        blocks.append(
+            _read_body(
+                heading.title,
+                heading.lineno,
+                heading.body,
+                every_table=False,
+                tables_before=sum(block.tables for block in blocks),
+            )
+        )
 
     return AxesSection(
         line=section.lineno,
@@ -261,7 +269,7 @@ def _read_section(section: Section, nested: Sequence[Section]) -> AxesSection:
         derived_by=_union(block.derived_by for block in blocks),
         unresolved=_union(block.unresolved for block in blocks),
         axes=tuple(axis for block in blocks for axis in block.axes),
-        blocks=blocks,
+        blocks=tuple(blocks),
         tables=sum(block.tables for block in blocks),
     )
 
@@ -278,7 +286,12 @@ def _is_axes_table(header: Sequence[str]) -> bool:
 
 
 def _read_body(
-    heading: str, lineno: int, body: Sequence[str], *, every_table: bool
+    heading: str,
+    lineno: int,
+    body: Sequence[str],
+    *,
+    every_table: bool,
+    tables_before: int = 0,
 ) -> DerivationBlock:
     """One heading's blockquote fields and every row of every axes table under it.
 
@@ -292,6 +305,9 @@ def _read_body(
     for this section, and the reason a real section holds five tables and not
     one — so each table leads with its own header and its rows are judged
     against that header and no other.
+
+    *tables_before* is how many axes tables the blocks above this one read, so a row's table
+    number runs over the whole section rather than restarting under each heading.
     """
     fields = _fields(body)
     tables = [
@@ -300,8 +316,13 @@ def _read_body(
         if every_table or _is_axes_table(table[0][1])
     ]
     axes = [
-        _row(cells, [cell.strip("*_ ").lower() for cell in table[0][1]], lineno + offset)
-        for table in tables
+        _row(
+            cells,
+            [cell.strip("*_ ").lower() for cell in table[0][1]],
+            lineno + offset,
+            table=tables_before + number,
+        )
+        for number, table in enumerate(tables, start=1)
         for offset, cells in table[1:]
     ]
     return DerivationBlock(
@@ -340,7 +361,7 @@ def _fields(body: Sequence[str]) -> dict[str, list[str]]:
     return fields
 
 
-def _row(cells: Sequence[str], header: Sequence[str], line: int) -> Axis:
+def _row(cells: Sequence[str], header: Sequence[str], line: int, *, table: int) -> Axis:
     def column(name: str) -> str:
         wanted = name.lower()
         index = header.index(wanted) if wanted in header else -1
@@ -355,6 +376,7 @@ def _row(cells: Sequence[str], header: Sequence[str], line: int) -> Axis:
         why=column("why"),
         line=line,
         owns_unread=column(OWNS_UNREAD_COLUMN).strip() if stated else None,
+        table=table,
     )
 
 

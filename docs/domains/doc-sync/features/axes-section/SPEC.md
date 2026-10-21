@@ -124,6 +124,11 @@ header rows, all four approved, and `Node` in the `refs:` line and therefore in 
 `scope-check` compares every commit against (BDL-UX #244). After the fix the two layouts read
 identically: 74 rows, 52 kept, 51 nodes, from one table or from five.
 
+Every row carries the table it was read from as `Axis.table`, numbered from 1 over the whole
+section rather than restarting under each `###` heading, so a reader can tell two rows of one
+table from rows of two tables. `scope-check` reads it to count the tables that rule a node out
+(BDL-UX #369).
+
 The section's body is therefore read twice, for the two different things it states. The
 blockquote fields are prose the derivation wrote and are collected across every block; the
 tables are its output and each is judged against its own header. Reading both in one pass is what

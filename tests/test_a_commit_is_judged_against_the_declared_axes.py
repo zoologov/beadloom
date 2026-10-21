@@ -63,6 +63,7 @@ from beadloom.doc_sync.scope_check import (
     NO_CONTEXT,
     OUTSIDE_THE_DECLARED_AXES,
     DeclaredScope,
+    Ruling,
     ScopeVerdict,
     check_commit_scope,
     declared_scope,
@@ -123,7 +124,7 @@ class TestTheScopeADeclaredSectionPutsInsideTheApproval:
     def test_a_ruled_out_row_puts_neither_its_node_nor_its_context_inside(self) -> None:
         scope = _scope(_KEPT + _RULED_OUT)
         assert "scanner" not in scope.inside
-        assert scope.ruled_out == {"scanner": ("co-writers",)}
+        assert scope.ruled_out == {"scanner": Ruling(axes=("co-writers",), tables=1, rows=1)}
 
     def test_a_node_kept_by_one_row_and_ruled_out_by_another_is_kept(self) -> None:
         # The person took it somewhere. A ruling elsewhere narrows that row's

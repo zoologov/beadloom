@@ -62,7 +62,16 @@ ruling elsewhere narrows that row's axis rather than refusing the node.
 
 ### The finding names which axis
 
-A node an axis rules out is reported by that axis's name. A node no row names is reported
+A node an axis rules out is reported by that axis's name, each axis once in the order the
+section meets it, beside the number of tables whose rows ruled the node out:
+`` `axes-section`, which the axes `callers`, `branches` name in 2 table(s) and rule out of
+scope ``. The remediation counts the rows when there are several — `` rule the 4 `callers`,
+`branches` rows for `axes-section` into scope ``. Measured on BDL-083's RFC at `33a7a183`, four
+rows of two tables named `callers`, `branches`, `callers`, `branches` before the axes were read
+once, and the finding read as four axes where two ruled (BDL-UX #369). The value the finding
+reads is `DeclaredScope.ruled_out`, a `Ruling` of the axes, tables and rows per node.
+
+A node no row names is reported
 against every axis the work item declared, each with the bounded contexts its kept rows
 reach — `` outside every axis the work item declared — `callers` (application, cli, doc-sync,
 onboarding) ``. Naming only that a path fell outside would leave the reader to re-derive the
