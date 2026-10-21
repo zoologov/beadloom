@@ -164,6 +164,17 @@ each one a row now read under a subsection and carrying no decision — 98 in BD
 and 21 in BDL-075's, which hold the undecided originals by design, and two rows of BDL-082's
 `(f)`. No finding was removed, and no section in the corpus reads as zero rows.
 
+**`decision-reason` places the same tables in the same section (BDL-UX #367).** The writing
+standard's reason check placed a table by its own heading's title, and a subsection's title is a
+target path, so it listed every subsection table `NOT CLASSIFIED` while this reader judged their
+rows. Since the owner's ruling of 2026-10-21 a table is placed by the nearest declared heading
+above it, and a table under a subsection of `## Axes` is the Axes section's table to both readers.
+`decision-reason` judges every reason-column table there, the `Supplement B` shape included,
+because a flat section's tables were always judged without the header test this reader applies to
+pick out axes rows. Its empty-`Why` findings are the half of an undecided row this module
+deliberately leaves to it: measured on 2026-10-21 at `0ffcb435`, 119 of them, in the same two
+`axes.md` files that carry the undecided rows above.
+
 ### The table it reads is read by one reader
 
 The row grammar and the table boundary are `doc_sync.tables`, not a parser of this module's own

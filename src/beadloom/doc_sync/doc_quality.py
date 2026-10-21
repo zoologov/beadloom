@@ -289,6 +289,22 @@ class QualityReport:
     already reports (``Source (5/39)``), one level down.
     """
 
+    decision_tables: int = 0
+    """Tables ``decision-reason`` judged, the ones a subsection's section placed included.
+
+    The table population beside :attr:`unclassified`, so a reader sees both halves of what the
+    check was offered: the rows it judged are in :attr:`applicable`, the tables they came from
+    are counted here.
+    """
+
+    enclosed_tables: int = 0
+    """Of :attr:`decision_tables`, those a declared section ENCLOSING their heading placed.
+
+    A table under ``### src/pkg/one.py`` inside ``## Axes`` is the section's table (BDL-UX #367),
+    and before that rule every one of them was in :attr:`unclassified`. Counted apart so the
+    rule's reach is a number on every run rather than something a reader infers.
+    """
+
     unclassified: tuple[UnclassifiedTable, ...] = ()
     """Tables ``decision-reason`` could not classify, and therefore did not judge.
 
@@ -327,16 +343,25 @@ class QualityReport:
 
 @dataclass(frozen=True)
 class _Section:
-    """One heading and the lines under it, with 1-based line numbers."""
+    """One heading and the lines under it, with 1-based line numbers.
+
+    *enclosing* names the headings this one is nested under, nearest first: a ``###`` under
+    ``## Axes`` carries ``("Axes", <the document title>)``. The lines under the heading are its
+    own only; a nested heading is a section of its own, so no line is read twice.
+    """
 
     title: str
     lines: tuple[tuple[int, str], ...]
+    enclosing: tuple[str, ...] = ()
 
 
 def _sections(text: str) -> list[_Section]:
     """Split *text* into heading-led sections, skipping fenced code."""
     sections: list[_Section] = []
     title = ""
+    enclosing: tuple[str, ...] = ()
+    #: The open headings above the current line as ``(depth, title)``, outermost first.
+    open_headings: list[tuple[int, str]] = []
     body: list[tuple[int, str]] = []
     fenced = False
     for number, line in enumerate(text.splitlines(), start=1):
@@ -345,12 +370,17 @@ def _sections(text: str) -> list[_Section]:
             continue
         heading = None if fenced else _HEADING_RE.match(line)
         if heading is not None:
-            sections.append(_Section(title, tuple(body)))
+            sections.append(_Section(title, tuple(body), enclosing))
+            depth = len(heading.group(1))
+            while open_headings and open_headings[-1][0] >= depth:
+                open_headings.pop()
+            enclosing = tuple(name for _, name in reversed(open_headings))
             title = heading.group(2)
+            open_headings.append((depth, title))
             body = []
             continue
         body.append((number, line))
-    sections.append(_Section(title, tuple(body)))
+    sections.append(_Section(title, tuple(body), enclosing))
     return sections
 
 
@@ -498,8 +528,9 @@ def declares_decisions(
     ``| 7341 passing | confirmed, 0 failed |`` and a row saying
     ``| guards are data | a shell script is not portable |`` are the same two
     strings to a checker, and BDL-UX #213 is what happens when one is judged as
-    the other. Where neither leg holds the answer is ``not classified``, which
-    the caller reports and does not turn into a finding.
+    the other. Where neither leg holds, and no declared section encloses the
+    table's heading (:func:`placing_heading`, BDL-UX #367), the answer is ``not
+    classified``, which the caller reports and does not turn into a finding.
 
     A leading number is stripped from the section title, so ``## 9. Decision
     Log`` is the section ``Decision Log``; documents in this corpus number their
@@ -512,6 +543,44 @@ def declares_decisions(
         re.search(rf"\b{re.escape(name)}\b", title)
         for name in declared_sections
         if name
+    )
+
+
+def is_declared_section(heading: str, declared_sections: Sequence[str]) -> bool:
+    """Whether *heading* IS one of the sections the templates declare, numbering aside.
+
+    The test an ENCLOSING heading is held to (BDL-UX #367). It is the whole title rather than a
+    word in it, because a heading that encloses others places every table beneath it: a
+    document titled ``# BDL-083 — the derived axes, undecided`` mentions axes and is not the
+    ``## Axes`` section, and placing its whole body as one would judge tables nobody declared.
+    The title leg of :func:`declares_decisions` stays a word match for a table's OWN heading,
+    the reading every document of this corpus was judged under before this rule.
+    """
+    title = _SECTION_NUMBER_RE.sub("", heading.strip().lower()).strip()
+    return any(title == name for name in declared_sections if name)
+
+
+def placing_heading(
+    title: str,
+    enclosing: Sequence[str],
+    header: Sequence[str],
+    *,
+    declared_sections: Sequence[str] = (),
+) -> str | None:
+    """The heading that declares a table as decisions, or ``None`` when no heading does.
+
+    The table's own heading first, by both legs of :func:`declares_decisions`. Then the nearest
+    heading *enclosing* it that is a declared section (:func:`is_declared_section`), so a table
+    under ``### src/pkg/one.py`` inside ``## Axes`` is the Axes section's table — the placement
+    ``axes-section`` reads the same section with since BDL-UX #316. A subsection declares
+    nothing of its own: its title is a target path, and the section it sits in is the
+    declaration (the owner's ruling of 2026-10-21, BDL-UX #367).
+    """
+    if declares_decisions(title, header, declared_sections=declared_sections):
+        return title
+    return next(
+        (heading for heading in enclosing if is_declared_section(heading, declared_sections)),
+        None,
     )
 
 
@@ -535,6 +604,18 @@ def sections_with_a_decision_table(text: str) -> tuple[str, ...]:
     return tuple(sorted(titles))
 
 
+@dataclass
+class _TableCheck:
+    """What one table check judged: its findings, rows, tables, and the tables it did not."""
+
+    findings: list[QualityFinding] = field(default_factory=list)
+    read: int = 0
+    tables: int = 0
+    #: Tables placed by a declared section enclosing their heading, not by their own.
+    enclosed: int = 0
+    unclassified: list[UnclassifiedTable] = field(default_factory=list)
+
+
 def _check_table(
     path: str,
     sections: Sequence[_Section],
@@ -544,20 +625,18 @@ def _check_table(
     empty: re.Pattern[str] | None,
     why: str,
     remediation: str,
-    declares: Callable[[str, Sequence[str]], bool] | None = None,
-) -> tuple[list[QualityFinding], int, list[UnclassifiedTable]]:
+    places: Callable[[_Section, Sequence[str]], str | None] | None = None,
+) -> _TableCheck:
     """One row-with-an-empty-cell check, shared by decisions and risks.
 
-    *declares* decides which tables carrying the column are this check's
-    business. ``risk-mitigation`` passes none and judges every one of them: a
-    ``Mitigation`` column names an action taken against a risk and has no
-    homonym in another kind of table, so there is nothing to tell apart. A
+    *places* names the heading that makes a table carrying the column this
+    check's business. ``risk-mitigation`` passes none and judges every one of
+    them: a ``Mitigation`` column names an action taken against a risk and has
+    no homonym in another kind of table, so there is nothing to tell apart. A
     ``Reason`` column does have one, which is why ``decision-reason`` passes
-    :func:`declares_decisions` and reports the tables it cannot place.
+    :func:`placing_heading` and reports the tables it cannot place.
     """
-    findings: list[QualityFinding] = []
-    read = 0
-    unclassified: list[UnclassifiedTable] = []
+    result = _TableCheck()
     for section in sections:
         for rows in _tables(section.lines):
             if len(rows) < 2:
@@ -566,8 +645,9 @@ def _check_table(
             index = _column(header, *column_names)
             if index is None:
                 continue
-            if declares is not None and not declares(section.title, header):
-                unclassified.append(
+            placed = section.title if places is None else places(section, header)
+            if placed is None:
+                result.unclassified.append(
                     UnclassifiedTable(
                         path=path,
                         line=header_line,
@@ -577,13 +657,15 @@ def _check_table(
                     )
                 )
                 continue
+            result.tables += 1
+            result.enclosed += int(placed != section.title)
             for number, cells in rows[1:]:
-                read += 1
+                result.read += 1
                 value = cells[index].strip() if index < len(cells) else ""
                 blank = not value or value in {"-", "—"}
                 weak = empty is not None and bool(empty.match(value))
                 if blank or weak:
-                    findings.append(
+                    result.findings.append(
                         QualityFinding(
                             check=check,
                             path=path,
@@ -593,7 +675,7 @@ def _check_table(
                             remediation=remediation,
                         )
                     )
-    return findings, read, unclassified
+    return result
 
 
 def _check_pending(
@@ -763,10 +845,12 @@ def check_document(
     findings.extend(goals)
     applicable[MEASURABLE_GOAL] = read
 
-    def _declares(title: str, header: Sequence[str]) -> bool:
-        return declares_decisions(title, header, declared_sections=decision_sections)
+    def _places(section: _Section, header: Sequence[str]) -> str | None:
+        return placing_heading(
+            section.title, section.enclosing, header, declared_sections=decision_sections
+        )
 
-    decisions, read, unclassified = _check_table(
+    decisions = _check_table(
         path,
         sections,
         check=DECISION_REASON,
@@ -777,12 +861,12 @@ def check_document(
             "state why this was decided, in terms that do not restate the "
             "decision itself"
         ),
-        declares=_declares,
+        places=_places,
     )
-    findings.extend(decisions)
-    applicable[DECISION_REASON] = read
+    findings.extend(decisions.findings)
+    applicable[DECISION_REASON] = decisions.read
 
-    risks, read, _ = _check_table(
+    risks = _check_table(
         path,
         sections,
         check=RISK_MITIGATION,
@@ -791,8 +875,8 @@ def check_document(
         why="the risk carries no concrete mitigation",
         remediation="name the action that would be taken, and by whom",
     )
-    findings.extend(risks)
-    applicable[RISK_MITIGATION] = read
+    findings.extend(risks.findings)
+    applicable[RISK_MITIGATION] = risks.read
 
     pending, read = _check_pending(path, text, sections)
     findings.extend(pending)
@@ -807,7 +891,9 @@ def check_document(
         findings=tuple(findings),
         documents=1,
         applicable=applicable,
-        unclassified=tuple(unclassified),
+        decision_tables=decisions.tables,
+        enclosed_tables=decisions.enclosed,
+        unclassified=tuple(decisions.unclassified),
     )
 
 
@@ -835,6 +921,8 @@ def check_documents(
     findings: list[QualityFinding] = []
     applicable: dict[str, int] = dict.fromkeys(CHECK_NAMES, 0)
     unclassified: list[UnclassifiedTable] = []
+    decision_tables = 0
+    enclosed_tables = 0
     unreadable: list[tuple[str, str]] = []
     per_kind: dict[str, dict[str, int]] = {}
     kind_documents: dict[str, int] = {}
@@ -875,6 +963,8 @@ def check_documents(
         )
         findings.extend(report.findings)
         unclassified.extend(report.unclassified)
+        decision_tables += report.decision_tables
+        enclosed_tables += report.enclosed_tables
         for name, count in report.applicable.items():
             applicable[name] = applicable.get(name, 0) + count
             counts[name] = counts.get(name, 0) + count
@@ -883,6 +973,8 @@ def check_documents(
         findings=tuple(findings),
         documents=documents,
         applicable=applicable,
+        decision_tables=decision_tables,
+        enclosed_tables=enclosed_tables,
         unclassified=tuple(unclassified),
         by_kind=tuple(
             KindCoverage(

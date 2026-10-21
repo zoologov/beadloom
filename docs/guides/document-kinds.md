@@ -405,7 +405,7 @@ The first five are the writing standard, and they read the CONTENT of a document
 | Check | Reports | Where it reads |
 |-------|---------|----------------|
 | `measurable-goal` | a goal statement with no number in it | the `## Goal` / `## Goals` section |
-| `decision-reason` | a decision row whose reason cell is empty | any table with a Reason / Rationale / Why column |
+| `decision-reason` | a decision row whose reason cell is empty | a table with a Reason / Rationale / Why column that names a `Decision` column, or sits under a section the templates declare or under a subsection of one |
 | `risk-mitigation` | a risk row with no mitigation, or one naming no action | any table with a Mitigation column |
 | `pending-in-approved` | a question still answered `Pending` | `## Open Questions`, in a document whose status is `Approved` or `Accepted` |
 | `unfilled-placeholder` | a shipped template token nobody replaced | the whole document, outside fenced and inline code |

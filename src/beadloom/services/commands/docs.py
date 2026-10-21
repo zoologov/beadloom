@@ -949,6 +949,13 @@ def docs_quality(
                     "kinds_read_by_nothing": list(
                         report.quality.kinds_that_read_nothing
                     ),
+                    # The table population `decision-reason` was offered, both halves,
+                    # zero included (BDL-UX #367).
+                    "decision_tables": {
+                        "judged": report.quality.decision_tables,
+                        "enclosed": report.quality.enclosed_tables,
+                        "not_classified": len(report.quality.unclassified),
+                    },
                     "unclassified": [
                         {
                             "path": table.path,
@@ -992,7 +999,8 @@ def docs_quality(
             click.echo(f"  [warn] {f.path}:{f.line} ({f.check}) {f.why}")
             click.echo(f"         {f.excerpt}")
         click.echo("")
-        for table in report.quality.unclassified:
+        quality = report.quality
+        for table in quality.unclassified:
             # A verdict, not a finding: the table states reasons and the check
             # cannot see whether its rows are decisions, so it names the table
             # instead of judging it (BDL-UX #213).
@@ -1001,8 +1009,17 @@ def docs_quality(
                 f"({table.rows} row(s)) under '{table.section}' — "
                 f"{table.header}; judged by nothing"
             )
-        if report.quality.unclassified:
+        if quality.unclassified:
             click.echo("")
+        # Printed on every run, zero included: a population line that printed only
+        # above zero could not show the subsection tables of an `## Axes` section
+        # leaving the list above for the judged population (BDL-UX #367).
+        click.echo(
+            f"  decision-reason tables: {quality.decision_tables} judged "
+            f"({quality.enclosed_tables} placed by the declared section enclosing their "
+            f"heading), {len(quality.unclassified)} not classified "
+            f"({sum(table.rows for table in quality.unclassified)} row(s))"
+        )
         for name in CHECK_NAMES:
             count = sum(1 for f in all_findings if f.check == name)
             read = report.applicable.get(name, 0)

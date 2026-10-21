@@ -438,6 +438,8 @@ pytest_add_cli_args_test_selection = [
     "tests/test_config_sync.py",
     "tests/integration/graph/rules/test_cycle_rule.py",
     "tests/unit/doc_sync/doc_quality/test_decision_table_classification.py",
+    "tests/unit/doc_sync/doc_quality/test_a_subsection_table_is_placed_by_its_section.py",
+    "tests/acceptance/steps/doc-sync/doc-quality/test_a_table_under_a_subsection_is_judged_as_its_sections_steps.py",
     "tests/integration/graph/rules/test_doc_area_coherence.py",
     "tests/integration/doc_sync/doc_quality/test_doc_quality.py",
     "tests/self_check/docs/test_doc_quality.py",

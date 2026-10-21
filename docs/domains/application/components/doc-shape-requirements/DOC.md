@@ -36,9 +36,11 @@ placeholder vocabulary, derived from the shipped `/templates` command.
 - `shipped_decision_sections(project_root)` — the section titles the composed templates put a
   reason-carrying decision table under, read from the same fenced blocks and by the same reader
   `decision-reason` uses on a real document (`sections_with_a_decision_table`). On this
-  repository: `architectural decisions`, `axes`, `non-behavioural declaration`. A table
-  `decision-reason` cannot place against this list and that names no `Decision` column is
-  answered `not classified` rather than judged (BDL-UX #213). A malformed `flow.yml` yields
+  repository: `architectural decisions`, `axes`, `non-behavioural declaration`. A table is
+  placed against this list by its own heading, or by the nearest heading it is nested under
+  whose whole title is one of these names, so a table under a subsection of `## Axes` is the
+  Axes section's table (BDL-UX #367). A table nothing places and that names no `Decision`
+  column is answered `not classified` rather than judged (BDL-UX #213). A malformed `flow.yml` yields
   `()`, the answer its two siblings give for the same reason.
 
 ## Where it is called

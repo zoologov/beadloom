@@ -1158,7 +1158,7 @@ Eleven checks, all `warn`:
 | Check | Reports | Where it looks |
 |-------|---------|----------------|
 | `measurable-goal` | a goal statement with no number in it | the `## Goal` / `## Goals` section |
-| `decision-reason` | a decision row whose reason cell is empty | any table with a Reason / Rationale / Why column |
+| `decision-reason` | a decision row whose reason cell is empty | a table with a Reason / Rationale / Why column that names a `Decision` column, or sits under a section the templates declare (`Axes`, `Architectural Decisions`, `Non-behavioural declaration`) or under a subsection of one; any other such table is listed `NOT CLASSIFIED` |
 | `risk-mitigation` | a risk row with no mitigation, or one that names no action (`monitor it`) | any table with a Mitigation column |
 | `pending-in-approved` | a question still answered `Pending` | `## Open Questions`, in a document whose status is `Approved` or `Accepted` |
 | `unfilled-placeholder` | a shipped template token nobody replaced | the whole document, outside fenced blocks and inline code |
@@ -1184,6 +1184,12 @@ its own template layer makes it required by the same act. A required section no
 MAJORITY of a kind carries is reported once against the KIND, with its ratio
 (`BRIEF documents do not carry Axes (0/12)`) — the fix is in the template, not
 in every document.
+
+Every run prints the table population `decision-reason` was offered, zero
+included: `decision-reason tables: J judged (E placed by the declared section
+enclosing their heading), U not classified (R row(s))`. A table under a
+subsection of `## Axes` is the Axes section's table (BDL-UX #367), so it counts
+in E and not in U; `--json` carries the same three numbers as `decision_tables`.
 
 The exit code is **0 even with findings** — no adopter's green project turns red
 on upgrade. `--strict` exits 1 when anything is reported, for a project that
