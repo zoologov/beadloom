@@ -59,4 +59,4 @@ def _the_row(world: dict[str, Any]) -> None:
     assert row.strip().startswith("[warn]")
     assert f"'{fixture.ANNOTATED}'" in row
     assert f"'{fixture.DIRECTORY}'" in row
-    assert row.endswith(f"'{fixture.ANNOTATED}' owns it.")
+    assert f"'{fixture.ANNOTATED}' owns it." in row

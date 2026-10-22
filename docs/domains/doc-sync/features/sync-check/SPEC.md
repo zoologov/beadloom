@@ -111,7 +111,9 @@ claims by annotation, is #342's.
 A file's owner is the rule of `infrastructure.file_owner`: the one node an annotation claims
 it for, else the node with the most specific source. A directory node's checks read a file
 only when its owner is the node or a node `part_of` it, since a part's files are its
-container's to cover, credited by the part's pairs. A file outside that scope is not the
+container's to cover, credited by the part's pairs. Both checks ask the one ownership table,
+`FileOwnership`, read once per check (`owned_within`), the table the import resolver and
+`doctor` read too (`beadloom-swov`). A file outside that scope is not the
 directory's untracked file (`check_source_coverage`) and not its missing module
 (`check_doc_coverage`), because its own node's document covers it. The second reader is
 named because fixing the first alone turned the same file into `missing_modules: auth` on

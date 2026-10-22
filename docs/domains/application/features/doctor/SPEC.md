@@ -113,13 +113,20 @@ for its document pair and its edges alike, by the rule of
 `beadloom.infrastructure.file_owner`. Before that rule the file paired with both nodes'
 documents, its import edges went to the directory's node, and no check said so. The two
 declarations still disagree after it, and only their author can say which one is wrong, so
-the row is advisory.
+the row is advisory and names what to change.
 
-- **Reads**: `read_file_claims(conn)` — every indexed file whose annotation names a node whose source does not hold it, and names no node whose source does
-- **On no claim**: Returns `[Check("file_owner", Severity.OK, "No file is claimed by two nodes.")]`
-- **On one claimant and a source that holds the file**: One `Check` with `Severity.WARNING`: `"File '<path>' is claimed by two nodes: its annotation names '<claimant>', and the source of '<owner>' holds it — the annotation decides: '<claimant>' owns it."`
-- **On two or more claimants**: One `Check` with `Severity.WARNING` naming every claimant and ending `no one annotation decides: '<owner>', whose source holds it, keeps it.`, or `no node owns it.` when no source holds the file
+A claim by a part of the node whose source holds the file is no disagreement and is no row
+(`beadloom-swov`, the S4R verdict's Minor 4). The part owns the file, and its container's
+checks still read it, by the rule of #347. On this repository that is the four docs-audit
+helpers inside doc-sync's source: docs-audit is `part_of` doc-sync, and doctor printed four
+warnings about them, with no remedy, on `60f5408d`.
+
+- **Reads**: `FileOwnership.read(conn)` — every indexed file whose annotation names a node whose source does not hold it and no node whose source does, every node's source, and the direct `part_of` children of each node
+- **On no row**: Returns `[Check("file_owner", Severity.OK, "No file is claimed by two nodes: an annotation claims <n> file(s)<…>.")]`. The population names how many of the claims were a part's (`, <k> of them for a part of the node whose source holds it, which owns it`) and how many fall under no source (`, <m> of them where no source holds the file`); a clause whose count is 0 is left out. This repository reads `an annotation claims 4 file(s), 4 of them for a part of the node whose source holds it, which owns it.`
+- **On one claimant that is not a part of the node whose source holds the file**: One `Check` with `Severity.WARNING`: `"File '<path>' is claimed by two nodes: its annotation names '<claimant>', and the source of '<owner>' holds it — the annotation decides: '<claimant>' owns it. To keep it so, declare '<claimant>' part_of '<owner>'; to leave it with '<owner>', remove the annotation."`
+- **On two or more claimants**: One `Check` with `Severity.WARNING` naming every claimant and ending `no one annotation decides: '<owner>', whose source holds it, keeps it. Name one node in the annotation.`, or `no node owns it. Name one node in the annotation.` when no source holds the file. Several claimants decide nothing even when each of them is a part of the owner
 - A file only its annotation places, with no source holding it, is not named: one node claims it
+- A part is a direct `part_of` child, the relation #347's scope reads; a grandchild's claim is still a row
 
 #### 9. `_check_source_coverage`
 

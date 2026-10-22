@@ -173,7 +173,9 @@ names (placement `named`), else to the one node its resolved imports reach (`imp
 nothing. The resolved imports are handed to `bind_test_file` as `imported_refs`.
 
 It runs after `file_index` is populated (step 5g), because a test's imports resolve through the
-same ownership as the code's. A file whose hash matches the recorded one is not parsed again.
+same ownership as the code's: one `FileOwnership` table (`infrastructure/file_owner`), read once
+for the step and passed to every resolution, as the code's import index does (`beadloom-swov`).
+A file whose hash matches the recorded one is not parsed again.
 It then rebuilds `nodes.extra["tests"]` for every node with a `source` or a `tests:`
 declaration, in the four-key shape (`framework`, `test_files`, `test_count`,
 `coverage_estimate`). A parent's files are the union of its descendants' along `part_of`.

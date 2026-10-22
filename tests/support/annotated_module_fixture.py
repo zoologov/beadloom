@@ -7,6 +7,10 @@ single file elsewhere. On the fixture the module is ``file_history/entries.py``,
 ``backend/src/fh_auth.py`` with a document of its own. ``application/digest/sections.py``
 imports ``file_history.entries``, so the import edge to the module has an owner to land on.
 The state is the one S3b measured the entry on (``s3/S3b.md``), committed, not indexed.
+
+``beadloom-swov`` adds one variant: ``fh-auth`` declared ``part_of`` ``file-history``, the
+layout of this repository's docs-audit helpers inside doc-sync's source, where the
+annotation names a part of the node whose directory holds the module.
 """
 
 from __future__ import annotations
@@ -25,6 +29,8 @@ DIRECTORY = "file-history"
 #: The module the annotation is written on, and the feature that imports it.
 MODULE = "backend/src/file_history/entries.py"
 IMPORTER = "application-digest"
+#: The node ``fh-auth`` is ``part_of`` on the S3b layout: a sibling of the directory's node.
+SIBLING_CONTAINER = "backend"
 #: The two documents, as ``sync_state`` names them (relative to the docs directory).
 ANNOTATED_DOC = "backend/fh-auth.md"
 DIRECTORY_DOC = "backend/file-history.md"
@@ -37,7 +43,7 @@ _NODE = """  - ref_id: fh-auth
       - docs/backend/fh-auth.md
 edges:
   - src: fh-auth
-    dst: backend
+    dst: {container}
     kind: part_of
 """
 
@@ -66,11 +72,17 @@ Whether a recorded upload may be read.
 _README_LINE = "\nThe upload check is `fh_auth`, beside the packages.\n"
 
 
-def annotated_module_checkout(workdir: Path) -> Path:
-    """The monorepo fixture under *workdir* with ``entries.py`` annotated to ``fh-auth``."""
+def annotated_module_checkout(workdir: Path, *, part_of: str = SIBLING_CONTAINER) -> Path:
+    """The monorepo fixture under *workdir* with ``entries.py`` annotated to ``fh-auth``.
+
+    *part_of* is the node ``fh-auth`` is declared a part of: ``backend`` by default, the
+    S3b layout, or :data:`DIRECTORY`, which makes the annotation name a part of the node
+    whose source holds the module.
+    """
     root = shipped_monorepo_checkout(workdir)
     graph = root / ".beadloom" / "_graph" / "backend.yml"
-    graph.write_text(graph.read_text(encoding="utf-8").replace("edges:\n", _NODE, 1), "utf-8")
+    node = _NODE.format(container=part_of)
+    graph.write_text(graph.read_text(encoding="utf-8").replace("edges:\n", node, 1), "utf-8")
     (root / "backend" / "src" / "fh_auth.py").write_text(_SOURCE, encoding="utf-8")
     (root / "docs" / ANNOTATED_DOC).write_text(_DOCUMENT, encoding="utf-8")
     readme = root / "docs" / "backend" / "README.md"

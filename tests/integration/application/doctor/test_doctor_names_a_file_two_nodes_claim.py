@@ -46,7 +46,7 @@ def test_doctor_names_the_file_both_nodes_and_the_owner(tmp_path: Path) -> None:
     assert fixture.MODULE in check.description
     assert f"'{fixture.ANNOTATED}'" in check.description
     assert f"'{fixture.DIRECTORY}'" in check.description
-    assert check.description.endswith(f"the annotation decides: '{fixture.ANNOTATED}' owns it.")
+    assert f"the annotation decides: '{fixture.ANNOTATED}' owns it." in check.description
 
 
 def test_doctor_prints_the_row_and_still_exits_0(tmp_path: Path) -> None:
@@ -81,6 +81,7 @@ def test_an_annotation_naming_two_other_nodes_decides_nothing_and_says_so(
 
     assert check.severity is Severity.WARNING
     assert f"names '{fixture.IMPORTER}', '{fixture.ANNOTATED}'" in check.description
-    assert check.description.endswith(
+    assert (
         f"no one annotation decides: '{fixture.DIRECTORY}', whose source holds it, keeps it."
+        in check.description
     )

@@ -157,6 +157,7 @@ def resolve_import_to_node(
     *,
     source_files: Collection[str],
     is_ts: bool = False,
+    owners: FileOwnership | None = None,
 ) -> str | None
 ```
 
@@ -168,6 +169,7 @@ def resolve_import_to_node(
 | `scan_paths`  | `list[str] \| None`| `None` (defaults to `["src", "lib", "app"]`) | Source directories to search. |
 | `source_files` | `Collection[str]` | required (keyword-only)    | Project-relative POSIX paths of the tree's source files; a candidate exists only if it is one of them (BDL-078 `beadloom-nh7h`). Required, not defaulted: a default falling back to the index would be the order-dependent read the bead removed. |
 | `is_ts`       | `bool`             | `False`                    | Whether the import is from a TS/JS file.             |
+| `owners`      | `FileOwnership \| None` | `None` (keyword-only)  | The ownership table of the run (`infrastructure/file_owner`), read once by the caller; `None` reads it from `conn` for this one call, which costs a read of every node and every symbol's annotations (`beadloom-swov`). |
 
 **Resolution strategies (tried in order):**
 
@@ -176,8 +178,8 @@ scan_path prefix, generates both `.py` and `__init__.py` variants).
 
 **Strategy 1 -- Ownership of the imported file:**
 1. For each candidate present in `source_files`, return its owner
-   (`infrastructure/file_owner.get_file_owner`: the node its annotation claims it for, else the
-   most specific `source`) when it has one (see [One owner per file](#one-owner-per-file)).
+   (`FileOwnership.owner_of` of `infrastructure/file_owner`: the node its annotation claims it
+   for, else the most specific `source`) when it has one (see [One owner per file](#one-owner-per-file)).
    This is the rule the importing side is attributed by, so an edge connects the two nodes that
    own the two files. Existence is read from the tree, not from an index table (BDL-078
    `beadloom-nh7h`): it used to be read from `code_symbols` or `file_index`, a module of
@@ -212,7 +214,8 @@ scan root would catch every such import the same way.
 def is_relative_specifier(specifier: str) -> bool
 def relative_import_candidates(specifier: str, importer: str) -> list[str]
 def resolve_relative_import(
-    specifier: str, importer: str, project_root: Path, conn: sqlite3.Connection
+    specifier: str, importer: str, project_root: Path, conn: sqlite3.Connection,
+    *, owners: FileOwnership | None = None,
 ) -> str | None
 ```
 
@@ -241,7 +244,8 @@ in one folder, so the node an import resolves to does not depend on which of the
 
 A file therefore beats a folder of the same name. A specifier that climbs above the project root
 yields no candidate. The first candidate that `exact_case.first_existing_file` accepts is the
-target (see [Exact case](#exact-case)), and its node is `get_file_owner` of that file. A
+target (see [Exact case](#exact-case)), and its node is the owner of that file
+(`FileOwnership.owner_of`). A
 `.mjs`, `.cjs` or `.vue` target only has to exist: it need not be parseable.
 
 A specifier that names no file, or names a file no node owns, is written to `code_imports` with
@@ -249,7 +253,7 @@ A specifier that names no file, or names a file no node owns, is written to `cod
 
 ### One owner per file
 
-Both ends of an edge are owned by one rule, `infrastructure/file_owner.get_file_owner`, the rule
+Both ends of an edge are owned by one rule, `infrastructure/file_owner.FileOwnership`, the rule
 the document pairing reads as well (BDL-083 S4, BDL-UX #342, `beadloom-kela`). Until that bead the
 ends were owned by their `source:` alone while the pairing followed the annotation: on the
 monorepo fixture `# beadloom:component=fh-auth` on `backend/src/file_history/entries.py`, a module
@@ -265,6 +269,15 @@ from `fh-auth`. On this repository the 4 claimed files are the `docs-audit` help
 `doc-sync`'s source, and the edges `docs-audit -> doc-sync` and `version-surface -> doc-sync`
 are gone, because their imports land on `docs-audit`. A Go package, a Swift module and a JVM
 package resolve to a folder, whose owner is still its most specific source.
+
+The rule is read from the index once per run (`beadloom-swov`, the S4R verdict's Minor 3):
+`_read_import_tree` builds the `FileOwnership` table the run's `_ImportTree` carries, every
+dispatch passes it on (`owners=`), and the edge derivation reads one table of its own. The
+per-file lookup it replaced re-read every node and the file's annotations on each call, 4495
+times in one full reindex of this repository. Measured on the tree at `60f5408d`, three full
+reindexes each, interleaved: 14.32 / 14.29 / 14.26 s before, 13.21 / 13.14 / 13.14 s after,
+with the edges and the imports byte-identical. A run writes no node, symbol or `part_of` edge,
+so one read answers every import it resolves.
 
 ### Non-relative JS/TS specifiers
 
@@ -422,7 +435,7 @@ node. Each is resolved through what the project declares (BDL-076 B5, B7 and R2 
 | Language | Function | Read from | Unresolved |
 |----------|----------|-----------|------------|
 | Go | `resolve_go_import(import_path, importer, project_root, conn, modules)` | `GoModules` (`go_modules.py`): the nearest `go.mod` at or above the importer; the longest module path among the project's modules, the importer's local `replace` directives and those of the `go.work` that uses it; the rest of the path is a directory under that module | The standard library and every module the project does not hold |
-| Java, Kotlin | `resolve_jvm_import(import_path, file_path, conn, scan_paths, packages, *, source_files)` | `JvmPackages` (`jvm_packages.py`): the longest dotted prefix of the import that some file declares as its `package`, mapped to the folders of the files declaring it; where several folders declare the package, the import reaches those holding a file named after the imported class (`B.kt`, `B.java`), else all of them | A package no file declares (the JDK, a library), whose dotted folder reading stays the fallback; an import whose folders different nodes own (a wildcard or a top-level Kotlin function of a package split across nodes) |
+| Java, Kotlin | `resolve_jvm_import(import_path, file_path, conn, scan_paths, packages, *, source_files, owners=None)` | `JvmPackages` (`jvm_packages.py`): the longest dotted prefix of the import that some file declares as its `package`, mapped to the folders of the files declaring it; where several folders declare the package, the import reaches those holding a file named after the imported class (`B.kt`, `B.java`), else all of them | A package no file declares (the JDK, a library), whose dotted folder reading stays the fallback; an import whose folders different nodes own (a wildcard or a top-level Kotlin function of a package split across nodes) |
 | Swift | `resolve_swift_import(import_path, importer, project_root, conn, packages)` | `SwiftPackages` (`swift_packages.py`): the target of that name in the nearest `Package.swift`, else the one other package declaring it | An Apple framework, a product of a package the project does not hold, a test, plugin, binary or system-library target |
 
 The owner of the folder found is decided by the one ownership rule (`get_owning_ref_id`). A Go
@@ -459,7 +472,6 @@ bridges on the next incremental reindex.
 | `_import_path_to_file_paths`  | Convert dotted import path to candidate file paths with scan_path prefixes. Generates `.py` and `__init__.py` variants. |
 | `_normalize_ts_import`        | Resolve `@/` and `~/` aliases to `src/`. Returns `None` for npm packages.                                  |
 | `_find_node_by_source_prefix` | Walk path hierarchy from deepest to shallowest, query `nodes.source` with and without trailing `/`.         |
-| `_find_node_for_file`         | The node that OWNS a file — delegates to `infrastructure/file_owner.get_file_owner` (the annotation's one claimant, else the most specific `source`). Used by `create_import_edges`. Previously walked up from the file's PARENT directory, so a node whose source IS a file never owned that file and its imports were credited to the enclosing directory's node. |
 | `_walk`                       | Pre-order traversal of the whole AST in document order; every extractor iterates it so imports below the top level are seen. |
 | `_part_of_ancestors`          | Each node mapped to the set of nodes it is transitively `part_of`, for the containment skip in `create_import_edges`. Reads the direct `part_of` edges and delegates the climb to `graph/rules/layers.py::part_of_ancestors`, which is the one ancestry walk in the codebase (BDL-070 A1). |
 
@@ -470,7 +482,7 @@ def create_import_edges(conn: sqlite3.Connection, *, project_root: Path | None =
 ```
 
 1. Query all distinct `(file_path, resolved_ref_id)` from `code_imports` where `resolved_ref_id IS NOT NULL`.
-2. For each row, determine the source node via `_find_node_for_file(rel_path, conn)` (file ownership).
+2. For each row, determine the source node as the file's owner, from one `FileOwnership` table read for the derivation (`owner_of`, the annotation's one claimant, else the most specific `source`). A walk up from the file's PARENT directory, before the rule, meant a node whose source IS a file never owned that file and its imports were credited to the enclosing directory's node.
 3. Skip if no source node is found or if `source_ref_id == target_ref_id` (self-reference).
 4. Skip **containment in one direction only** — an edge from a node to a node it
    is `part_of` (a container depending on its own part). A package façade
@@ -676,6 +688,8 @@ def resolve_relative_import(
     importer: str,
     project_root: Path,
     conn: sqlite3.Connection,
+    *,
+    owners: FileOwnership | None = None,
 ) -> str | None: ...
 def scan_path_languages(
     project_root: Path, scan_paths: Sequence[str], files: Sequence[Path]
@@ -688,6 +702,7 @@ def resolve_import_to_node(
     *,
     source_files: Collection[str],
     is_ts: bool = False,
+    owners: FileOwnership | None = None,
 ) -> str | None: ...
 def resolve_go_import(
     import_path: str, importer: str, project_root: Path, conn: sqlite3.Connection,
@@ -696,6 +711,7 @@ def resolve_go_import(
 def resolve_jvm_import(
     import_path: str, file_path: Path, conn: sqlite3.Connection, scan_paths: list[str],
     packages: JvmPackages, *, source_files: Collection[str],
+    owners: FileOwnership | None = None,
 ) -> str | None: ...
 def resolve_swift_import(
     import_path: str, importer: str, project_root: Path, conn: sqlite3.Connection,

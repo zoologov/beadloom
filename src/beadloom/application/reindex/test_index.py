@@ -54,6 +54,7 @@ from beadloom.context_oracle.test_file_reader import TestFileContents, read_test
 from beadloom.context_oracle.test_layout import TestLayout, load_test_layout
 from beadloom.graph.import_resolver import resolve_import_to_node
 from beadloom.infrastructure.db import get_meta, set_meta
+from beadloom.infrastructure.file_owner import FileOwnership
 from beadloom.infrastructure.path_patterns import is_test_path
 from beadloom.infrastructure.repository import (
     TEST_LAYOUT_KEY,
@@ -378,15 +379,23 @@ def _memoised_resolver(
     resolver's answer for a Python import depends on the import path alone.
     Whether an imported module exists is read from *code_files*, the tree this
     run indexed, and not from a table an earlier run filled (``beadloom-nh7h``).
+    Who owns the imported file is read once for the run, as the code's imports
+    read it (``beadloom-swov``), not once per import path.
     """
     source_files = frozenset(code_files)
     anchor = project_root / root
+    owners = FileOwnership.read(conn)
     cache: dict[str, str | None] = {}
 
     def resolve(import_path: str) -> str | None:
         if import_path not in cache:
             cache[import_path] = resolve_import_to_node(
-                import_path, anchor, conn, scan_paths=scan_paths, source_files=source_files
+                import_path,
+                anchor,
+                conn,
+                scan_paths=scan_paths,
+                source_files=source_files,
+                owners=owners,
             )
         return cache[import_path]
 

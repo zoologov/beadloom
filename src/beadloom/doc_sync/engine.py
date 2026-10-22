@@ -38,12 +38,10 @@ from beadloom.infrastructure.doc_roots import (
     resolve_doc_spaces,
     resolve_docs_dir,
 )
-from beadloom.infrastructure.file_owner import decided_owners, get_file_owner
+from beadloom.infrastructure.file_owner import FileOwnership, decided_owners
 from beadloom.infrastructure.repository import (
     covering_prefix,
-    get_node_sources,
     get_owned_code_files,
-    most_specific_owner,
     read_recorded_tests,
 )
 
@@ -401,18 +399,19 @@ _UNMEASURED_REMEDY = (
 
 
 def _untracked_details(
-    conn: sqlite3.Connection, ref_id: str, untracked: Collection[str]
+    ownership: FileOwnership, ref_id: str, untracked: Collection[str]
 ) -> str:
     """The ``untracked_files`` details of *ref_id*'s row: each file's name and its owner.
 
-    The owner is :func:`~beadloom.infrastructure.file_owner.get_file_owner`'s, *ref_id* or
-    a part of it (BDL-UX #347), so the reader sees which node the check counted the file
-    for rather than finding it in the engine. Files are grouped by owner in their order,
-    the groups joined by ``; ``: ``a.py, b.py (owned by x); c.py (owned by x-part)``.
+    The owner is the one *ownership* names (:mod:`beadloom.infrastructure.file_owner`),
+    *ref_id* or a part of it (BDL-UX #347), so the reader sees which node the check
+    counted the file for rather than finding it in the engine. Files are grouped by owner
+    in their order, the groups joined by ``; ``:
+    ``a.py, b.py (owned by x); c.py (owned by x-part)``.
     """
     groups: dict[str, list[str]] = {}
     for path in untracked:
-        owner = get_file_owner(conn, path) or ref_id
+        owner = ownership.owner_of(path) or ref_id
         groups.setdefault(owner, []).append(Path(path).name)
     return "; ".join(f"{', '.join(names)} (owned by {owner})" for owner, names in groups.items())
 
@@ -861,11 +860,15 @@ def run_sync_check(
     for i, r in enumerate(results):
         ref_id_indices.setdefault(r["ref_id"], []).append(i)
 
+    # Who owns each untracked file: read once, by the first row that names one.
+    ownership: FileOwnership | None = None
     for gap in source_gaps:
         gap_ref_id: str = gap["ref_id"]
         gap_doc_path: str = gap["doc_path"]
         untracked: list[str] = gap["untracked_files"]
-        files = _untracked_details(conn, gap_ref_id, untracked)
+        if ownership is None:
+            ownership = FileOwnership.read(conn)
+        files = _untracked_details(ownership, gap_ref_id, untracked)
         # The details state what the check read under the source as well as the files it
         # found untracked (BDL-UX #375); the remedy names the files alone.
         details = f"{files}; {source_reads[gap_ref_id].sentence()}"
@@ -1629,16 +1632,6 @@ def _doc_paths_by_ref_id(conn: sqlite3.Connection) -> dict[str, str]:
     return doc_paths
 
 
-def _children_by_parent(conn: sqlite3.Connection) -> dict[str, list[str]]:
-    """Prefetch ``part_of`` child ref_ids grouped by their parent ref_id."""
-    children: dict[str, list[str]] = {}
-    for row in conn.execute(
-        "SELECT src_ref_id, dst_ref_id FROM edges WHERE kind = 'part_of'"
-    ):
-        children.setdefault(row["dst_ref_id"], []).append(row["src_ref_id"])
-    return children
-
-
 def _sync_paths_by_ref_id(conn: sqlite3.Connection) -> dict[str, set[str]]:
     """Prefetch tracked ``code_path`` sets from ``sync_state`` per ref_id."""
     sync_paths: dict[str, set[str]] = {}
@@ -1665,46 +1658,6 @@ def _symbol_paths_by_ref_id(conn: sqlite3.Connection) -> dict[str, set[str]]:
             if rid is not None:
                 symbol_paths.setdefault(rid, set()).add(row["file_path"])
     return symbol_paths
-
-
-@dataclass(frozen=True)
-class _Ownership:
-    """Who owns each file, read once for a coverage check (BDL-UX #342, #347).
-
-    The rule :func:`beadloom.infrastructure.file_owner.get_file_owner` applies to one file,
-    read here from a bulk prefetch, so a check over every node asks no query per file:
-    *claimed* is ``decided_owners``, *sources* every node's source, *children* each node's
-    ``part_of`` children.
-    """
-
-    sources: list[tuple[str, str]]
-    claimed: Mapping[str, str | None]
-    children: Mapping[str, list[str]]
-
-    @classmethod
-    def read(cls, conn: sqlite3.Connection) -> _Ownership:
-        """The ownership of every file of the index, from its nodes, edges and claims."""
-        return cls(
-            sorted(get_node_sources(conn).items()),
-            decided_owners(conn),
-            _children_by_parent(conn),
-        )
-
-    def owner_of(self, path: str) -> str | None:
-        """The one node *path* belongs to: the annotation's one claimant, else its source's."""
-        if path in self.claimed:
-            return self.claimed[path]
-        return most_specific_owner(self.sources, path)
-
-    def in_scope(self, ref_id: str, path: str) -> bool:
-        """Whether *path* is the concern of *ref_id*'s document: owned by it or its part.
-
-        A file another node owns, by an annotation's claim or by a more specific source,
-        is that node's document's alone, unless the node is ``part_of`` *ref_id*: a part's
-        files are its container's to cover, as they were before BDL-UX #347.
-        """
-        owner = self.owner_of(path)
-        return owner == ref_id or owner in self.children.get(ref_id, ())
 
 
 def check_source_coverage(
@@ -1754,8 +1707,8 @@ def _source_coverage(
     # Set-based prefetch of all per-node lookups (#123): replaces the former
     # ~5N per-node queries (doc lookup, sync_state, edges, child sync_state,
     # per-ref_id symbol LIKE) with a small fixed number of scans.
-    ownership = _Ownership.read(conn)
-    children_by_parent = ownership.children
+    ownership = FileOwnership.read(conn)
+    children_by_parent = ownership.parts
     sync_paths_by_ref = _sync_paths_by_ref_id(conn)
     symbol_paths_by_ref = _symbol_paths_by_ref_id(conn)
     tests = read_recorded_tests(conn)
@@ -1776,7 +1729,7 @@ def _source_coverage(
             for f in read.files
             if Path(f).name not in _COVERAGE_EXCLUDE
             and f not in tests
-            and ownership.in_scope(ref_id, f)
+            and ownership.owned_within(ref_id, f)
         }
 
         if not disk_files:
@@ -1784,7 +1737,7 @@ def _source_coverage(
 
         # Collect tracked code_paths from sync_state for this ref_id and its
         # part_of children.
-        child_ref_ids = children_by_parent.get(ref_id, [])
+        child_ref_ids = children_by_parent.get(ref_id, ())
         all_ref_ids = [ref_id, *child_ref_ids]
 
         tracked: set[str] = set()
@@ -1844,7 +1797,7 @@ def check_doc_coverage(
     if not node_rows:
         return []
 
-    ownership = _Ownership.read(conn)
+    ownership = FileOwnership.read(conn)
     tests = read_recorded_tests(conn)
     results: list[dict[str, Any]] = []
 
@@ -1884,7 +1837,7 @@ def check_doc_coverage(
             module_path = py_file.relative_to(project_root).as_posix()
             if py_file.name in _COVERAGE_EXCLUDE or module_path in tests:
                 continue
-            if not ownership.in_scope(ref_id, module_path):
+            if not ownership.owned_within(ref_id, module_path):
                 continue
 
             # 6. Get stem and check if it appears as a word in doc content

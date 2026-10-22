@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
     from beadloom.doc_sync.source_reach import SourceRead
 
-from beadloom.infrastructure.file_owner import FileClaim, read_file_claims
+from beadloom.infrastructure.file_owner import FileClaim, FileOwnership
 from beadloom.infrastructure.git_root import nested_root
 from beadloom.infrastructure.mcp_tools import MCP_TOOL_CATALOG
 from beadloom.infrastructure.surface_registry import get_cli_group
@@ -354,24 +354,46 @@ def _check_git_root(project_root: Path) -> list[Check]:
 
 
 def _check_file_owner(conn: sqlite3.Connection) -> list[Check]:
-    """Name each file two nodes claim, and the one that owns it (BDL-UX #342).
+    """Name each file two nodes claim, the one that owns it, and the remedy (BDL-UX #342).
 
     A module annotated to one node inside another node's source directory belongs to the
     annotated node, for its document pair and its edges alike
     (:mod:`beadloom.infrastructure.file_owner`). The two declarations still disagree, and
     only their author can say which is wrong, so each such file is a WARNING row naming both
-    nodes: before ``beadloom-kela`` the file paired with both documents, its edges went to
-    the directory's node, and nothing on the screen said so. A file whose annotation names
-    several nodes none of whose source holds it is named too, since no one of them decides.
+    nodes and what to change: before ``beadloom-kela`` the file paired with both documents,
+    its edges went to the directory's node, and nothing on the screen said so. A file whose
+    annotation names several nodes none of whose source holds it is named too, since no one
+    of them decides.
+
+    A claim by a part of the node whose source holds the file is no disagreement: the part
+    owns the file and its container's checks still read it (the rule of #347), so it is no
+    row (``beadloom-swov``). The ``OK`` row says how many claims were judged and how many
+    of them were a part's, so a silent check is readable as a measurement.
     """
+    ownership = FileOwnership.read(conn)
+    claims = list(ownership.claims.values())
     findings = [
         Check("file_owner", Severity.WARNING, sentence)
-        for claim in read_file_claims(conn).values()
-        if (sentence := _claim_sentence(claim)) is not None
+        for claim in claims
+        if not ownership.refines(claim) and (sentence := _claim_sentence(claim)) is not None
     ]
-    if not findings:
-        return [Check("file_owner", Severity.OK, "No file is claimed by two nodes.")]
-    return findings
+    if findings:
+        return findings
+    return [Check("file_owner", Severity.OK, _claims_judged(ownership, claims))]
+
+
+def _claims_judged(ownership: FileOwnership, claims: Sequence[FileClaim]) -> str:
+    """The ``OK`` row: how many files an annotation claims, and what decided each one."""
+    by_parts = sum(1 for claim in claims if ownership.refines(claim))
+    unheld = sum(1 for claim in claims if claim.decided and claim.source_owner is None)
+    sentence = f"No file is claimed by two nodes: an annotation claims {len(claims)} file(s)"
+    if by_parts:
+        sentence += (
+            f", {by_parts} of them for a part of the node whose source holds it, which owns it"
+        )
+    if unheld:
+        sentence += f", {unheld} of them where no source holds the file"
+    return f"{sentence}."
 
 
 def _claim_sentence(claim: FileClaim) -> str | None:
@@ -383,7 +405,9 @@ def _claim_sentence(claim: FileClaim) -> str | None:
             return None
         return (
             f"File '{claim.path}' is claimed by two nodes: its annotation names {named}, "
-            f"and {holder} — the annotation decides: '{claim.owner}' owns it."
+            f"and {holder} — the annotation decides: '{claim.owner}' owns it. "
+            f"To keep it so, declare '{claim.owner}' part_of '{claim.source_owner}'; "
+            f"to leave it with '{claim.source_owner}', remove the annotation."
         )
     kept = (
         f"'{claim.source_owner}', whose source holds it, keeps it"
@@ -392,7 +416,8 @@ def _claim_sentence(claim: FileClaim) -> str | None:
     )
     return (
         f"File '{claim.path}' is claimed by {len(claim.claimants)} nodes: its annotation "
-        f"names {named}, none of whose source holds it — no one annotation decides: {kept}."
+        f"names {named}, none of whose source holds it — no one annotation decides: {kept}. "
+        "Name one node in the annotation."
     )
 
 
