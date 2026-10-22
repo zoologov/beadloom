@@ -237,12 +237,22 @@ class SyncDataProvider:
     project_root: Path
 
     _results: list[dict[str, Any]] = field(default_factory=list, init=False, repr=False)
+    #: The error the last check could not read past, in its own words; ``None`` when it read.
+    _not_read: str | None = field(default=None, init=False, repr=False)
 
     def refresh(self) -> None:
-        """Re-run sync check and cache results."""
+        """Re-run sync check and cache results, or the error that kept it from reading.
+
+        Only an index older than the sync table is the empty index it is. Every other error,
+        a locked database among them, leaves no result AND says why, so a surface prints what
+        it could not read instead of a zero stale count (``beadloom-8rc9``, the rule ruled
+        with ``evgb`` and ``vc0c``).
+        """
         from beadloom.application.doc_shape import section_requirements
+        from beadloom.application.graph_reads import is_missing_table_error
         from beadloom.doc_sync.engine import check_sync
 
+        self._not_read = None
         try:
             self._results = check_sync(
                 self.conn,
@@ -250,8 +260,15 @@ class SyncDataProvider:
                 section_requirements=section_requirements(self.project_root),
             )
         except (OSError, ValueError, sqlite3.OperationalError) as exc:
-            logger.warning("Sync check failed: %s", exc)
             self._results = []
+            if isinstance(exc, sqlite3.OperationalError) and is_missing_table_error(exc):
+                return
+            logger.warning("Sync check failed: %s", exc)
+            self._not_read = str(exc)
+
+    def get_not_read(self) -> str | None:
+        """The error the last check could not read past, or ``None`` when it read the index."""
+        return self._not_read
 
     def get_sync_results(self) -> list[dict[str, Any]]:
         """Return all sync pair results."""

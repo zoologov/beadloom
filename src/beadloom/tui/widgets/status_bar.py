@@ -20,6 +20,19 @@ WATCHER_WATCHING = "watching"
 WATCHER_CHANGES = "changes"
 
 
+def stale_pairs_phrase(count: int, *, not_read: str | None) -> str:
+    """The stale-pair count, or ``stale pairs not read: <error>`` when the check read nothing.
+
+    One sentence for the status bar and the ``s`` key's notification. A check that could
+    not read the index counted nothing, so its count is not printed as zero (``beadloom-8rc9``).
+    Computed: the count comes from `check_sync`, which the sync provider runs.
+    """
+    tally = StaleCount.of_pairs(count, recorded=False)
+    if not_read is not None:
+        return f"{tally.label} not read: {not_read}"
+    return tally.phrase
+
+
 class StatusBarWidget(Static):
     """Bottom status bar showing node/edge/doc/stale counts, watcher status, and last action.
 
@@ -51,6 +64,7 @@ class StatusBarWidget(Static):
         self._test_edge_count: int = 0
         self._doc_count: int = 0
         self._stale_count: int = 0
+        self._stale_not_read: str | None = None
         self._watcher_active: bool = False
         self._watcher_state: str = WATCHER_OFF
         self._change_count: int = 0
@@ -78,10 +92,10 @@ class StatusBarWidget(Static):
         # nothing saying what it counted — while the notification beside it said
         # pairs (BDL-069 `beadloom-rqma.5`). Both now ask the same class for the
         # sentence.
-        # Computed: the count comes from `check_sync`, which the sync provider runs.
-        tally = StaleCount.of_pairs(self._stale_count, recorded=False)
-        style = "bold red" if tally.count > 0 else "green"
-        text.append(f"  {tally.phrase}", style=style)
+        # A check that could not read the index says so where the count would stand.
+        phrase = stale_pairs_phrase(self._stale_count, not_read=self._stale_not_read)
+        unread_or_stale = self._stale_not_read is not None or self._stale_count > 0
+        text.append(f"  {phrase}", style="bold red" if unread_or_stale else "green")
 
         # Separator
         text.append("  |  ")
@@ -109,16 +123,19 @@ class StatusBarWidget(Static):
         test_edge_count: int = 0,
         doc_count: int = 0,
         stale_count: int = 0,
+        stale_not_read: str | None = None,
     ) -> None:
         """Update count metrics and re-render.
 
-        Clears any previous last action message.
+        *stale_not_read* is the error the sync check could not read past, printed in place
+        of the stale count. Clears any previous last action message.
         """
         self._node_count = node_count
         self._edge_count = edge_count
         self._test_edge_count = test_edge_count
         self._doc_count = doc_count
         self._stale_count = stale_count
+        self._stale_not_read = stale_not_read
         self._last_action = ""
         self.refresh()
 

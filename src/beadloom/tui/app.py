@@ -14,7 +14,6 @@ from textual.widgets import Header
 
 # Through the application facade, never `infrastructure` directly
 # (`tui-no-direct-infra`).
-from beadloom.application.graph_reads import StaleCount
 from beadloom.tui.data_providers import (
     ActivityDataProvider,
     ContextDataProvider,
@@ -28,6 +27,7 @@ from beadloom.tui.file_watcher import ReindexNeeded, start_file_watcher
 from beadloom.tui.screens.dashboard import DashboardScreen
 from beadloom.tui.screens.doc_status import DocStatusScreen
 from beadloom.tui.screens.explorer import ExplorerScreen
+from beadloom.tui.widgets.status_bar import stale_pairs_phrase
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -360,7 +360,9 @@ class BeadloomApp(App[None]):
             stale = self.sync_provider.get_stale_count()
             # A count of PAIRS: three code files of one package give three stale
             # pairs over one document, and `sync-check` counts them the same way.
-            message = f"Sync: {StaleCount.of_pairs(stale, recorded=False).phrase}"
+            # A check that could not read the index says what it did not read instead.
+            phrase = stale_pairs_phrase(stale, not_read=self.sync_provider.get_not_read())
+            message = f"Sync: {phrase}"
             self.notify(message)
             self._for_each_status_bar(
                 lambda bar, msg=message: bar.show_notification(msg)  # type: ignore[misc]

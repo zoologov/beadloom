@@ -77,8 +77,9 @@ class DocStatusScreen(Screen[None]):
             sync_provider=app.sync_provider,
         )
 
-        # Update header with stats
-        header_text = coverage_header(rows)
+        # Update header with stats, or with what the sync check could not read
+        not_read = app.sync_provider.get_not_read() if app.sync_provider is not None else None
+        header_text = coverage_header(rows, not_read=not_read)
         try:
             header = self.query_one("#doc-status-header", Label)
             header.update(header_text)

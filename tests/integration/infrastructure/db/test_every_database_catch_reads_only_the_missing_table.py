@@ -8,9 +8,12 @@ reads all of them as "nothing recorded", which is a green verdict about rows it 
 answer empty; this test pins that every handler of the class under ``src/`` consults it, so a
 new broad catch is red here before it is a false green somewhere else.
 
-The population is the handlers that name ``OperationalError`` alone, under any module alias
-(``sqlite3.OperationalError``, ``_sqlite3.OperationalError``). A handler of a tuple that holds
-it beside broader exceptions is outside this population and is not judged here.
+The population is the handlers that name ``OperationalError``, under any module alias
+(``sqlite3.OperationalError``, ``_sqlite3.OperationalError``), alone or in a tuple beside other
+exceptions. A tuple hides the class as well as a bare handler does: the TUI's sync provider
+caught ``(OSError, ValueError, sqlite3.OperationalError)`` and read a locked index as zero
+stale pairs, outside this test until ``beadloom-8rc9`` widened it. A handler of a superclass
+(``sqlite3.Error``, ``sqlite3.DatabaseError``) does not name the class and is not judged here.
 """
 
 from __future__ import annotations
@@ -29,11 +32,18 @@ _NARROWING = frozenset({"is_missing_table_error", "_is_missing_table_error"})
 _ERROR = "OperationalError"
 
 
-def _names_the_error_alone(handler: ast.ExceptHandler) -> bool:
-    kind = handler.type
+def _is_the_error(kind: ast.expr) -> bool:
     if isinstance(kind, ast.Attribute):
         return kind.attr == _ERROR
     return isinstance(kind, ast.Name) and kind.id == _ERROR
+
+
+def _names_the_error(handler: ast.ExceptHandler) -> bool:
+    """Whether *handler* catches the class by name, alone or as one member of a tuple."""
+    kind = handler.type
+    if isinstance(kind, ast.Tuple):
+        return any(_is_the_error(member) for member in kind.elts)
+    return kind is not None and _is_the_error(kind)
 
 
 def _consults_the_narrowing(handler: ast.ExceptHandler) -> bool:
@@ -51,7 +61,7 @@ def _handlers(source: str) -> list[ast.ExceptHandler]:
     return [
         node
         for node in ast.walk(ast.parse(source))
-        if isinstance(node, ast.ExceptHandler) and _names_the_error_alone(node)
+        if isinstance(node, ast.ExceptHandler) and _names_the_error(node)
     ]
 
 
@@ -88,7 +98,16 @@ def test_the_check_tells_a_broad_handler_from_a_narrowed_one() -> None:
         "    if not is_missing_table_error(exc):\n        raise\n"
     )
     in_a_tuple = "try:\n    pass\nexcept (OSError, sqlite3.OperationalError):\n    pass\n"
+    narrowed_in_a_tuple = (
+        "try:\n    pass\n"
+        "except (OSError, sqlite3.OperationalError) as exc:\n"
+        "    if isinstance(exc, sqlite3.OperationalError) and is_missing_table_error(exc):\n"
+        "        pass\n"
+    )
+    a_superclass = "try:\n    pass\nexcept (LookupError, sqlite3.Error):\n    pass\n"
 
     assert [_consults_the_narrowing(h) for h in _handlers(broad)] == [False]
     assert [_consults_the_narrowing(h) for h in _handlers(narrowed)] == [True]
-    assert _handlers(in_a_tuple) == []
+    assert [_consults_the_narrowing(h) for h in _handlers(in_a_tuple)] == [False]
+    assert [_consults_the_narrowing(h) for h in _handlers(narrowed_in_a_tuple)] == [True]
+    assert _handlers(a_superclass) == []
