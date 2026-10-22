@@ -989,7 +989,7 @@ Watch files and auto-reindex on changes.
 beadloom watch [--debounce MS] [--project DIR]
 ```
 
-Monitors graph YAML, documentation, and source files. Graph changes trigger full reindex; other changes trigger incremental. Requires: `pip install beadloom[watch]`.
+Monitors the paths the index reads: the graph directory, the docs directory (`docs_dir`) and every scan path `.beadloom/config.yml` names, those on disk. The first line says how many and which, zero included (`4 path(s) watched: .beadloom/_graph, docs, backend/src, frontend/src` on a monorepo whose scan paths are `backend/src` and `frontend/src`). Until BDL-UX #377 it watched the fixed folders `docs`, `src`, `lib` and `app`, and so no code folder of such a monorepo. Graph changes trigger full reindex; other changes trigger incremental. Requires: `pip install beadloom[watch]`.
 
 ### beadloom docs generate
 

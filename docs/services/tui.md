@@ -172,15 +172,18 @@ Modal screen showing all keybindings organized by context (Global, Dashboard, Ex
 
 ## File Watcher
 
-The TUI includes a background file watcher powered by `watchfiles` (optional dependency). It monitors:
+The TUI includes a background file watcher powered by `watchfiles` (optional dependency). It monitors the paths `beadloom watch` monitors, the application watcher's `watched_paths`:
 
 - The graph YAML directory (`.beadloom/_graph/`)
-- All source directories discovered from `GraphDataProvider.get_source_paths()`
+- The docs directory (`docs_dir` in `.beadloom/config.yml`, default `docs`)
+- Every scan path `.beadloom/config.yml` names (default `src`, `lib`, `app`), those on disk
+
+Its first log line names them, as `beadloom watch`'s first line does: `4 path(s) watched: .beadloom/_graph, docs, backend/src, frontend/src` on the monorepo fixture. With nothing on disk to watch it logs `0 path(s) watched: none; the file watcher is disabled` as a warning and starts no worker. Until BDL-UX #377 (`beadloom-ywff`) it watched the source directories of the graph's nodes (`GraphDataProvider.get_source_paths()`), a population neither the index nor `beadloom watch` reads, and filtered through a copy of the application watcher's filter.
 
 **Behavior:**
 
 - 500ms debounce window to avoid event spam
-- Filters by the application watcher's `WATCH_EXTENSIONS`: the index's code extensions (`infrastructure.scan_paths.CODE_EXTENSIONS`) beside `.yml`, `.yaml` and `.md`; until BDL-UX #376 it kept its own list of seven code extensions
+- Filters through the application watcher's `filter_relevant`, which keeps a change to a file of `WATCH_EXTENSIONS`: the index's code extensions (`infrastructure.scan_paths.CODE_EXTENSIONS`) beside `.yml`, `.yaml` and `.md`. Until BDL-UX #376 it kept its own list of seven code extensions
 - Skips temporary files (`~` prefix, `.tmp` suffix) and hidden directories (except `.beadloom`)
 - Posts `ReindexNeeded` message with changed paths to the app
 - Status bar shows "changes detected (N)" badge when files change
@@ -215,7 +218,7 @@ BeadloomApp
   |-- posts results back via call_from_thread
   |
   FileWatcherWorker (threaded Textual Worker)
-  |-- watches source dirs from graph
+  |-- watches the graph dir, the docs dir and the scan paths
   |-- debounce 500ms
   |-- posts ReindexNeeded -> StatusBar badge
 ```
@@ -316,7 +319,7 @@ Module `src/beadloom/tui/data_providers.py`:
 
 Module `src/beadloom/tui/file_watcher.py`:
 
-- `start_file_watcher(app, project_root, source_paths, *, debounce_ms=500)` -- returns `Worker` or `None`
+- `start_file_watcher(app, project_root, *, debounce_ms=500)` -- returns `Worker` or `None`. It took the graph's node sources as `source_paths` until BDL-UX #377
 - `ReindexNeeded(changed_paths)` -- custom Textual message
 
 ## Testing

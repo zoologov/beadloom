@@ -347,7 +347,10 @@ Module `unread_code` (BDL-082 S2a). `unread_code` counts the `kind = 'code'` row
 `file_index` whose extension no installed tree-sitter grammar reads
 (`context_oracle.code_indexer.check_parser_availability`), grouped by language through
 `LANGUAGE_OF` (`.ts`/`.tsx` → `TypeScript`, `.vue` → `Vue`, an unknown extension under its own
-suffix), most files first and then by name. Sentinel rows are skipped through
+suffix), most files first and then by name. `LANGUAGE_OF` is the index's one mapping from a code
+extension to its language, kept beside `CODE_EXTENSIONS` in `infrastructure/scan_paths.py` since
+BDL-UX #377 so that the docs audit's `language_count` fact, a domain, reads it too. The module
+reads it under the same name. Sentinel rows are skipped through
 `is_sentinel_path`. `read_unread_code` opens `.beadloom/beadloom.db` read-only and returns `()`
 when the index does not exist or predates `file_index`. `beadloom reindex` and `beadloom init`
 print the result through `services.commands._root._echo_unread_code`.

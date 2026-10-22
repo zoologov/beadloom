@@ -113,4 +113,5 @@ def test_the_tui_watches_what_the_watcher_watches() -> None:
     from beadloom.application import watcher
     from beadloom.tui import file_watcher
 
-    assert file_watcher._WATCH_EXTENSIONS is getattr(watcher, "WATCH_EXTENSIONS", None)
+    # Since BDL-UX #377 the TUI filters through the application's filter, which reads the set.
+    assert file_watcher.filter_relevant is watcher.filter_relevant

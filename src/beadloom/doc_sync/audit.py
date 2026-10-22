@@ -30,6 +30,7 @@ from beadloom.doc_sync.version_subjects import (
     derive_version_subjects,
 )
 from beadloom.infrastructure.mcp_tools import MCP_TOOL_CATALOG
+from beadloom.infrastructure.scan_paths import LANGUAGE_OF
 from beadloom.infrastructure.surface_registry import get_cli_group
 
 if TYPE_CHECKING:
@@ -51,29 +52,6 @@ DEFAULT_TOLERANCES: dict[str, float] = {
     "mcp_tool_count": 0.0,    # exact
     "cli_command_count": 0.0, # exact
     "rule_type_count": 0.0,   # exact
-}
-
-# ---------------------------------------------------------------------------
-# Extension → language mapping for language_count fact
-# ---------------------------------------------------------------------------
-
-_EXT_TO_LANGUAGE: dict[str, str] = {
-    ".py": "Python",
-    ".ts": "TypeScript",
-    ".tsx": "TypeScript",
-    ".js": "JavaScript",
-    ".jsx": "JavaScript",
-    ".go": "Go",
-    ".rs": "Rust",
-    ".kt": "Kotlin",
-    ".java": "Java",
-    ".swift": "Swift",
-    ".m": "Objective-C",
-    ".c": "C",
-    ".cpp": "C++",
-    ".cc": "C++",
-    ".h": "C",
-    ".hpp": "C++",
 }
 
 
@@ -898,7 +876,11 @@ class FactRegistry:
         facts: dict[str, Fact],
         declined: dict[str, str],
     ) -> None:
-        """Count distinct languages from file extensions in code_symbols."""
+        """Count distinct languages from file extensions in code_symbols.
+
+        The language of an extension is the index's one mapping, ``LANGUAGE_OF``: a file of an
+        extension the index does not read names no language (BDL-UX #377).
+        """
         try:
             rows = db.execute(
                 "SELECT DISTINCT file_path FROM code_symbols"
@@ -908,7 +890,7 @@ class FactRegistry:
             for row in rows:
                 file_path: str = row["file_path"]
                 ext = Path(file_path).suffix.lower()
-                lang = _EXT_TO_LANGUAGE.get(ext)
+                lang = LANGUAGE_OF.get(ext)
                 if lang is not None:
                     languages.add(lang)
 

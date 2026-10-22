@@ -185,15 +185,7 @@ class BeadloomApp(App[None]):
 
     def _start_file_watcher(self) -> None:
         """Start the file watcher Worker and update status bar."""
-        source_paths: list[str] = []
-        if self.graph_provider is not None:
-            source_paths = self.graph_provider.get_source_paths()
-
-        worker = start_file_watcher(
-            self,
-            self.project_root,
-            source_paths,
-        )
+        worker = start_file_watcher(self, self.project_root)
         self._file_watcher_worker = worker
 
         # Update status bar to show watcher state

@@ -35,7 +35,7 @@ Each feature has its own `SPEC.md`:
 
 - **activity_settings.py** — the `activity:` block of `.beadloom/config.yml` (BDL-078 `beadloom-btkd.1`; annotated `feature=reindex`). `read_activity_exclusions(project_root)` -> `(patterns, refusals)` reads `activity.exclude`, a list of file-name or path patterns of files a machine wrote, and refuses by name a key the block does not read, an `exclude:` that is not a list and an entry that is not a non-empty string; `activity_exclusions(project_root)` returns the usable patterns only. The reindex, the debt report's dormant count and the TUI's activity provider read the same patterns from here. A pattern without `/` matches a file name anywhere; one with `/` matches the whole path from the root, and `*` crosses directories, unlike `.gitignore`. The refusals reach `beadloom config-check` and the Gate's `config-check` step, which block on them.
 - **import_aliases.py** — the `imports:` block of `.beadloom/config.yml` (BDL-080 S3a `beadloom-cwzc`; annotated `feature=reindex`). `read_import_aliases(project_root)` -> `(aliases, refusals)` reads `imports.aliases`, a mapping of an alias to a project-relative folder or file (`.` for the root; a trailing `/` on the alias dropped, so `"@/"` declares `@`), and refuses by name an unknown key under `imports:`, an `aliases:` that is not a mapping, an alias that is a pattern, empty, or a relative or absolute path, and a value that is not a path to something in the project; `import_aliases(project_root)` returns the usable `(alias, folder)` pairs only. The reindex hands them to `graph.import_resolver` as `aliases=`, because the graph domain does not read this file's blocks itself and a `graph` -> `doc-sync` import would be a peer-domain crossing. The refusals reach `beadloom config-check` (a block headed "The `imports:` block of .beadloom/config.yml (N):", exit 1) and the Gate's `config-check` step (rule `import-aliases`, blocking, summary "N unusable `imports:` value(s)"). `beadloom init` writes the block from a text scan of the project's bundler configs (see the onboarding domain's `scanner/alias_scan.py`).
-- **watcher.py** — `watch()` monitors project files (graph YAML, docs, source) and auto-triggers reindex on changes using `watchfiles`. Graph changes trigger full reindex; other changes trigger incremental. `WatchEvent` frozen dataclass captures per-event metadata. `DEFAULT_DEBOUNCE_MS` constant (500ms).
+- **watcher.py** — `watch()` monitors the paths the index reads (the graph directory, the docs directory and the scan paths of `config.yml`, BDL-UX #377) and auto-triggers reindex on changes using `watchfiles`, naming the paths in its first line (`N path(s) watched: ...`). The TUI's file watcher reads the same paths and the same filter. Graph changes trigger full reindex; other changes trigger incremental. `WatchEvent` frozen dataclass captures per-event metadata. `DEFAULT_DEBOUNCE_MS` constant (500ms).
 - **site/** — package: the portal, everything `beadloom docs site` writes. It is owned by the
   [Site Generation](features/site-generation/SPEC.md) feature, which describes its modules,
   the `architecture.data.json` and `landscape.data.json` contracts and their API. Since BDL-080
@@ -166,6 +166,9 @@ Module `src/beadloom/application/watcher.py`:
 - `WatchEvent` — frozen dataclass: `files_changed`, `is_graph_change`, `reindex_type`
 - `watch(project_root, debounce_ms=DEFAULT_DEBOUNCE_MS, callback=None)` — monitors project files via `watchfiles`
 - `WATCH_EXTENSIONS` — the extensions a change to which starts a reindex: `infrastructure.scan_paths.CODE_EXTENSIONS` beside `.yml`, `.yaml` and `.md`, read by the TUI's file watcher too (BDL-UX #376; each watcher kept seven code extensions of its own before)
+- `watched_paths(project_root)` -> `list[Path]` — the directories both watchers watch: the graph directory, the docs directory and each scan path, those on disk, each once (BDL-UX #377; the fixed folders `docs`, `src`, `lib`, `app` before)
+- `watched_paths_line(project_root, paths)` -> `str` — the first line both watchers print, `N path(s) watched: <paths>`, `none` at zero
+- `filter_relevant(changes, project_root)` -> `list[tuple[object, str]]` — the one filter both watchers read (BDL-UX #377; the TUI kept a copy, `_filter_paths`)
 
 Package `src/beadloom/application/site/`: see the
 [Site Generation SPEC](features/site-generation/SPEC.md#api). `generate_site` is re-exported
@@ -190,6 +193,8 @@ Tests: `tests/integration/application/reindex/` and `tests/unit/application/rein
 `tests/integration/application/doctor/test_doctor_instructions.py`,
 `tests/unit/application/watcher/test_watcher.py`,
 `tests/unit/application/watcher/test_the_watcher_sees_every_extension_the_index_reads.py`,
+`tests/unit/application/watcher/test_the_watcher_watches_the_paths_the_index_reads.py`,
+`tests/unit/application/watcher/test_one_filter_serves_both_watchers.py`,
 `tests/integration/application/debt_report/test_debt_report.py`,
 `tests/unit/application/debt_report/test_debt_integration.py`,
 `tests/integration/application/debt_report/test_the_debt_report_reads_the_test_binding.py`,

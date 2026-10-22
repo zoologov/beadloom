@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from beadloom.application.watcher import _filter_relevant
+from beadloom.application.watcher import filter_relevant
 from beadloom.infrastructure.scan_paths import CODE_EXTENSIONS
 
 if TYPE_CHECKING:
@@ -23,10 +23,10 @@ if TYPE_CHECKING:
 def test_a_change_to_a_file_the_index_reads_is_relevant(tmp_path: Path, extension: str) -> None:
     changed = str(tmp_path / "src" / "app" / f"module{extension}")
 
-    assert _filter_relevant([(1, changed)], tmp_path) == [(1, changed)]
+    assert filter_relevant([(1, changed)], tmp_path) == [(1, changed)]
 
 
 def test_a_change_to_a_file_the_index_does_not_read_is_not(tmp_path: Path) -> None:
     changes = [(1, str(tmp_path / "src" / "tool.rb")), (1, str(tmp_path / "src" / "a.json"))]
 
-    assert _filter_relevant(changes, tmp_path) == []
+    assert filter_relevant(changes, tmp_path) == []

@@ -6,7 +6,9 @@ layer — closing the historic ``graph -> application`` layering inversion (BDL-
 
 The code extensions the index reads live here too, with the walk that reads them, since
 BDL-UX #375: ``sync-check``'s untracked-file check, a domain, judges the files the index
-would read, and it can only read the same set if both reach one list and one walk.
+would read, and it can only read the same set if both reach one list and one walk. The
+language each of them is written in lives here for the same reason (BDL-UX #377): the docs
+audit, a domain, counts the languages the index reads.
 """
 
 # beadloom:domain=infrastructure
@@ -51,6 +53,35 @@ CODE_EXTENSIONS = frozenset(
         ".hpp",
     }
 )
+
+
+#: The language each code extension the index reads is written in, by its own name: the one
+#: mapping, read by the reindex's report of code it read no symbol from and by the docs
+#: audit's ``language_count`` fact. The audit kept a mapping of its own until BDL-UX #377; it
+#: lacked ``.mjs``, ``.cjs``, ``.vue``, ``.kts`` and ``.mm`` and held ``.cc``, which the index
+#: does not read. Its keys are :data:`CODE_EXTENSIONS`, asserted by a test.
+LANGUAGE_OF: dict[str, str] = {
+    ".py": "Python",
+    ".ts": "TypeScript",
+    ".tsx": "TypeScript",
+    ".js": "JavaScript",
+    ".jsx": "JavaScript",
+    ".mjs": "JavaScript",
+    ".cjs": "JavaScript",
+    ".vue": "Vue",
+    ".go": "Go",
+    ".rs": "Rust",
+    ".kt": "Kotlin",
+    ".kts": "Kotlin",
+    ".java": "Java",
+    ".swift": "Swift",
+    ".m": "Objective-C",
+    ".mm": "Objective-C",
+    ".c": "C",
+    ".h": "C",
+    ".cpp": "C++",
+    ".hpp": "C++",
+}
 
 
 def resolve_scan_paths(project_root: Path) -> list[str]:
