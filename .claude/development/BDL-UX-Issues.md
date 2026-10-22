@@ -66,6 +66,7 @@
 | 375 | 2026-10-21 | high | `sync-check` reports no untracked file for a committed source file that is not a `*.py` directly in the node's directory: a `.ts` file or a nested `.py` reads rc 0 with no row until a reindex (found by S4T on `68e8aa8d` and the S4 code alike; the rule waits for the owner's word) | `beadloom-m9b6` |
 | 376 | 2026-10-21 | medium | four lists say which files are code and the onboarding scanner's differs from the index's (`.rb` in, `.mjs`, `.cjs`, `.kts`, `.swift` and the C family out), so `init` scans a different set than the index reads; the watchers and the reindex walk keep copies too | `beadloom-gzla` |
 | 377 | 2026-10-21 | medium | `beadloom watch` watches the fixed folders `docs`, `src`, `lib`, `app` and not the scan paths, so on a monorepo it watches no code folder; the two watchers keep two filters, and the docs-audit language fact keeps a mapping that disagrees with the index's | `beadloom-ywff` |
+| 378 | 2026-10-22 | low | a full reindex spends most of its 13 s mapping git activity (514k `NodeSource` constructions, about 5.7 s) and mirroring test paths (about 6.7 s); no verdict is wrong, the cost lands on the hook and the Gate; deferred to S5 | `beadloom-idzq` |
 | 365 | 2026-10-20 | medium | a contract's unknown key (`body_from`) is indexed and exported without a word, so a producer that points at an AsyncAPI document federates `CONFIRMED` over a body nobody read | `beadloom-xvjf` |
 | 364 | 2026-10-20 | low | `init --mode import` names the domains it imports after the document file (`readme`, `readme-domain`) instead of the directory the document describes | `beadloom-ix7o` |
 | 363 | 2026-10-20 | medium | `init --bootstrap` exits 0 while it prints that `ci` will fail its lint step on the graph it leaves | `beadloom-dw74` |
@@ -174,6 +175,17 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+378. [2026-10-22] [LOW] a full reindex spends most of its time mapping git activity and mirroring test paths
+
+    **Severity:** low (no verdict is wrong; the cost lands on the pre-commit hook and the Gate: a full reindex of this repository takes about 13 s, of which git activity's file-to-node map about 5.7 s with 514k `NodeSource` constructions and the test mirror resolution about 6.7 s)
+    **Command:** `beadloom reindex --full` under `cProfile`
+    **Context:** found 2026-10-22 on the S4 code (`features/BDL-083` at `7a8fa8ea`) by `beadloom-swov` (entry 342) after it brought the ownership lookups from 2.83 s to 0.73 s; measured on Darwin arm64 with a load average of about 6.
+    **Issue:** `git_activity._map_file_to_node` rebuilds the node-source table per file, and `test_binding.mirror_resolution` resolves the mirror roots per file.
+    **Expected:** each step reads its inputs once per run; a full reindex of this repository measured three times before and after with the load average stated; edges, pairs, test bindings and git activity byte-identical before and after.
+    **Workaround:** none needed; the incremental reindex is unaffected.
+    **Bead:** `beadloom-idzq` (filed by the coordinator on 2026-10-22 from the hand-back of entry 342; deferred to S5, not the false-stale family)
+    **measured_on:** 2026-10-22 9.0.0 (the S4 code at `7a8fa8ea`)
 
 377. [2026-10-21] [MEDIUM] `beadloom watch` watches four fixed folders, so on a monorepo it watches no code folder; two watcher filters and a second language mapping beside it
 
