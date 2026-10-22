@@ -67,6 +67,7 @@
 | 376 | 2026-10-21 | medium | four lists say which files are code and the onboarding scanner's differs from the index's (`.rb` in, `.mjs`, `.cjs`, `.kts`, `.swift` and the C family out), so `init` scans a different set than the index reads; the watchers and the reindex walk keep copies too | `beadloom-gzla` |
 | 377 | 2026-10-21 | medium | `beadloom watch` watches the fixed folders `docs`, `src`, `lib`, `app` and not the scan paths, so on a monorepo it watches no code folder; the two watchers keep two filters, and the docs-audit language fact keeps a mapping that disagrees with the index's | `beadloom-ywff` |
 | 378 | 2026-10-22 | low | a full reindex spends most of its 13 s mapping git activity (514k `NodeSource` constructions, about 5.7 s) and mirroring test paths (about 6.7 s); no verdict is wrong, the cost lands on the hook and the Gate; deferred to S5 | `beadloom-idzq` |
+| 379 | 2026-10-22 | low | `status` skips a node's context size on any database error without a word (a superclass handler outside the vc0c pin), the TUI re-runs the check per surface over a lock at 5 s each, and the app cannot mount over a locked index (WAL pragma); deferred to S5 | `beadloom-j8cx` |
 | 365 | 2026-10-20 | medium | a contract's unknown key (`body_from`) is indexed and exported without a word, so a producer that points at an AsyncAPI document federates `CONFIRMED` over a body nobody read | `beadloom-xvjf` |
 | 364 | 2026-10-20 | low | `init --mode import` names the domains it imports after the document file (`readme`, `readme-domain`) instead of the directory the document describes | `beadloom-ix7o` |
 | 363 | 2026-10-20 | medium | `init --bootstrap` exits 0 while it prints that `ci` will fail its lint step on the graph it leaves | `beadloom-dw74` |
@@ -175,6 +176,17 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+379. [2026-10-22] [LOW] `status` skips a node's context size on any database error, the TUI pays 5 s per surface over a locked index, and the app cannot open over one
+
+    **Severity:** low (after entry 378's neighbour `beadloom-8rc9` the TUI panel says what it could not read; what remains is a short total in `status` with no word, and time: 5 s per surface call over a lock, and a dashboard that cannot mount over a locked index)
+    **Command:** `beadloom status` and `beadloom tui` over an index another process holds locked
+    **Context:** found 2026-10-22 on the S4 code (`features/BDL-083` at `18825fbc`) by `beadloom-8rc9` while making the TUI's sync panel show a lock as not read.
+    **Issue:** `application/status.py` catches `(LookupError, sqlite3.Error)` and continues, a superclass handler outside the pin of `beadloom-vc0c`; `SyncDataProvider.get_sync_results` re-runs the check whenever its results are empty, so a lock costs the 5-second timeout per call; `BeadloomApp._open_db` runs `PRAGMA journal_mode=WAL` and fails at mount over a locked index after 5.4 s.
+    **Expected:** `status` reads only the missing table as empty and otherwise names the node it could not read in its population line; the TUI asks once per refresh and keeps the answer; the app opens over a locked index in read mode and shows the lock as the panel does; the pin widens to superclass handlers that reach `OperationalError`; reproduced red first with `tests/support/locked_index.py`.
+    **Workaround:** close the other process's hold on the index before `status` or `tui`.
+    **Bead:** `beadloom-j8cx` (filed by the coordinator on 2026-10-22 from the hand-back of `beadloom-8rc9`; deferred to S5, no false verdict remains)
+    **measured_on:** 2026-10-22 9.0.0 (the S4 code at `18825fbc`)
 
 378. [2026-10-22] [LOW] a full reindex spends most of its time mapping git activity and mirroring test paths
 
