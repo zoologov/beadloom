@@ -5,17 +5,22 @@ checked out to disk, with the real reindex behind it. The one stand-in is the fi
 event source: `watchfiles.watch` is replaced by a source that reports a change only when it
 lies under one of the paths it was asked to watch, which is what the real one does, so a path
 the watcher does not watch produces no event here either.
+
+The fixture is copied from the checkout the package under test ships from, as the other
+monorepo scenarios copy theirs: ``tests.support.monorepo_fixture`` finds this repository's
+root when it is imported, and a copied suite has none.
 """
 
 from __future__ import annotations
 
+import shutil
 from typing import TYPE_CHECKING, Any
 
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from beadloom.application.watcher import WatchEvent, watch
-from tests.support.monorepo_fixture import monorepo_checkout
+from tests.support.package_under_test import SHIPPED_FROM
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -57,7 +62,9 @@ def _run_watch(
 
 @given("the monorepo fixture")
 def _monorepo(tmp_path: Path, state: dict[str, Any]) -> None:
-    state["root"] = monorepo_checkout(tmp_path)
+    root = tmp_path / "metrics-desk"
+    shutil.copytree(SHIPPED_FROM / "tests" / "fixtures" / "monorepo", root)
+    state["root"] = root
 
 
 @given("a project with no graph directory, no docs directory and no scan path on disk")
