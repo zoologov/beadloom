@@ -1,0 +1,94 @@
+"""Every ``except sqlite3.OperationalError`` in the package asks whether the table is missing.
+
+S4R Minor 6 (``beadloom-evgb``, ``beadloom-vc0c``). SQLite raises one ``OperationalError`` for
+an index built before a table existed and the same class for a locked database, a corrupt
+file or a failed disk. A reader that catches the class and answers with an empty population
+reads all of them as "nothing recorded", which is a green verdict about rows it never read.
+``infrastructure.db.is_missing_table_error`` is the one definition of the case a reader may
+answer empty; this test pins that every handler of the class under ``src/`` consults it, so a
+new broad catch is red here before it is a false green somewhere else.
+
+The population is the handlers that name ``OperationalError`` alone, under any module alias
+(``sqlite3.OperationalError``, ``_sqlite3.OperationalError``). A handler of a tuple that holds
+it beside broader exceptions is outside this population and is not judged here.
+"""
+
+from __future__ import annotations
+
+import ast
+from typing import TYPE_CHECKING
+
+from tests.support.package_under_test import PACKAGE_ROOT
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+#: The names the one definition is reached by: its own, and the reindex's alias of it.
+_NARROWING = frozenset({"is_missing_table_error", "_is_missing_table_error"})
+
+_ERROR = "OperationalError"
+
+
+def _names_the_error_alone(handler: ast.ExceptHandler) -> bool:
+    kind = handler.type
+    if isinstance(kind, ast.Attribute):
+        return kind.attr == _ERROR
+    return isinstance(kind, ast.Name) and kind.id == _ERROR
+
+
+def _consults_the_narrowing(handler: ast.ExceptHandler) -> bool:
+    for node in ast.walk(ast.Module(body=handler.body, type_ignores=[])):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+        if name in _NARROWING:
+            return True
+    return False
+
+
+def _handlers(source: str) -> list[ast.ExceptHandler]:
+    return [
+        node
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.ExceptHandler) and _names_the_error_alone(node)
+    ]
+
+
+def _broad_handlers(root: Path) -> tuple[int, list[str]]:
+    """How many handlers name the error under *root*, and where those that do not narrow are."""
+    seen = 0
+    broad: list[str] = []
+    for path in sorted(root.rglob("*.py")):
+        for handler in _handlers(path.read_text(encoding="utf-8")):
+            seen += 1
+            if not _consults_the_narrowing(handler):
+                broad.append(f"{path.relative_to(root).as_posix()}:{handler.lineno}")
+    return seen, broad
+
+
+def test_every_operational_error_handler_reads_only_the_missing_table() -> None:
+    seen, broad = _broad_handlers(PACKAGE_ROOT)
+
+    assert seen > 0, f"no `except ... {_ERROR}` handler found under {PACKAGE_ROOT}"
+    assert broad == [], (
+        f"{len(broad)} of {seen} `except ... {_ERROR}` handler(s) read every database error "
+        "as an empty answer; narrow each through infrastructure.db.is_missing_table_error"
+    )
+
+
+def test_the_check_tells_a_broad_handler_from_a_narrowed_one() -> None:
+    broad = (
+        "import sqlite3 as _sqlite3\n"
+        "try:\n    pass\nexcept _sqlite3.OperationalError:\n    pass\n"
+    )
+    narrowed = (
+        "try:\n    pass\n"
+        "except sqlite3.OperationalError as exc:\n"
+        "    if not is_missing_table_error(exc):\n        raise\n"
+    )
+    in_a_tuple = "try:\n    pass\nexcept (OSError, sqlite3.OperationalError):\n    pass\n"
+
+    assert [_consults_the_narrowing(h) for h in _handlers(broad)] == [False]
+    assert [_consults_the_narrowing(h) for h in _handlers(narrowed)] == [True]
+    assert _handlers(in_a_tuple) == []

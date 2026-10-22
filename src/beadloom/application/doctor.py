@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
     from beadloom.doc_sync.source_reach import SourceRead
 
+from beadloom.infrastructure.db import is_missing_table_error
 from beadloom.infrastructure.file_owner import FileClaim, FileOwnership
 from beadloom.infrastructure.git_root import nested_root
 from beadloom.infrastructure.mcp_tools import MCP_TOOL_CATALOG
@@ -313,7 +314,9 @@ def _check_index_separator(conn: sqlite3.Connection) -> list[Check]:
     an older version built on a Windows checkout holds backslashes, which no ``source:``
     matches: every directory node reads "no indexed code" and the declared surface shrinks,
     with nothing on the screen that says why (BDL-UX #353). One line per table, with the
-    count and the command that rebuilds the index.
+    count and the command that rebuilds the index. A table an older index does not hold is
+    skipped; every other database error, a locked database among them, raises rather than
+    reading as an index whose paths are POSIX (S4R Minor 6, ``beadloom-vc0c``).
     """
     findings: list[Check] = []
     for table, column in _INDEX_PATH_COLUMNS:
@@ -322,7 +325,9 @@ def _check_index_separator(conn: sqlite3.Connection) -> list[Check]:
                 f"SELECT COUNT(*) FROM {table} WHERE instr({column}, ?) > 0",  # noqa: S608
                 ("\\",),
             ).fetchone()
-        except sqlite3.OperationalError:  # a table an older schema does not hold
+        except sqlite3.OperationalError as exc:  # a table an older schema does not hold
+            if not is_missing_table_error(exc):
+                raise
             continue
         count = int(row[0]) if row is not None else 0
         if count:

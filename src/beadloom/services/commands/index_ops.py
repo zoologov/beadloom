@@ -135,10 +135,10 @@ def _echo_tests_line(project_root: Path) -> None:
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     try:
+        # Both reads answer an index without the test tables with empty counts and raise for
+        # every other database error, so a locked index is never a count of zero (S4R Minor 6).
         counts = placement_counts(conn)
         kinds = kind_counts(conn)
-    except sqlite3.OperationalError:
-        return  # an index without the test tables states nothing about tests
     finally:
         conn.close()
     click.echo(f"Tests:   {describe_placements(counts, kinds)}")

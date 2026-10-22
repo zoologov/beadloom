@@ -71,7 +71,7 @@ This ensures `_build_doc_ref_map()` in reindex links docs to nodes correctly, so
   `Test dependents:` lines, and the instructions ask for them under a heading of their own only
   when a node carries one (`beadloom-ba9w.31`), so a refreshed document does not describe a
   test as a dependency of the code
-- Graceful fallback when DB or `edges` table is missing
+- Graceful fallback when DB or `edges` table is missing; a locked or otherwise unreadable index raises (S4R Minor 6, `beadloom-vc0c`)
 
 ## Polish Symbols
 
@@ -206,7 +206,7 @@ write: the test dependencies reach the document through the polish data it is re
 - **`<!-- enrich with: beadloom docs polish -->`** markers in all generated files
 - **Standalone mode**: loads graph from YAML when called without explicit nodes/edges
 - **Polish data** includes code symbols from SQLite when available (post-reindex)
-- **Best-effort symbols with debug logging**: SQLite errors (e.g., missing `code_symbols` or `nodes` tables) degrade gracefully without raising, but are logged at debug level for observability (UX#127)
+- **Best-effort symbols with debug logging**: a missing `code_symbols` or `nodes` table degrades gracefully without raising, logged at debug level for observability (UX#127). Every other SQLite operational error, a locked database among them, raises, and so do the edge and symbol-drift reads: the polish data never describes a node as one without symbols, dependencies or drift because the index could not be read (S4R Minor 6, `beadloom-vc0c`)
 - **`part_of` filtering**: `_edges_for()` excludes structural edges from dependency lists
 - **docs: writeback**: only for newly created files, never overwrites existing `docs:` values
 

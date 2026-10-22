@@ -25,7 +25,12 @@ from beadloom.graph.rule_engine import (
     stated_populations,
     suppressed_crossings,
 )
-from beadloom.infrastructure.db import connection, create_schema, readonly_connection
+from beadloom.infrastructure.db import (
+    connection,
+    create_schema,
+    is_missing_table_error,
+    readonly_connection,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -303,10 +308,12 @@ def _evaluate(
         # BDL-051 S3a / BEAD-17).
         violations = evaluate_all(conn, rules, project_root=project_root)
     except sqlite3.OperationalError as exc:
-        msg = (
-            f"index cannot be read ({exc}) — it predates the current schema. "
-            "Run `beadloom reindex` to rebuild it."
-        )
+        # Only a missing table is an index that predates the schema; a locked or corrupt
+        # database blamed on the schema sends the reader to rebuild an index that is current
+        # (S4R Minor 6, ``beadloom-vc0c``).
+        msg = f"index cannot be read ({exc})"
+        if is_missing_table_error(exc):
+            msg += " — it predates the current schema. Run `beadloom reindex` to rebuild it."
         raise LintError(msg) from exc
 
     return LintResult(

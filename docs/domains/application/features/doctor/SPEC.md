@@ -101,7 +101,7 @@ Names an index whose paths carry a backslash as one to rebuild (BDL-083 S2f, RFC
 built on a Windows checkout holds backslashes, which no `source:` matches, so every directory
 node reads "no indexed code" and the declared surface shrinks with nothing that says why.
 
-- **Query**: `SELECT COUNT(*) FROM <table> WHERE instr(<column>, '\') > 0` over `file_index.path`, `code_symbols.file_path`, `code_imports.file_path` and `docs.path`; a table the schema does not hold is skipped
+- **Query**: `SELECT COUNT(*) FROM <table> WHERE instr(<column>, '\') > 0` over `file_index.path`, `code_symbols.file_path`, `code_imports.file_path` and `docs.path`; a table the schema does not hold is skipped, and every other `sqlite3.OperationalError`, a locked database among them, raises rather than reading as an index whose paths are POSIX (S4R Minor 6, `beadloom-vc0c`)
 - **On no backslash path**: Returns `[Check("index_separator", Severity.OK, "Every indexed path is POSIX.")]`
 - **On backslash paths**: Returns one `Check` per table with `Severity.WARNING`, the count, and the command that rebuilds the index: `beadloom reindex --full`
 

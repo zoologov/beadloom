@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import json
 import logging
+from contextlib import closing
 from typing import TYPE_CHECKING, Any
 
+from beadloom.infrastructure.db import is_missing_table_error
 from beadloom.infrastructure.node_source import NodeSource
 from beadloom.onboarding.doc_templates import (
     DEFAULT_DOC_CONFIG,
@@ -264,7 +266,8 @@ def _doc_path_for_node(
 def _load_symbols_by_source(project_root: Path) -> dict[str, list[dict[str, Any]]]:
     """Load code symbols from SQLite grouped by file path.
 
-    Returns empty dict when no database exists or the table is missing.
+    Returns empty dict when no database exists or the table is missing, and raises for
+    every other database error.
     """
     from pathlib import Path as _Path
 
@@ -276,18 +279,19 @@ def _load_symbols_by_source(project_root: Path) -> dict[str, list[dict[str, Any]
 
     symbols_by_source: dict[str, list[dict[str, Any]]] = {}
     try:
-        conn = sqlite3.connect(str(db_path))
-        conn.row_factory = sqlite3.Row
-        rows = conn.execute(
-            "SELECT symbol_name, kind, file_path, line_start, line_end FROM code_symbols"
-        ).fetchall()
+        with closing(sqlite3.connect(str(db_path))) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                "SELECT symbol_name, kind, file_path, line_start, line_end FROM code_symbols"
+            ).fetchall()
         for row in rows:
             fp: str = row["file_path"]
             symbols_by_source.setdefault(fp, []).append(dict(row))
-        conn.close()
     except sqlite3.OperationalError as exc:
-        # Non-fatal (e.g. missing code_symbols table): degrade gracefully,
-        # but surface the error at debug level so it stays observable.
+        # An index without code_symbols degrades to no symbols, at debug level so it stays
+        # observable; a locked or corrupt index raises (S4R Minor 6, ``beadloom-vc0c``).
+        if not is_missing_table_error(exc):
+            raise
         logger.debug("Skipping code_symbols load from SQLite: %s", exc)
     return symbols_by_source
 
@@ -299,7 +303,8 @@ def _load_extra_from_sqlite(project_root: Path) -> dict[str, dict[str, Any]]:
     whose ``extra`` column contains a non-empty JSON string.
 
     Returns an empty dict when the database does not exist or the
-    ``nodes`` table is missing (graceful degradation).
+    ``nodes`` table is missing (graceful degradation); every other database
+    error raises.
     """
     from pathlib import Path as _Path
 
@@ -311,23 +316,25 @@ def _load_extra_from_sqlite(project_root: Path) -> dict[str, dict[str, Any]]:
 
     result: dict[str, dict[str, Any]] = {}
     try:
-        conn = sqlite3.connect(str(db_path))
-        conn.row_factory = sqlite3.Row
-        rows = conn.execute(
-            "SELECT ref_id, extra FROM nodes WHERE extra IS NOT NULL AND extra != ''"
-        ).fetchall()
-        for row in rows:
-            try:
-                parsed = json.loads(row["extra"])
-                if isinstance(parsed, dict):
-                    result[row["ref_id"]] = parsed
-            except (json.JSONDecodeError, TypeError):
-                continue
-        conn.close()
+        with closing(sqlite3.connect(str(db_path))) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                "SELECT ref_id, extra FROM nodes WHERE extra IS NOT NULL AND extra != ''"
+            ).fetchall()
     except sqlite3.OperationalError as exc:
-        # Non-fatal (e.g. missing nodes table): degrade gracefully, but
-        # surface the error at debug level so it stays observable.
+        # An index without the nodes table degrades to no blob, at debug level so it stays
+        # observable; a locked or corrupt index raises (S4R Minor 6, ``beadloom-vc0c``).
+        if not is_missing_table_error(exc):
+            raise
         logger.debug("Skipping extra-blob load from nodes table in SQLite: %s", exc)
+        return result
+    for row in rows:
+        try:
+            parsed = json.loads(row["extra"])
+            if isinstance(parsed, dict):
+                result[row["ref_id"]] = parsed
+        except (json.JSONDecodeError, TypeError):
+            continue
     return result
 
 
@@ -735,7 +742,8 @@ def _enrich_edges_from_sqlite(
     (BDL-UX #338, ``beadloom-ba9w.31``).
 
     Modifies *node_data_list* in place.  Silently skips when the database
-    does not exist or the edges table is missing.
+    does not exist or the edges table is missing; every other database error
+    raises.
     """
     from pathlib import Path as _Path
 
@@ -776,9 +784,11 @@ def _enrich_edges_from_sqlite(
                     _merge_unique(node_data, test_key, [r for r in refs if r in tests])
         finally:
             conn.close()
-    except sqlite3.OperationalError:
-        # Table may not exist yet — graceful degradation.
-        pass
+    except sqlite3.OperationalError as exc:
+        # An index without the edges table adds no edge; a locked or corrupt index raises
+        # rather than describing the node as one with no dependency (S4R Minor 6).
+        if not is_missing_table_error(exc):
+            raise
 
 
 def _has_test_dependencies(node_data_list: list[dict[str, Any]]) -> bool:
@@ -803,7 +813,8 @@ def _detect_symbol_changes(
     Returns
     -------
     dict or None
-        ``None`` when drift cannot be determined or no drift exists.
+        ``None`` when drift cannot be determined or no drift exists; a database
+        error other than a missing table raises.
         Otherwise a dict with keys:
         - ``has_drift``: ``True``
         - ``current_symbols``: list of ``{"name": str, "kind": str}``
@@ -823,7 +834,9 @@ def _detect_symbol_changes(
             return _detect_symbol_changes_with_conn(conn, ref_id)
         finally:
             conn.close()
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError as exc:  # an index without the tables drift is read from
+        if not is_missing_table_error(exc):
+            raise
         return None
 
 
@@ -847,8 +860,9 @@ def _detect_symbol_changes_with_conn(
             "SELECT symbols_hash FROM sync_state WHERE ref_id = ?",
             (ref_id,),
         ).fetchall()
-    except _sqlite3.OperationalError:
-        # Table may not exist.
+    except _sqlite3.OperationalError as exc:  # an index built before sync_state existed
+        if not is_missing_table_error(exc):
+            raise
         return None
 
     if not sync_rows:
@@ -867,7 +881,9 @@ def _detect_symbol_changes_with_conn(
             "WHERE annotations LIKE ? ORDER BY file_path, symbol_name",
             (f'%"{ref_id}"%',),
         ).fetchall()
-    except _sqlite3.OperationalError:
+    except _sqlite3.OperationalError as exc:  # an index built before code_symbols existed
+        if not is_missing_table_error(exc):
+            raise
         return None
 
     if not current_rows:

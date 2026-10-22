@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING
 from beadloom.graph.rules.layer_reach import part_of_parents
 from beadloom.graph.rules.layers import part_of_ancestors
 from beadloom.graph.rules.node_tags import node_tags
+from beadloom.infrastructure.db import is_missing_table_error
 
 if TYPE_CHECKING:
     from beadloom.graph.rules.types import NodeMatcher
@@ -55,12 +56,19 @@ class TestImport:
 
 
 def read_test_files(conn: sqlite3.Connection) -> list[IndexedTestFile] | None:
-    """Every indexed test file, by path — ``None`` for an index without the table."""
+    """Every indexed test file, by path — ``None`` for an index without the table.
+
+    Every other :class:`sqlite3.OperationalError`, a locked database among them, raises:
+    read as an index that predates the suite it would ask for a reindex the index does not
+    need and judge nothing (S4R Minor 6, ``beadloom-vc0c``).
+    """
     try:
         rows = conn.execute(
             "SELECT path, ref_id, placement, kind FROM test_files ORDER BY path"
         ).fetchall()
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError as exc:  # an index built before the suite tables existed
+        if not is_missing_table_error(exc):
+            raise
         return None
     return [
         IndexedTestFile(
@@ -78,14 +86,17 @@ def read_test_imports(conn: sqlite3.Connection) -> list[TestImport] | None:
 
     The reader that recorded them keeps an aliased ``import a as b``, which the
     code-import extractor drops, so a test's imports are read slightly more
-    completely than a source file's (C1).
+    completely than a source file's (C1). Raises for every database error but the missing
+    table, as :func:`read_test_files` does.
     """
     try:
         rows = conn.execute(
             "SELECT file_path, line_number, import_path FROM test_imports "
             "ORDER BY file_path, line_number, import_path"
         ).fetchall()
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError as exc:  # an index built before the suite tables existed
+        if not is_missing_table_error(exc):
+            raise
         return None
     return [TestImport(str(row[0]), int(row[1]), str(row[2])) for row in rows]
 

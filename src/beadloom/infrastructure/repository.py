@@ -624,10 +624,14 @@ def read_test_layout(conn: sqlite3.Connection) -> RecordedTestLayout | None:
 
     ``None`` for an index written before BDL-074 G2, or one whose record does not
     parse: the reader then states that the layout is unknown rather than a default.
+    Raises :class:`sqlite3.OperationalError` for every error but the missing ``meta`` table,
+    a locked database among them (S4R Minor 6, ``beadloom-vc0c``).
     """
     try:
         row = conn.execute("SELECT value FROM meta WHERE key = ?", (TEST_LAYOUT_KEY,)).fetchone()
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError as exc:  # an index built before the table existed
+        if not is_missing_table_error(exc):
+            raise
         return None
     if row is None:
         return None
@@ -659,13 +663,17 @@ def count_test_files_by_placement(conn: sqlite3.Connection) -> dict[str, int]:
 
     Empty for an index written before the test tables existed (BDL-074 C1): such
     an index has recorded no placement, and ``ctx`` opens it without creating the
-    schema, so the absent table is a fact about the index, not an error.
+    schema, so the absent table is a fact about the index, not an error. Every other
+    :class:`sqlite3.OperationalError`, a locked database among them, raises: read as no
+    placement it would say the project has no tests (S4R Minor 6, ``beadloom-vc0c``).
     """
     try:
         rows = conn.execute(
             "SELECT placement, count(*) AS n FROM test_files GROUP BY placement"
         ).fetchall()
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError as exc:  # an index built before the table existed
+        if not is_missing_table_error(exc):
+            raise
         return {}
     return {str(row["placement"]): int(row["n"]) for row in rows}
 
@@ -676,7 +684,7 @@ def read_unbound_test_files(conn: sqlite3.Connection) -> list[tuple[str, str]]:
     By path. The ``other_kind`` files are left out: a kind folder places them and
     they bind to no node by design, so they are not files the binding could not
     place (BDL-078 ``beadloom-76mk``). Empty for an index without the test tables,
-    as :func:`count_test_files_by_placement` is.
+    and raising for every other database error, as :func:`count_test_files_by_placement` is.
     """
     try:
         rows = conn.execute(
@@ -684,7 +692,9 @@ def read_unbound_test_files(conn: sqlite3.Connection) -> list[tuple[str, str]]:
             "WHERE ref_id IS NULL AND placement != ? ORDER BY path",
             (PLACEMENT_OTHER_KIND,),
         ).fetchall()
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError as exc:  # an index built before the table existed
+        if not is_missing_table_error(exc):
+            raise
         return []
     return [(str(row[0]), str(row[1])) for row in rows]
 
@@ -758,15 +768,17 @@ def count_other_kind_test_files(conn: sqlite3.Connection) -> dict[str, int]:
 
     The files no mirror binds, by what they are: an acceptance step file and a
     self-check bind to no node for different reasons, and a count that merged them
-    would state neither. Empty for an index without the test tables, as
-    :func:`count_test_files_by_placement` is.
+    would state neither. Empty for an index without the test tables, and raising for
+    every other database error, as :func:`count_test_files_by_placement` is.
     """
     try:
         rows = conn.execute(
             "SELECT kind, count(*) FROM test_files WHERE placement = ? GROUP BY kind",
             (PLACEMENT_OTHER_KIND,),
         ).fetchall()
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError as exc:  # an index built before the table existed
+        if not is_missing_table_error(exc):
+            raise
         return {}
     return {KIND_UNRECORDED if row[0] is None else str(row[0]): int(row[1]) for row in rows}
 

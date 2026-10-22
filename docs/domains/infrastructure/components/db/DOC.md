@@ -59,8 +59,13 @@ definitions the rest of Beadloom depends on.
   `no such table` and no other error. A reader of a table an older index does not hold
   catches that one case and re-raises the rest, so a locked or corrupt database is never
   read as an empty population (S4R Minor 6, `beadloom-evgb`). The reindex reaches it as
-  `application.reindex.models._is_missing_table_error`, and `repository.read_recorded_tests`
-  reads through it.
+  `application.reindex.models._is_missing_table_error`. Since `beadloom-vc0c` every handler
+  in the package that names `OperationalError` alone consults it, the repository's
+  test-index reads, the rule engine's suite tables, the lint run, doctor and the doc
+  generator among them, and
+  `tests/integration/infrastructure/db/test_every_database_catch_reads_only_the_missing_table.py`
+  fails while any such handler does not. A handler of a tuple that holds the class beside
+  broader exceptions is outside that test's population.
 - `get_meta(conn, key, default=None)` / `set_meta(conn, key, value)` — the
   `meta` key/value helpers.
 - `SCHEMA_VERSION` — the schema version constant (currently `"4"`).

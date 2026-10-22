@@ -151,8 +151,12 @@ how many indexed test files each placement (`mirror`, `override`, `unowned`, `un
 state the same counts and two of them may not import the reindex: `reindex`'s `Tests:` line
 (through `test_index.placement_counts`), the `test_placements` key of a `ctx` bundle, and the
 debt report's untested count. An index written before the test tables has no `test_files`
-table; the `sqlite3.OperationalError` is caught and the answer is `{}`, because `ctx` opens
-such an index without creating the schema.
+table; that one `sqlite3.OperationalError` is caught and the answer is `{}`, because `ctx`
+opens such an index without creating the schema. Every other operational error, a locked
+database among them, raises: read as `{}` it would state that the project has no tests (S4R
+Minor 6, `beadloom-vc0c`). `read_unbound_test_files`, `read_recorded_tests`,
+`count_other_kind_test_files` and `read_test_layout` below follow the same rule through
+`infrastructure.db.is_missing_table_error`.
 
 **The placement vocabulary** — `PLACEMENT_MIRROR` (`"mirror"`, bound by the mirror of its
 path under a mirrored kind folder or a build tool's test tree), `PLACEMENT_BESIDE_CODE`
@@ -168,7 +172,8 @@ named) and `PLACEMENT_OTHER_KIND` (`"other_kind"`, under a kind folder whose bin
 mirror).
 `read_unbound_test_files(conn)` -> `list[tuple[str, str]]` lists every indexed test file bound
 to no node, by path, with its placement, leaving out the `other_kind` files a kind folder
-places; `init` prints them (BDL-078). `[]` for an index without the test tables.
+places; `init` prints them (BDL-078). `[]` for an index without the test tables; any other
+database error raises.
 `read_recorded_tests(conn)` -> `RecordedTests` is the files the index recorded as tests, read
 by membership (`path in tests`): every path in `test_files`, and every file under the recorded
 layout's test roots and build-tool test trees, recorded or not, so a helper under a root is a
@@ -201,7 +206,7 @@ to no node by design) are the `test_files.kind` values an `other_kind` file carr
 `label_test_kind(kind)` gives the words a count is stated in (`acceptance step`, `self-check`,
 otherwise the kind as recorded). `count_other_kind_test_files(conn)` -> `dict[str, int]` reads
 how many `other_kind` files each kind holds from `test_files`, `{}` for an index without the
-table. They sit beside the placement vocabulary for the same reason: `test_binding` assigns a
+table and raising for any other database error. They sit beside the placement vocabulary for the same reason: `test_binding` assigns a
 kind, and the rule engine, the reindex `Tests:` line and `beadloom mutation --changed-since`
 name it, so a count by kind is read from the index rather than inferred from a folder. The two
 kinds bind to no node for different reasons, and a count that merged them would state neither.
@@ -221,8 +226,9 @@ Python test binds by the module it names, then by its imports, BDL-078 `beadloom
 in an older record). `encode()` gives the JSON the `meta`
 table holds, `patterns` as `[[name, [pattern, ...]], ...]` and `absent_roots` as a list, and a
 changed record forces one test re-index. `read_test_layout(conn)` ->
-`RecordedTestLayout | None` reads it back, `None` for an index written before G2 or a record
-that does not parse, so a reader states that the layout is unknown rather than a default. It
+`RecordedTestLayout | None` reads it back, `None` for an index written before G2, an index
+without the `meta` table, or a record that does not parse, so a reader states that the layout
+is unknown rather than a default; a locked database or any other operational error raises. It
 sits beside the placement vocabulary for the same reason: `context_oracle.test_layout` writes
 it and the rule engine states it, and neither may import the other. Its readers are the
 builder's `test_unplaced` sentence and `test_recognition` clause, the debt report's population,
