@@ -88,8 +88,9 @@ docs-audit helpers above are that case: docs-audit is `part_of` doc-sync.
   applies when two sources cover a file equally, for the claims and for the fallback alike.
 - **Read after its inputs.** A run reads the table after the symbols, nodes and `part_of`
   edges it answers from are written, and writes none of them while it asks.
-- **Files only.** A Go package, a Swift module and a JVM package resolve to a directory, and
-  a directory's owner is still the most specific source (`repository.get_owning_ref_id`).
+- **Files only.** A Swift module and a declared JVM package resolve to a directory, and a
+  directory's owner is still the most specific source (`repository.get_owning_ref_id`). A Go
+  package resolves to its first non-test file, which the table answers (BDL-UX #383).
 - **Only pairs, edges and `doctor` read it.** The rule engine's file attribution, the impact
   boundary, the review brief and the mutation scope still attribute a file by its source.
 

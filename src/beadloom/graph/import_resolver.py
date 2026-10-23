@@ -1024,16 +1024,22 @@ def resolve_go_import(
     project_root: Path,
     conn: sqlite3.Connection,
     modules: GoModules,
+    *,
+    owners: FileOwnership | None = None,
 ) -> str | None:
     """Map a Go *import_path* to the node that owns the package it names (BDL-076 B5).
 
     *importer* is the importing file's project-relative POSIX path. The package's
     directory comes from the project's Go modules (:mod:`.go_modules`: the module
-    path stripped, the rest read under that module's ``go.mod``); its owner is
-    decided by the one ownership rule, applied to the package's first non-test
-    ``.go`` file in name order, so a node sourced at a directory or at a file of
-    the package are both found. ``None`` for the standard library, a module the
-    project does not hold, and a package directory that holds no Go file.
+    path stripped, the rest read under that module's ``go.mod``). The package is
+    attributed to the owner of its first non-test ``.go`` file in name order, by the
+    one file-ownership rule (:class:`~beadloom.infrastructure.file_owner.FileOwnership`:
+    the annotation's one claimant, else the most specific source), the rule the
+    importing side of the edge is attributed by (BDL-UX #383). A node sourced at the
+    package's directory, at that file, or named by the file's ``// beadloom:``
+    annotation is found. *owners* is the table one run reads once; without it the
+    table is read from *conn* for this call. ``None`` for the standard library, a
+    module the project does not hold, and a package directory that holds no Go file.
 
     Go imports never go through :func:`resolve_import_to_node`: its dotted-path
     reading turned ``net/http`` into a node whose source is ``net/``.
@@ -1048,7 +1054,8 @@ def resolve_go_import(
     if not files:
         return None
     primary = next((name for name in files if not name.endswith(_GO_TEST_SUFFIX)), files[0])
-    return get_owning_ref_id(conn, posixpath.join(directory, primary))
+    table = owners if owners is not None else FileOwnership.read(conn)
+    return table.owner_of(posixpath.join(directory, primary))
 
 
 #: The extension of a Swift source file.
@@ -1479,7 +1486,12 @@ def _resolve_import(
     is_ts = suffix in _TS_EXTENSIONS
     if suffix == _GO_EXTENSION:
         return resolve_go_import(
-            import_path, importer_posix, tree.project_root, conn, tree.go_modules
+            import_path,
+            importer_posix,
+            tree.project_root,
+            conn,
+            tree.go_modules,
+            owners=tree.owners,
         )
     if suffix == _SWIFT_EXTENSION and tree.swift_packages.declares(_swift_module(import_path)):
         return resolve_swift_import(

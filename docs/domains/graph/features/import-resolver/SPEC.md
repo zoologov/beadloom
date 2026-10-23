@@ -267,8 +267,14 @@ One claimant owns the file, and two or more decide nothing, so the source keeps 
 fixture the edge is now `application-digest -> fh-auth`, and an import the module makes starts
 from `fh-auth`. On this repository the 4 claimed files are the `docs-audit` helpers in
 `doc-sync`'s source, and the edges `docs-audit -> doc-sync` and `version-surface -> doc-sync`
-are gone, because their imports land on `docs-audit`. A Go package, a Swift module and a JVM
-package resolve to a folder, whose owner is still its most specific source.
+are gone, because their imports land on `docs-audit`. A Swift module and a declared JVM package
+resolve to a folder, which no annotation can claim, so its owner is still its most specific
+source. A Go package resolves to its first non-test `.go` file, whose owner the same table
+answers, so an annotation on that file decides the import of its package too (BDL-UX #383,
+`beadloom-4epc`). Until that bead the Go resolver asked the source alone: on a three-node Go
+project with `berths.go` annotated `// beadloom:domain=anchor` the edges were `anchor -> ledger`
+and `ledger -> berths`, one file with two owners; they are now `anchor -> ledger` and
+`ledger -> anchor`.
 
 The rule is read from the index once per run (`beadloom-swov`, the S4R verdict's Minor 3):
 `_read_import_tree` builds the `FileOwnership` table the run's `_ImportTree` carries, every
@@ -434,12 +440,14 @@ node. Each is resolved through what the project declares (BDL-076 B5, B7 and R2 
 
 | Language | Function | Read from | Unresolved |
 |----------|----------|-----------|------------|
-| Go | `resolve_go_import(import_path, importer, project_root, conn, modules)` | `GoModules` (`go_modules.py`): the nearest `go.mod` at or above the importer; the longest module path among the project's modules, the importer's local `replace` directives and those of the `go.work` that uses it; the rest of the path is a directory under that module | The standard library and every module the project does not hold |
+| Go | `resolve_go_import(import_path, importer, project_root, conn, modules, *, owners=None)` | `GoModules` (`go_modules.py`): the nearest `go.mod` at or above the importer; the longest module path among the project's modules, the importer's local `replace` directives and those of the `go.work` that uses it; the rest of the path is a directory under that module | The standard library and every module the project does not hold |
 | Java, Kotlin | `resolve_jvm_import(import_path, file_path, conn, scan_paths, packages, *, source_files, owners=None)` | `JvmPackages` (`jvm_packages.py`): the longest dotted prefix of the import that some file declares as its `package`, mapped to the folders of the files declaring it; where several folders declare the package, the import reaches those holding a file named after the imported class (`B.kt`, `B.java`), else all of them | A package no file declares (the JDK, a library), whose dotted folder reading stays the fallback; an import whose folders different nodes own (a wildcard or a top-level Kotlin function of a package split across nodes) |
 | Swift | `resolve_swift_import(import_path, importer, project_root, conn, packages)` | `SwiftPackages` (`swift_packages.py`): the target of that name in the nearest `Package.swift`, else the one other package declaring it | An Apple framework, a product of a package the project does not hold, a test, plugin, binary or system-library target |
 
-The owner of the folder found is decided by the one ownership rule (`get_owning_ref_id`). A Go
-import never goes through `resolve_import_to_node`, whose dotted reading turned `net/http` into a
+The owner of a Swift or JVM folder found is its most specific source (`get_owning_ref_id`). The
+owner of a Go package is the owner of its first non-test `.go` file, decided by
+`FileOwnership.owner_of` over the run's `owners`, the rule the importing file is attributed by.
+A Go import never goes through `resolve_import_to_node`, whose dotted reading turned `net/http` into a
 node sourced at `net/`. A Swift import goes through `resolve_swift_import` only when some manifest
 declares its module; a project with no `Package.swift` keeps the folder-path reading of
 `resolve_import_to_node`. The Kotlin layout that omits the common root package from the folders
@@ -706,7 +714,7 @@ def resolve_import_to_node(
 ) -> str | None: ...
 def resolve_go_import(
     import_path: str, importer: str, project_root: Path, conn: sqlite3.Connection,
-    modules: GoModules,
+    modules: GoModules, *, owners: FileOwnership | None = None,
 ) -> str | None: ...
 def resolve_jvm_import(
     import_path: str, file_path: Path, conn: sqlite3.Connection, scan_paths: list[str],
