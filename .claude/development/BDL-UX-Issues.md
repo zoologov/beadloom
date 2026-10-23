@@ -75,6 +75,8 @@
 | 384 | 2026-10-24 | medium | the portal's Doctor card reads `PASS`, `0 errors, 0 warnings` over a check doctor did not run (`9 check(s) clean; 1 check(s) not run (index_separator)`); the separator check drops the findings of earlier tables when a later one cannot be read | `beadloom-zw6d` |
 | 385 | 2026-10-24 | low | the verdict-room scenario `room_extras.feature:31` asserts the room lacks the `search` extra, so in a room installed with `--all-extras` it and the seven suites that judge it fail (8 of 15647); predates S4; deferred to S5 | `beadloom-nmoy` |
 | 386 | 2026-10-24 | low | a dashboard or site build over an index whose `code_imports` lacks `file_path` raises `LintError` before doctor's row can name the shape, so the portal cannot be built over an index an older Beadloom wrote; the error is honest; deferred to S5 | `beadloom-up9a` |
+| 387 | 2026-10-24 | medium | `doctor`'s closing line and the portal's Doctor card call a check that ran in part 'not run' while still counting its warnings — `0 check(s): 0 error(s), 2 warning(s), 0 info; 1 check(s) not run (index_separator)` counts warnings from zero checks; the wording rule awaits the owner | `beadloom-2hd2` |
+| 388 | 2026-10-24 | low | a Go package whose files have two owners is attributed by file-name order (the first non-test `.go` file's owner decides the edge), where the JVM resolver answers None when folder owners disagree; the rule awaits the owner; deferred to S5 | `beadloom-qzau` |
 | 365 | 2026-10-20 | medium | a contract's unknown key (`body_from`) is indexed and exported without a word, so a producer that points at an AsyncAPI document federates `CONFIRMED` over a body nobody read | `beadloom-xvjf` |
 | 364 | 2026-10-20 | low | `init --mode import` names the domains it imports after the document file (`readme`, `readme-domain`) instead of the directory the document describes | `beadloom-ix7o` |
 | 363 | 2026-10-20 | medium | `init --bootstrap` exits 0 while it prints that `ci` will fail its lint step on the graph it leaves | `beadloom-dw74` |
@@ -183,6 +185,28 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+387. [2026-10-24] [MEDIUM] doctor's closing line and the portal's Doctor card call a check that ran in part 'not run' while still counting its warnings
+
+    **Severity:** medium (a population line that contradicts itself: `0 check(s): 0 error(s), 2 warning(s), 0 info; 1 check(s) not run (index_separator)` counts two warnings from zero checks; the card says the same through the same function)
+    **Command:** `beadloom doctor` over an index with two backslash paths in readable tables and one table it cannot read
+    **Context:** found 2026-10-24 by `beadloom-law7` (fourth run) over `940715cc`, ruling on `beadloom-zw6d`'s judgement call (f): since `zw6d` the separator check keeps the warnings of the tables it read beside the NOT_RUN row for the table it could not, and `checks_not_run` names any check with a NOT_RUN row.
+    **Issue:** `application/doctor.py` :882–:883 and :893 (at `c0c27f4a`): `doctor_summary` leaves a check named by `checks_not_run` out of N while its warning rows stay in the counts; the portal's card reads the same names.
+    **Expected:** the reviewer's rule, to be confirmed by the owner before code — a check whose rows are all NOT_RUN is 'not run'; a check with both kinds of row is counted among the checks that ran and named in a 'partly run' clause (`10 check(s): 0 error(s), 2 warning(s), 0 info; 1 check(s) partly run (index_separator)`); `doctor_summary` and the card read it through one shared function beside `checks_not_run`; the Gate already says PARTLY CHECKED for the issue log; red first by assertion on the pinned shape; the doctor SPEC, the site-generation SPEC and `dashboard-data.md` follow.
+    **Workaround:** read the rows above the closing line.
+    **Bead:** `beadloom-2hd2` (filed by the coordinator on 2026-10-24 from the fourth `law7` run; S4, after `n2io` lands, reviewed by `beadloom-d5i5`, which `7bi4` depends on; the rule asked of the owner)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `c0c27f4a`)
+
+388. [2026-10-24] [LOW] a Go package whose files have two owners is attributed by file-name order
+
+    **Severity:** low (a corner the one-owner fix of entry 383 opened: a package split across two nodes — one file annotated away — gets the edge of whichever file sorts first; on `main` and at `60a1f566` the same shape gave the package's source owner, so the answer moved without a rule behind it)
+    **Command:** `beadloom reindex` on the three-node Go fixture with `a_dock.go` annotated `// beadloom:domain=anchor` beside an unannotated `berths.go`
+    **Context:** found 2026-10-24 by `beadloom-law7` (fourth run) over `940715cc`, reading `beadloom-4epc`'s judgement call (a), which deferred the case without a reason or an entry. Reviewer's probe: the session scratchpad, `law7-run4/probe/go_mixed.py`.
+    **Issue:** `graph/import_resolver.py` `resolve_go_import` (:1056–:1058 at `c0c27f4a`) takes the package's first non-test `.go` file in name order and answers its owner through `FileOwnership.owner_of`; `a_dock.go` sorts before `berths.go`, so `ledger → berths` becomes `ledger → anchor`. `resolve_jvm_import` returns None when the folder owners disagree (:1133–:1136).
+    **Expected:** a rule the owner gives before code — (1) None, as the JVM resolver: the import names a package, and a package split across nodes has no one owner (the coordinator's recommendation, the dropped edge named in the reindex report), or (2) the directory's most specific source, the annotated files' own imports still attributed by their annotations; red first by assertion on the mixed fixture; the import-resolver SPEC and the graph README follow.
+    **Workaround:** keep one Go package in one node.
+    **Bead:** `beadloom-qzau` (filed by the coordinator on 2026-10-24 from the fourth `law7` run; deferred to S5, the rule asked of the owner)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `c0c27f4a`)
 
 386. [2026-10-24] [LOW] a site build over an index of an older shape fails with a traceback from the lint step instead of naming the shape
 
