@@ -52,3 +52,17 @@ Feature: doctor names a check it could not run
     Then the separator row is marked not run and names "no such column: file_path"
     And the closing line reads "9 check(s) clean; 1 check(s) not run (index_separator)"
     And doctor exits 0
+
+  # BDL-UX #384, `beadloom-zw6d`. Measured on 2026-10-24 at 5129ab73: when a later table could
+  # not be read, the separator check returned the one row not run and dropped the backslash
+  # finding it had already counted for an earlier table, so the closing line called the run
+  # clean but for the check not run.
+
+  @bead:beadloom-zw6d
+  Scenario: the separator check keeps the finding of a table it read beside the table it could not read
+    Given its file index holding one path written with a backslash
+    And its code-import table rewritten without the file_path column
+    When doctor runs
+    Then the separator rows are a warning for table "file_index" and a row not run for table "code_imports"
+    And the closing line reads "9 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) not run (index_separator)"
+    And doctor exits 0

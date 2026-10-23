@@ -341,8 +341,15 @@ def _check_index_separator(conn: sqlite3.Connection) -> list[Check]:
     rather than an index whose paths are POSIX (S4R Minor 6, ``beadloom-vc0c``): ``vc0c``
     raised it, and BDL-UX #380 (``beadloom-vvxy``) gave it the row the sync-state checks
     answer a lock with, so the checks that guard an index read answer it one way.
+
+    Every table is read, whatever the one before it answered: a table that cannot be read
+    says nothing about the paths of the others, so the findings of the tables read stay and
+    each table not read is named in a ``NOT_RUN`` row, one row per database error (BDL-UX
+    #384, ``beadloom-zw6d``). Until then the first such table returned its row alone, and the
+    backslash findings already counted were dropped.
     """
     findings: list[Check] = []
+    unread: dict[str, tuple[sqlite3.OperationalError, list[str]]] = {}
     for table, column in _INDEX_PATH_COLUMNS:
         try:
             row = conn.execute(
@@ -351,7 +358,7 @@ def _check_index_separator(conn: sqlite3.Connection) -> list[Check]:
             ).fetchone()
         except sqlite3.OperationalError as exc:  # a table an older schema does not hold
             if not is_missing_table_error(exc):
-                return [_not_run("index_separator", "Index separator check", exc)]
+                unread.setdefault(str(exc), (exc, []))[1].append(table)
             continue
         count = int(row[0]) if row is not None else 0
         if count:
@@ -363,9 +370,19 @@ def _check_index_separator(conn: sqlite3.Connection) -> list[Check]:
                     "which no source: matches — rebuild it with `beadloom reindex --full`.",
                 )
             )
+    findings.extend(
+        _not_run("index_separator", f"Index separator check of {_tables_named(tables)}", exc)
+        for exc, tables in unread.values()
+    )
     if not findings:
         return [Check("index_separator", Severity.OK, "Every indexed path is POSIX.")]
     return findings
+
+
+def _tables_named(tables: Sequence[str]) -> str:
+    """``table 'a'`` or ``tables 'a', 'b'``: the index tables a row speaks of, by name."""
+    noun = "table" if len(tables) == 1 else "tables"
+    return f"{noun} " + ", ".join(f"'{table}'" for table in tables)
 
 
 def _check_git_root(project_root: Path) -> list[Check]:
@@ -862,9 +879,18 @@ def doctor_summary(checks: list[Check]) -> str:
     A check that could not read the index (``Severity.NOT_RUN``) is counted apart and
     named, so a run with one is never only "clean" (``beadloom-mgux``).
     """
-    not_run = sorted({c.name for c in checks if c.severity is Severity.NOT_RUN})
+    not_run = checks_not_run(checks)
     ran = len({c.name for c in checks} - set(not_run))
     return _ran_clause(checks, ran) + _not_run_clause(not_run)
+
+
+def checks_not_run(checks: Sequence[Check]) -> list[str]:
+    """The names of the checks with a ``NOT_RUN`` row, sorted, each named once.
+
+    The one reading of "a check not run" for every surface of a run: the closing line above,
+    and the portal's Doctor card (``beadloom-zw6d``), which must not count it differently.
+    """
+    return sorted({c.name for c in checks if c.severity is Severity.NOT_RUN})
 
 
 def _ran_clause(checks: list[Check], ran: int) -> str:

@@ -648,7 +648,9 @@ One feature node covers the cooperating modules below (all annotated
   comes from the SAME code path as its gate — `lint` (count + severity breakdown via
   `graph/linter.lint`), `debt` (`debt_report.compute_debt_score` + `compute_debt_trend`,
   serialized via `format_debt_json`), `docs` (coverage % + `sync_state` freshness % + stale
-  pair count, read-only), `doctor` (`doctor.run_checks` pass/fail summary), and an optional
+  pair count, read-only), `doctor` (`doctor.run_checks` pass/fail summary, plus `not_run` and
+  `not_run_checks`, the count and the names of the checks that could not read the index, by
+  `doctor.checks_not_run`, BDL-UX #384), and an optional
   `federated` rollup (per-service edge-verdict health + contract-verdict counts) reusing the
   `federate` output verbatim. It also emits **`trends`** — the recorded time-series from
   `metrics_history.read_history` (sorted by `ts`; ONLY real recorded points — no interpolation,
@@ -678,7 +680,11 @@ One feature node covers the cooperating modules below (all annotated
   (BREAKING leads) with deterministic tie-breaks; an empty list is the all-clear state — and
   **`status_cards`** — one threshold-colored card per metric group (`{group, label, status,
   value, detail}` with `status` ∈ `ok`/`warn`/`error`, the severity computed deterministically
-  in Python so the front-end only paints the color). `render_dashboard_md` emits only the page
+  in Python so the front-end only paints the color). The Doctor card keeps the Gate's verdict
+  and puts the Gate's word beside it when a check was not run: status `warn` (an `ERROR` row
+  still reads `error`), value `PASS, 1 not run`, detail `0 errors, 0 warnings; 1 check(s) not
+  run (index_separator)`. Before BDL-UX #384 (`beadloom-zw6d`) the same index gave `ok`, `PASS`,
+  `0 errors, 0 warnings`. `render_dashboard_md` emits only the page
   title + a short intro + the `<ClientOnly>` component mounts (no per-metric text dump, no
   `<noscript>` fallback) — the cards/widgets are the single presentation surface and read the
   honest figures from `dashboard.data.json` (`build_dashboard_data`, unchanged). Since BDL-080

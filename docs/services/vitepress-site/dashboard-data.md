@@ -26,6 +26,12 @@ panels of `site-dashboard` read:
   for `ru/index.md`). The generator writes this file after the published documentation, so the
   map names every page it wrote. A file the project adds under `.beadloom/site/` is not counted.
 
+Since BDL-UX #384 (`beadloom-zw6d`) the `doctor` section carries `not_run` and
+`not_run_checks`, the count and the names of the checks doctor could not run, beside `passed`,
+which stays the Gate's verdict. Its `by_severity` counts rows and carries a `not_run` key when a
+row is one. The Doctor card of `status_cards` reads these fields, so `StatusCards` renders the
+words the data file holds and needs no change of its own.
+
 This repository's portal, measured on 2026-10-10 by S4T: 297 pages (about 2, dashboard 1,
 architecture 2, nodes 139, landscape 2, docs 151), en and ru. The file is not on the public API
 list ([public-api.md](../../guides/public-api.md)), so its keys carry no promise. The full

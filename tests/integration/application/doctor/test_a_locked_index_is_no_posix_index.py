@@ -36,7 +36,9 @@ def test_a_locked_index_is_a_separator_check_not_run(tmp_path: Path) -> None:
         (
             "index_separator",
             Severity.NOT_RUN,
-            "Index separator check not run: the index could not be read (database is locked).",
+            # One row naming every table, since the check reads each one (``beadloom-zw6d``).
+            "Index separator check of tables 'file_index', 'code_symbols', 'code_imports', "
+            "'docs' not run: the index could not be read (database is locked).",
         )
     ]
 

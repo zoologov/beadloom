@@ -76,16 +76,28 @@ def _docs_card(d: dict[str, object]) -> dict[str, object]:
 
 
 def _doctor_card(d: dict[str, object]) -> dict[str, object]:
+    """The Gate's verdict on doctor's run, with the checks it did not run beside it.
+
+    A check not run fails nothing, so the verdict stays ``PASS`` over it, and it is no
+    clean result either, so the card is not ``ok``: the value carries the Gate's word
+    beside the verdict and the detail names the checks, as ``beadloom ci`` prints its
+    doctor step (BDL-UX #384, ``beadloom-zw6d``).
+    """
     errors = _as_int(d.get("errors", 0))
     warnings = _as_int(d.get("warnings", 0))
-    status = "error" if errors else ("warn" if warnings else "ok")
-    return _card(
-        "doctor",
-        "Doctor",
-        status,
-        "PASS" if d.get("passed") else "FAIL",
-        f"{errors} errors, {warnings} warnings",
-    )
+    not_run = _as_int(d.get("not_run", 0))
+    status = "error" if errors else ("warn" if warnings or not_run else "ok")
+    verdict = "PASS" if d.get("passed") else "FAIL"
+    detail = f"{errors} errors, {warnings} warnings"
+    if not_run:
+        verdict += f", {not_run} not run"
+        detail += f"; {not_run} check(s) not run ({_names(d.get('not_run_checks'))})"
+    return _card("doctor", "Doctor", status, verdict, detail)
+
+
+def _names(value: object) -> str:
+    """The names a figure lists, comma-separated; nothing for a value that is no list."""
+    return ", ".join(str(name) for name in value) if isinstance(value, list) else ""
 
 
 def _federated_card(rollup: dict[str, object]) -> dict[str, object]:

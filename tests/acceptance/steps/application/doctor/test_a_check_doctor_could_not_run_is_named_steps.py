@@ -7,6 +7,10 @@ shape an index built before BEAD-08 holds, and once dropped. ``doctor`` runs thr
 BDL-UX #380, ``beadloom-vvxy``: the same pair table without its ``code_path`` column, which the
 source-coverage check reads, and the ``code_imports`` table without its ``file_path`` column,
 which only the separator check reads.
+
+BDL-UX #384, ``beadloom-zw6d``: one ``file_index`` path rewritten with a backslash beside that
+``code_imports`` table, so the separator check meets a table it reads with a finding and a
+table it cannot read in one run.
 """
 
 from __future__ import annotations
@@ -48,6 +52,12 @@ _IMPORT_TABLE_WITHOUT_PATH = (
     "import_path TEXT, resolved_ref_id TEXT, file_hash TEXT)",
 )
 
+#: One path of the file index written as an older version wrote it on Windows.
+_ONE_PATH_WITH_A_BACKSLASH = (
+    "UPDATE file_index SET path = replace(path, '/', '\\') "
+    "WHERE path = (SELECT min(path) FROM file_index WHERE instr(path, '/') > 0)"
+)
+
 #: The words the source-coverage check's rows carry, whatever their outcome.
 _COVERAGE_WORDS = ("source coverage", "source files")
 
@@ -87,6 +97,11 @@ def _without_code_path(state: dict[str, Any]) -> None:
 @given("its code-import table rewritten without the file_path column")
 def _without_import_path(state: dict[str, Any]) -> None:
     _rewrite(state, _IMPORT_TABLE_WITHOUT_PATH)
+
+
+@given("its file index holding one path written with a backslash")
+def _backslash(state: dict[str, Any]) -> None:
+    _rewrite(state, (_ONE_PATH_WITH_A_BACKSLASH,))
 
 
 def _rewrite(state: dict[str, Any], statements: tuple[str, ...]) -> None:
@@ -135,6 +150,20 @@ def _one_row_not_run(state: dict[str, Any], words: tuple[str, ...], error: str) 
     assert len(rows) == 1, state["output"]
     assert rows[0].startswith("[not run] "), rows
     assert error in rows[0], rows
+
+
+@then(
+    parsers.parse(
+        'the separator rows are a warning for table "{read}" and a row not run for table '
+        '"{unread}"'
+    )
+)
+def _separator_rows(state: dict[str, Any], read: str, unread: str) -> None:
+    rows = _rows(state, _SEPARATOR_WORDS)
+
+    assert [row.split("] ", 1)[0] + "]" for row in rows] == ["[warn]", "[not run]"], rows
+    assert f"Index table '{read}' holds 1 path(s)" in rows[0], rows
+    assert f"Index separator check of table '{unread}' not run" in rows[1], rows
 
 
 @then(parsers.parse('the drift row reads "{row}"'))
