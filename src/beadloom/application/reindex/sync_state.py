@@ -18,7 +18,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime, timezone
 
-from beadloom.application.reindex.models import _is_missing_table_error, _SyncPairSnapshot
+from beadloom.application.reindex.models import _SyncPairSnapshot
+from beadloom.infrastructure.db import is_missing_table_error
 
 
 def _snapshot_sync_baselines(
@@ -37,7 +38,7 @@ def _snapshot_sync_baselines(
     try:
         rows = conn.execute("SELECT * FROM sync_state").fetchall()
     except sqlite3.OperationalError as exc:  # sync_state may not exist on first run
-        if _is_missing_table_error(exc):
+        if is_missing_table_error(exc):
             return {}, {}
         raise
 

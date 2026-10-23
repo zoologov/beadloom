@@ -16,8 +16,8 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
-from beadloom.application.reindex.models import _is_missing_table_error
 from beadloom.infrastructure.content_digest import file_digest
+from beadloom.infrastructure.db import is_missing_table_error
 from beadloom.infrastructure.scan_paths import scan_code_files
 
 if TYPE_CHECKING:
@@ -65,7 +65,7 @@ def _get_stored_parser_fingerprint(conn: sqlite3.Connection) -> str | None:
             "SELECT hash FROM file_index WHERE path = ?", (_PARSER_FINGERPRINT_PATH,)
         ).fetchone()
     except sqlite3.OperationalError as exc:  # file_index may not exist on first run
-        if _is_missing_table_error(exc):
+        if is_missing_table_error(exc):
             return None
         raise
     return row["hash"] if row else None
@@ -135,7 +135,7 @@ def _get_stored_file_index(
     try:
         rows = conn.execute("SELECT path, hash, kind FROM file_index").fetchall()
     except sqlite3.OperationalError as exc:  # file_index may not exist on first run
-        if _is_missing_table_error(exc):
+        if is_missing_table_error(exc):
             return {}
         raise
     return {

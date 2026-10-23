@@ -398,7 +398,10 @@ Checks:
 - Nodes without documentation
 - Isolated nodes (no edges)
 
-Each row reads `[ok]`, `[info]`, `[warn]` or `[ERR]`. On this repository the Gate's doctor step
+Each row reads `[ok]`, `[info]`, `[warn]`, `[ERR]` or `[not run]`. A check that could not read
+the index, a locked one among them, reads `[not run]` with the database error, and the closing
+line names it after the counts, `; K check(s) not run (<names>)`; it does not change the exit
+code (`beadloom-mgux`). On this repository the Gate's doctor step
 reads 15 checks; among them `Every indexed path is POSIX.` and `No git root above the project
 root.` The output closes on the line the Gate's doctor step prints, naming the beadloom that
 measured it (BDL-UX #374):

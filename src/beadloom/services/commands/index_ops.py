@@ -177,6 +177,7 @@ def doctor(*, project: Path | None) -> None:
         Severity.INFO: "[info]",
         Severity.WARNING: "[warn]",
         Severity.ERROR: "[ERR]",
+        Severity.NOT_RUN: "[not run]",
     }
 
     for check in checks:

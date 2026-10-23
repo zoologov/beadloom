@@ -20,6 +20,7 @@ Enumeration of check result severity levels.
 | `INFO` | `"info"` | Informational finding, no action required |
 | `WARNING` | `"warning"` | Potential data quality issue, should be addressed |
 | `ERROR` | `"error"` | Critical integrity violation |
+| `NOT_RUN` | `"not_run"` | The check could not read the index: a database error other than a table the index does not hold. No finding, so it fails nothing; never a clean result, so `doctor_summary` names it (`beadloom-mgux`) |
 
 Backed by `enum.Enum` with string values.
 
@@ -74,7 +75,8 @@ Detects nodes with no incoming or outgoing edges (completely disconnected from t
 Detects nodes where code symbols have changed since the last documentation sync. Uses the `symbols_hash` column in `sync_state` (added in BEAD-08) to compare the stored hash against the current computed hash via `_compute_symbols_hash()`.
 
 - **Query**: `SELECT ref_id, doc_path, symbols_hash FROM sync_state WHERE symbols_hash != '' AND status = 'ok'`
-- **On missing column**: Gracefully returns `[Check("symbol_drift", Severity.OK, "symbols_hash column not present — skipping drift check.")]`
+- **On missing table**: The index holds no pair, and the check returns the no-entries row below.
+- **On any other `sqlite3.OperationalError`** (a locked index, a pair table older than its `symbols_hash` column): Returns `[Check("symbol_drift", Severity.NOT_RUN, "Symbol drift check not run: the index could not be read (<error>).")]`. Until `beadloom-mgux` the handler caught every exception and both read as `OK`, `"symbols_hash column not present — skipping drift check."`, a row about pairs nobody read.
 - **On no entries**: Returns `[Check("symbol_drift", Severity.OK, "No sync entries with symbols_hash to check.")]`
 - **On no drift**: Returns `[Check("symbol_drift", Severity.OK, "No symbol drift detected.")]`
 - **On drift**: Returns one `Check` per drifted node with `Severity.WARNING` and message `"Node '<ref_id>' has code changes since last doc update (<doc_path>)"`
@@ -90,7 +92,8 @@ of 2026-10-20 (`beadloom-r9t5`, Rule B), `doctor` does not run the computation: 
 says `recorded`, and the check names the command that computes the current verdict.
 
 - **Query**: `SELECT ref_id, doc_path, code_path, status FROM sync_state WHERE status IN ('stale', 'missing')`
-- **On missing table**: Returns `[Check("stale_sync", Severity.OK, "sync_state not available — skipping.")]`
+- **On missing table**: The index records no pair, and the check returns the no-recorded-pair row below.
+- **On any other `sqlite3.OperationalError`** (a locked index among them): Returns `[Check("stale_sync", Severity.NOT_RUN, "Recorded sync verdict check not run: the index could not be read (<error>); `beadloom sync-check` computes the current verdict.")]`. Until `beadloom-mgux` it read as `OK`, `"sync_state not available — skipping."`.
 - **On no recorded pair**: Returns one `OK` check, `"No pair is recorded stale or missing in the index; `beadloom sync-check` computes the current verdict."`
 - **On recorded pairs**: Returns one `WARNING` per pair, `"Pair recorded <status> for '<ref_id>': doc=<doc_path>, code=<code_path>"`, then one `INFO` check, `"These are the verdicts the index holds; `beadloom sync-check` computes the current verdict."` The `INFO` line does not change the exit code.
 
@@ -218,9 +221,9 @@ beadloom doctor [--project DIR]
 - **Command source**: `src/beadloom/services/commands/index_ops.py` (registered on the shared `main` Click group from `beadloom.services.commands._root`; BDL-059 S4 split from the former monolithic `services/cli.py`).
 - `--project DIR`: Path to the project root (defaults to current directory).
 - The CLI opens the database via `open_db` from `beadloom.infrastructure.db` and passes `project_root` to `run_checks`, enabling the git-root check (check 10) and the agent instructions check (check 11).
-- Output: Formatted list of checks with severity markers (`[ok]`, `[info]`, `[warn]`, `[ERR]`) via `click.echo`, then one closing line, `Doctor: <doctor_summary(checks)>; measured by beadloom <version> from <import path>` (BDL-UX #374): the sentence the Gate's `doctor` step prints, naming the beadloom that measured it. When the project's `.venv/bin/beadloom` imports another copy, one `Instrument mismatch: …` line goes to stderr first; the exit code is unchanged by it.
+- Output: Formatted list of checks with severity markers (`[ok]`, `[info]`, `[warn]`, `[ERR]`, `[not run]`) via `click.echo`, then one closing line, `Doctor: <doctor_summary(checks)>; measured by beadloom <version> from <import path>` (BDL-UX #374): the sentence the Gate's `doctor` step prints, naming the beadloom that measured it. When the project's `.venv/bin/beadloom` imports another copy, one `Instrument mismatch: …` line goes to stderr first; the exit code is unchanged by it.
 - Exits with error if the database file is not found at `<project>/.beadloom/beadloom.db`.
-- Exit codes: 0 when no check reads `ERROR`; 1 when one does (since BDL-083 S2e the git root above the project root, `_check_git_root`) or when the database is missing. The rule is the one the Gate's `doctor` step applies to the same rows.
+- Exit codes: 0 when no check reads `ERROR`; 1 when one does (since BDL-083 S2e the git root above the project root, `_check_git_root`) or when the database is missing. A `NOT_RUN` row does not change it: the closing line names it. The rule is the one the Gate's `doctor` step applies to the same rows.
 
 ## API
 
@@ -241,7 +244,7 @@ Run all validation checks against the database and return the combined list of `
 def doctor_summary(checks: list[Check]) -> str
 ```
 
-The one-line count over a `run_checks` result: `N check(s) clean`, `N check(s): 0 error(s), W warning(s), I info`, or `E integrity error(s) across N check(s)`. It counts distinct check names, never findings, and never calls a warning clean (BDL-UX #174). Moved here from the Gate in BDL-UX #374, because `beadloom doctor` now ends on the same line and one sentence about one run has one home.
+The one-line count over a `run_checks` result: `N check(s) clean`, `N check(s): 0 error(s), W warning(s), I info`, or `E integrity error(s) across N check(s)`. It counts distinct check names, never findings, and never calls a warning clean (BDL-UX #174). A check with a `NOT_RUN` row is not among the `N` that ran; it is named in a closing clause, `; K check(s) not run (<names in name order>)`, so a run with one never reads as only clean (`beadloom-mgux`). Over an index whose `sync_state` reads meet a lock, the line reads `7 check(s): 0 error(s), 1 warning(s), 1 info; 2 check(s) not run (stale_sync, symbol_drift)` where it read `9 check(s): 0 error(s), 1 warning(s), 1 info`. Moved here from the Gate in BDL-UX #374, because `beadloom doctor` now ends on the same line and one sentence about one run has one home.
 
 ```python
 def get_actual_version() -> str

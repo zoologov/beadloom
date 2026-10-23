@@ -34,12 +34,19 @@ logger = logging.getLogger(__name__)
 
 
 class Severity(enum.Enum):
-    """Severity level for a check result."""
+    """Severity level for a check result.
+
+    ``NOT_RUN`` is the outcome of a check that could not read what it judges: the index
+    answered with a database error other than a table it does not hold. It is no finding
+    about the graph, so it fails nothing, and it is no clean result either, so
+    :func:`doctor_summary` names it apart from the checks that ran (``beadloom-mgux``).
+    """
 
     OK = "ok"
     INFO = "info"
     WARNING = "warning"
     ERROR = "error"
+    NOT_RUN = "not_run"
 
 
 @dataclass
@@ -49,6 +56,13 @@ class Check:
     name: str
     severity: Severity
     description: str
+
+
+def _not_run(name: str, what: str, exc: sqlite3.OperationalError, tail: str = "") -> Check:
+    """The row of check *name*, which could not read the index: *what* and the error, in words."""
+    return Check(
+        name, Severity.NOT_RUN, f"{what} not run: the index could not be read ({exc}){tail}."
+    )
 
 
 def _check_empty_summaries(conn: sqlite3.Connection) -> list[Check]:
@@ -196,23 +210,23 @@ def _check_symbol_drift(conn: sqlite3.Connection) -> list[Check]:
 
     Uses symbols_hash stored in sync_state (from BEAD-08) to detect
     when code symbols have changed but documentation hasn't been updated.
+
+    An index without the ``sync_state`` table is the empty index it is. Every other
+    database error, a locked index or a pair table older than its ``symbols_hash``
+    column among them, is a check not run: until ``beadloom-mgux`` both read as an
+    ``OK`` row about pairs nobody read.
     """
     from beadloom.doc_sync.engine import _compute_symbols_hash
 
-    # Gracefully handle old DBs without symbols_hash column.
     try:
         rows = conn.execute(
             "SELECT ref_id, doc_path, symbols_hash FROM sync_state "
             "WHERE symbols_hash != '' AND status = 'ok'"
         ).fetchall()
-    except Exception:  # OperationalError on missing column
-        return [
-            Check(
-                "symbol_drift",
-                Severity.OK,
-                "symbols_hash column not present — skipping drift check.",
-            )
-        ]
+    except sqlite3.OperationalError as exc:
+        if not is_missing_table_error(exc):
+            return [_not_run("symbol_drift", "Symbol drift check", exc)]
+        rows = []
 
     if not rows:
         return [
@@ -261,22 +275,28 @@ def _check_stale_sync(conn: sqlite3.Connection) -> list[Check]:
     ruling of 2026-10-20 (``beadloom-r9t5``, Rule B), ``doctor`` does not run the
     computation: every line says ``recorded``, and the check names the command that
     computes the current verdict.
+
+    An index without the ``sync_state`` table records no pair and reads as the empty
+    index. Every other database error, a locked index among them, is a check not run,
+    which ``beadloom-mgux`` separated from the ``OK`` row it read as before.
     """
     try:
         rows = conn.execute(
             "SELECT ref_id, doc_path, code_path, status FROM sync_state "
             "WHERE status IN ('stale', 'missing')"
         ).fetchall()
-    except Exception:  # OperationalError on missing table
-        return [Check("stale_sync", Severity.OK, "sync_state not available — skipping.")]
+    except sqlite3.OperationalError as exc:
+        if not is_missing_table_error(exc):
+            tail = f"; {_SYNC_CHECK_COMPUTES}"
+            return [_not_run("stale_sync", "Recorded sync verdict check", exc, tail)]
+        rows = []
 
     if not rows:
         return [
             Check(
                 "stale_sync",
                 Severity.OK,
-                "No pair is recorded stale or missing in the index; "
-                f"{_SYNC_CHECK_COMPUTES}.",
+                f"No pair is recorded stale or missing in the index; {_SYNC_CHECK_COMPUTES}.",
             )
         ]
 
@@ -835,8 +855,17 @@ def doctor_summary(checks: list[Check]) -> str:
 
     Moved here from the gate in BDL-UX #374 (``beadloom-ub74``), because ``beadloom
     doctor`` now ends on the same line and one sentence about one run has one home.
+
+    A check that could not read the index (``Severity.NOT_RUN``) is counted apart and
+    named, so a run with one is never only "clean" (``beadloom-mgux``).
     """
-    ran = len({c.name for c in checks})
+    not_run = sorted({c.name for c in checks if c.severity is Severity.NOT_RUN})
+    ran = len({c.name for c in checks} - set(not_run))
+    return _ran_clause(checks, ran) + _not_run_clause(not_run)
+
+
+def _ran_clause(checks: list[Check], ran: int) -> str:
+    """What the *ran* checks that read the index found, by severity."""
     errors = sum(1 for c in checks if c.severity is Severity.ERROR)
     if errors:
         return f"{errors} integrity error(s) across {ran} check(s)"
@@ -845,6 +874,13 @@ def doctor_summary(checks: list[Check]) -> str:
     if not warnings and not infos:
         return f"{ran} check(s) clean"
     return f"{ran} check(s): 0 error(s), {warnings} warning(s), {infos} info"
+
+
+def _not_run_clause(not_run: list[str]) -> str:
+    """The checks that did not run, by name; nothing when every check ran."""
+    if not not_run:
+        return ""
+    return f"; {len(not_run)} check(s) not run ({', '.join(not_run)})"
 
 
 def run_checks(

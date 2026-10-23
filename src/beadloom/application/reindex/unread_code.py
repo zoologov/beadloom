@@ -18,8 +18,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from beadloom.application.reindex.change_detection import is_sentinel_path
-from beadloom.application.reindex.models import _is_missing_table_error
 from beadloom.context_oracle.code_indexer import check_parser_availability
+from beadloom.infrastructure.db import is_missing_table_error
 from beadloom.infrastructure.scan_paths import LANGUAGE_OF
 
 if TYPE_CHECKING:
@@ -67,7 +67,7 @@ def read_unread_code(project_root: Path) -> tuple[UnreadCode, ...]:
     try:
         return unread_code(conn)
     except sqlite3.OperationalError as exc:  # an index written before file_index existed
-        if _is_missing_table_error(exc):
+        if is_missing_table_error(exc):
             return ()
         raise
     finally:

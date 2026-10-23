@@ -61,7 +61,6 @@ from beadloom.application.reindex.models import (
     _EXT_TO_LANG,
     _TABLES_TO_DROP,
     ReindexResult,
-    _is_missing_table_error,
     _SyncPairSnapshot,
 )
 from beadloom.application.reindex.rules_loader import (
@@ -109,7 +108,6 @@ __all__ = [
     "_index_code_files",
     "_index_single_code_file",
     "_index_single_doc",
-    "_is_missing_table_error",
     "_load_rules_into_db",
     "_populate_file_index",
     "_resolve_docs_dir",

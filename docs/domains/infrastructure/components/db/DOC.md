@@ -58,9 +58,9 @@ definitions the rest of Beadloom depends on.
 - `is_missing_table_error(exc)` — whether a `sqlite3.OperationalError` is SQLite's
   `no such table` and no other error. A reader of a table an older index does not hold
   catches that one case and re-raises the rest, so a locked or corrupt database is never
-  read as an empty population (S4R Minor 6, `beadloom-evgb`). The reindex reaches it as
-  `application.reindex.models._is_missing_table_error`, and the TUI as
-  `application.graph_reads.is_missing_table_error`, since `tui` may not import
+  read as an empty population (S4R Minor 6, `beadloom-evgb`). The reindex imports it by this
+  name (its alias `models._is_missing_table_error` went with `beadloom-mgux`), and the TUI
+  reaches it as `application.graph_reads.is_missing_table_error`, since `tui` may not import
   `infrastructure`. Since `beadloom-vc0c` every handler in the package that names
   `OperationalError` alone consults it, the repository's test-index reads, the rule
   engine's suite tables, the lint run, doctor and the doc generator among them. Since
@@ -68,9 +68,13 @@ definitions the rest of Beadloom depends on.
   the TUI's sync provider caught `(OSError, ValueError, sqlite3.OperationalError)` and read
   a locked index as zero stale pairs.
   `tests/integration/infrastructure/db/test_every_database_catch_reads_only_the_missing_table.py`
-  fails while any such handler does not; it judged 20 handlers at `beadloom-8rc9`, 19 that
-  name the class alone and 1 tuple. A handler of a superclass (`sqlite3.Error`) does not
-  name the class and is outside that test's population.
+  fails while any such handler does not; it judged 22 handlers at `beadloom-mgux`, 21 that
+  name the class alone and 1 tuple, the two new ones doctor's sync-state checks, which caught
+  `except Exception` and read a locked index as `OK` until that bead. A handler of a
+  superclass (`sqlite3.Error`) does not name the class and is outside that test's population,
+  and so is a catch-all handler (`except Exception`): whether one is a false green depends on
+  what its body answers, which the syntax does not say, and the test's docstring records the
+  ten such handlers it measured around an index read.
 - `get_meta(conn, key, default=None)` / `set_meta(conn, key, value)` — the
   `meta` key/value helpers.
 - `SCHEMA_VERSION` — the schema version constant (currently `"4"`).

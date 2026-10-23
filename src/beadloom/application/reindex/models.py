@@ -15,7 +15,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from beadloom.infrastructure.db import is_missing_table_error
 from beadloom.infrastructure.scan_paths import CODE_EXTENSIONS
 
 if TYPE_CHECKING:
@@ -127,9 +126,3 @@ class _SyncPairSnapshot:
     #: read yet carries no ``doc_hash_at_last_edit``, and the rebuild needs this one to
     #: tell an unmoved document from an edited one there (BDL-UX #373).
     doc_hash_at_sync: str = ""
-
-
-#: Whether an operational error is SQLite's "no such table" and no other: the first run's
-#: missing table is tolerated, a lock or a corrupt file is not. Defined once, in
-#: :mod:`beadloom.infrastructure.db`, which the index's readers reach as well.
-_is_missing_table_error = is_missing_table_error

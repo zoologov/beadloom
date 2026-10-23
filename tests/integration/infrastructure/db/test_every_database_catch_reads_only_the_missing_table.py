@@ -14,6 +14,22 @@ exceptions. A tuple hides the class as well as a bare handler does: the TUI's sy
 caught ``(OSError, ValueError, sqlite3.OperationalError)`` and read a locked index as zero
 stale pairs, outside this test until ``beadloom-8rc9`` widened it. A handler of a superclass
 (``sqlite3.Error``, ``sqlite3.DatabaseError``) does not name the class and is not judged here.
+
+A catch-all handler (bare ``except:``, ``except Exception``, ``except BaseException``) is not
+judged either, even where its ``try`` reads the index, and ``beadloom-mgux`` measured why the
+population cannot be widened to it. This test asks one question of a handler, whether it
+consults the narrowing, and for a handler that names the class the answer is the verdict: one
+that does not consult it reads every database error as the missing table. A catch-all handler
+also meets errors that are not the database's, so whether it is a false green depends on what
+its body answers, which the syntax does not say. At 68630f88, ten catch-all handlers wrapped a
+direct ``execute`` under ``src/``. Two were doctor's sync-state checks, which answered a locked
+index with an ``OK`` row; ``beadloom-mgux`` made them name the class, so they are judged here
+now. Of the eight that remain, six in ``doc_sync/audit.py`` decline the fact they could not read
+by name, which is the honest answer, and the widened rule would call each of them red. The other
+two answer as if nothing were wrong, doctor's ``PRAGMA database_list`` read and
+``context_oracle.search.has_fts5``, and are reported to the coordinator rather than exempted
+here. The remedy for a catch-all handler over an index read is to name the class, which brings
+it into this population.
 """
 
 from __future__ import annotations
@@ -26,8 +42,9 @@ from tests.support.package_under_test import PACKAGE_ROOT
 if TYPE_CHECKING:
     from pathlib import Path
 
-#: The names the one definition is reached by: its own, and the reindex's alias of it.
-_NARROWING = frozenset({"is_missing_table_error", "_is_missing_table_error"})
+#: The name the one definition is reached by. The reindex's alias of it went with
+#: ``beadloom-mgux``, so a second name is a new alias and fails this test.
+_NARROWING = frozenset({"is_missing_table_error"})
 
 _ERROR = "OperationalError"
 
