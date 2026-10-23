@@ -24,12 +24,16 @@ also meets errors that are not the database's, so whether it is a false green de
 its body answers, which the syntax does not say. At 68630f88, ten catch-all handlers wrapped a
 direct ``execute`` under ``src/``. Two were doctor's sync-state checks, which answered a locked
 index with an ``OK`` row; ``beadloom-mgux`` made them name the class, so they are judged here
-now. Of the eight that remain, six in ``doc_sync/audit.py`` decline the fact they could not read
-by name, which is the honest answer, and the widened rule would call each of them red. The other
-two answer as if nothing were wrong, doctor's ``PRAGMA database_list`` read and
-``context_oracle.search.has_fts5``, and are reported to the coordinator rather than exempted
-here. The remedy for a catch-all handler over an index read is to name the class, which brings
-it into this population.
+now. The third of doctor's was its ``PRAGMA database_list`` read, and beside it a catch-all
+handler around the source-coverage computation, which meets a locked ``sync_state`` through
+``doc_sync`` rather than through a direct ``execute``; both answered ``OK``. BDL-UX #380
+(``beadloom-vvxy``) put the two under one handler that names the class, judged here since, and
+the handler count went from 22 to 23. Seven remain after it: six in ``doc_sync/audit.py``
+decline the fact they could not read by name, which is the honest answer, and the widened rule
+would call each of them red. The seventh, ``context_oracle.search.has_fts5``, answers as if
+nothing were wrong, and is reported to the coordinator rather than exempted here. The remedy for
+a catch-all handler over an index read is to name the class, which brings it into this
+population.
 """
 
 from __future__ import annotations

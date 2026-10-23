@@ -20,7 +20,7 @@ Enumeration of check result severity levels.
 | `INFO` | `"info"` | Informational finding, no action required |
 | `WARNING` | `"warning"` | Potential data quality issue, should be addressed |
 | `ERROR` | `"error"` | Critical integrity violation |
-| `NOT_RUN` | `"not_run"` | The check could not read the index: a database error other than a table the index does not hold. No finding, so it fails nothing; never a clean result, so `doctor_summary` names it (`beadloom-mgux`) |
+| `NOT_RUN` | `"not_run"` | The check could not read what it judges: a database error other than a table the index does not hold, or, for source coverage, an index held in no file. No finding, so it fails nothing; never a clean result, so `doctor_summary` names it (`beadloom-mgux`, `beadloom-vvxy`) |
 
 Backed by `enum.Enum` with string values.
 
@@ -104,7 +104,8 @@ Names an index whose paths carry a backslash as one to rebuild (BDL-083 S2f, RFC
 built on a Windows checkout holds backslashes, which no `source:` matches, so every directory
 node reads "no indexed code" and the declared surface shrinks with nothing that says why.
 
-- **Query**: `SELECT COUNT(*) FROM <table> WHERE instr(<column>, '\') > 0` over `file_index.path`, `code_symbols.file_path`, `code_imports.file_path` and `docs.path`; a table the schema does not hold is skipped, and every other `sqlite3.OperationalError`, a locked database among them, raises rather than reading as an index whose paths are POSIX (S4R Minor 6, `beadloom-vc0c`)
+- **Query**: `SELECT COUNT(*) FROM <table> WHERE instr(<column>, '\') > 0` over `file_index.path`, `code_symbols.file_path`, `code_imports.file_path` and `docs.path`; a table the schema does not hold is skipped
+- **On any other `sqlite3.OperationalError`** (a locked index, a table older than its path column): Returns `[Check("index_separator", Severity.NOT_RUN, "Index separator check not run: the index could not be read (<error>).")]` rather than reading as an index whose paths are POSIX (S4R Minor 6, `beadloom-vc0c`). `vc0c` raised the error, and `beadloom doctor` then exited 1 with no row; BDL-UX #380 (`beadloom-vvxy`) gave the check the row the two sync-state checks answer the same error with
 - **On no backslash path**: Returns `[Check("index_separator", Severity.OK, "Every indexed path is POSIX.")]`
 - **On backslash paths**: Returns one `Check` per table with `Severity.WARNING`, the count, and the command that rebuilds the index: `beadloom reindex --full`
 
@@ -133,10 +134,13 @@ warnings about them, with no remedy, on `60f5408d`.
 
 #### 9. `_check_source_coverage`
 
-Checks for nodes with untracked source files. Uses `check_source_coverage()` from `doc_sync.engine` to detect files under a node's source directory that are not tracked in `sync_state` or `code_symbols`: every file the index would read there, in every extension it reads and at any depth (BDL-UX #375). Handed the reads of a sync-check of the same run, it judges those and walks nothing (`beadloom-j93v`). Derives `project_root` from the database file path via `PRAGMA database_list`.
+Checks for nodes with untracked source files. Uses `check_source_coverage()` from `doc_sync.engine` to detect files under a node's source directory that are not tracked in `sync_state` or `code_symbols`: every file the index would read there, in every extension it reads and at any depth (BDL-UX #375). Handed the reads of a sync-check of the same run, it judges those and walks nothing (`beadloom-j93v`). Derives `project_root` from the database file path via `PRAGMA database_list`: the directory above the index's `.beadloom/`.
 
-- **On error determining project root**: Returns `[Check("source_coverage", Severity.OK, "Could not determine project root — skipping source coverage check.")]`
-- **On check failure**: Returns `[Check("source_coverage", Severity.OK, "Source coverage check failed — skipping.")]`
+Until BDL-UX #380 (`beadloom-vvxy`) two `except Exception` handlers answered `OK`: `"Could not determine project root — skipping source coverage check."` and `"Source coverage check failed — skipping."`, the second reached over a locked `sync_state`. One `sqlite3.OperationalError` handler now covers both reads, under the rule of the two sync-state checks; an error that is not the database's is not caught.
+
+- **On an index held in no file** (an in-memory database, whose file path is empty): Returns `[Check("source_coverage", Severity.NOT_RUN, "Source coverage check not run: the index is held in no file, so no project root holds the sources it judges.")]`. The empty path used to resolve to the working directory, which the check walked as if it were the project
+- **On missing table**: The index is the empty index, and the check returns the no-gaps row below
+- **On any other `sqlite3.OperationalError`** (a locked index, a pair table older than its `code_path` column): Returns `[Check("source_coverage", Severity.NOT_RUN, "Source coverage check not run: the index could not be read (<error>).")]`
 - **On no gaps**: Returns `[Check("source_coverage", Severity.OK, "All source files are tracked.")]`
 - **On gaps**: Returns one `Check` per node with untracked files, `Severity.WARNING` and message `"Node '<ref_id>' has untracked source files: <file_names>"`
 
@@ -238,13 +242,13 @@ def run_checks(
 ) -> list[Check]
 ```
 
-Run all validation checks against the database and return the combined list of `Check` results. The connection must point to a populated beadloom database (i.e., after `beadloom reindex` has been run). When `project_root` is provided, the agent instructions freshness check (check 8) is also executed. `source_reads` are what a sync-check of the same run read (`doc_sync.sync_rows.SyncRun.reads`), which `_check_source_coverage` judges instead of walking the scan paths again; the Gate's doctor step passes its sync-check step's, and `beadloom doctor` passes none and walks once (`beadloom-j93v`).
+Run all validation checks against the database and return the combined list of `Check` results. The connection must point to a populated beadloom database (i.e., after `beadloom reindex` has been run). When `project_root` is provided, the git-root check and the agent instructions freshness check (checks 10 and 11) are also executed. `source_reads` are what a sync-check of the same run read (`doc_sync.sync_rows.SyncRun.reads`), which `_check_source_coverage` judges instead of walking the scan paths again; the Gate's doctor step passes its sync-check step's, and `beadloom doctor` passes none and walks once (`beadloom-j93v`).
 
 ```python
 def doctor_summary(checks: list[Check]) -> str
 ```
 
-The one-line count over a `run_checks` result: `N check(s) clean`, `N check(s): 0 error(s), W warning(s), I info`, or `E integrity error(s) across N check(s)`. It counts distinct check names, never findings, and never calls a warning clean (BDL-UX #174). A check with a `NOT_RUN` row is not among the `N` that ran; it is named in a closing clause, `; K check(s) not run (<names in name order>)`, so a run with one never reads as only clean (`beadloom-mgux`). Over an index whose `sync_state` reads meet a lock, the line reads `7 check(s): 0 error(s), 1 warning(s), 1 info; 2 check(s) not run (stale_sync, symbol_drift)` where it read `9 check(s): 0 error(s), 1 warning(s), 1 info`. Moved here from the Gate in BDL-UX #374, because `beadloom doctor` now ends on the same line and one sentence about one run has one home.
+The one-line count over a `run_checks` result: `N check(s) clean`, `N check(s): 0 error(s), W warning(s), I info`, or `E integrity error(s) across N check(s)`. It counts distinct check names, never findings, and never calls a warning clean (BDL-UX #174). A check with a `NOT_RUN` row is not among the `N` that ran; it is named in a closing clause, `; K check(s) not run (<names in name order>)`, so a run with one never reads as only clean (`beadloom-mgux`). Over an index whose `sync_state` reads meet a lock, the line reads `6 check(s): 0 error(s), 1 warning(s), 1 info; 3 check(s) not run (source_coverage, stale_sync, symbol_drift)`. It read `9 check(s): 0 error(s), 1 warning(s), 1 info` before `beadloom-mgux`, and `7 check(s): …; 2 check(s) not run (stale_sync, symbol_drift)` before `beadloom-vvxy`, which brought the source-coverage check under the rule. Moved here from the Gate in BDL-UX #374, because `beadloom doctor` now ends on the same line and one sentence about one run has one home.
 
 ```python
 def get_actual_version() -> str
@@ -260,6 +264,7 @@ class Severity(enum.Enum):
     INFO = "info"
     WARNING = "warning"
     ERROR = "error"
+    NOT_RUN = "not_run"
 
 @dataclass
 class Check:
@@ -270,15 +275,15 @@ class Check:
 
 ## Invariants
 
-- The seven database checks always execute; there is no mechanism to skip individual checks.
+- The nine database checks always execute; there is no mechanism to skip individual checks.
 - `_check_git_root` and `_check_agent_instructions` run only when `project_root` is provided to `run_checks`.
 - Each check independently returns its own result list. A failure in one check does not affect others.
 - When a check finds no issues, it returns exactly one `Check` with `Severity.OK`.
 - When a check finds N issues, it returns exactly N `Check` objects (one per affected entity).
 - `run_checks` never modifies the database. All operations are `SELECT` queries (plus the `check_source_coverage` call which is also read-only).
 - `_check_agent_instructions` never modifies any files. It only reads `.claude/CLAUDE.md` and `.beadloom/AGENTS.md`.
-- `_check_symbol_drift` and `_check_stale_sync` gracefully handle missing columns or tables (e.g., pre-migration databases) by returning an OK check with a skip message.
-- `_check_source_coverage` gracefully handles errors in determining the project root or running the coverage check, returning an OK check with a skip message.
+- `_check_symbol_drift`, `_check_stale_sync`, `_check_index_separator` and `_check_source_coverage` read a table the index does not hold as the empty index, and every other `sqlite3.OperationalError`, a locked index or a missing column among them, as a `NOT_RUN` row naming the error (`beadloom-mgux`, `beadloom-vvxy`). None of them answers an unread index with `OK`. The four checks before them in the execution order guard no read, and a locked index raises out of the first of them.
+- `_check_source_coverage` reads an index held in no file as a `NOT_RUN` row, since no project root holds the sources it judges.
 - `_check_agent_instructions` returns an empty list (not an OK check) when neither instruction file exists.
 
 ## Constraints
@@ -288,7 +293,7 @@ class Check:
 - No check prioritization or filtering. The caller receives all results and must decide how to present or act on them.
 - `ERROR` is emitted by one built-in check, `_check_git_root`, for a project root below the git root (BDL-083 S2e).
 - `_check_symbol_drift` depends on `doc_sync.engine._compute_symbols_hash` being available; it imports the function at call time.
-- `_check_source_coverage` depends on `doc_sync.engine.check_source_coverage` and derives `project_root` from the database path via `PRAGMA database_list`.
+- `_check_source_coverage` depends on `doc_sync.engine.check_source_coverage` and derives `project_root` from the database path via `PRAGMA database_list`; it does not read the `project_root` handed to `run_checks`.
 - `_check_agent_instructions` depends on `beadloom.__version__` being defined in the package `__init__.py`, and on `beadloom.services.cli.main` being a Click group with a `.commands` dict.
 - `get_actual_version` prefers the in-tree `beadloom.__version__` over `importlib.metadata` to avoid false drift from stale editable-install metadata.
 

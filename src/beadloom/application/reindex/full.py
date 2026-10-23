@@ -155,9 +155,7 @@ def reindex(project_root: Path, *, docs_dir: Path | None = None) -> ReindexResul
                 docs_dir,
             )
             result.warnings.extend(doc_ref_warnings)
-            store_declared_docs(
-                conn, read_declared_docs(graph_dir, project_root, docs_dir)
-            )
+            store_declared_docs(conn, read_declared_docs(graph_dir, project_root, docs_dir))
         else:
             ref_map = {}
         doc_result = index_docs(docs_dir, conn, ref_id_map=ref_map)

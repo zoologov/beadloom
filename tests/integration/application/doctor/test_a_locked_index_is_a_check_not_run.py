@@ -1,4 +1,4 @@
-"""Doctor's two sync-state checks read a locked index as a check not run, never as OK.
+"""Doctor's guarded index reads answer a lock as a check not run, never as OK or as a raise.
 
 S4R re-run Minor 2 (``beadloom-law7`` over 68630f88, fixed by ``beadloom-mgux``). The symbol
 drift check and the recorded-verdict check caught ``except Exception`` around their read of
@@ -8,6 +8,11 @@ about rows they never read. By the rule ruled with ``evgb`` and ``vc0c``, only a
 older index does not hold is the empty index (``infrastructure.db.is_missing_table_error``);
 every other ``sqlite3.OperationalError`` is a check that did not run, and the row and the
 population line both say so.
+
+BDL-UX #380 (``beadloom-vvxy``) brought the two other checks with a handler around an index
+read under the same rule. The source-coverage check kept ``except Exception`` and answered a
+lock with ``[ok] Source coverage check failed — skipping.``; the separator check raised the
+lock, so ``doctor`` answered one condition two ways in one run.
 """
 
 from __future__ import annotations
@@ -25,16 +30,24 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-#: The two checks that read ``sync_state``, by the name their rows carry.
-_CHECKS: dict[str, Callable[[sqlite3.Connection], list[doctor.Check]]] = {
+#: The checks that read ``sync_state``, by the name their rows carry.
+_SYNC_STATE_READERS: dict[str, Callable[[sqlite3.Connection], list[doctor.Check]]] = {
     "symbol_drift": doctor._check_symbol_drift,
     "stale_sync": doctor._check_stale_sync,
+    "source_coverage": doctor._check_source_coverage,
+}
+
+#: Every check with a handler around its index read, by the name its rows carry.
+_CHECKS: dict[str, Callable[[sqlite3.Connection], list[doctor.Check]]] = {
+    **_SYNC_STATE_READERS,
+    "index_separator": doctor._check_index_separator,
 }
 
 
 @pytest.mark.parametrize("name", sorted(_CHECKS))
 def test_a_locked_index_is_a_check_not_run(tmp_path: Path, name: str) -> None:
-    with locked_index(tmp_path / "locked.db") as db:
+    # Under ``.beadloom/``, so the project root source coverage derives is this test's own.
+    with locked_index(tmp_path / ".beadloom" / "beadloom.db") as db:
         reader = reader_of(db)
         try:
             checks = _CHECKS[name](reader)
@@ -46,16 +59,17 @@ def test_a_locked_index_is_a_check_not_run(tmp_path: Path, name: str) -> None:
     assert "database is locked" in checks[0].description
 
 
-@pytest.mark.parametrize("name", sorted(_CHECKS))
+@pytest.mark.parametrize("name", sorted(_SYNC_STATE_READERS))
 def test_an_index_without_the_sync_table_reads_as_the_empty_index(
     tmp_path: Path, name: str
 ) -> None:
-    conn = open_db(tmp_path / "older.db")
-    create_schema(conn)
+    conn = _an_empty_index(tmp_path / "older" / ".beadloom" / "beadloom.db")
     conn.execute("DROP TABLE sync_state")  # an index built before the table existed
     try:
-        checks = _CHECKS[name](conn)
-        empty = _CHECKS[name](_an_empty_index(tmp_path / "empty.db"))
+        checks = _SYNC_STATE_READERS[name](conn)
+        empty = _SYNC_STATE_READERS[name](
+            _an_empty_index(tmp_path / "empty" / ".beadloom" / "beadloom.db")
+        )
     finally:
         conn.close()
 
@@ -84,6 +98,7 @@ def test_an_index_without_the_symbol_surface_column_is_a_drift_check_not_run(
 
 
 def _an_empty_index(db_path: Path) -> sqlite3.Connection:
+    db_path.parent.mkdir(parents=True)
     conn = open_db(db_path)
     create_schema(conn)
     return conn

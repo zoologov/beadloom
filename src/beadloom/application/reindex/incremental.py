@@ -385,6 +385,4 @@ def _refresh_imports(
     if not touched and not removed and not manifests_moved:
         return
 
-    reindex_file_imports(
-        project_root, conn, touched=touched, removed=removed, aliases=aliases
-    )
+    reindex_file_imports(project_root, conn, touched=touched, removed=removed, aliases=aliases)

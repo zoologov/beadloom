@@ -31,3 +31,24 @@ Feature: doctor names a check it could not run
     And the recorded-verdict row reads "[ok] No pair is recorded stale or missing in the index"
     And the closing line names no check not run
     And doctor exits 0
+
+  # BDL-UX #380, `beadloom-vvxy`. Measured on 2026-10-23 at 4db202e8: over a pair table without
+  # its code-path column the source-coverage row read "[ok] Source coverage check failed —
+  # skipping.", and over a code-import table without its path column doctor raised and exited
+  # 1 with no row at all. The two shapes stand for the lock the CLI cannot take (WAL).
+
+  @bead:beadloom-vvxy
+  Scenario: an index whose pair table predates its code-path column reads source coverage as not run
+    Given its pair table rewritten without the code_path column
+    When doctor runs
+    Then the source-coverage row is marked not run and names "no such column: code_path"
+    And the closing line reads "8 check(s) clean; 2 check(s) not run (source_coverage, stale_sync)"
+    And doctor exits 0
+
+  @bead:beadloom-vvxy
+  Scenario: an index whose code-import table predates its path column reads the separator check as not run
+    Given its code-import table rewritten without the file_path column
+    When doctor runs
+    Then the separator row is marked not run and names "no such column: file_path"
+    And the closing line reads "9 check(s) clean; 1 check(s) not run (index_separator)"
+    And doctor exits 0

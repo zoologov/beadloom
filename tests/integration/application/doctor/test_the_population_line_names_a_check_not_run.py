@@ -5,8 +5,12 @@ could not read the index answers with a row of its own outcome, and the populati
 ``beadloom doctor`` and the Gate's doctor step both print counts it apart from the checks that
 ran: "N check(s) clean" over a run with an unread check is a verdict about rows nobody read.
 The whole run is taken over a connection whose reads of ``sync_state`` meet a lock while every
-other read is real, because SQLite's lock is database-wide and the earliest check would raise
-first (the run as a whole raising is what ``test_a_locked_index_is_no_posix_index`` pins).
+other read is real, because SQLite's lock is database-wide and the earliest checks, which guard
+no read, would raise first.
+
+Three checks read ``sync_state``. Until BDL-UX #380 (``beadloom-vvxy``) the source-coverage
+check answered this run with ``[ok] Source coverage check failed — skipping.`` and the line
+named two checks not run; it names three.
 """
 
 from __future__ import annotations
@@ -24,8 +28,11 @@ from beadloom.services.cli import main
 if TYPE_CHECKING:
     from pathlib import Path
 
-#: The population line's clause for the two checks of ``sync_state`` that did not run.
-_NOT_RUN = "2 check(s) not run (stale_sync, symbol_drift)"
+#: The checks that read ``sync_state``, in name order.
+_UNREAD = ("source_coverage", "stale_sync", "symbol_drift")
+
+#: The population line's clause for the three checks of ``sync_state`` that did not run.
+_NOT_RUN = "3 check(s) not run (source_coverage, stale_sync, symbol_drift)"
 
 
 class _SyncStateLocked:
@@ -58,9 +65,8 @@ def run(tmp_path: Path) -> list[doctor.Check]:
 def test_each_unread_check_has_a_row_that_says_it_did_not_run(run: list[doctor.Check]) -> None:
     rows = {c.name: (c.severity.value, c.description) for c in run}
 
-    assert rows["symbol_drift"][0] == "not_run"
-    assert rows["stale_sync"][0] == "not_run"
-    assert all("database is locked" in rows[name][1] for name in ("symbol_drift", "stale_sync"))
+    assert [rows[name][0] for name in _UNREAD] == ["not_run"] * len(_UNREAD)
+    assert all("database is locked" in rows[name][1] for name in _UNREAD)
 
 
 def test_the_population_line_names_the_checks_that_did_not_run(run: list[doctor.Check]) -> None:
@@ -100,5 +106,5 @@ def test_beadloom_doctor_marks_the_row_not_run_and_exits_0(
 
     assert result.exit_code == 0, result.output
     marked = [line for line in result.output.splitlines() if line.startswith("  [not run] ")]
-    assert len(marked) == 2
+    assert len(marked) == len(_UNREAD)
     assert _NOT_RUN in result.output

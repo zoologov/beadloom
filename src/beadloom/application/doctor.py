@@ -37,9 +37,11 @@ class Severity(enum.Enum):
     """Severity level for a check result.
 
     ``NOT_RUN`` is the outcome of a check that could not read what it judges: the index
-    answered with a database error other than a table it does not hold. It is no finding
-    about the graph, so it fails nothing, and it is no clean result either, so
-    :func:`doctor_summary` names it apart from the checks that ran (``beadloom-mgux``).
+    answered with a database error other than a table it does not hold, or, for the
+    source-coverage check, an index held in no file named no project root to read the
+    sources under. It is no finding about the graph, so it fails nothing, and it is no
+    clean result either, so :func:`doctor_summary` names it apart from the checks that ran
+    (``beadloom-mgux``, ``beadloom-vvxy``).
     """
 
     OK = "ok"
@@ -335,8 +337,10 @@ def _check_index_separator(conn: sqlite3.Connection) -> list[Check]:
     matches: every directory node reads "no indexed code" and the declared surface shrinks,
     with nothing on the screen that says why (BDL-UX #353). One line per table, with the
     count and the command that rebuilds the index. A table an older index does not hold is
-    skipped; every other database error, a locked database among them, raises rather than
-    reading as an index whose paths are POSIX (S4R Minor 6, ``beadloom-vc0c``).
+    skipped. Every other database error, a locked database among them, is a check not run
+    rather than an index whose paths are POSIX (S4R Minor 6, ``beadloom-vc0c``): ``vc0c``
+    raised it, and BDL-UX #380 (``beadloom-vvxy``) gave it the row the sync-state checks
+    answer a lock with, so the checks that guard an index read answer it one way.
     """
     findings: list[Check] = []
     for table, column in _INDEX_PATH_COLUMNS:
@@ -347,7 +351,7 @@ def _check_index_separator(conn: sqlite3.Connection) -> list[Check]:
             ).fetchone()
         except sqlite3.OperationalError as exc:  # a table an older schema does not hold
             if not is_missing_table_error(exc):
-                raise
+                return [_not_run("index_separator", "Index separator check", exc)]
             continue
         count = int(row[0]) if row is not None else 0
         if count:
@@ -446,6 +450,13 @@ def _claim_sentence(claim: FileClaim) -> str | None:
     )
 
 
+#: The source-coverage row over an index held in no file (an in-memory database).
+_NO_PROJECT_ROOT = (
+    "Source coverage check not run: the index is held in no file, so no project root "
+    "holds the sources it judges."
+)
+
+
 def _check_source_coverage(
     conn: sqlite3.Connection, reads: Sequence[SourceRead] | None = None
 ) -> list[Check]:
@@ -455,34 +466,26 @@ def _check_source_coverage(
     files under a node's source directory, every file the index would read
     there, that are not tracked in sync_state or code_symbols. *reads* are the
     files a sync-check of the same run already read (``beadloom-j93v``).
+
+    The project root is the directory above the index's ``.beadloom/``. An index held in
+    no file names none, and the check says it did not run rather than walking the working
+    directory. An index without a table the check reads is the empty index; every other
+    database error, a locked index among them, is a check not run. Until BDL-UX #380
+    (``beadloom-vvxy``) both handlers caught every exception and answered ``OK``.
     """
     from pathlib import Path
 
     from beadloom.doc_sync.engine import check_source_coverage
 
-    # Derive project_root from the database path.
     try:
-        db_path = conn.execute("PRAGMA database_list").fetchone()[2]
-        project_root = Path(db_path).parent.parent
-    except Exception:
-        return [
-            Check(
-                "source_coverage",
-                Severity.OK,
-                "Could not determine project root — skipping source coverage check.",
-            )
-        ]
-
-    try:
-        gaps = check_source_coverage(conn, project_root, reads=reads)
-    except Exception:
-        return [
-            Check(
-                "source_coverage",
-                Severity.OK,
-                "Source coverage check failed — skipping.",
-            )
-        ]
+        db_file: str = conn.execute("PRAGMA database_list").fetchone()[2]
+        if not db_file:
+            return [Check("source_coverage", Severity.NOT_RUN, _NO_PROJECT_ROOT)]
+        gaps = check_source_coverage(conn, Path(db_file).parent.parent, reads=reads)
+    except sqlite3.OperationalError as exc:
+        if not is_missing_table_error(exc):
+            return [_not_run("source_coverage", "Source coverage check", exc)]
+        gaps = []
 
     if not gaps:
         return [Check("source_coverage", Severity.OK, "All source files are tracked.")]
