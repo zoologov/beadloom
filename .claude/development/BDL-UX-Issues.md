@@ -74,6 +74,7 @@
 | 383 | 2026-10-24 | high | the Go import resolver attributes a package import to the owner of the package's first file by `source` alone (`get_owning_ref_id`), not through `FileOwnership.owner_of`, so a Go file annotated `// beadloom:` has two owners in one graph — the #342 class, reproduced through `reindex` on a three-node project | `beadloom-4epc` |
 | 384 | 2026-10-24 | medium | the portal's Doctor card reads `PASS`, `0 errors, 0 warnings` over a check doctor did not run (`9 check(s) clean; 1 check(s) not run (index_separator)`); the separator check drops the findings of earlier tables when a later one cannot be read | `beadloom-zw6d` |
 | 385 | 2026-10-24 | low | the verdict-room scenario `room_extras.feature:31` asserts the room lacks the `search` extra, so in a room installed with `--all-extras` it and the seven suites that judge it fail (8 of 15647); predates S4; deferred to S5 | `beadloom-nmoy` |
+| 386 | 2026-10-24 | low | a dashboard or site build over an index whose `code_imports` lacks `file_path` raises `LintError` before doctor's row can name the shape, so the portal cannot be built over an index an older Beadloom wrote; the error is honest; deferred to S5 | `beadloom-up9a` |
 | 365 | 2026-10-20 | medium | a contract's unknown key (`body_from`) is indexed and exported without a word, so a producer that points at an AsyncAPI document federates `CONFIRMED` over a body nobody read | `beadloom-xvjf` |
 | 364 | 2026-10-20 | low | `init --mode import` names the domains it imports after the document file (`readme`, `readme-domain`) instead of the directory the document describes | `beadloom-ix7o` |
 | 363 | 2026-10-20 | medium | `init --bootstrap` exits 0 while it prints that `ci` will fail its lint step on the graph it leaves | `beadloom-dw74` |
@@ -182,6 +183,17 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+386. [2026-10-24] [LOW] a site build over an index of an older shape fails with a traceback from the lint step instead of naming the shape
+
+    **Severity:** low (an honest error, no false verdict: `build_dashboard_data` raises `LintError: index cannot be read (no such column: file_path)`, so the portal is not built at all; `doctor` over the same index names the separator check as not run and exits 0)
+    **Command:** `beadloom site` (or the dashboard data file) over an index whose `code_imports` table lacks `file_path`
+    **Context:** found 2026-10-24 by `beadloom-zw6d` at `c0c27f4a` while making the portal's Doctor card name a check doctor did not run (entry 384); the review's own shape could not reach the card end to end, so the scenario used `sync_state` without `code_path` instead.
+    **Issue:** the lint step of the dashboard build reads `code_imports.file_path` and raises before doctor runs, so an index an older Beadloom wrote stops the build with a traceback rather than a row.
+    **Expected:** a site build over an index of an older shape names the shape and the command that brings it current (`beadloom reindex --full`) as one row of the build's report; red first by assertion on the monorepo fixture with the column dropped.
+    **Workaround:** `beadloom reindex --full` before `beadloom site`.
+    **Bead:** `beadloom-up9a` (filed by the coordinator on 2026-10-24 from the hand-back of `beadloom-zw6d`; deferred to S5)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `c0c27f4a`)
 
 383. [2026-10-24] [HIGH] the Go import resolver attributes a package import by source alone, so an annotated Go file has two owners in one graph
 
