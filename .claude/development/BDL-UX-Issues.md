@@ -71,6 +71,9 @@
 | 380 | 2026-10-23 | medium | `doctor`'s source-coverage check answers `[ok] … skipping` over a locked index through two catch-all handlers, one of them reached over a locked `sync_state`; the separator check raises where the two narrowed checks say not run | `beadloom-vvxy` |
 | 381 | 2026-10-23 | low | `context_oracle.search.has_fts5` answers False over a locked index, so search takes the no-FTS5 path where the index was only unreadable; deferred to S5 | `beadloom-xn6k` |
 | 382 | 2026-10-24 | low | `doctor`'s first four checks guard no index read, so over a locked index the run raises before any row and the CLI exits 1 with a traceback; the source-coverage check derives the root from `PRAGMA database_list` and ignores the `project_root` it receives; deferred to S5 | `beadloom-sx7i` |
+| 383 | 2026-10-24 | high | the Go import resolver attributes a package import to the owner of the package's first file by `source` alone (`get_owning_ref_id`), not through `FileOwnership.owner_of`, so a Go file annotated `// beadloom:` has two owners in one graph — the #342 class, reproduced through `reindex` on a three-node project | `beadloom-4epc` |
+| 384 | 2026-10-24 | medium | the portal's Doctor card reads `PASS`, `0 errors, 0 warnings` over a check doctor did not run (`9 check(s) clean; 1 check(s) not run (index_separator)`); the separator check drops the findings of earlier tables when a later one cannot be read | `beadloom-zw6d` |
+| 385 | 2026-10-24 | low | the verdict-room scenario `room_extras.feature:31` asserts the room lacks the `search` extra, so in a room installed with `--all-extras` it and the seven suites that judge it fail (8 of 15647); predates S4; deferred to S5 | `beadloom-nmoy` |
 | 365 | 2026-10-20 | medium | a contract's unknown key (`body_from`) is indexed and exported without a word, so a producer that points at an AsyncAPI document federates `CONFIRMED` over a body nobody read | `beadloom-xvjf` |
 | 364 | 2026-10-20 | low | `init --mode import` names the domains it imports after the document file (`readme`, `readme-domain`) instead of the directory the document describes | `beadloom-ix7o` |
 | 363 | 2026-10-20 | medium | `init --bootstrap` exits 0 while it prints that `ci` will fail its lint step on the graph it leaves | `beadloom-dw74` |
@@ -180,12 +183,45 @@
 
 ### Entries
 
+383. [2026-10-24] [HIGH] the Go import resolver attributes a package import by source alone, so an annotated Go file has two owners in one graph
+
+    **Severity:** high (a false edge in the graph: one file attributed to two nodes in one run — the #342 class `beadloom-swov` closed for every other resolver; `sync-check`, `why`, `lint` and the viewer all read the edge as real)
+    **Command:** `beadloom reindex` on a three-node Go project with `berths.go` annotated `// beadloom:domain=anchor`
+    **Context:** found 2026-10-24 by `beadloom-law7` (third run) over `60a1f566` while reading the sentence `beadloom-mgux` added to the graph README (:135) — "a Go package, a Swift target and the folders of a declared JVM package name a directory, so no annotation can claim them"; for Go the reason is false. Reviewer's probe: the session scratchpad, `law7-run3/probe/go_owner.py`.
+    **Issue:** `graph/import_resolver.py` `resolve_go_import` (:1021–:1051 at `5129ab73`) finds the package's first non-test `.go` file and asks `infrastructure/repository.get_owning_ref_id` for its owner — the most specific `source` — while the indexer reads `// beadloom:` annotations in Go and `FileOwnership.owner_of` is the ruled one ownership rule since `swov`. On the fixture the edges are `anchor → ledger` (the file's own import, by its annotation) and `ledger → berths` (the import of that file's package, by its source). The resolver's docstring still says "the one ownership rule". Swift (:1087) and the JVM (:1127) look up folders, so the sentence holds for them.
+    **Expected:** `resolve_go_import` takes `*, owners: FileOwnership | None = None` like the relative and JVM resolvers and answers through `owners.owner_of(...)`; the caller passes the run's `owners`; one owner on the fixture, the annotation's, red first by assertion; the docstring and the README sentence say what the code does (Go: a file's owner; Swift and the JVM: a directory no annotation can claim).
+    **Workaround:** do not annotate a Go file away from its package's node.
+    **Bead:** `beadloom-4epc` (filed by the coordinator on 2026-10-24 from the third `law7` run, fix (a) under the owner's no-half-measures directive; S4, before the fourth run, which depends on it)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `60a1f566`)
+
+384. [2026-10-24] [MEDIUM] the portal's Doctor card reads PASS over a check doctor did not run, and the separator check drops earlier tables' findings when a later one cannot be read
+
+    **Severity:** medium (a surface that states a population doctor did not measure — the card says `PASS`, `0 errors, 0 warnings` while `doctor_summary` on the same index says one check was not run; the ruled rule of #316/#374 is that a verdict names what it did not run)
+    **Command:** `beadloom site` (or the dashboard data file) on the monorepo fixture with a `code_imports` table lacking `file_path`
+    **Context:** found 2026-10-24 by `beadloom-law7` (third run) over `60a1f566`; both halves follow `beadloom-mgux`'s `Severity.NOT_RUN` and `beadloom-vvxy`'s separator change — neither account named the portal.
+    **Issue:** `application/site/dashboard/gate_metrics.py` (:109–:125) and `status_cards.py` (:78–:88) ignore `NOT_RUN`: `doctor_summary` reads `9 check(s) clean; 1 check(s) not run (index_separator)` while the card reads `ok`, `PASS`, `0 errors, 0 warnings`. `application/doctor.py` :354 (at `5129ab73`): the separator check drops the backslash findings already gathered for earlier tables when a later table cannot be read (vvxy's judgement call d, no reason given).
+    **Expected:** the card carries the not-run count and names and is not `PASS` when a check was not run (the Gate's word, `not run` beside the verdict, as `beadloom ci` prints it); `by_severity` carries `not_run`; the separator check keeps the findings found and adds the `NOT_RUN` row for the table not read, both named in the closing clause; red first by assertion.
+    **Workaround:** read `beadloom doctor`'s closing line, not the card.
+    **Bead:** `beadloom-zw6d` (filed by the coordinator on 2026-10-24 from the third `law7` run; S4, before the fourth run, which depends on it)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `60a1f566`)
+
+385. [2026-10-24] [LOW] a verdict-room scenario asserts the room lacks the `search` extra, so an all-extras room fails it and seven suites with it
+
+    **Severity:** low (a test's false red, no product verdict; it hides in the project's own rooms, which do not install every extra, and shows in a reviewer's `--all-extras` clone)
+    **Command:** `uv sync --frozen --all-extras` then `uv run pytest tests/acceptance/application/verdict-room/`
+    **Context:** found 2026-10-24 by `beadloom-law7` (third run) in a fresh clone of `60a1f566`; it fails the same way at `4d7ce453`, so it predates S4.
+    **Issue:** `tests/acceptance/application/verdict-room/room_extras.feature:31` assumes the room lacks the `search` extra; a room that has it fails the scenario, and 7 further suites that re-run or judge it fail with it (8 failed of 15647).
+    **Expected:** a scenario reads the room it runs in and asserts about that room, or builds its own; red first by assertion in an all-extras environment.
+    **Workaround:** install the project's declared extras set, not `--all-extras`.
+    **Bead:** `beadloom-nmoy` (filed by the coordinator on 2026-10-24 from the third `law7` run's measurements; deferred to S5)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `60a1f566`)
+
 382. [2026-10-24] [LOW] `doctor` raises over a locked index before its first row, and the source-coverage check judges a root other than the one it is given
 
     **Severity:** low (a raise is not a false green: the CLI exits 1 with a traceback and no row, so the Gate's `doctor` leg is honest if unreadable over a lock; the root mismatch changes which files are judged only for a caller that passes a root other than the index's own)
     **Command:** `beadloom doctor` over an index another process holds locked
     **Context:** found 2026-10-24 on the S4 code (`features/BDL-083` at `5129ab73`) by `beadloom-vvxy` while bringing the source-coverage and separator checks to the one vocabulary over a lock (entry 380); after `mgux` and `vvxy` every check that guards an index read answers a lock with a `[not run]` row.
-    **Issue:** the first four checks of `run_checks` (`_check_empty_summaries` first) guard no read, so over a really locked index the run raises `OperationalError` at the first of them and no check's row is printed — the one vocabulary holds per check, not for the run. `_check_source_coverage` reads the project root from `PRAGMA database_list` and ignores the `project_root` argument `run_checks` receives.
+    **Issue:** the first four checks of `run_checks` (`_check_empty_summaries` first) guard no read, so over a really locked index the run raises `OperationalError` at the first of them and no check's row is printed — the one vocabulary holds per check, not for the run. `_check_source_coverage` reads the project root from `PRAGMA database_list` and ignores the `project_root` argument `run_checks` receives. Added from the third `law7` run: with `sync_state` dropped and nodes present, source coverage answers `All source files are tracked.` — the missing-table reading covers the whole check (vvxy's hand-off), a precedent to judge when the lock vocabulary is finished.
     **Expected:** a lock met by any check reads as that check not run, named in the closing clause, exit 0 when nothing that ran found an error; source coverage judges the root it is given; reproduced red first with `tests/support/locked_index.py`; the pin's count follows.
     **Workaround:** close the other process's hold on the index before `doctor`.
     **Bead:** `beadloom-sx7i` (filed by the coordinator on 2026-10-24 from the hand-back of `beadloom-vvxy`; deferred to S5 beside entries 379 and 381)
