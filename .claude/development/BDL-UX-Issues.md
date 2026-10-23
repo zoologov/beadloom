@@ -68,6 +68,8 @@
 | 377 | 2026-10-21 | medium | `beadloom watch` watches the fixed folders `docs`, `src`, `lib`, `app` and not the scan paths, so on a monorepo it watches no code folder; the two watchers keep two filters, and the docs-audit language fact keeps a mapping that disagrees with the index's | `beadloom-ywff` |
 | 378 | 2026-10-22 | low | a full reindex spends most of its 13 s mapping git activity (514k `NodeSource` constructions, about 5.7 s) and mirroring test paths (about 6.7 s); no verdict is wrong, the cost lands on the hook and the Gate; deferred to S5 | `beadloom-idzq` |
 | 379 | 2026-10-22 | low | `status` skips a node's context size on any database error without a word (a superclass handler outside the vc0c pin), the TUI re-runs the check per surface over a lock at 5 s each, and the app cannot mount over a locked index (WAL pragma); deferred to S5 | `beadloom-j8cx` |
+| 380 | 2026-10-23 | medium | `doctor`'s source-coverage check answers `[ok] … skipping` over a locked index through two catch-all handlers, one of them reached over a locked `sync_state`; the separator check raises where the two narrowed checks say not run | `beadloom-vvxy` |
+| 381 | 2026-10-23 | low | `context_oracle.search.has_fts5` answers False over a locked index, so search takes the no-FTS5 path where the index was only unreadable; deferred to S5 | `beadloom-xn6k` |
 | 365 | 2026-10-20 | medium | a contract's unknown key (`body_from`) is indexed and exported without a word, so a producer that points at an AsyncAPI document federates `CONFIRMED` over a body nobody read | `beadloom-xvjf` |
 | 364 | 2026-10-20 | low | `init --mode import` names the domains it imports after the document file (`readme`, `readme-domain`) instead of the directory the document describes | `beadloom-ix7o` |
 | 363 | 2026-10-20 | medium | `init --bootstrap` exits 0 while it prints that `ci` will fail its lint step on the graph it leaves | `beadloom-dw74` |
@@ -176,6 +178,28 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+380. [2026-10-23] [MEDIUM] `doctor`'s source-coverage check answers OK over a locked index through two catch-all handlers, and the separator check raises where the two narrowed checks say not run
+
+    **Severity:** medium (a `[ok]` row for a check that did not run — the class the S4R re-run named for `doctor`'s symbol-drift and stale-sync checks and `beadloom-mgux` closed for those two; the same code keeps two more, and one of them is reached over a locked `sync_state`, so the Gate's `doctor` leg can print OK over an index it could not read)
+    **Command:** `beadloom doctor` over an index another process holds locked
+    **Context:** found 2026-10-23 on the S4 code (`features/BDL-083` at `4db202e8`) by `beadloom-mgux` while narrowing the two handlers its bead named; the pin of `beadloom-vc0c` judges handlers that name `OperationalError` and, since `mgux`, leaves catch-all handlers outside with a stated reason — these two are therefore invisible to it.
+    **Issue:** `application/doctor.py` `_check_source_coverage` keeps two `except Exception` handlers that answer OK: one around `PRAGMA database_list` ("Could not determine project root — skipping"), one around `check_source_coverage` ("Source coverage check failed — skipping."); `mgux`'s probe reached the second over a locked `sync_state`. The separator check of `beadloom-vc0c` raises on a lock, while the two narrowed checks report `Severity.NOT_RUN` — two answers to one condition in one command.
+    **Expected:** by the ruled rule of `vc0c`/`mgux`: a handler around an index read reads only the missing table as the empty index; any other `sqlite3.OperationalError` becomes a `NOT_RUN` row that names the error, left out of N and named in `doctor_summary`'s closing clause; the separator check answers the same way; red first by assertion with `tests/support/locked_index.py`; the pin's count follows and its docstring still says why catch-all handlers are outside it.
+    **Workaround:** close the other process's hold on the index before `doctor`.
+    **Bead:** `beadloom-vvxy` (filed by the coordinator on 2026-10-23 from the hand-back of `beadloom-mgux`; S4, before the third `law7` run, which depends on it)
+    **measured_on:** 2026-10-23 9.0.0 (the S4 code at `4db202e8`)
+
+381. [2026-10-23] [LOW] `has_fts5` answers False over a locked index, so search takes the no-FTS5 path where the index was only unreadable
+
+    **Severity:** low (no Gate verdict reads falsely; search is interactive, and the same probe answers correctly once the lock is gone — the cost is a wrong engine for one call and no word about why)
+    **Command:** `beadloom search "<query>"` over an index another process holds locked
+    **Context:** found 2026-10-23 on the S4 code (`features/BDL-083` at `4db202e8`) by `beadloom-mgux` while narrowing `doctor`'s handlers; `has_fts5` is outside that bead and outside the pin of `beadloom-vc0c`.
+    **Issue:** `context_oracle/search.py` `has_fts5` returns False on any error of its probe, a lock included, so a caller over a locked index reports (or silently uses) a search engine that is not the one the index has.
+    **Expected:** the probe reads only a missing FTS5 module (or the missing table) as 'no FTS5' and otherwise names the index it could not read; reproduced red first with `tests/support/locked_index.py`; the pin's reach over `has_fts5` stated.
+    **Workaround:** close the other process's hold on the index before `search`.
+    **Bead:** `beadloom-xn6k` (filed by the coordinator on 2026-10-23 from the hand-back of `beadloom-mgux`; deferred to S5 beside entry 379, no Gate verdict reads falsely)
+    **measured_on:** 2026-10-23 9.0.0 (the S4 code at `4db202e8`)
 
 379. [2026-10-22] [LOW] `status` skips a node's context size on any database error, the TUI pays 5 s per surface over a locked index, and the app cannot open over one
 
