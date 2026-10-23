@@ -70,6 +70,7 @@
 | 379 | 2026-10-22 | low | `status` skips a node's context size on any database error without a word (a superclass handler outside the vc0c pin), the TUI re-runs the check per surface over a lock at 5 s each, and the app cannot mount over a locked index (WAL pragma); deferred to S5 | `beadloom-j8cx` |
 | 380 | 2026-10-23 | medium | `doctor`'s source-coverage check answers `[ok] … skipping` over a locked index through two catch-all handlers, one of them reached over a locked `sync_state`; the separator check raises where the two narrowed checks say not run | `beadloom-vvxy` |
 | 381 | 2026-10-23 | low | `context_oracle.search.has_fts5` answers False over a locked index, so search takes the no-FTS5 path where the index was only unreadable; deferred to S5 | `beadloom-xn6k` |
+| 382 | 2026-10-24 | low | `doctor`'s first four checks guard no index read, so over a locked index the run raises before any row and the CLI exits 1 with a traceback; the source-coverage check derives the root from `PRAGMA database_list` and ignores the `project_root` it receives; deferred to S5 | `beadloom-sx7i` |
 | 365 | 2026-10-20 | medium | a contract's unknown key (`body_from`) is indexed and exported without a word, so a producer that points at an AsyncAPI document federates `CONFIRMED` over a body nobody read | `beadloom-xvjf` |
 | 364 | 2026-10-20 | low | `init --mode import` names the domains it imports after the document file (`readme`, `readme-domain`) instead of the directory the document describes | `beadloom-ix7o` |
 | 363 | 2026-10-20 | medium | `init --bootstrap` exits 0 while it prints that `ci` will fail its lint step on the graph it leaves | `beadloom-dw74` |
@@ -178,6 +179,17 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+382. [2026-10-24] [LOW] `doctor` raises over a locked index before its first row, and the source-coverage check judges a root other than the one it is given
+
+    **Severity:** low (a raise is not a false green: the CLI exits 1 with a traceback and no row, so the Gate's `doctor` leg is honest if unreadable over a lock; the root mismatch changes which files are judged only for a caller that passes a root other than the index's own)
+    **Command:** `beadloom doctor` over an index another process holds locked
+    **Context:** found 2026-10-24 on the S4 code (`features/BDL-083` at `5129ab73`) by `beadloom-vvxy` while bringing the source-coverage and separator checks to the one vocabulary over a lock (entry 380); after `mgux` and `vvxy` every check that guards an index read answers a lock with a `[not run]` row.
+    **Issue:** the first four checks of `run_checks` (`_check_empty_summaries` first) guard no read, so over a really locked index the run raises `OperationalError` at the first of them and no check's row is printed — the one vocabulary holds per check, not for the run. `_check_source_coverage` reads the project root from `PRAGMA database_list` and ignores the `project_root` argument `run_checks` receives.
+    **Expected:** a lock met by any check reads as that check not run, named in the closing clause, exit 0 when nothing that ran found an error; source coverage judges the root it is given; reproduced red first with `tests/support/locked_index.py`; the pin's count follows.
+    **Workaround:** close the other process's hold on the index before `doctor`.
+    **Bead:** `beadloom-sx7i` (filed by the coordinator on 2026-10-24 from the hand-back of `beadloom-vvxy`; deferred to S5 beside entries 379 and 381)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `5129ab73`)
 
 380. [2026-10-23] [MEDIUM] `doctor`'s source-coverage check answers OK over a locked index through two catch-all handlers, and the separator check raises where the two narrowed checks say not run
 
