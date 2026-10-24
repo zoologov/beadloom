@@ -22,12 +22,15 @@ const ERROR_SEVERITY = "error";
  */
 export const NODE_STATUSES = Object.freeze({
   violation: Object.freeze({ tone: "danger", mark: "filled", legend: "rule violation (error)" }),
-  stale: Object.freeze({ tone: "warning", mark: "filled", legend: "stale docs" }),
+  stale: Object.freeze({ tone: "warning", mark: "filled", legend: "recorded pair not fresh" }),
   warned: Object.freeze({ tone: "warning", mark: "ring", legend: "rule warning" }),
 });
 
 /**
- * The node's status, or null: an error finding, then stale docs, then any other finding.
+ * The node's status, or null: an error finding, then a pair not fresh, then any other finding.
+ *
+ * A pair not fresh is one the architecture data records stale or missing, the
+ * population the overview line counts, which is why the legend uses its words.
  *
  * A version 1 file carries no findings, only `lint_clean`, and cannot tell an
  * error from a warning; a node it marks not clean is drawn as a violation.
@@ -72,7 +75,7 @@ export function parentMapOf(nodes) {
 /** The risks a node carries for a change, as the phrases the viewer shows. */
 export const RISKS = Object.freeze({
   untested: "no bound tests",
-  staleDocs: "stale docs",
+  staleDocs: "recorded stale pair",
   uncheckedDocs: "docs not checked",
   findings: "open findings",
 });
@@ -83,8 +86,8 @@ const DOC_OK = "ok";
 const DOC_STALE = "stale";
 
 /**
- * Why a change to this node is risky: no bound tests, stale docs, docs nothing
- * could check, open rule findings.
+ * Why a change to this node is risky: no bound tests, a recorded stale pair, docs
+ * nothing could check, open rule findings.
  *
  * A doc is stale when its pairs were compared and found out of date. Any other
  * status but `ok` — `unpaired`, `unverified`, `missing` — means nothing could be

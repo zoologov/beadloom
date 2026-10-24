@@ -446,11 +446,11 @@ def _population_line(results: list[dict[str, Any]], reach: UntrackedReach | None
 def _refuse_since_below_the_git_root(project_root: Path) -> None:
     """Exit 1 when ``--since`` would compare two empty sides (BDL-083 S2e, BDL-UX #325).
 
-    ``--since`` reads ``git show <ref>:<path>`` with the project's path, and below the git
-    root git holds no file at that path: both sides came back empty and every pair read
-    ``ok``, a green verdict over nothing. The owner ruled a refusal rather than a translation
-    (2026-10-12). ``sync-check`` without ``--since`` reads git through ``--show-prefix`` and
-    is not refused.
+    ``--since`` reads ``git cat-file --filters <ref>:<path>`` with the project's path, and
+    below the git root git holds no file at that path: both sides came back empty and every
+    pair read ``ok``, a green verdict over nothing. The owner ruled a refusal rather than a
+    translation (2026-10-12). ``sync-check`` without ``--since`` reads git through
+    ``--show-prefix`` and is not refused.
     """
     from beadloom.infrastructure.git_root import nested_root
 

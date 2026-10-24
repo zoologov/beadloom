@@ -6,8 +6,8 @@ structure (the source is the truth, rendered as-is) and injects a per-doc
 ``beadloom sync-check``):
 
 - a fresh doc badges ``fresh``;
-- a stale doc badges ``stale`` with the matching reason
-  (``hash_changed`` / ``symbols_changed`` / ``untracked_files``);
+- a stale doc badges ``stale`` with ``check_sync``'s reason token (one of five,
+  ``hash_changed`` among them);
 - a doc tracked by no pair badges ``untracked`` honestly;
 - the badge status EQUALS the ``check_sync`` status for the same doc;
 - the source ``docs/`` files are byte-unchanged after generation;
@@ -419,3 +419,30 @@ def test_a_doc_whose_front_matter_is_not_yaml_is_published_below_its_badge_as_ma
     # Read as Markdown, so the brace pair in what is now a heading is broken for Vue.
     shown = "---\ntitle: Setup: the first step {<!---->{ x }}\n---\n# Setup\n"
     assert text.endswith(f"{BADGE_END}\n\n{shown}")
+
+
+def test_the_module_names_every_reason_a_stale_badge_can_carry() -> None:
+    """The badge prints ``check_sync``'s reason token, and the module lists all five (``3tnn``).
+
+    A stale row of ``check_sync`` carries one of five reasons; before S4 the docstring
+    named three. The token is printed without the details ``sync-check`` prints beside it.
+    """
+    import beadloom.application.site.published_docs as module
+    from beadloom.doc_sync.engine import (
+        REASON_HASH_CHANGED,
+        REASON_HASH_CHANGED_SINCE_HEAD,
+        REASON_MISSING_MODULES,
+        REASON_SYMBOLS_CHANGED,
+        REASON_UNTRACKED_FILES,
+    )
+
+    text = module.__doc__ or ""
+    for reason in (
+        REASON_HASH_CHANGED,
+        REASON_HASH_CHANGED_SINCE_HEAD,
+        REASON_SYMBOLS_CHANGED,
+        REASON_UNTRACKED_FILES,
+        REASON_MISSING_MODULES,
+    ):
+        assert f"``{reason}``" in text, reason
+    assert "exactly matching" not in text

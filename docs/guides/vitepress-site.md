@@ -212,7 +212,8 @@ no bridges, no dots where lines part and no colour gradient along a line any mor
   pixel wide and a tint fainter than any node.
 - **Node status is a mark in the corner.** A node carries at most one status, as a dot in its top
   right corner, and its border stays its layer's: a filled red dot is a rule violation (a finding
-  of severity `error`, what `beadloom lint --strict` fails on), a filled yellow dot is stale docs,
+  of severity `error`, what `beadloom lint --strict` fails on), a filled yellow dot is a
+  recorded pair not fresh (a pair of the node the last `sync-check` recorded stale or missing),
   a yellow ring is a rule warning (findings of severity `warn` only). A node with none has no
   mark.
 - **One thin line weight.** Every line is drawn at one thin weight at every zoom, whatever its
@@ -391,9 +392,9 @@ shows:
 - the domains and the services that hold them;
 - each crossing between two layers on the walked edges, with a count;
 - the risky nodes, each with its reasons, also marked on the canvas with a dashed red outline:
-  **no bound tests**, **stale docs** (a doc compared and found out of date), **docs not checked**
-  (a doc with no sync pair, or whose pair could not be compared), **open findings**. A click on
-  one selects it;
+  **no bound tests**, **recorded stale pair** (a doc the last `sync-check` compared and recorded
+  out of date), **docs not checked** (a doc with no sync pair, or whose pair could not be
+  compared), **open findings**. A click on one selects it;
 - `beadloom why <ref>` and, when the node has a source, `beadloom impact <source>`, to copy.
 
 What it does not claim: it is the graph's view, and the panel says so. The edges come from

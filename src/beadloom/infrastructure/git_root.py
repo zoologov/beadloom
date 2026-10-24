@@ -4,10 +4,11 @@ BDL-083 S2e (``beadloom-7pd6``), BDL-UX #325, the owner's ruling of 2026-10-12. 
 its project root from the current directory or ``--project`` and never searches upward, while
 git answers every question in paths relative to the root of its working tree. When
 ``.beadloom/`` sits in a subfolder of a repository, the two frames disagree: ``sync-check
---since`` reads ``git show <ref>:<path>`` with a path git does not hold at that place, both
-sides come back empty, and every pair is called fresh whatever changed. Nested roots are a
-transition-period layout, so the answer is a refusal by name rather than support, and this
-module is the one reader every refusing surface asks.
+--since`` reads ``git cat-file --filters <ref>:<path>`` (``git show`` before BDL-UX #370) with
+a path git does not hold at that place, both sides come back empty, and every pair is called
+fresh whatever changed. Nested roots are a transition-period layout, so the answer is a
+refusal by name rather than support, and this module is the one reader every refusing surface
+asks.
 
 The question is put to git (``rev-parse --show-cdup``) rather than answered by looking for a
 ``.git`` above the directory, because git's answer is the one the other commands will act

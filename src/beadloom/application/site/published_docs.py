@@ -12,17 +12,23 @@ Honest by construction
 The badge status is derived from the ``doc_sync`` engine via
 :func:`beadloom.doc_sync.engine.check_sync` — the SAME code path that
 ``beadloom sync-check`` runs — so a doc the gate calls stale shows stale on the
-site. Per published doc the badge shows:
+site. A doc with several pairs is badged by its last stale row, else by its
+first row. Per published doc the badge shows:
 
-- ``✅ fresh`` or ``⚠️ stale — <reason>`` (``hash_changed`` / ``symbols_changed``
-  / ``untracked_files``), exactly matching ``sync-check`` for that ``doc_path``;
+- ``✅ fresh`` when that row is ``ok``, or ``⚠️ stale — <reason>`` when it is
+  ``stale``. The reason is the row's reason token, one of the five a stale row
+  carries: ``hash_changed``, ``hash_changed_since_head``, ``symbols_changed``,
+  ``untracked_files`` or ``missing_modules``. It is ``sync-check``'s reason for
+  that pair without the details ``sync-check`` prints beside it, such as the
+  symbols a ``symbols_changed`` file added or removed;
 - ``last synced <ts>`` — the stored ``sync_state.synced_at`` (a persisted value,
   NOT wall-clock, so the diffed output stays deterministic);
 - the owning node's doc-coverage % (tracked source files / total, read-only) —
   for fresh/stale docs only;
-- a doc tracked by NO pair is badged neutrally as a ``reference`` (an
-  overview/guide not tied to a code symbol), with no coverage % (that figure is
-  the node's source coverage, unrelated to the prose, so it would mislead).
+- every other doc is badged neutrally as a ``reference`` (an overview/guide not
+  tied to a code symbol), with no coverage % (that figure is the node's source
+  coverage, unrelated to the prose, so it would mislead): a doc tracked by NO
+  pair, and a doc whose row is ``unverified``, ``missing`` or ``exempt``.
 
 Never mutate the source
 -----------------------

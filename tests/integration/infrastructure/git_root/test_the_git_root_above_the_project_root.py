@@ -89,3 +89,17 @@ def test_the_sentence_names_both_roots_and_the_rule(tmp_path: Path) -> None:
     assert str(tmp_path / "repo" / "app") in sentence
     assert f"git root {tmp_path / 'repo'}" in sentence
     assert "the project root must be the git root" in sentence
+
+
+def test_the_module_names_the_command_since_reads_through() -> None:
+    """``sync-check --since`` reads ``git cat-file --filters`` since BDL-UX #370 (``3tnn``).
+
+    The module's account of why a nested root is refused names the git command the engine
+    runs (``doc_sync/engine.py``, ``_file_content_at_ref``), not the one it ran before S4.
+    """
+    import beadloom.infrastructure.git_root as module
+
+    text = " ".join((module.__doc__ or "").split())
+
+    assert "git cat-file --filters <ref>:<path>" in text
+    assert "reads ``git show" not in text

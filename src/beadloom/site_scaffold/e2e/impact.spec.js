@@ -186,7 +186,7 @@ test("the rings are real colours, and leaving impact mode removes them", async (
 // project's docs need not hold every state, so the served file gives one affected
 // node each state, and nothing else at risk.
 const DOC_STATES = [
-  { status: "stale", label: "stale docs" },
+  { status: "stale", label: "recorded stale pair" },
   { status: "unpaired", label: "docs not checked" },
   { status: "unverified", label: "docs not checked" },
   { status: "missing", label: "docs not checked" },
