@@ -1149,6 +1149,25 @@ probes measured below (the owner's ruling of 2026-10-11).
   node declares no source is tied to no code and stays a `reference`. No exit code moves. Held
   by
   `tests/acceptance/application/site-generation/a_document_sync_check_did_not_check_is_badged_not_checked.feature`.
+- **The portal badge's coverage figure counts the files the index holds for the node, and
+  names them (`beadloom-ect0`, BDL-UX #413).** The figure counted the `*.py` files directly in
+  the node's source directory on the disk and read 100% when it found none. Measured on
+  `2ea2b7cb` over a project of four nodes after a reindex: a node whose two Python files sit in
+  `src/nested/pkg/` and a node of one `.vue` and one `.ts` file both read
+  ``coverage 100% (`<ref>`)``, a figure over no file. The figure is now taken over the files
+  the index holds for the node — the code files its `source:` owns, in every language
+  `reindex` reads and at any depth, unless an annotation decides one for another node, and the
+  files an annotation names it in — less the tests and the boilerplate its document is not
+  paired with, and the badge names that population: the same two nodes read
+  ``coverage 100% — 2 of 2 indexed files documented (`<ref>`)``. A node the index holds no
+  file for has no figure, and the badge reads ``coverage — no indexed files (`<ref>`)``, never
+  100%. Measured over this repository's own index, on the 145 nodes whose badge prints the
+  figure: 136 read the same percentage, among them 20 of the 23 whose code files all sit
+  directly in a source directory. Six containers rose to 100%, because a file another node
+  owns no longer counts against them. `doctor`, `watcher` and `search` fell from 100% to 50%,
+  because the one file each declares as its source is not paired with its document. No portal
+  data file carries the figure, and no exit code moves. Held by
+  `tests/acceptance/application/site-generation/the_badge_coverage_counts_the_indexed_files.feature`.
 
 ### Known limitations
 

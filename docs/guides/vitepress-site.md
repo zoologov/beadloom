@@ -176,7 +176,12 @@ and injects a per-doc validation badge into the **copy only**:
   `unverified` > `doc_changed` > `exempt` > `ok`, whatever order the rows come in
   (BDL-UX #390, #409). A doc with a pair also shows the stored `last synced` time
   (deterministic, not wall-clock), and every doc with a row, except a not-checked one,
-  shows the owning node's source-coverage %.
+  shows the owning node's coverage figure with the population it counted, such as
+  ``coverage 72% — 13 of 18 indexed files documented (`<ref>`)``. The figure counts the
+  files the index holds for the node, in every language `reindex` reads and at any depth,
+  less the tests and the boilerplate the document is not paired with. A node the index
+  holds no file for has no figure, and the badge says
+  ``coverage — no indexed files (`<ref>`)`` instead (BDL-UX #413).
 - The badge is wrapped between stable `<!-- beadloom:badge-start -->` /
   `<!-- beadloom:badge-end -->` markers, below the document's front matter when it
   has one that VitePress can read, so regeneration overwrites ONLY the badge region.
@@ -606,7 +611,7 @@ markers; the source `docs/` is never mutated):
   `⚠️ not checked — <reason>`, where `<reason>` is the sentence the `sync-check` row
   `[warn] <ref>: <doc> (not checked: <reason>)` prints for it, such as
   `no indexed code under 'src/gone/'`. Both read it from one function, and the badge
-  shows no coverage %, since no code is indexed for the figure to count.
+  shows no coverage figure, since its head already says that no code is indexed.
 - A doc tracked by **no** sync pair and tied to no code (an overview/guide, like this
   one, or the document of a node that declares no `source:`) is badged neutrally as
   **`📘 reference — overview/guide, not tied to a code symbol`** — it is not a defect,

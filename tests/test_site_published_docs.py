@@ -277,13 +277,25 @@ def test_badge_status_equals_sync_check(
 
 
 def test_node_coverage_in_badge(conn: sqlite3.Connection, project: Path) -> None:
+    """The figure counts the files the index holds for the node, and says so (BDL-UX #413).
+
+    The index reads a source without a trailing ``/`` as a file, so the node is given the
+    directory spelling its pair implies.
+    """
+    conn.execute(
+        "UPDATE nodes SET source = 'src/beadloom/application/' WHERE ref_id = 'application'"
+    )
+    conn.execute(
+        "INSERT INTO file_index (path, hash, kind, indexed_at) VALUES (?, 'h', 'code', ?)",
+        ("src/beadloom/application/x.py", "2026-06-01T00:00:00+00:00"),
+    )
+    conn.commit()
     out = project / "site"
     generate_site(conn, out, project_root=project)
     text = (out / "docs" / "domains" / "application" / "README.md").read_text(
         encoding="utf-8"
     )
-    assert "coverage" in text.lower()
-    assert "%" in text
+    assert "coverage 100% — 1 of 1 indexed files documented (`application`)" in text, text
 
 
 # ---------------------------------------------------------------------------

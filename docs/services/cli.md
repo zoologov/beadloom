@@ -1191,7 +1191,10 @@ and writes under `--out` (default `site/`, the directory `beadloom init` ignores
   `beadloom sync-check` gives the document, read with the same section requirements the
   command passes, so a document missing a section its peers carry is badged `incomplete`,
   and a document whose node declares a source with no indexed code under it is badged
-  `not checked` with the reason the command's `(not checked: …)` row prints;
+  `not checked` with the reason the command's `(not checked: …)` row prints. Beside the
+  verdict the badge counts the files the index holds for the node, in every language and at
+  any depth, and names that population: `coverage 72% — 13 of 18 indexed files documented`,
+  or `coverage — no indexed files` when the index holds none;
 - **the identity:** `.vitepress/site.generated.mjs`, from the `site:` block of
   `.beadloom/config.yml` (title, description, base, repository link and its icon, the logo,
   the footer switch, the favicons), the project's logo copied to `public/logo.svg` or

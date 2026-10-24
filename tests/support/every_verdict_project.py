@@ -17,6 +17,12 @@ one, so the ``incomplete`` row names that document and no other.
 :func:`build` can hold a subset of the verdicts. ``beadloom-xr2i`` (BDL-UX #396) needs a project
 whose only verdicts are ``ok`` and ``incomplete``: there a surface that reads no section
 requirements has nothing else to report, and its silence is the defect.
+
+:func:`add_non_python_node` adds a node whose code is no Python and sits a folder below its
+source, which no verdict node is. ``beadloom-ect0`` (BDL-UX #413) needs it: the portal badge's
+coverage figure read 100% over such a node because it counted the ``*.py`` files at depth 0.
+It is added on request rather than by :func:`build`, so the rows every other reader counts
+stay the ones they were written against.
 """
 
 from __future__ import annotations
@@ -54,6 +60,16 @@ REFS: dict[str, str] = {
 
 #: The section the incomplete node's document leaves out, which every peer carries.
 LOST_SECTION = "Features"
+
+#: The node whose code is no Python, and its files: one Vue and one TypeScript file, a folder
+#: below the node's source.
+NON_PYTHON = "screen"
+NON_PYTHON_FILES = (f"src/{NON_PYTHON}/ui/Screen.vue", f"src/{NON_PYTHON}/ui/main.ts")
+_NON_PYTHON_CODE = {
+    ".vue": '<template><p>{{ title }}</p></template>\n<script setup lang="ts">\n'
+    'const title = "screen"\n</script>\n',
+    ".ts": 'export function screen(): string {\n  return "screen"\n}\n',
+}
 
 
 def code_path(ref_id: str) -> str:
@@ -141,3 +157,28 @@ def build(root: Path, verdicts: Collection[str] = tuple(REFS)) -> Path:
             _document(DOC_CHANGED, extra="\nThe edited node also counts.\n"),
         )
     return root
+
+
+def add_non_python_node(root: Path) -> str:
+    """Add :data:`NON_PYTHON` to the project *root* holds, and return its ref id.
+
+    The node declares ``source: src/screen/``, its code is :data:`NON_PYTHON_FILES`, and its
+    document carries the sections its peers carry. The index is not rebuilt: the caller runs
+    the reindex, as an adopter would after adding a node.
+    """
+    graph = root / ".beadloom" / "_graph" / "graph.yml"
+    data = yaml.safe_load(graph.read_text(encoding="utf-8"))
+    data["nodes"].append(
+        {
+            "ref_id": NON_PYTHON,
+            "kind": "domain",
+            "summary": NON_PYTHON,
+            "source": f"src/{NON_PYTHON}/",
+            "docs": [doc_path(NON_PYTHON)],
+        }
+    )
+    graph.write_text(yaml.dump(data), encoding="utf-8")
+    _write(root, f"docs/{doc_path(NON_PYTHON)}", _document(NON_PYTHON))
+    for rel in NON_PYTHON_FILES:
+        _write(root, rel, _NON_PYTHON_CODE["." + rel.rsplit(".", 1)[-1]])
+    return NON_PYTHON

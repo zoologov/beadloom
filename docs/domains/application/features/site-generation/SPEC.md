@@ -817,10 +817,21 @@ One feature node covers the cooperating modules below (all annotated
   Markdown), so regeneration overwrites ONLY the badge region;
   `render_published_doc(doc, prose)` renders the badged Markdown. A badge on a doc with a row
   shows `last synced` when a pair stores one (`sync_state.synced_at`, not wall-clock →
-  deterministic) and the owning node's read-only source-coverage %; the **reference** badge deliberately omits
-  the coverage % line — that figure is the node's source coverage, unrelated to the prose, and
-  printing it next to a not-tracked doc reads as a contradiction. A **not checked** badge omits
-  it too: no code is indexed under the node's source, so the figure has nothing to count.
+  deterministic) and the owning node's coverage figure, with the population it counted:
+  ``coverage 72% — 13 of 18 indexed files documented (`<ref>`)``. The population is the files
+  the index holds for the node, in every language `reindex` reads and at any depth: the code
+  files its `source:` owns, unless an annotation decides one for another node, and the files
+  whose symbols carry an annotation naming it, less the boilerplate (`__init__.py`,
+  `__main__.py`, `conftest.py`) and the tests. A file counts as documented when the index
+  records a pair of the node's document with it, or an annotation naming the node. Over a node
+  the index holds no file for, the badge prints no figure and says why:
+  ``coverage — no indexed files (`<ref>`)``. Until BDL-UX #413 the figure counted the `*.py`
+  files directly in the source directory on the disk and read 100% when it found none, so a
+  node of Vue or TypeScript, one a folder down and one with no code all read `coverage 100%`.
+  The **reference** badge deliberately omits the figure: it is the node's code coverage,
+  unrelated to the prose, and printing it next to a not-tracked doc reads as a contradiction.
+  A **not checked** badge omits it too, because its head already says no code is indexed for
+  the node.
 
 Three populations, each under its name (the owner's ruling of 2026-10-20, `beadloom-r9t5`,
 BDL-UX #362). A node's stale marker reads `status IN ('stale','missing')`: a pair whose file is
@@ -1250,7 +1261,7 @@ Modules `vitepress_markdown.py`, `markdown_positions.py`, `markdown_source.py`,
 Module `src/beadloom/application/site/published_docs.py`:
 - `BADGE_START` / `BADGE_END` — stable markers delimiting the injected badge region
 - `PublishedDoc` — frozen dataclass: `doc_path`, `status`, `reason`, `synced_at`, `ref_id`,
-  `coverage_pct`
+  `coverage` (a `NodeCoverage`)
 - `STATUS_REFERENCE` — `"reference"`, the status of a doc no row of the check names
 - `VERDICTS_WORST_FIRST` — the verdicts a badge names, worst first (`missing` … `ok`)
 - `build_published_docs(conn, *, project_root)` -> `list[PublishedDoc]` — per-doc validation
@@ -1265,6 +1276,16 @@ Module `src/beadloom/application/site/published_docs.py`:
 - `publish_docs(conn, out_dir, *, project_root, portal=None)` -> `list[Path]` — copy `docs/**`
   into `out_dir/docs/…`, each Markdown copy through `render_project_text`, with badges (plus a generated `docs/index.md` landing page so the `/docs/`
   nav target resolves); never mutates the source
+
+Module `src/beadloom/application/site/node_coverage.py`:
+- `NodeCoverage` — frozen dataclass: `ref_id`, `documented`, `indexed`; `pct` is the
+  documented share to one decimal, `None` when `indexed` is 0, and `phrase()` the words the
+  badge prints, ``coverage <pct>% — <documented> of <indexed> indexed files documented (`<ref>`)``
+  or ``coverage — no indexed files (`<ref>`)``
+- `NO_INDEXED_FILES` — `"no indexed files"`, why a badge carries no figure
+- `CoverageReader.read(conn)` -> `CoverageReader` — the annotation claims and the recorded
+  tests, read from the index once per build; `.of(ref_id)` -> `NodeCoverage` over the files the
+  index holds for the node (read-only)
 
 Module `src/beadloom/application/site/architecture_view.py`:
 - `ARCHITECTURE_SCHEMA_VERSION` — `2`

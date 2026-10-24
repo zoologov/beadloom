@@ -35,8 +35,12 @@ them from (BDL-UX #409). A document's badge names its WORST row, in the order ``
   ``no indexed code under 'src/gone/'``;
 - ``last synced <ts>`` — the stored ``sync_state.synced_at`` (a persisted value,
   NOT wall-clock, so the diffed output stays deterministic);
-- the owning node's doc-coverage % (tracked source files / total, read-only), except on a
-  ``not checked`` badge, where no code is indexed for the figure to count;
+- the owning node's coverage figure over the files the index holds for it, with the population
+  it counted (``coverage 72% — 13 of 18 indexed files documented``), read by
+  :class:`beadloom.application.site.node_coverage.CoverageReader`; over a node the index holds
+  no file for, no figure and the reason (``coverage — no indexed files``), never 100%
+  (BDL-UX #413). A ``not checked`` badge carries neither: its head already says that no code
+  is indexed for the node;
 - a doc no row of the check names — one tied to no code, an overview, a guide, or the document
   of a node that declares no source — is badged neutrally as a ``reference``, with no
   coverage % (that figure is the node's source coverage, unrelated to the prose, so it would
@@ -76,6 +80,7 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from beadloom.application.site.markdown_links import PortalLinks
+from beadloom.application.site.node_coverage import CoverageReader, NodeCoverage
 from beadloom.application.site.project_text import render_project_text
 from beadloom.application.site.vitepress_markdown import (
     front_matter_is_read,
@@ -103,10 +108,6 @@ logger = logging.getLogger(__name__)
 #: overwrites only the badge, never the authored prose).
 BADGE_START = "<!-- beadloom:badge-start -->"
 BADGE_END = "<!-- beadloom:badge-end -->"
-
-#: Boilerplate files excluded from per-node source-coverage counting (mirrors
-#: the doc_sync engine's exclusions).
-_COVERAGE_EXCLUDE = frozenset({"__init__.py", "__main__.py", "conftest.py"})
 
 #: The project directory the documentation is published from, as a path inside it.
 _DOCS_DIR = PurePosixPath("docs")
@@ -148,7 +149,8 @@ _VERDICT_HEADS: dict[str, tuple[str, str]] = {
 #: The head of a badge on a document tied to no code.
 _REFERENCE_HEAD = "📘 **reference** — overview/guide, not tied to a code symbol"
 
-#: The badges that print no coverage %, because the figure has nothing to say about them.
+#: The badges that print no coverage figure: a reference, whose prose the node's code coverage
+#: says nothing about, and a not-checked document, whose head already says no code is indexed.
 _WITHOUT_COVERAGE = frozenset({STATUS_REFERENCE, STATUS_UNCHECKED})
 
 
@@ -161,7 +163,8 @@ class PublishedDoc:
     ``find_unchecked_doc_nodes`` names the document; it is :data:`STATUS_REFERENCE` when no
     row names it. ``reason`` is the reason tokens of the rows of that status, sorted and joined
     by ``", "`` — for ``unchecked`` the sentence ``sync-check`` prints after ``not checked:`` —
-    and empty for a reference. All fields are deterministic (``synced_at`` is a stored value).
+    and empty for a reference. ``coverage`` is the owning node's figure over the files the index
+    holds for it. All fields are deterministic (``synced_at`` is a stored value).
     """
 
     doc_path: str
@@ -169,7 +172,7 @@ class PublishedDoc:
     reason: str
     synced_at: str
     ref_id: str
-    coverage_pct: float
+    coverage: NodeCoverage
 
 
 def inject_badge(prose: str, badge_body: str) -> str:
@@ -198,48 +201,6 @@ def inject_badge(prose: str, badge_body: str) -> str:
 def _page_front_matter_length(text: str) -> int:
     """The front matter that stays first on the page: closed, and read by gray-matter."""
     return front_matter_length(text, closed_only=True) if front_matter_is_read(text) else 0
-
-
-def _node_coverage_pct(
-    conn: sqlite3.Connection, ref_id: str, project_root: Path
-) -> float:
-    """The owning node's doc-coverage %: tracked source files / total (read-only).
-
-    Mirrors the doc_sync engine's source-coverage notion without mutating
-    anything. Returns 100.0 when the node has no directory source (nothing to
-    track) and it is documented; 0.0 for an untracked / unknown node.
-    """
-    if not ref_id:
-        return 0.0
-    row = conn.execute(
-        "SELECT source FROM nodes WHERE ref_id = ?", (ref_id,)
-    ).fetchone()
-    source = row["source"] if row is not None else None
-    if not source or not source.endswith("/"):
-        # File-level or no source: documented nodes count as fully covered.
-        return 100.0
-    source_dir = project_root / source
-    if not source_dir.is_dir():
-        return 100.0
-    disk_files = {
-        str(p.relative_to(project_root))
-        for p in sorted(source_dir.glob("*.py"))
-        if p.name not in _COVERAGE_EXCLUDE
-    }
-    if not disk_files:
-        return 100.0
-    tracked: set[str] = set()
-    for tbl_row in conn.execute(
-        "SELECT code_path FROM sync_state WHERE ref_id = ?", (ref_id,)
-    ).fetchall():
-        tracked.add(tbl_row["code_path"])
-    for sym_row in conn.execute(
-        "SELECT file_path FROM code_symbols WHERE annotations LIKE ?",
-        (f'%"{ref_id}"%',),
-    ).fetchall():
-        tracked.add(sym_row["file_path"])
-    covered = len(disk_files & tracked)
-    return round(covered / len(disk_files) * 100.0, 1)
 
 
 def _synced_at_for(conn: sqlite3.Connection, doc_path: str) -> str:
@@ -323,6 +284,7 @@ def build_published_docs(
         return []
 
     rows_by_doc = _rows_by_doc(conn, project_root)
+    coverage = CoverageReader.read(conn)
 
     # ref_id lookup from the docs table for docs no row names.
     ref_by_doc: dict[str, str] = {}
@@ -341,11 +303,9 @@ def build_published_docs(
         if rows:
             status, reason, ref_id = _document_verdict(rows)
             synced_at = _synced_at_for(conn, rel)
-            coverage = _node_coverage_pct(conn, ref_id, project_root)
         else:
             status, reason, synced_at = STATUS_REFERENCE, "", ""
             ref_id = ref_by_doc.get(rel, "")
-            coverage = _node_coverage_pct(conn, ref_id, project_root) if ref_id else 0.0
         published.append(
             PublishedDoc(
                 doc_path=rel,
@@ -353,7 +313,7 @@ def build_published_docs(
                 reason=reason,
                 synced_at=synced_at,
                 ref_id=ref_id,
-                coverage_pct=coverage,
+                coverage=coverage.of(ref_id),
             )
         )
     return published
@@ -379,11 +339,11 @@ def _badge_body(doc: PublishedDoc) -> str:
     meta: list[str] = []
     if doc.synced_at:
         meta.append(f"last synced {doc.synced_at}")
-    # No coverage % on a reference: the node's source coverage is unrelated to this prose
-    # and reads as a contradiction beside it. None on a document not checked either: no code
-    # is indexed under its node's source, so the figure has nothing to count.
+    # No coverage figure on a reference: the node's code coverage is unrelated to this prose
+    # and reads as a contradiction beside it. None on a document not checked either: its head
+    # already says no code is indexed for the node, which is the figure's reason too.
     if doc.ref_id and doc.status not in _WITHOUT_COVERAGE:
-        meta.append(f"coverage {doc.coverage_pct:.0f}% (`{doc.ref_id}`)")
+        meta.append(doc.coverage.phrase())
     if meta:
         parts.append("> ")
         parts.append("> " + " · ".join(meta))

@@ -1,6 +1,6 @@
 {
   "declared_docs": 147,
-  "declared_pairs": 809,
+  "declared_pairs": 811,
   "pairs": [
     ["architecture.md", "src/beadloom/__init__.py"],
     ["architecture.md", "src/beadloom/services/__init__.py"],
@@ -119,6 +119,7 @@
     ["domains/application/README.md", "src/beadloom/application/site/metrics_history.py"],
     ["domains/application/README.md", "src/beadloom/application/site/moved_pages.py"],
     ["domains/application/README.md", "src/beadloom/application/site/nav.py"],
+    ["domains/application/README.md", "src/beadloom/application/site/node_coverage.py"],
     ["domains/application/README.md", "src/beadloom/application/site/node_pages.py"],
     ["domains/application/README.md", "src/beadloom/application/site/page_map.py"],
     ["domains/application/README.md", "src/beadloom/application/site/pages_base.py"],
@@ -260,6 +261,7 @@
     ["domains/application/features/site-generation/SPEC.md", "src/beadloom/application/site/metrics_history.py"],
     ["domains/application/features/site-generation/SPEC.md", "src/beadloom/application/site/moved_pages.py"],
     ["domains/application/features/site-generation/SPEC.md", "src/beadloom/application/site/nav.py"],
+    ["domains/application/features/site-generation/SPEC.md", "src/beadloom/application/site/node_coverage.py"],
     ["domains/application/features/site-generation/SPEC.md", "src/beadloom/application/site/node_pages.py"],
     ["domains/application/features/site-generation/SPEC.md", "src/beadloom/application/site/page_map.py"],
     ["domains/application/features/site-generation/SPEC.md", "src/beadloom/application/site/pages_base.py"],
@@ -812,5 +814,5 @@
     ["services/vitepress-site/url-state.md", "src/beadloom/site_scaffold/.vitepress/theme/features/url-state/lib/queryState.js"],
     ["services/vitepress-site/url-state.md", "src/beadloom/site_scaffold/.vitepress/theme/features/url-state/model/useUrlState.js"]
   ],
-  "recorded_at": "2026-10-24T14:23:52.615907+00:00"
+  "recorded_at": "2026-10-24T22:49:51.421708+00:00"
 }
