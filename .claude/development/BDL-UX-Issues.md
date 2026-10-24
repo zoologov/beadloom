@@ -82,6 +82,7 @@
 | 391 | 2026-10-24 | low | the dashboard's AlertBanner still says 'stale docs' against the pair-counting ruling (#362), and six scaffold comments and test titles keep the document wording; deferred to S5 | `beadloom-wthf` |
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
+| 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
 | 365 | 2026-10-20 | medium | a contract's unknown key (`body_from`) is indexed and exported without a word, so a producer that points at an AsyncAPI document federates `CONFIRMED` over a body nobody read | `beadloom-xvjf` |
 | 364 | 2026-10-20 | low | `init --mode import` names the domains it imports after the document file (`readme`, `readme-domain`) instead of the directory the document describes | `beadloom-ix7o` |
 | 363 | 2026-10-20 | medium | `init --bootstrap` exits 0 while it prints that `ci` will fail its lint step on the graph it leaves | `beadloom-dw74` |
@@ -190,6 +191,17 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+394. [2026-10-24] [MEDIUM] `sync-update --check` prints `[ok]` for a missing or unverified pair
+
+    **Severity:** medium (a false word: a `missing` pair blocks the Gate and the command that shows what would be attested calls it ok)
+    **Command:** `beadloom sync-update --check` over a project with a `missing` or `unverified` pair
+    **Context:** found 2026-10-24 by `beadloom-597t` (S4) over `924ee84d` while giving the `doc_changed` verdict its own row in that mode.
+    **Issue:** `services/commands/docsync.py`'s `--check` mode has rows for ok, stale and (since `597t`) doc changed; every other verdict falls into `[ok]`.
+    **Expected:** the owner's standing rule of the family applied: each row names the pair's own verdict in `sync-check`'s vocabulary through the same formatter, the closing line counts by verdict; the other `sync-update` modes audited for the same shape.
+    **Workaround:** read `beadloom sync-check` for the verdict.
+    **Bead:** `beadloom-9r6o` (filed by the coordinator on 2026-10-24 from the `597t` hand-back; S4, reviewed by `d5i5`)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `5711e41c`)
 
 393. [2026-10-24] [MEDIUM] the separator check that read most of the index clean emits only NOT_RUN rows, so the partly-run rule still calls it 'not run'
 
