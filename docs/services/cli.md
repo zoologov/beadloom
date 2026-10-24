@@ -326,9 +326,11 @@ Index statistics with health trends.
 beadloom status [--json] [--project DIR]
 ```
 
-Shows Rich-formatted dashboard with: node count (broken down by kind), edges, documents, symbols, per-kind documentation coverage, stale docs, isolated nodes, empty summaries. Includes trend indicators comparing current reindex with previous snapshot. Also displays context metrics: average bundle token size, largest bundle (ref_id + tokens), total indexed symbols.
+Shows Rich-formatted dashboard with: node count (broken down by kind), edges, documents, symbols, per-kind documentation coverage, the rows `Recorded stale pairs` (with the trend arrow) and `Recorded missing pairs`, isolated nodes, empty summaries. Includes trend indicators comparing current reindex with previous snapshot. Also displays context metrics: average bundle token size, largest bundle (ref_id + tokens), total indexed symbols.
 
-`--json` -- structured JSON output.
+`--json` -- structured JSON output. `stale_count` counts the pairs the index records as `stale` and `missing_count` the pairs it records as `missing`.
+
+**Both numbers are the verdict the last `sync-check` recorded, not one computed by `status`** (the owner's ruling of 2026-10-20, BDL-UX #362, `beadloom-r9t5`). Until then one row, `Stale docs`, and `stale_count` counted stale and missing pairs together, so `status --json` and the MCP `get_status` tool gave two numbers for one index; `stale_count` now equals the tool's, and `missing_count` is new. `beadloom sync-check` computes the current verdict.
 
 #### status --debt-report
 
@@ -347,7 +349,7 @@ beadloom status --debt-report [--json] [--fail-if=EXPR] [--category=NAME] [--pro
 
 The debt score formula combines four categories:
 - **Rule Violations** -- weighted count of lint rule errors and warnings.
-- **Documentation Gaps** -- undocumented nodes, stale docs, untracked files.
+- **Documentation Gaps** -- undocumented nodes, recorded stale pairs, untracked files. Stale is counted per PAIR, as the debt-report SPEC weights it, so a node with three stale pairs weighs three `stale_doc` (it weighed one until `beadloom-r9t5`); the text label reads `recorded stale pairs`.
 - **Complexity** -- oversized domains (by symbol count), high fan-out nodes, dormant domains.
 - **Test Gaps** -- nodes the test binding covers (those carrying `extra["tests"]`) with no
   bound test file. While any test file is unplaced the count is withheld (0), because an
@@ -402,13 +404,54 @@ Each row reads `[ok]`, `[info]`, `[warn]`, `[ERR]` or `[not run]`. A check that 
 the index, a locked one among them, reads `[not run]` with the database error, and the closing
 line names it after the counts, `; K check(s) not run (<names>)`; it does not change the exit
 code (`beadloom-mgux`). On this repository the Gate's doctor step
-reads 15 checks; among them `Every indexed path is POSIX.` and `No git root above the project
+reads 16 checks, among them `Every indexed path is POSIX.` and `No git root above the project
 root.` The output closes on the line the Gate's doctor step prints, naming the beadloom that
 measured it (BDL-UX #374):
 
 ```
 Doctor: N check(s): 0 error(s), W warning(s), I info; measured by beadloom <version> from <import path>
 ```
+
+**The sync rows are the verdicts the index holds (BDL-UX #362, `beadloom-r9t5`).** `doctor`
+reads the stale and missing pairs the last `sync-check` recorded and does not compute them.
+The clean row reads
+`` [ok] No pair is recorded stale or missing in the index; `beadloom sync-check` computes the current verdict. ``,
+each warning reads `Pair recorded <status> for '<ref>': …`, and after the warnings one
+`` [info] These are the verdicts the index holds; `beadloom sync-check` computes the current verdict. ``
+The info line does not change the exit code. Before, the clean row read `No stale sync entries.` after a reindex while `sync-check`
+over the same tree reported two stale pairs.
+
+**A check that cannot read a table says so, and keeps what it read (BDL-UX #380, #384).** The
+separator check reads every table and keeps the warning of each table it read. Each distinct
+database error is one `[not run]` row naming the tables that met it, for example:
+
+```
+[not run] Index separator check of table 'code_imports' not run: the index could not be read (<error>).
+```
+
+Over a locked index one row names all four tables. 9.0.0 read such a table as `[ok] Every
+indexed path is POSIX.`, and between `beadloom-vc0c` and `beadloom-vvxy` the error raised and
+`doctor` exited 1 with no row. The exit code is 0 in 9.0.0 and in this release. A check with
+such a row is named in the closing clause while the warnings of the tables it read are still
+counted. Measured by `beadloom-zw6d` over an index with a backslash path in `file_index` and a
+`code_imports` table without its path column, the closing line reads `9 check(s): 0 error(s), 1
+warning(s), 0 info; 1 check(s) not run (index_separator)`, where the commit before it read `9
+check(s) clean; 1 check(s) not run (index_separator)` with the warning dropped. The
+source-coverage check over a locked index
+reads the first line below, where it read `[ok] Source coverage check failed — skipping.`, and
+over an index held in no file the second:
+
+```
+[not run] Source coverage check not run: the index could not be read (<error>).
+[not run] Source coverage check not run: the index is held in no file, so no project root holds the sources it judges.
+```
+
+**A file two nodes claim is named (BDL-UX #342).** The `file_owner` check names each file an
+annotation claims for a node whose source does not hold it, as a warning with its remedy. A
+claim by a direct `part_of` child of the node whose source holds the file is no row, and the
+OK row states the claims it judged. On this repository on 2026-10-24 it read `[ok] No file is
+claimed by two nodes: an annotation claims 4 file(s), 4 of them for a part of the node whose
+source holds it, which owns it.`
 
 **`doctor` exits 1 on any `ERROR` row (BDL-083 S2e, `beadloom-7pd6`).** That was the rule of the
 Gate's doctor step over the same rows, and the command exited 0 on them. No built-in row
@@ -499,7 +542,8 @@ Human-readable output includes reason-aware formatting. **Every line names its p
 - `incomplete` status: `[warn]` naming either the document and its missing sections, or the node KIND and the ratio behind a section its documents do not use (`Source (5/39)`).
 - `untracked_files` reason: displays the untracked files, each with its owner, on every pair of the node: `(untracked: format.ts (owned by entities-metric))`. What the check read under the node's source prints once per node, on its own line after the node's last such pair: `    entities-metric: the untracked check read 3 file(s) under frontend/src/entities/metric/, 20 extension(s), depth unlimited`. The `--json` details still end with that sentence (`format.ts (owned by entities-metric); read 3 file(s) under …`). The check reads every file the index would read under the source, at any depth (BDL-UX #375).
 - `missing_modules` reason: displays list of missing modules in `details`.
-- Other stale reasons (e.g. `symbols_changed`, `content_changed`): displays `reason` next to the code path.
+- `symbols_changed` reason: names the symbols that moved and the action that clears it, because a document edit does not (BDL-UX #346): `` (symbols_changed: added under) — editing the document does not clear it; re-attest with `beadloom sync-update <ref> --yes`, or `--pair <doc>` for this document only ``. A row whose baseline recorded no symbol list names no symbol and still names the action.
+- Other stale reasons (e.g. `content_changed`): displays `reason` next to the code path.
 
 **Reference surface drift (advisory).** A high-traffic overview doc can opt in to
 freshness against a coarse interface surface with an in-doc annotation near its
@@ -941,6 +985,28 @@ Errors: 0, Warnings: 55 (15 rules evaluated, 10 crossings suppressed by an exemp
 
 The clause is printed at FULL reach as well as partial, because a population is the denominator of the counts beside it. The `layer_population` FINDING behind it is silent at full reach, because a finding is something a person triages on every run. The statement is `warn` whatever severity the rule declares, and a project that declares no layer rule gets no clause. **A green `lint --strict` says nothing about the edges outside that fraction**: an edge with an end in no declared layer is not judged, and the clause is the only place the run says how many there were. The figure depends on how the index was built — the first build of an empty index resolves two import rows differently from every build after it (BDL-UX #290) — so hold the lineage constant across a before/after comparison.
 
+**A layer rule can leave out the edges only tests import through (BDL-UX #338).** An edge
+whose importers are all recorded test files carries `from_tests`, and a `layers` rule in
+`rules.yml` takes `test_edges: include` (the default, the verdict the rule gave before the key
+existed) or `test_edges: exclude`. Any other value is a load error naming the rule:
+`Rule '<name>': invalid test_edges value '<value>', must be one of ['exclude', 'include']: …`.
+The population clause names both counts on every run, zero included:
+`architecture-layers judged N of M live depends_on edge(s), K from tests only, J test edge(s)
+excluded`. On this repository no `depends_on` edge is from tests, so the clause ends
+`0 from tests only, 0 test edge(s) excluded` (measured on 2026-10-24).
+
+**The verdict names its instrument (BDL-UX #374).** The rich summary line, the `--staged`
+lead sentence and the clean `0 violations, N rules evaluated` sentence end with
+`; measured by beadloom <version> from <import path>`, and `--format json` carries the
+top-level key `instrument`, `{version, path, mismatch}`. The porcelain and github records are
+unchanged, so a piped run that has findings to print, porcelain by default, prints no
+instrument line. The summary line as `beadloom lint --strict --format rich` printed it on this
+repository on 2026-10-24, with the checkout's path shortened to `<checkout>`:
+
+```text
+Errors: 0, Warnings: 62 (28 rules evaluated, 14 crossings suppressed by an exemption, architecture-layers judged 524 of 534 live depends_on edge(s), 0 from tests only, 0 test edge(s) excluded, site-fsd-layers judged 78 of 534 live depends_on edge(s), 0 from tests only, 0 test edge(s) excluded, 0.9s); measured by beadloom 9.0.0 from <checkout>/src/beadloom
+```
+
 **`--fail-on-warn` excludes a layer rule's population and declaration statements.** Those two report how far the rule reached and whether its declaration describes the project; neither decides anything about an edge, and both appear on a graph nobody changed, so a pipeline running the flag would have turned red on upgrade for a message that cannot be acted on in the run that reddened (BDL-070 A8). Every other warning — an expired exemption, an inert rule, an unbound scenario — still exits 1. A pipeline that wants the advisories to block reads the `layer_population` and `layer_declaration` records out of `--format json`. The exclusion stops at `error`: both advisories are emitted at `warn` today, and one emitted at `error` would still exit 1, because a flag meant to be harsher than `--strict` must not read softer than it on the same run.
 
 **A deny rule can only check a file it can place.** An import's source end is attributed to a node by annotation OR by ownership — the same most-specific-`source` rule that derives the `depends_on` edges — so a file with no annotation, or one written where the extractor could not read it, is no longer invisible to every deny rule (measured before the fix on this repository: 22 of 128 import-source files, BDL-061.50). What still belongs to no node is counted rather than skipped: `Files: N scanned, M imports resolved, K attributable to no node` on the rich header, `summary.files_unattributed` in `--format json`, and the same clause on the no-violations summary line. The clause is absent when K is zero. A deny rule that never saw a file did not clear it.
@@ -1228,6 +1294,11 @@ enclosing their heading), U not classified (R row(s))`. A table under a
 subsection of `## Axes` is the Axes section's table (BDL-UX #367), so it counts
 in E and not in U; `--json` carries the same three numbers as `decision_tables`.
 
+The run closes on `N document(s) read; measured by beadloom <version> from <import path>`
+(BDL-UX #374), and `--json` carries the same instrument as the top-level key `instrument`.
+Measured on this repository on 2026-10-24, the line read `341 document(s) read` before the
+clause.
+
 The exit code is **0 even with findings** — no adopter's green project turns red
 on upgrade. `--strict` exits 1 when anything is reported, for a project that
 wants to enforce it.
@@ -1402,7 +1473,8 @@ review.
   finding line opens with a project-relative path and no path opens with `# `.
 - `--json` — the verdict plus `checked`, `reason`, `work_item`, `document`,
   `scope`, `base` (`ref`, `kind`, `parent`, `parent_files`, `trunk`; `null` for the
-  staged paths), `judged`, `unowned` and `undecided`.
+  staged paths), `judged`, `unowned` and `undecided`, `axes_read` (`tables`, `rows`,
+  `approved`; BDL-UX #316) and `instrument` (`version`, `path`, `mismatch`; BDL-UX #374).
 
 The work item is the one the branch names, and in CI the branch is read from the
 pull or merge request first (`GITHUB_HEAD_REF`, `CI_MERGE_REQUEST_SOURCE_BRANCH_NAME`),
@@ -1429,6 +1501,21 @@ Counting them as checked would be the false green the check exists to remove.
 They are also the larger half: measured over the eleven commits of this branch,
 52 paths carried 11 with an owner in the graph against 41 with none, so four paths in five
 were never compared and the count is the only thing that says so.
+
+Since BDL-UX #316 every verdict also states what the paths were judged against, zero
+included, and since BDL-UX #374 it names the beadloom that measured it. Measured on this
+branch on 2026-10-24, with the checkout's path shortened to `<checkout>`:
+
+```
+$ GITHUB_HEAD_REF=features/BDL-083 beadloom scope-check --base origin/main
+Declared axes (BDL-083, against origin/main (named by the caller; 0 file(s) attributed to the parent branch)): 100 staged path(s) a node owns, 332 no node owns; axes read: 19 table(s), 975 row(s), 39 approved node(s); measured by beadloom 9.0.0 from <checkout>/src/beadloom
+```
+
+A `## Axes` section read as zero rows judges nothing: the run is `NOT CHECKED` with a reason
+that opens `0 axes read:` and exits 0, where it reported every owned path outside and exited 2
+before BDL-UX #316. A node several tables rule out is named once per axis, beside the number
+of tables: `` which the axes `callers`, `branches` name in 2 table(s) and rule out of scope ``
+(BDL-UX #369).
 
 There are five ways to have checked nothing — no branch, no work item, no graph
 index, no `## Axes` section and no answer from git — and each is reported as
@@ -1619,6 +1706,13 @@ printed (`! <file>: <reason>` plus a `-> <remediation>` line) and exits 0, so an
 adopter upgrading into this release does not go red for a file scaffolded before
 the flow manifest existed. The clean line says which case it is —
 `Agent-config in sync — no blocking drift (N warning(s) — see above).`
+
+Both verdicts name the beadloom that measured them (BDL-UX #374):
+
+```
+Agent-config in sync — no blocking drift (N warning(s) — see above); measured by beadloom <version> from <import path>
+Agent-config drift detected (N); measured by beadloom <version> from <import path>:
+```
 
 It also prints every value of the `site:` block that `beadloom docs site` cannot use (BDL-076
 B1), under ``The `site:` block of .beadloom/config.yml (N):``, each as `site.<key>: <why>` with
@@ -2053,7 +2147,14 @@ no seed and reads no row groups other blocks: it is counted and gets no line.
 `axes` (the work item, its document, the seed and what the derivation could not
 reach as their union over every derivation block, and `blocks[]` with each block's
 `heading`, `line`, `seed`, `unresolved` and `rows`), `agreements[]` (`bead`, `ref`, `verdict`, `detail`), `unguarded_axes[]`,
-`findings[]` and `exit_code`.
+`findings[]`, `exit_code` and `instrument` (`version`, `path`, `mismatch`).
+
+The first line names the beadloom that measured the plan (BDL-UX #374), as on this
+repository on 2026-10-24:
+
+```
+1 wave(s) for 1 bead(s), 0 serialisation(s), 0 against 0 running bead(s), 3 finding(s); measured by beadloom <version> from <import path>
+```
 
 ### beadloom clean-room
 
@@ -3356,7 +3457,9 @@ pre-push hook, one `<local ref> <local oid> <remote ref> <remote oid>` line each
 [`install-hooks`](#beadloom-install-hooks) writes runs `beadloom landing-check --stdin` before the
 Gate.
 
-The first line is the verdict, led by `Landing lock: `. Measured on a copy of the monorepo
+The first line is the verdict, led by `Landing lock: `, and since BDL-UX #374 it ends
+`; measured by beadloom <version> from <import path>`. The output below was measured before
+that, so its first line does not carry the clause. Measured on a copy of the monorepo
 fixture with bd 1.0.4, pushing a commit whose export still held the slot for its own bead:
 
 ```

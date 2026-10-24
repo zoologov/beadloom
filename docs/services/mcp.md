@@ -150,6 +150,11 @@ Returns a list of rows. Each row carries exactly the keys `sync-check --json` gi
 through the one key selection the two share (`doc_sync.sync_rows.public_row`): `status`,
 `ref_id`, `doc_path`, `code_path`, `reason` and `baseline`, then `details` on a row that has
 any. `baseline` names what the verdict was taken against (`index`, `git:HEAD` or `none`).
+A row that was judged against no baseline at all, such as an `incomplete` row below, carries
+`baseline` too, with the default `index` that `sync-check --json` already gave it. In 9.0.0
+the tool returned the engine's rows unchanged, and an `incomplete` row had no `baseline` key,
+so a client of the next release reads one key more on such a row (`beadloom-j93v`, found by the
+`beadloom-pbi2` re-run).
 
 The engine's rows also carry `untracked` and `unread` on an `untracked_files` row, the files
 it hands to the remedy. Until `beadloom-j93v` the tool returned those rows unchanged, so both
@@ -178,6 +183,8 @@ Get index statistics.
 Returns: `nodes_count`, `edges_count`, `docs_count`, `chunks_count`, `symbols_count`, `stale_count`, `doc_coverage`, `last_reindex`, `beadloom_version`.
 
 `stale_count` counts doc-code PAIRS — one `sync_state` row per document AND code file, so one README over three code files contributes three. The key is unchanged; the tool's own description said "stale doc count" over that number until BDL-069 `beadloom-rqma.5` and now says pair.
+
+The count is the pairs the index RECORDS as `stale` (`count_stale_pairs`), so it is the verdict the last `sync-check` wrote and not one computed by the call, and a `missing` pair is not in it. Since `beadloom-r9t5` (BDL-UX #362) `status --json` gives the same number as its `stale_count` and the missing pairs apart as `missing_count`; the tool's keys did not move.
 
 #### update_node
 

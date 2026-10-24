@@ -68,13 +68,15 @@ definitions the rest of Beadloom depends on.
   the TUI's sync provider caught `(OSError, ValueError, sqlite3.OperationalError)` and read
   a locked index as zero stale pairs.
   `tests/integration/infrastructure/db/test_every_database_catch_reads_only_the_missing_table.py`
-  fails while any such handler does not; it judged 22 handlers at `beadloom-mgux`, 21 that
-  name the class alone and 1 tuple, the two new ones doctor's sync-state checks, which caught
-  `except Exception` and read a locked index as `OK` until that bead. A handler of a
-  superclass (`sqlite3.Error`) does not name the class and is outside that test's population,
-  and so is a catch-all handler (`except Exception`): whether one is a false green depends on
-  what its body answers, which the syntax does not say, and the test's docstring records the
-  ten such handlers it measured around an index read.
+  fails while any such handler does not. It judged 22 handlers at `beadloom-mgux`, the two
+  new ones doctor's sync-state checks, which caught `except Exception` and read a locked index
+  as `OK` until that bead. It judges 23 since `beadloom-vvxy` (BDL-UX #380), whose one handler
+  over doctor's source-coverage reads names the class: 22 that name it alone and 1 tuple. A
+  handler of a superclass (`sqlite3.Error`) does not name the class and is outside that test's
+  population, and so is a catch-all handler (`except Exception`): whether one is a false green
+  depends on what its body answers, which the syntax does not say. The test's docstring records
+  the ten such handlers it measured around an index read at `68630f88` and the seven left after
+  BDL-UX #380.
 - `get_meta(conn, key, default=None)` / `set_meta(conn, key, value)` — the
   `meta` key/value helpers.
 - `SCHEMA_VERSION` — the schema version constant (currently `"4"`).

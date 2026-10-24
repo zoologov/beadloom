@@ -75,6 +75,12 @@ cross-import API also carries `via: "@x"`, the fact the reindex recorded on it. 
 that fact has no `via` key, and the file stays schema 2. The viewer's `architecture-data` slice
 does not read the key.
 
+Since BDL-083 S4 a `depends_on` edge whose importers are all recorded test files carries
+`from_tests: true` (BDL-UX #338, `beadloom-ba9w.31`), the index's `edges.from_tests`
+attribute. An edge any code imports through has no `from_tests` key, and the file stays schema
+2. The viewer draws such an edge in its own style, keyed by `TEST_EDGE_KEY` in the
+`graph-edges` slice, with a legend entry of its own.
+
 `layers`, `layer_order` and each node's `layer` and `layer_rank` still describe the first
 `layers` rule by name, and since BDL-080 S1f they follow that rule's `scope:`: a node outside the
 scope has `layer` `""` and `layer_rank` `null` even when it carries the rule's tag, and an edge

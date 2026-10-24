@@ -30,6 +30,18 @@ monorepo fixture under `tests/fixtures/` or on this repository. Every other line
 command, a key, a value, a file or a sentence, and each names its bead. The S2 pull request is
 to be opened.
 
+**BDL-083 S4, the false-stale family, moves the exit code of `sync-check` and `scope-check` and
+of `lint` over a `rules.yml` key 9.0.0 ignored, and changes what `status --json` counts as
+`stale_count`.** `sync-check` no longer reads a test, a file another node owns or a freshly
+indexed CRLF tree as a stale document (2 → 0), and it now reads a code edit a reindex absorbed,
+the neighbours of a narrowed attestation, a line-ending conversion and a committed file the
+index has not read yet as stale (0 → 2). `scope-check` over an `## Axes` section read as zero
+rows exits 0 with `NOT CHECKED` (2 → 0). Every verdict names the beadloom that measured it, and
+the hooks run the project's own `.venv/bin/beadloom`. Each move is under *Breaking* with its
+measurement, taken from 2026-10-20 to 2026-10-24 on Darwin arm64 under CPython 3.12.12 and
+3.13.7, on the monorepo fixture under `tests/fixtures/` or on this repository, against the S3
+merge `68e8aa8d` or the parent of the bead that made it. The S4 pull request is to be opened.
+
 BDL-082, merged before it, is minor by the
 [public-API guide](docs/guides/public-api.md#how-a-change-sets-the-version): it adds keys and
 values, and the only exit codes it moves are false findings removed on inputs 9.0.0 read against
@@ -203,6 +215,168 @@ probes measured below (the owner's ruling of 2026-10-11).
   `.claude/commands/coordinator.md` and `.claude/commands/task-init.md`), each `composed body is
   stale`. *Upgrade:* step 7.
 
+- **`sync-check` pairs no test with a document (`beadloom-fvi6`, `beadloom-ba9w.30`, BDL-UX
+  #349, #366).** A file the test index recorded, and every file under a recorded test root or
+  build-tool test tree wherever the root lies, helpers and runner configuration included, pairs
+  with no document and is neither an untracked file nor a missing module of its node. The test
+  binding still holds it. Measured on the monorepo fixture: 21 → 19 pairs, and a one-line spec
+  edit exits 2 with `stale (hash_changed)` before and 0 after. A Python test beside the code no
+  longer reads `missing_modules` (2 → 0). On this repository 851 → 797 pairs: the 54 pairs of
+  `vitepress-site` with `src/beadloom/site_scaffold/e2e` (33 specs, the Playwright
+  configuration and 20 helpers) leave, and the 33 specs stay bound to 18 `site-*` nodes. A node
+  whose only indexed files are tests reads the unchecked reason `only_test_files`, where it
+  read `files_owned_by_nested_nodes`. A project whose surface ledger records such pairs reads
+  the non-blocking `declared surface SHRANK` notice naming them until it re-records. Held by
+  `tests/acceptance/doc-sync/sync-check/a_file_under_a_test_root_is_a_test_wherever_the_root_lies.feature`
+  and `a_test_beside_the_code_pairs_with_no_document.feature` beside it, red first by
+  assertion. *Upgrade:* step 12.
+- **A pair whose own file declares no moved symbol is not stale, and a `symbols_changed` row
+  names what moved and what clears it (`beadloom-qvmp`, BDL-UX #346).** Measured on the
+  monorepo fixture's metric entity, with `under` added to the model: 3 pairs `stale
+  (symbols_changed)` before. After, the model's pair reads `` (symbols_changed: added under) —
+  editing the document does not clear it; re-attest with `beadloom sync-update entities-metric
+  --yes`, or `--pair frontend/entities-metric.md` for this document only ``, and the index file
+  and the spec read `[not verified]` (`sibling_symbols_changed`, naming the file that moved).
+  The exit code stays 2 there, because the model's own pair moved, and the named `sync-update`
+  then exits 0. A stale `symbols_changed` row carries `details` in `--json` and in the Gate's
+  reason. The surface is recorded per pair in the new `sync_state.file_symbols` column. An
+  index written before it reports as before until its next attestation or rebuild. Held by
+  `tests/acceptance/doc-sync/sync-check/symbols_changed_names_what_moved.feature`.
+- **A file another node owns belongs to that node for pairs, checks and edges alike
+  (`beadloom-kela`, `beadloom-su66`, `beadloom-swov`, `beadloom-4epc`, BDL-UX #342, #347,
+  #383).** One reader, `infrastructure.file_owner.FileOwnership`, decides a file's owner: the
+  one node an annotation claims it for, else the most specific `source:`. Measured on the
+  monorepo fixture: the pairs naming an annotated module 2 → 1, and the edge
+  `application-digest -> file-history` becomes `application-digest -> fh-auth`. A file whose
+  own node sits inside the directory is no longer the directory's untracked file or missing
+  module: `sync-check` 2 → 0 (18 ok and 2 stale → 20 ok), and the remaining details name each
+  file's owner, `auth.py (owned by fh-auth)`. A Go package import is attributed to the owner of
+  the package's first file: on a three-node Go project with `berths.go` annotated `//
+  beadloom:domain=anchor`, the edges `{anchor→ledger, ledger→berths}` become `{anchor→ledger,
+  ledger→anchor}`. Swift and JVM imports still name a directory. An edge that moves can move a
+  layer, cycle or forbid verdict of `lint` on a project nobody edited. On this repository two
+  false edges left and no `lint` verdict moved. `doctor` gains the `file_owner` check, which
+  warns on a file two nodes claim and names its remedy. Measured on this repository: 4 such
+  rows when the check landed, 0 once a claim by a direct `part_of` child of the node holding
+  the file stopped being one. A full reindex went 14.3 → 13.2 s. Held by
+  `tests/acceptance/doc-sync/sync-check/a_file_with_its_own_node_is_not_the_directorys.feature`,
+  `tests/acceptance/graph/import-resolver/an_import_lands_on_the_annotated_owner.feature` and
+  `a_go_package_import_lands_on_its_file_s_owner.feature` beside it.
+- **Two runs over one tree give one answer, and a code edit a reindex absorbed reads stale
+  (`beadloom-zl7e`, `beadloom-5lnh`, `beadloom-gri6`, BDL-UX #361, #373).** A run that observes
+  a document edit records it before it judges the pair. The code on disk becomes the code
+  baseline only when the document differs from the hash the index holds for it, so a code edit
+  made after the reindex that recorded a document edit reads `stale (hash_changed)` on every
+  run, where 9.0.0 read it stale once and `ok` on the next run over the same tree. Measured on
+  the monorepo fixture (reindex, check, edit the document, reindex, edit the code, check
+  twice): rc 2 on both runs, where the first S4 fix had read `ok` twice, rc 0. A reindex keeps
+  a pair's code baseline while its document has not moved since the baseline was recorded,
+  whether or not a check ever ran. Measured on the fixture over 16 sequences (both reindex
+  paths, with and without a check, committed or not, a body or a symbol edit): 4 of the 8
+  never-checked sequences read `ok`, and all 16 now read `stale (hash_changed)`, rc 0 → 2 on a
+  committed code edit after either reindex. The uncommitted edit reads `hash_changed` where it
+  read `hash_changed_since_head`. A fresh CI checkout is unaffected. A local index reads stale
+  once where a reindex had absorbed a code edit. Held by
+  `tests/acceptance/doc-sync/sync-check/two_runs_over_one_tree_give_one_answer.feature` and
+  `the_first_check_judges_a_code_edit_as_a_second_would.feature` beside it. *Upgrade:* step 13.
+- **A file's line endings are part of its content (`beadloom-tvap`, BDL-UX #370).** The index
+  and the check hash a file's bytes as stored, through one function,
+  `infrastructure.content_digest`, where the index hashed the bytes and the check the
+  newline-translated text. Measured on the monorepo fixture with `sections.py` converted to
+  CRLF: `stale (hash_changed)` on every run of a freshly indexed tree, rc 2, before, and `ok`
+  twice, rc 0, after. A line-ending conversion of an annotated module or a document against an
+  attested baseline moves 0 → 2. `sync-check --since <ref>` over a conversion git sees moves 0
+  → 2: the ref side reads `git cat-file --filters`, the bytes a checkout writes, so a
+  converting checkout (`core.autocrlf`) reads no drift, and a smudge filter such as Git LFS now
+  runs on that read. Upgrade measured on `tests/support/crlf_project` with an attested
+  baseline: every pair whose file holds a CR byte reads stale on the first run, the second and
+  after a reindex, and one `sync-update <ref> --yes` clears it. A project without CR bytes sees
+  nothing, and this repository holds none. Held by
+  `tests/acceptance/doc-sync/sync-check/a_files_line_endings_are_part_of_its_content.feature`.
+  *Upgrade:* step 13.
+- **A narrowed attestation attests only the pair it names (`beadloom-e8ds`, BDL-UX #372).**
+  `sync-update <ref> --yes --pair <doc> --code <file>` handed the node-level symbol hash to the
+  ref's other pairs and turned them `ok`. Measured on the monorepo fixture, two annotated
+  modules of `digest` each renaming a symbol: after the narrowed run `sync-check` read both
+  pairs `ok`, rc 0, and it now reads the other pair `stale (symbols_changed)`, rc 2. A sibling
+  that reads `unverified (sibling_symbols_changed)` stays so until every pair of the moved file
+  is attested. The run prints each attested pair (`  attested: <doc> <-> <code>`,
+  `beadloom-fvi6`), then one line per document, `<doc>: A of its N pair(s) attested, L left as
+  they were`, with `, R given only the node's current symbol surface` above zero, and the ref's
+  `Left unclaimed` line whatever its count. A `--pair` and `--code` whose pairs do not meet
+  print `Nothing attested for <ref>: no pair it owns is both on --pair and on --code.`, where
+  the old line said no pair was stale. Held by
+  `tests/acceptance/doc-sync/sync-check/a_narrowed_attestation_attests_only_the_pair_it_names.feature`.
+- **The untracked-file check reads every file the index would read (`beadloom-m9b6`,
+  `beadloom-js85`, `beadloom-j93v`, BDL-UX #375, #348).** It read `*.py` directly in the node's
+  directory, and it reads every file of the 20 extensions the index reads (`CODE_EXTENSIONS`)
+  at any depth under a node's source inside a scan path. Measured on the monorepo fixture with
+  a committed `format.ts` and a nested `plain.py` and no reindex: rc 0 with neither file in any
+  row, then rc 2 with 6 `untracked_files` rows over 4 documents, and after `reindex --full`
+  both are paired. The incremental reindex runs in the full reindex's order, so a new code file
+  is paired by the next incremental reindex (on the fixture `untracked_files` 2 → 0, rc 2 → 0);
+  a file the index has not read keeps rc 2, and its remedy says to run `beadloom reindex
+  --full` first. The closing line gains `; untracked check read: N file(s) under M source(s), K
+  extension(s), depth unlimited`, `--json` gains `summary.untracked_check`, and the text prints
+  the read sentence once per node. One run walks the scan paths once, where `sync-check` and
+  `ci --no-reindex` walked them twice: on a 50,402-file synthetic tree 2.87 → 1.62 s. A source
+  outside every scan path now reads nothing, as the index does. Held by
+  `tests/acceptance/doc-sync/sync-check/every_file_the_index_reads_is_read_before_a_reindex.feature`
+  and
+  `tests/acceptance/application/reindex/an_incremental_reindex_pairs_the_files_it_read.feature`.
+- **`scope-check` judges nothing against an `## Axes` section read as zero rows
+  (`beadloom-zuby`, BDL-UX #316).** The section is its heading and every heading nested under
+  it, one derivation block per heading, and a subsection's table is read as axes when its
+  header names `Node` and `Axis` or `In scope`. A section read as zero rows is an
+  `empty-section` finding, and `scope-check` answers `NOT CHECKED` with a reason opening `0
+  axes read:` and exits 0, where it put every owned path outside and exited 2. The Gate's step
+  is a named skip there. Every verdict ends `axes read: N table(s), M row(s), K approved
+  node(s)`, zero included, and `--json` carries `axes_read`. Measured on BDL-083's RFC: rc 2
+  with 29 of 29 owned paths outside, then rc 0 with none, 16 tables, 884 rows and 27 approved
+  nodes read. BDL-080's flat table gives byte-identical findings plus the clause, and `docs
+  quality` reads 121 more `axis-without-a-scope-decision` warnings on rows it could not see
+  before. By the guide's second table the findings removed were false. The move is listed here
+  because a pipeline that gated on exit 2 passes. Held by
+  `tests/acceptance/doc-sync/scope-check/the_verdict_states_the_axes_it_read.feature`.
+- **`status --json` `stale_count` counts the pairs recorded stale, and `missing_count` is new
+  (`beadloom-r9t5`, BDL-UX #362, the owner's ruling of 2026-10-20).** `stale_count` counted
+  stale and missing pairs together and now counts the stale ones, the number MCP `get_status`
+  gives, and `missing_count` counts the missing ones. The Rich `status` row `Stale docs`
+  becomes `Recorded stale pairs`, with the trend arrow, and `Recorded missing pairs`. The debt
+  report counts stale PAIRS, as its SPEC weights them, so the score rises by one `stale_doc`
+  weight per further stale pair of a node and a `--fail-if score>N` threshold can move on a
+  project nobody edited: measured on the monorepo fixture, Documentation Gaps 2 → 3 points.
+  `doctor`'s sync rows read the verdict the index holds and say so, with one `[info]` line
+  after the warnings: `` [ok] No pair is recorded stale or missing in the index; `beadloom
+  sync-check` computes the current verdict. `` It read `No stale sync entries.` after a reindex
+  while `sync-check` on the same tree read two stale pairs. `prime`, `why`, the TUI and the
+  portal mark a number read from the index as `recorded`. Held by
+  `tests/acceptance/application/status/status_counts_recorded_stale_and_missing_pairs.feature`
+  and
+  `tests/acceptance/application/debt-report/the_debt_report_counts_recorded_stale_pairs.feature`.
+  *Upgrade:* step 15.
+- **A layer rule reads `test_edges:`, which 9.0.0 accepted by ignoring it (`beadloom-rq15`,
+  BDL-UX #338, the owner's ruling of 2026-10-21).** An edge whose importers are all recorded
+  test files carries `from_tests`, a column of the index and an attribute of `export`, `ctx
+  --json` and the portal data file. A `layers` rule takes `test_edges: include`, the default
+  and the verdict it gave before, or `exclude`. Any other value is a load error naming the
+  rule, rc 2. Measured on the monorepo fixture: the entry's second case exits 1 under the
+  default and 0 under `exclude`, with the edge still in the graph and marked. At `68e8aa8d` the
+  key is accepted and changes nothing, rc 1. The population clause gains `, K from tests only,
+  J test edge(s) excluded` wherever it is printed, zero included; `lint --format json`'s
+  `layer_populations[]` gains `from_tests` and `excluded_tests`, and the porcelain `#
+  layer_population:` record gains the same two fields at its end. Neither lint output is on the
+  declared list, and a consumer that counts the record's fields reads two more. On this
+  repository no edge is from tests, so `lint` does not move. Every reader shows a test edge
+  apart: `ctx` under `### Test edges`, `why` as `[depends_on, from tests]` with a `Test edges:
+  N` row and `impact.test_edges`, the Mermaid graph dashed, the portal under `## Test
+  dependencies`, the TUI with `K from tests` (`beadloom-ba9w.31`, `beadloom-1mpi`, BDL-UX
+  #371). `docs polish` keeps code edges in `depends_on` and `used_by` and gives test edges
+  `test_depends_on` and `test_used_by`. A helper under a test root makes a test edge, as it
+  pairs with no document, because the edge flag and the pairs read one set of recorded tests
+  (`beadloom-evgb`). Held by
+  `tests/acceptance/graph/rule-engine/a_layer_rule_includes_or_excludes_test_edges.feature`.
+
 ### Upgrading — what to check
 
 1. **Re-run `beadloom install-hooks`.** An installed hook keeps the text it was written with. The
@@ -242,6 +416,19 @@ probes measured below (the owner's ruling of 2026-10-11).
     `sync-check --since` and, through `doctor`, by `ci` and the pre-push hook.
 11. **On Windows, run `beadloom reindex --full` once**, so the index is rebuilt with POSIX paths;
     `doctor` names an index that still carries a backslash.
+12. **If `sync-check` prints `declared surface SHRANK` after the upgrade**, read the pairs it
+    names. Where each is a test, a helper or a runner configuration under a test root, re-record
+    the ledger with `beadloom sync-check --record-surface` and commit it.
+13. **Expect one stale read on a local index, and attest it after reading the pair.** A pair whose
+    file holds a CR byte reads `stale (hash_changed)` until `beadloom sync-update <ref> --yes`,
+    and so does a pair whose code edit a reindex had absorbed into its baseline. A fresh CI
+    checkout reads neither.
+14. **Re-run `beadloom install-hooks`** so both hooks run the project's own `.venv/bin/beadloom`
+    when the project has one. A hook written by an earlier release runs the bare `beadloom`, so
+    whichever copy comes first on the `PATH` judges the tree.
+15. **If a script reads `status --json`**, read the missing pairs from `missing_count`:
+    `stale_count` no longer includes them. A `status --debt-report --fail-if score>N` threshold
+    can move, because a node now weighs one `stale_doc` per stale pair.
 
 ### Added
 
@@ -670,6 +857,111 @@ probes measured below (the owner's ruling of 2026-10-11).
   `gate_boundary.derive_bounded` now. One that raises is absent, the sentence
   `the <report> raised <class>: <message>` stands under its heading, and the steps' verdict and
   exit code stand.
+
+- **Every verdict names the beadloom that measured it, and the hooks run the project's own
+  (`beadloom-ub74`, BDL-UX #374, the owner's ruling of 2026-10-21).** A released copy installed
+  ahead of `.venv/bin` on the `PATH` had measured this branch with the old code for an hour.
+  `ci`, `lint`, `sync-check`, `doctor`, `scope-check`, `landing-check`, `docs quality`,
+  `config-check` and `waves` end their verdict with `measured by beadloom <version> from
+  <import path>`: the Gate's line reads `PASS — measured by beadloom <version> from <path> —
+  gate clean`, which the hooks of earlier releases still match. `sync-check` and `doctor` gain
+  a closing line for it (`Sync check: N row(s): a ok, b stale, …`, `Doctor: <summary>`). The
+  JSON outputs carry the top-level key `instrument`, `{version, path, mismatch}`. A run
+  measured by a beadloom other than the one in the project's `.venv` prints one `Instrument
+  mismatch: …` line on stderr before its verdict, and no exit code changes. Whether the Gate
+  should block on it is a later decision. Both hooks run `.venv/bin/beadloom` (or
+  `.venv/Scripts/beadloom.exe`) beside the repository's top level when it is there, and the
+  `beadloom` on the `PATH` otherwise. The pre-commit hook prints `Beadloom pre-commit checks
+  run <path>`, and the pre-push hook adds `-- run by <path>` after the landing-check and the
+  Gate verdicts. Measured on this clone with the release first on the `PATH`: the old hooks
+  printed `No such option: --tee` and `--staged` and two `NOT CHECKED` verdicts, and the new
+  ones run `.venv/bin/beadloom` and the Gate line names it. A piped `lint` with findings prints
+  porcelain records and no instrument line. *Upgrade:* step 14.
+- **A test mirror binds only where exactly one root holds the module file (`beadloom-5xrz`,
+  BDL-UX #339).** With several test roots resolving one mirror, the deepest root won. Measured
+  on the monorepo fixture: `backend/tests/unit/digest/test_sections.py` moved from
+  `application-digest` (`mirror`) to no node (`unowned`), with a `[warn]` naming both module
+  paths, so `ctx --json` lists it under neither node's `test_files`. The reindex's `Tests:`
+  line counts it as `1 unowned`. On this repository all 480 mirrored test files resolve under
+  one root, and none moved. No exit code moves.
+- **`docs quality` judges a table under an `## Axes` subsection as that section's
+  (`beadloom-awx4`, BDL-UX #367, the owner's ruling of 2026-10-21).** A table is placed by its
+  own heading, else by the nearest heading above it whose whole title is a declared section.
+  Every run prints `decision-reason tables: J judged (E placed by the declared section
+  enclosing their heading), U not classified (R row(s))`, and `--json` carries
+  `decision_tables`. Measured at `0ffcb435`: BDL-083's RFC read 939 rows `NOT CLASSIFIED`, now
+  0 with 939 rows judged and no finding. Across the corpus 60 → 25 tables are not classified,
+  and `decision-reason` findings 364 over 1319 rows → 483 over 2523. The 119 new ones are empty
+  reasons in BDL-082's `axes.md` and BDL-075's Supplement A, undecided by design. The exit code
+  stays 0.
+- **`waves` prints one seed line per derivation block (`beadloom-ovc9`, BDL-UX #368).** The
+  seed of BDL-083's RFC printed as one 2638-character line and prints as 17 lines of at most
+  247, under `seed — N derivation block(s) read, M state one:`. A flat section prints
+  byte-identical output. `--json` keeps `axes.seed` and `axes.unresolved` and gains
+  `axes.blocks[]`.
+- **A ruled-out `scope-check` finding names each axis once (`beadloom-jbbi`, BDL-UX #369).** It
+  reads `` which the axes `callers`, `branches` name in 2 table(s) and rule out of scope ``
+  where it repeated the names once per table, and its fix line counts the rows.
+- **One list says which files are code (`beadloom-gzla`, BDL-UX #376).** The index, the
+  untracked-file check and the watchers read the 20 extensions of
+  `infrastructure.scan_paths.CODE_EXTENSIONS`, and the onboarding scanner all of them but
+  `.swift`. `init` now scans a folder holding only `.mjs`, `.cjs`, `.kts`, `.c`, `.h`, `.cpp`,
+  `.hpp`, `.m` or `.mm` files as a source folder and writes its extension under `languages:`. A
+  folder holding only `.rb` files, which the index never read, is no longer one. Swift is still
+  read through `Package.swift` only. `watch` and the TUI react to all 20 extensions beside
+  `.yml`, `.yaml` and `.md`. A file under two overlapping scan paths records its symbols once,
+  where a full reindex recorded them twice. Measured on this repository: the scanner reads 588
+  → 592 files, the 4 added are `.mjs`.
+- **`watch` watches the paths the index reads (`beadloom-ywff`, BDL-UX #377).** It watched the
+  fixed folders `docs`, `src`, `lib` and `app`, and on a monorepo no code folder. It watches
+  the graph directory, the docs directory and every scan path on disk. The first line moves
+  from `Watching: .beadloom/_graph, docs` to `4 path(s) watched: .beadloom/_graph, docs,
+  backend/src, frontend/src` on the monorepo fixture, and reads `3 path(s) watched:
+  .beadloom/_graph, docs, src` on this repository. With nothing to watch it prints `0 path(s)
+  watched: none` where it printed `No directories to watch.`, exit 0 in both. The TUI's file
+  watcher watches the same paths. `docs audit` names languages by the index's mapping, so
+  `.mjs`, `.cjs`, `.vue`, `.kts` and `.mm` count and `.cc` does not: this repository 2 → 3
+  languages.
+- **A locked index is no longer read as an empty one (`beadloom-evgb`, `beadloom-vc0c`,
+  `beadloom-8rc9`, S4R Minor 6).** Every handler under `src/` that names
+  `sqlite3.OperationalError`, 23 of them, reads only a missing table as nothing recorded and
+  re-raises every other error, a lock included, and a test fails while one does not. The test
+  counts, the suite rules, the edge marking, the doc generator and the reindex `Tests:` line
+  raise over a lock, where they read an empty population. `lint` says `index cannot be read
+  (database is locked)` instead of asking for a reindex; the TUI's status bar reads `stale
+  pairs not read: database is locked` where it read `0 stale pair(s)`.
+- **`doctor` names a check it could not run (`beadloom-mgux`, `beadloom-vvxy`, `beadloom-zw6d`,
+  BDL-UX #380, #384).** A check that could not read the index reads `[not run]`, with the
+  database error, and `doctor`'s closing line and the Gate's doctor summary name it after the
+  counts, `; K check(s) not run (<names>)`, leaving it out of the clean count. `[not run]`
+  fails neither `doctor` nor the Gate. Over a locked index the sync-state checks read `[not
+  run]` where they read `[ok]`, and the source-coverage check reads `[not run] Source coverage
+  check not run: the index could not be read (database is locked).` where it read `[ok] Source
+  coverage check failed — skipping.` The separator check reads every table, keeps the warning
+  of each table it read and adds one `[not run]` row per distinct error naming the tables:
+  `[not run] Index separator check of table 'code_imports' not run: the index could not be read
+  (<error>).` It read `[ok] Every indexed path is POSIX.` over the same index in 9.0.0, so the
+  exit code does not move against the release. On this branch, between `beadloom-vc0c` and
+  `beadloom-vvxy`, that error raised and `doctor` exited 1. A check named not run still has the
+  warnings of the tables it read counted: over a backslash path in `file_index` and a
+  `code_imports` table without its path column the closing line reads `9 check(s): 0 error(s),
+  1 warning(s), 0 info; 1 check(s) not run (index_separator)`. The portal's Doctor card reads
+  `warn`, `PASS, 1 not run` and `0 errors, 0 warnings; 1 check(s) not run (index_separator)`
+  where it read `ok`, `PASS` and `0 errors, 0 warnings`, and `dashboard.data.json` gains
+  `doctor.not_run` and `doctor.not_run_checks`. Held by
+  `tests/acceptance/application/doctor/a_check_doctor_could_not_run_is_named.feature` and
+  `tests/acceptance/application/site-generation/the_doctor_card_names_a_check_not_run.feature`.
+- **The MCP `sync_check` tool returns the keys its reference names (`beadloom-j93v`).** A row
+  carries `status`, `ref_id`, `doc_path`, `code_path`, `reason`, `baseline`, and `details` when
+  it has any, through the one key selection `sync-check --json` uses. The engine's internal
+  `unread` and `untracked` keys, added after 9.0.0 and never released, stay behind. An
+  `incomplete` row now carries `baseline` with the default `index`, which `sync-check --json`
+  already gave it and the 9.0.0 tool did not.
+- **The AsyncAPI adapter is described as what it is (`beadloom-ba9w.29`, BDL-UX #160, the
+  owner's ruling of 2026-10-20).** Nothing under `src/` imports it, so its five claims, in the
+  federation SPEC, the graph README, its own DOC and the node's summary, now call it an unwired
+  building block: `body_from:` is carried unread, and message bodies are compared only when
+  they are declared inline.
 
 ### Known limitations
 
