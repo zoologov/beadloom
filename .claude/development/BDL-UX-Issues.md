@@ -80,6 +80,7 @@
 | 389 | 2026-10-24 | low | three strings inside the code still describe the pre-S4 behaviour — `git_root.py:7` and `docsync.py:449` say `sync-check --since` reads `git show` (it reads `git cat-file --filters`), the viewer legend says `stale docs` (the portal counts pairs), the published-docs reason docstring predates its S4 change; the S4W tech-writer edits `docs/` only | `beadloom-3tnn` |
 | 390 | 2026-10-24 | medium | the portal's published-docs badge calls a document whose pair is `missing`, `unverified` or `exempt` 'reference — not tied to a code symbol' (a `missing` pair blocks the Gate yet reads as reference), the choice depends on row order, and its `check_sync` omits `section_requirements` so `incomplete` rows never reach it; the badge rule awaits the owner | `beadloom-ky4s` |
 | 391 | 2026-10-24 | low | the dashboard's AlertBanner still says 'stale docs' against the pair-counting ruling (#362), and six scaffold comments and test titles keep the document wording; deferred to S5 | `beadloom-wthf` |
+| 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 365 | 2026-10-20 | medium | a contract's unknown key (`body_from`) is indexed and exported without a word, so a producer that points at an AsyncAPI document federates `CONFIRMED` over a body nobody read | `beadloom-xvjf` |
 | 364 | 2026-10-20 | low | `init --mode import` names the domains it imports after the document file (`readme`, `readme-domain`) instead of the directory the document describes | `beadloom-ix7o` |
 | 363 | 2026-10-20 | medium | `init --bootstrap` exits 0 while it prints that `ci` will fail its lint step on the graph it leaves | `beadloom-dw74` |
@@ -189,6 +190,17 @@
 
 ### Entries
 
+392. [2026-10-24] [MEDIUM] a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex
+
+    **Severity:** medium (a false word of the false-stale family: the user has just brought a document current and `sync-check` answers `stale`, exit 2, for every pair of it; the remedy is a reindex, which the row does not name; the same on the released 9.0.0)
+    **Command:** edit a document alone, then `beadloom sync-check` before `beadloom reindex`
+    **Context:** observed independently on 2026-10-24 by `beadloom-n2io` (S4W, the monorepo fixture) and `beadloom-3tnn` (S4: 21 pairs of `docs/domains/doc-sync/README.md` after a document-only edit). The coordinator first judged it the process's design (CLAUDE.md prescribes the reindex) and withdrew that on the owner's question: the fact is right, the word is not.
+    **Issue:** the engine compares the document's current hash with the recorded one and names any difference `stale (hash_changed)`, whether the code moved after the document or the document after the code. In the second case nothing is stale — the document is newer than the code it describes — and after a reindex the pair reads ok (5lnh's rule resets the code baseline when the document's hash differs). So the only effect of the verdict is a false word and a false exit 2 between the edit and the reindex.
+    **Expected:** the owner's rule of 2026-10-24: such a pair is not stale; its row carries a reason of its own (the document changed after the index was built) and names the reindex; the summary line counts those rows in a bucket of their own; a row of that kind alone does not move the exit code to 2; one reader serves `sync-check`, `--since`, `sync-update`, the MCP rows and the pre-commit hook; `status`'s stale count excludes them. The doc-sync documents, `cli.md`, `mcp.md` and `public-api.md` (an exit-code move) follow.
+    **Workaround:** `beadloom reindex` after editing a document, before `sync-check`.
+    **Bead:** `beadloom-597t` (filed by the coordinator on 2026-10-24; S4, the rule given by the owner the same day; reviewed by `d5i5`)
+    **measured_on:** 2026-10-24 9.0.0 (the released 9.0.0 and the S4 code at `cdf043cb`)
+
 390. [2026-10-24] [MEDIUM] the portal's published-docs badge calls a document whose pair is missing, unverified or exempt 'reference — not tied to a code symbol'
 
     **Severity:** medium (a false verdict on the portal: a `missing` pair blocks the Gate and reads as 'reference' on the page; an `unverified` or `exempt` pair reads the same; the answer also depends on the order of the document's rows)
@@ -239,9 +251,9 @@
     **Command:** `beadloom reindex` on the three-node Go fixture with `a_dock.go` annotated `// beadloom:domain=anchor` beside an unannotated `berths.go`
     **Context:** found 2026-10-24 by `beadloom-law7` (fourth run) over `940715cc`, reading `beadloom-4epc`'s judgement call (a), which deferred the case without a reason or an entry. Reviewer's probe: the session scratchpad, `law7-run4/probe/go_mixed.py`.
     **Issue:** `graph/import_resolver.py` `resolve_go_import` (:1056–:1058 at `c0c27f4a`) takes the package's first non-test `.go` file in name order and answers its owner through `FileOwnership.owner_of`; `a_dock.go` sorts before `berths.go`, so `ledger → berths` becomes `ledger → anchor`. `resolve_jvm_import` returns None when the folder owners disagree (:1133–:1136).
-    **Expected:** a rule the owner gives before code — (1) None, as the JVM resolver: the import names a package, and a package split across nodes has no one owner (the coordinator's recommendation, the dropped edge named in the reindex report), or (2) the directory's most specific source, the annotated files' own imports still attributed by their annotations; red first by assertion on the mixed fixture; the import-resolver SPEC and the graph README follow.
+    **Expected:** the owner's rule of 2026-10-24 (full work, not the None of the JVM resolver, which drops a true edge): a Go import names a package and the importer depends on the identifiers it uses from it, so the resolver reads the identifiers used through the package alias, finds the package file that declares each, and answers that file's owner — one edge per distinct owner; a package of one owner answers as today; an identifier declared in no file of the package answers the directory's one owner if there is one, else no edge, and the reindex report names the import and the identifier; the import-resolver SPEC and the graph README follow.
     **Workaround:** keep one Go package in one node.
-    **Bead:** `beadloom-qzau` (filed by the coordinator on 2026-10-24 from the fourth `law7` run; deferred to S5, the rule asked of the owner)
+    **Bead:** `beadloom-qzau` (filed by the coordinator on 2026-10-24 from the fourth `law7` run; S5, the rule given by the owner on 2026-10-24: attribution by the symbols the importer uses)
     **measured_on:** 2026-10-24 9.0.0 (the S4 code at `c0c27f4a`)
 
 386. [2026-10-24] [LOW] a site build over an index of an older shape fails with a traceback from the lint step instead of naming the shape
