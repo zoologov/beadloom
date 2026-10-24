@@ -83,6 +83,11 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 399 | 2026-10-24 | medium | `sync-update <ref> --yes`, and its `--pair`/`--code` forms, over a pair whose code file is gone crash with `sqlite3.IntegrityError` (NOT NULL `sync_state.code_hash_at_sync`), rc 1, empty stdout — the same on 9.0.0; `beadloom-y1ew` (BDL-076) held the `--pair` form; the fix is #395's rule (a `missing` pair is named, not attested) | `beadloom-y1ew` |
+| 398 | 2026-10-24 | low | `services/commands/docsync.py` is about 1870 lines holding four commands, the row formatter and the attesting logic — a cohesion smell beside `oew7`; S5 | `beadloom-s5kx` |
+| 397 | 2026-10-24 | low | the docs say `sync-update --check` 'never writes' while its pair path records the check's result in `sync_state` and commits, as `sync-check` does; the owner chooses which side moves; S5 | `beadloom-nuoc` |
+| 396 | 2026-10-24 | medium | `waves` calls `check_sync` without `section_requirements`, so an `incomplete` pair is fresh to it, and no list names the callers that skip the requirements on purpose — the same omission #390 found in the badge; every caller passes them or is named, a test holds the list | `beadloom-xr2i` |
+| 395 | 2026-10-24 | medium | `sync-update`'s attesting modes judge by `stale` alone: the interactive run says 'All docs for <ref> are up to date.' over a `missing`, `unverified`, `exempt`, `doc_changed` or `incomplete` pair; `--all --yes` never reaches a ref whose only bad pair is `missing` and closes 'no pair is still stale' with that Gate-blocking pair left; the attesting paths pass no section requirements; the rule awaits the owner | `beadloom-pnpr` |
 | 365 | 2026-10-20 | medium | a contract's unknown key (`body_from`) is indexed and exported without a word, so a producer that points at an AsyncAPI document federates `CONFIRMED` over a body nobody read | `beadloom-xvjf` |
 | 364 | 2026-10-20 | low | `init --mode import` names the domains it imports after the document file (`readme`, `readme-domain`) instead of the directory the document describes | `beadloom-ix7o` |
 | 363 | 2026-10-20 | medium | `init --bootstrap` exits 0 while it prints that `ci` will fail its lint step on the graph it leaves | `beadloom-dw74` |
@@ -191,6 +196,61 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+399. [2026-10-24] [MEDIUM] `sync-update <ref> --yes` over a pair whose code file is gone crashes with IntegrityError, rc 1, empty stdout
+
+    **Severity:** medium (a crash with no word on the one command that attests: the user asks to bring a ref current and gets a traceback; `beadloom-y1ew` held the `--pair` form since BDL-076 and the plain `--yes` form does the same)
+    **Command:** `beadloom sync-update <ref> --yes` (also `--pair <doc>`, `--code <file>`) over a ref holding a `missing` pair
+    **Context:** found again 2026-10-24 by `beadloom-9r6o` (S4) over `6cd53c60` in its audit of the `sync-update` modes; measured the same on the released 9.0.0.
+    **Issue:** the attesting path writes a `sync_state` row for every pair of the ref, and a `missing` pair has no code hash to record, so SQLite refuses the row: `sqlite3.IntegrityError: NOT NULL constraint failed: sync_state.code_hash_at_sync`, rc 1, nothing on stdout.
+    **Expected:** #395's rule applied: a `missing` pair is named — the gone code file and the edit that retires the pair — and never attested, so no row is written and the attestation of the ref's other pairs proceeds; the closing line states what was attested and what was named.
+    **Workaround:** remove the gone file from the document's `code:` list (or the graph node's) and `beadloom reindex`, then attest.
+    **Bead:** `beadloom-y1ew` (BDL-076's bead, amended by the coordinator on 2026-10-24 with the `--yes` and `--code` forms; depends on `beadloom-pnpr`, which carries the rule; closes with it or is re-measured against it)
+    **measured_on:** 2026-10-24 9.0.0 (the released 9.0.0 and the S4 code at `6cd53c60`)
+
+398. [2026-10-24] [LOW] `services/commands/docsync.py` is about 1870 lines holding four commands, the row formatter and the attesting logic
+
+    **Severity:** low (a cohesion smell of the kind BDL-083's PRD names; no false output)
+    **Command:** —
+    **Context:** reported 2026-10-24 by `beadloom-9r6o` (S4), which made the row formatter (`_row_lines`, `_row_line`, `_row_text`, `_population_line`) and left it in the command module because moving it meant renaming about ten private names to public ones (the `hook_templates` precedent).
+    **Issue:** one module holds the click wiring of four commands, the text of every sync row and the attesting logic; a change to a row's wording and a change to a command's options land in the same file, and `beadloom waves` serialises every bead that touches either.
+    **Expected:** the row formatter and the attesting logic become modules of their own (the lint boundaries decide the package), the command module keeps the wiring; no output changes — the suite's rows are the proof; the formatting of moved code follows `ze7s`. Runs after #395 (the same file).
+    **Workaround:** none needed.
+    **Bead:** `beadloom-s5kx` (filed by the coordinator on 2026-10-24 from the `9r6o` hand-back; S5, after `pnpr`)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `f990f5f3`)
+
+397. [2026-10-24] [LOW] the docs say `sync-update --check` 'never writes', and its pair path records the check's result as `sync-check` does
+
+    **Severity:** low (a false sentence in the documents: the command does write — the same rows `sync-check` writes — so nothing is lost, but the reader is told otherwise; placed in S5 by the coordinator, the owner may re-rank)
+    **Command:** `beadloom sync-update <ref> --check`, then read the index's `sync_state`
+    **Context:** reported 2026-10-24 by `beadloom-9r6o` (S4) over `6cd53c60`; true before that bead and on 9.0.0.
+    **Issue:** the doc-sync README and `cli.md` say `--check` 'never writes'. The pair path runs `run_sync_check`, which records the observed hashes and the status in `sync_state` and commits, exactly as `beadloom sync-check` does. It attests nothing, which is what the sentence meant.
+    **Expected:** the owner chooses which side moves: the documents state what `--check` does (it records what it observed, like `sync-check`, and attests nothing), or `--check` reads without recording — then it opens the index read-only and the sync-check SPEC names the difference. The doc-sync README, `cli.md` and the cli-commands DOC follow.
+    **Workaround:** none needed; the write is the one `sync-check` makes.
+    **Bead:** `beadloom-nuoc` (filed by the coordinator on 2026-10-24 from the `9r6o` hand-back; S5)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `f990f5f3`)
+
+396. [2026-10-24] [MEDIUM] `waves` calls `check_sync` without `section_requirements`, so an incomplete pair is fresh to it, and no list names the callers that skip the requirements on purpose
+
+    **Severity:** medium (a verdict surface misses a verdict class: a pair `sync-check` reads `incomplete` is fresh to `beadloom waves`; the same omission #390 found in the portal's badge, which `ky4s` closes for that one caller)
+    **Command:** `beadloom waves <ids>` over a project whose document in scope lacks a required section
+    **Context:** found 2026-10-24 by `beadloom-9r6o` (S4) over `6cd53c60` while making `sync-update --check` pass the requirements `sync-check` passes (its 'five surfaces').
+    **Issue:** `waves.py` calls `check_sync` with no `section_requirements`, so the incomplete verdict cannot arise there; nothing in code names the callers that skip the requirements deliberately, so a reader cannot tell an omission from a choice, and a new caller that passes nothing is not red.
+    **Expected:** derived by the coordinator from the owner's #390 ruling (the badge and `sync-check` are one code path) and flagged to the owner: the project's section requirements are read once by the loader the CLI uses, every `check_sync` caller passes them — `waves` first — or is named in one place with its reason, and a test enumerates the callers so a nameless new one is red; every caller in `src/` audited and each one's choice reported. The sync-check SPEC's section-requirements paragraph and `cli.md`'s waves section follow.
+    **Workaround:** read `beadloom sync-check` for the incomplete pairs; `waves` is not it.
+    **Bead:** `beadloom-xr2i` (filed by the coordinator on 2026-10-24 from the `9r6o` hand-back; S4, reviewed by `d5i5`; wave 3 after `ky4s` and `pnpr`)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `f990f5f3`)
+
+395. [2026-10-24] [MEDIUM] `sync-update`'s attesting modes judge by `stale` alone: 'All docs for <ref> are up to date.' over a missing, unverified, exempt, doc_changed or incomplete pair
+
+    **Severity:** medium (false words of the false-stale family's mirror on the command that attests: 'up to date' over a Gate-blocking `missing` pair; `--all --yes` closes 'no pair is still stale' with such a pair left and never reached)
+    **Command:** `beadloom sync-update <ref>` (interactive), `--yes`, `--all --yes`, `--pair`, `--code` over a project with one pair of each verdict (`tests/support/every_verdict_project.py`)
+    **Context:** found 2026-10-24 by `beadloom-9r6o` (S4) over `6cd53c60` in the audit of the other `sync-update` modes #394 asked for; `--check` is fixed by `f990f5f3`, the attesting modes were outside that bead's rule.
+    **Issue:** (a) the interactive run prints 'All docs for <ref> are up to date.' when no pair is `stale`, whatever the other pairs read; (b) `--all --yes` selects refs by `status == stale` only, so a ref whose only bad pair is `missing` is never reached, and the run closes 'Re-checked after attesting: no pair is still stale.' with that pair left; (c) `--yes` over unverified, exempt or incomplete refs says 'no pair … is stale, so no document has been revised' and names no other verdict; (d) the attesting and interactive paths call `run_sync_check` without the section requirements `sync-check` and `--check` pass, so `incomplete` never reaches them; (e) the reference-doc row is worded `[warn] … (surface drift: …)` by `sync-check` and `[surface drift] … watches …` by `--check`; (f) `--yes` over a `missing` pair crashes (#399, `y1ew`).
+    **Expected:** a rule the owner gives before code — the coordinator's proposal: every `sync-update` mode reads its pairs through the one reader with the CLI's section requirements, prints each pair's row through `sync-check`'s formatter, and attests only what an attestation can bring current — `stale` (the person read the document against the moved code) and `unverified` (the person records the baseline) — while the others are named and left: `missing` names the gone file and the edit that retires the pair, `exempt` is named as exempt, `doc_changed` names the reindex, `incomplete` names the missing sections; `--all` selects every ref holding an attestable or a named pair; 'up to date' only when every pair reads ok; the closing line counts by verdict and states what was attested, what was named and what remains. The sync-check SPEC, doc-sync README, `cli.md` and the cli-commands DOC follow.
+    **Workaround:** read `beadloom sync-check` first and attest by `--pair`.
+    **Bead:** `beadloom-pnpr` (filed by the coordinator on 2026-10-24 from the `9r6o` hand-back; S4, rule-first, reviewed by `d5i5`; wave 2 after `ky4s`; `y1ew` and `s5kx` depend on it)
+    **measured_on:** 2026-10-24 9.0.0 (the released 9.0.0 for (f); the S4 code at `f990f5f3` for the rest)
 
 394. [2026-10-24] [MEDIUM] `sync-update --check` prints `[ok]` for a missing or unverified pair
 
