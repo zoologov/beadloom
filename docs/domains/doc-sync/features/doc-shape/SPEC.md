@@ -72,12 +72,16 @@ application layer resolves them
 ([`doc-shape-requirements`](../../../application/components/doc-shape-requirements/DOC.md)) and
 `check_sync(..., section_requirements=...)` receives them.
 
-`section_requirements=None` means **structure was not checked**. Six surfaces pass them in — the
-CI gate, `beadloom sync-check`, `beadloom sync-update <ref> --check` (since BDL-UX #394), the
-MCP `sync_check` tool, the TUI dashboard and the portal's published-docs badge (since BDL-UX
-#390, so a document lacking a required section reads `incomplete` on the site as it does in
-`sync-check`). `sync-update`'s attesting paths deliberately do not, because re-baselining a
-pair cannot fix a missing section.
+`section_requirements=None` means **structure was not checked**. Eight surfaces pass them in —
+the CI gate, `beadloom sync-check`, every mode of `beadloom sync-update` (`--check` since BDL-UX
+#394, the attesting modes since #395, which name a missing section rather than re-baseline
+over it), the MCP `sync_check` and `mark_synced` tools, the TUI dashboard, the portal's
+published-docs badge (since BDL-UX #390, so a document lacking a required section reads
+`incomplete` on the site as it does in `sync-check`) and the doc baseline of `beadloom waves`
+(since BDL-UX #396). The one call that passes none, `sync-check --since`, is named with its
+reason in
+[`doc-shape-requirements`](../../../application/components/doc-shape-requirements/DOC.md),
+and a self-check holds every call of the run to that list.
 
 ### The same policy over the flow's planning documents
 

@@ -768,7 +768,7 @@ check — see below.
 | `landing-order` | every instruction of the landing lock names its holder and asks for no queue, and the slot is not held by a bead the tracker lists as closed | the composed flow artifacts, and `bd list --all --json` for the slot |
 | `focus-document` | the document every route writes carries a row for each bead of the plan | the composed `/task-init` routing table and the work item's folder |
 | `graph-files` | the node population the graph files declare is the one the index resolved these scopes from | `.beadloom/_graph/*.yml` through `each_graph_file`, and `get_all_nodes` on the index |
-| `doc-baseline` | no doc pair is stale before the wave starts | the doc index |
+| `doc-baseline` | no doc pair is stale before the wave starts; every other verdict but `ok` is named with its count and fails nothing (BDL-UX #396) | the run `sync-check` takes, section requirements included, through `read_pairs` |
 | `tracker-ids` | every bead's title numbers it the way the tracker did | the bead records |
 
 The work item's axes are gathered the same way and for the same reason:

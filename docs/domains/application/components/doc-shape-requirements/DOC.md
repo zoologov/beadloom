@@ -45,15 +45,26 @@ placeholder vocabulary, derived from the shipped `/templates` command.
 
 ## Where it is called
 
-`section_requirements` is passed into `check_sync` by seven surfaces: the CI gate,
+`section_requirements` is passed into `check_sync` by eight surfaces: the CI gate,
 `beadloom sync-check`, every mode of `beadloom sync-update` (`--check` since BDL-UX #394, the
 attesting and interactive modes since #395, so the rows of each are `sync-check`'s), the MCP
-`sync_check` tool, the MCP `mark_synced` tool (since BDL-UX #403), the TUI dashboard and the
+`sync_check` tool, the MCP `mark_synced` tool (since BDL-UX #403), the TUI dashboard, the
 portal's published-docs badge (since BDL-UX #390, so the badge and `sync-check` are one code
-path). `sync-update` and `mark_synced` pass it through one call, `read_pairs` in
+path) and the doc baseline of `beadloom waves` (since BDL-UX #396). `sync-update`, both MCP
+tools and `waves` pass it through one call, `read_pairs` in
 [`ref-attestation`](../ref-attestation/DOC.md). The attesting and
 interactive modes passed none until #395, because re-baselining cannot fix a missing section;
 they now name the document's missing sections instead of leaving its row out.
+
+`RUNS_WITHOUT_SECTION_REQUIREMENTS` names, keyed by the calling function and the run it calls,
+every call of the run that passes nothing, each with its reason. It holds one entry: the
+`--since` mode of `sync-check`, which calls `check_sync_since`, the ref-relative pair view that
+takes no requirements and runs none of the current-tree phases. A self-check
+(`tests/self_check/architecture/test_every_sync_check_run_reads_the_section_requirements.py`)
+scans the package and holds every call of `check_sync`, `run_sync_check`, `check_sync_since`
+and `read_pairs` to three answers: it passes this function's result, it reads through
+`read_pairs`, or it is a key of the mapping. Before BDL-UX #396 nothing named a skip, and
+`beadloom waves` passed nothing, so a document `sync-check` reads incomplete was fresh to it.
 
 `planning_documents`, `shipped_placeholders` and `shipped_decision_sections` are called by
 `beadloom docs quality` and by the `docs-quality` gate step, all three through

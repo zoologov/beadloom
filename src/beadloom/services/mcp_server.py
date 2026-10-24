@@ -44,7 +44,6 @@ from beadloom.context_oracle.cache import (
     compute_bundle_mtimes,
     compute_etag,
 )
-from beadloom.doc_sync.engine import check_sync
 from beadloom.doc_sync.sync_rows import public_row
 from beadloom.graph.diff import compute_diff
 from beadloom.graph.linter import LintResult, lint
@@ -177,27 +176,28 @@ def handle_list_nodes(
 
 def handle_sync_check(
     conn: sqlite3.Connection,
+    project_root: Path,
+    *,
     ref_id: str | None = None,
-    project_root: Path | None = None,
 ) -> list[dict[str, str]]:
     """Check sync status, optionally for a specific ref_id.
+
+    Read through :func:`~beadloom.application.ref_attestation.read_pairs`, the reader
+    ``mark_synced`` and ``sync-update`` read through, so the rows carry every verdict
+    ``sync-check`` prints. The handler called ``check_sync`` and passed the section
+    requirements only when it was given a project root, so a caller without one received no
+    ``incomplete`` row (BDL-UX #396); the dispatcher now refuses that call, as it refuses
+    ``mark_synced`` without a root.
 
     Each row carries the keys ``sync-check --json`` gives its pair, through the same
     :func:`~beadloom.doc_sync.sync_rows.public_row`: the engine's internal ``untracked``
     and ``unread`` keys stay behind, since the keys a tool returns are public
     (``beadloom-j93v``).
     """
-    from beadloom.application.doc_shape import section_requirements
     from beadloom.doc_sync.sync_rows import public_row
 
-    results = check_sync(
-        conn,
-        project_root=project_root,
-        section_requirements=(
-            section_requirements(project_root) if project_root is not None else None
-        ),
-    )
-    return [public_row(r) for r in results if not ref_id or r["ref_id"] == ref_id]
+    rows = read_pairs(conn, project_root).rows
+    return [public_row(r) for r in rows if not ref_id or r["ref_id"] == ref_id]
 
 
 def handle_get_status(
@@ -1739,11 +1739,10 @@ def _dispatch_tool(
     if name == "list_nodes":
         return handle_list_nodes(conn, kind=args.get("kind"))
     if name == "sync_check":
-        return handle_sync_check(
-            conn,
-            ref_id=args.get("ref_id"),
-            project_root=project_root,
-        )
+        if project_root is None:
+            msg = "sync_check requires project_root"
+            raise ValueError(msg)
+        return handle_sync_check(conn, project_root, ref_id=args.get("ref_id"))
     if name == "get_status":
         return handle_get_status(conn)
 

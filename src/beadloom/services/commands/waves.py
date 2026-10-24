@@ -321,15 +321,20 @@ def _commit_gate(project_root: Path) -> str | None:
     return GATE_COMMIT_SCOPED if HOOK_SCOPE_MARKER in content else GATE_WHOLE_TREE
 
 
-def _stale_pairs(db_path: Path, project_root: Path) -> int | None:
-    """How many doc pairs are stale before the wave starts, or ``None`` if unknown."""
-    from beadloom.doc_sync.engine import check_sync
+def _doc_baseline(db_path: Path, project_root: Path) -> tuple[tuple[str, int], ...] | None:
+    """Every row of the doc baseline before the wave starts, by verdict, or ``None`` if unknown.
+
+    Read through the reader ``sync-update`` and the MCP tools read through, with the section
+    requirements ``sync-check`` passes, and counted in ``sync-check``'s own order. The plan
+    called ``check_sync`` with no requirements and counted its stale rows, so a document the
+    check reads incomplete was fresh here (BDL-UX #396).
+    """
+    from beadloom.application.ref_attestation import count_by_verdict, read_pairs
     from beadloom.infrastructure.db import open_db
 
     conn = open_db(db_path)
     try:
-        return sum(1 for row in check_sync(conn, project_root=project_root)
-                   if row.get("status") == "stale")
+        return tuple(count_by_verdict(read_pairs(conn, project_root).rows).items())
     except sqlite3.Error:
         # A doc baseline that cannot be read is not a reconciled one.
         return None
@@ -473,7 +478,7 @@ def _environment(
     return WaveEnvironment(
         tree_changed_paths=None if changed is None else tuple(sorted(changed)),
         commit_gate=_commit_gate(project_root),
-        doc_baseline_stale_pairs=_stale_pairs(db_path, project_root),
+        doc_baseline=_doc_baseline(db_path, project_root),
         landing_lock_sites=lock_sites(
             lock_invocations(text_invocations(flow_artifacts(project_root)))
         ),

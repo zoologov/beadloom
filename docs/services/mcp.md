@@ -169,6 +169,14 @@ current and does not carry the shape its kind requires (`missing_sections`,
 resolves the required sections from the project's composed doc templates, so an
 `ref_id`-less call is the honest whole-project view.
 
+Since BDL-UX #396 the tool reads its rows through `read_pairs` in
+`application.ref_attestation`, the reader `mark_synced` and `sync-update` read through, so
+the three cannot disagree about which verdicts a pair can hold. The handler called
+`check_sync` and passed the section requirements only when it was given a project root. The
+server always gives it one, so a client of the tool reads no difference. A direct call of the
+handler without a root received no `incomplete` row, and the dispatcher now refuses that call,
+as it refuses `mark_synced` without a root.
+
 Since BDL-UX #392 a pair whose document changed after the index was built, beside code that
 did not move, is a row with `status` and `reason` both `doc_changed`, not
 `stale (hash_changed)`. Its `details` say what happened and name `beadloom reindex`, which
@@ -451,7 +459,7 @@ Handler functions (sync, testable without MCP transport):
 - `handle_get_context(conn, *, ref_id, depth=2, max_nodes=20, max_chunks=10, project_root=None)` -- context bundle; `project_root` is what lets the bundle carry recorded intent, and without it the bundle says intent was not checked rather than absent
 - `handle_get_graph(conn, *, ref_id, depth=2)` -- subgraph
 - `handle_list_nodes(conn, kind=None)` -- list nodes
-- `handle_sync_check(conn, ref_id=None, project_root=None)` -- sync status, including the `incomplete` document-shape rows when `project_root` is given (the required sections are resolved from that root, so they cannot be resolved without one)
+- `handle_sync_check(conn, project_root, *, ref_id=None)` -- sync status through `application.ref_attestation.read_pairs`, `incomplete` document-shape rows included; the required sections are resolved from `project_root`, so the root is required (BDL-UX #396)
 - `handle_get_status(conn)` -- index statistics
 - `handle_update_node(conn, project_root, *, ref_id, summary=None, source=None)` -- update node
 - `handle_mark_synced(conn, project_root, *, ref_id)` -- attest the ref's stale and unverified pairs through `application.ref_attestation`, name the rest, and count the ref after the call

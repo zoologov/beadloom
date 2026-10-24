@@ -2110,7 +2110,13 @@ pre-commit hook judges the paths a commit stages (`.git/hooks/pre-commit`), that
 every instruction of the landing lock in the composed flow artifacts names its
 holder and asks for no queue (the flow artifacts), that no doc pair is stale
 already (the doc index), and that no bead's title numbers it differently from the
-id the tracker allocated (the bead records). A medium that
+id the tracker allocated (the bead records). The doc baseline is the run
+`sync-check` takes, section requirements included, read through the reader
+`sync-update` reads through. The check fails on a stale pair and names every other
+verdict but `ok` with its count, in `sync-check`'s order, so a document the check
+reads `incomplete` is named and does not fail the plan, as it does not fail
+`sync-check` (BDL-UX #396). Before that the plan read no section requirements and
+counted only stale rows, and such a document was fresh to it. A medium that
 could not be observed is reported `unmeasured`, which is a finding: a concurrent
 wave nobody measured is not a clean plan, it is an unmeasured one. What is NOT
 checked is the wave's conduct afterwards -- nothing here can know whether the

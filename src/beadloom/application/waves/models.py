@@ -600,8 +600,12 @@ class WaveEnvironment:
     #: What the installed pre-commit hook judges — one of the ``GATE_*`` constants.
     commit_gate: str | None = None
 
-    #: How many doc pairs are stale before the wave starts.
-    doc_baseline_stale_pairs: int | None = None
+    #: Every row of the doc baseline the wave inherits, counted by verdict in ``sync-check``'s
+    #: order, as ``(verdict, count)`` pairs. It is the run ``sync-check`` reads, section
+    #: requirements included, so a document the check reads ``incomplete`` is counted here as it
+    #: is there (BDL-UX #396). The check fails on the ``stale`` count and names every other
+    #: verdict but ``ok``.
+    doc_baseline: tuple[tuple[str, int], ...] | None = None
 
     #: Every place this project's flow artifacts instruct the landing lock, as
     #: :func:`beadloom.application.waves.landing.lock_sites` derives them. An

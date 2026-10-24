@@ -13,6 +13,10 @@ first, so its verdict is about its own files alone.
 
 Every document carries the sections its node kind requires, except the one written to lack
 one, so the ``incomplete`` row names that document and no other.
+
+:func:`build` can hold a subset of the verdicts. ``beadloom-xr2i`` (BDL-UX #396) needs a project
+whose only verdicts are ``ok`` and ``incomplete``: there a surface that reads no section
+requirements has nothing else to report, and its silence is the defect.
 """
 
 from __future__ import annotations
@@ -26,6 +30,7 @@ from beadloom.application.reindex import reindex
 from beadloom.services.cli import main
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
     from pathlib import Path
 
 #: The node that holds each verdict, keyed by the verdict's status token.
@@ -96,8 +101,14 @@ def _attest(root: Path, ref_id: str) -> None:
     assert result.exit_code == 0, result.output
 
 
-def build(root: Path) -> Path:
-    """The project, indexed, with one node in each verdict ``sync-check`` prints."""
+def build(root: Path, verdicts: Collection[str] = tuple(REFS)) -> Path:
+    """The project, indexed, with one node in each of *verdicts* — by default every one
+    ``sync-check`` prints.
+
+    A verdict outside :data:`REFS` raises ``KeyError``, so a misspelt verdict cannot build a
+    project that silently lacks it.
+    """
+    refs = [REFS[verdict] for verdict in verdicts]
     root.mkdir(parents=True, exist_ok=True)
     nodes = [
         {
@@ -107,23 +118,26 @@ def build(root: Path) -> Path:
             "source": f"src/{ref_id}/",
             "docs": [doc_path(ref_id)],
         }
-        for ref_id in REFS.values()
+        for ref_id in refs
     ]
     _write(root, ".beadloom/_graph/graph.yml", yaml.dump({"nodes": nodes}))
-    for ref_id in REFS.values():
+    for ref_id in refs:
         _write(root, f"docs/{doc_path(ref_id)}", _document(ref_id))
         _write(root, code_path(ref_id), _module(ref_id))
     reindex(root)
 
-    for ref_id in REFS.values():
+    for ref_id in refs:
         if ref_id != UNVERIFIED:
             _attest(root, ref_id)
 
-    _write(root, code_path(STALE), _module(STALE, body="return 1"))
-    (root / code_path(MISSING)).unlink()
-    _write(
-        root,
-        f"docs/{doc_path(DOC_CHANGED)}",
-        _document(DOC_CHANGED, extra="\nThe edited node also counts.\n"),
-    )
+    if STALE in refs:
+        _write(root, code_path(STALE), _module(STALE, body="return 1"))
+    if MISSING in refs:
+        (root / code_path(MISSING)).unlink()
+    if DOC_CHANGED in refs:
+        _write(
+            root,
+            f"docs/{doc_path(DOC_CHANGED)}",
+            _document(DOC_CHANGED, extra="\nThe edited node also counts.\n"),
+        )
     return root

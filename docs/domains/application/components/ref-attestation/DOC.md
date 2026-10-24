@@ -28,8 +28,9 @@ here, one layer below both surfaces, and each surface prints or returns what the
 ## Public surface
 
 - `read_pairs(conn, project_root)` — the one reader: `run_sync_check` with the section
-  requirements `sync-check` passes, so an attesting surface sees every verdict the check
-  sees.
+  requirements `sync-check` passes, so a surface that reads through it sees every verdict the
+  check sees. The attesting surfaces read through it, and so, since BDL-UX #396, do the MCP
+  `sync_check` tool and the doc baseline of `beadloom waves`.
 - `attest_ref_rows(conn, project_root, run, ref_id, *, named_pairs=None, all_pairs=False)` —
   claims the ref's attestable pairs in the scope and attests exactly those through
   `attest_ref`. The scope is the pairs `named_pairs` holds (`--pair`, `--code`), every
@@ -58,6 +59,13 @@ used (`_read_pairs`, `_why_named`, `_population_line`, …). Its `--yes`, `--pai
 and the command name one row with one sentence and close with one line. A test holds both
 surfaces to the same function objects:
 `tests/integration/application/ref_attestation/test_one_reader_and_one_attestation_for_every_surface.py`.
+
+Two surfaces read through `read_pairs` and attest nothing. The MCP server's
+`handle_sync_check` returns the reader's rows through `public_row`, and `beadloom waves`
+(`services/commands/waves.py`) counts them with `count_by_verdict` for its doc-baseline
+check. Both called `check_sync` before BDL-UX #396: the tool passed the section requirements
+only when it was given a project root, and `waves` passed none, so a document `sync-check`
+reads incomplete was fresh to its plan.
 
 ## Constraints
 

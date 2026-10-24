@@ -519,14 +519,25 @@ and the check that produces it reads without touching what it reads.
 Phase 5 runs only when the caller passes `section_requirements`. The required
 sections are derived from the composed doc templates, which live in the
 `onboarding` PEER domain, so they are computed in the application layer and
-injected. Seven surfaces pass them in: the CI gate, `beadloom sync-check`, every mode of
+injected. Eight surfaces pass them in: the CI gate, `beadloom sync-check`, every mode of
 `beadloom sync-update` (`--check` since BDL-UX #394, the attesting and interactive modes since
-#395), the MCP `sync_check` tool, the MCP `mark_synced` tool (since BDL-UX #403, through the
-reader `sync-update` reads with), the TUI dashboard, and since BDL-UX #390 the portal's
-published-docs badge. The attesting modes
-passed none until #395, on the grounds that re-baselining a pair cannot fix a missing
-section; that is true, and it is why they name the document's missing sections rather than
-leave the row out. See [`doc-shape`](../doc-shape/SPEC.md).
+#395), the MCP `sync_check` tool, the MCP `mark_synced` tool (since BDL-UX #403), the TUI
+dashboard, the portal's published-docs badge (since BDL-UX #390) and the doc baseline of
+`beadloom waves` (since BDL-UX #396). Four of them pass them through one call, `read_pairs` in
+[`ref-attestation`](../../../application/components/ref-attestation/DOC.md): `sync-update`,
+both MCP tools and `waves`. The attesting modes passed none until #395, on the grounds that
+re-baselining a pair cannot fix a missing section; that is true, and it is why they name the
+document's missing sections rather than leave the row out. See
+[`doc-shape`](../doc-shape/SPEC.md).
+
+One call of the run passes none, and it is named with its reason in
+`RUNS_WITHOUT_SECTION_REQUIREMENTS` in `application/doc_shape.py`: `sync-check --since`, the
+ref-relative pair view, which compares each pair's code against a git ref and runs none of the
+current-tree phases, so its rows hold no `incomplete` verdict. A self-check scans the package
+for every call of `check_sync`, `run_sync_check`, `check_sync_since` and `read_pairs` and holds
+each one to that mapping: a call that passes nothing and is named nowhere is red, and so is an
+entry naming a call the package no longer makes (BDL-UX #396). `waves` passed nothing and was
+named nowhere until then, so a document `sync-check` reads incomplete was fresh to its plan.
 
 ### `sync-update --check` prints the rows `sync-check` prints
 

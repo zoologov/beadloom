@@ -342,6 +342,14 @@ def _check_commit_gate(environment: WaveEnvironment) -> MediumCheck:
     )
 
 
+#: ``sync-check``'s token for a pair compared and found fresh, which the doc-baseline check
+#: does not name.
+_VERDICT_FRESH = "ok"
+
+#: ``sync-check``'s token for the pair the doc-baseline check fails on.
+_VERDICT_STALE = "stale"
+
+
 def _check_doc_baseline(environment: WaveEnvironment) -> MediumCheck:
     """Whether the doc baseline this wave inherits is already reconciled.
 
@@ -351,26 +359,51 @@ def _check_doc_baseline(environment: WaveEnvironment) -> MediumCheck:
     FILE, so the inherited drift is at least attributable to a file once it is
     reconciled — which is exactly why reconciling it BEFORE the wave starts is
     now worth requiring (BDL-UX #133, #182).
+
+    The baseline is ``sync-check``'s own run, and every verdict in it but ``ok``
+    and ``stale`` is named in the detail with its count. The check read the run
+    without the section requirements and counted its stale rows alone, so a
+    document ``sync-check`` reads incomplete was fresh here (BDL-UX #396). An
+    incomplete row is named and does not fail the check, as it does not fail
+    ``sync-check``.
     """
-    if environment.doc_baseline_stale_pairs is None:
+    if environment.doc_baseline is None:
         return MediumCheck(
             MEDIUM_DOC_BASELINE,
             STATUS_UNMEASURED,
             "the doc baseline was not evaluated, so what this wave inherits is "
             "unknown",
         )
-    if environment.doc_baseline_stale_pairs == 0:
+    stale = dict(environment.doc_baseline).get(_VERDICT_STALE, 0)
+    named = _other_verdicts(environment.doc_baseline)
+    if stale == 0:
         return MediumCheck(
             MEDIUM_DOC_BASELINE,
             STATUS_PASSED,
-            "no doc pair is stale before the wave starts",
+            f"no doc pair is stale before the wave starts{named}",
         )
     return MediumCheck(
         MEDIUM_DOC_BASELINE,
         STATUS_FAILED,
-        f"{environment.doc_baseline_stale_pairs} doc pair(s) are already stale — "
+        f"{stale} doc pair(s) are already stale — "
         "this wave's doc pass cannot tell its own drift from what it inherited "
-        "(BDL-UX #133, #182)",
+        f"(BDL-UX #133, #182){named}",
+    )
+
+
+def _other_verdicts(counts: tuple[tuple[str, int], ...]) -> str:
+    """The clause naming every verdict of the run but ``ok`` and ``stale``, or ``""``."""
+    named = [
+        f"{count} {verdict}"
+        for verdict, count in counts
+        if count and verdict not in (_VERDICT_FRESH, _VERDICT_STALE)
+    ]
+    if not named:
+        return ""
+    return (
+        "; sync-check's run also reads rows in other verdicts: "
+        f"{', '.join(named)} — this check names them and does not fail on them, "
+        "and `beadloom sync-check` lists each one"
     )
 
 

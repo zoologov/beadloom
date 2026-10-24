@@ -230,7 +230,7 @@ each with a plan-time precondition that is actually checked:
 | `commit-gate` | the installed pre-commit hook judges the paths a commit stages | `.git/hooks/pre-commit` | BDL-UX #118 |
 | `landing-order` | every instruction of the landing lock names its holder and asks for no queue, and no bead the tracker lists as closed holds the slot | the composed flow artifacts and `bd list --all` | BDL-UX #194, #237, #354 |
 | `focus-document` | the document every route writes carries a row for each bead of the plan | the composed `/task-init` routing table and the work item's folder | BDL-UX #257 |
-| `doc-baseline` | no doc pair is stale before the wave starts | the doc index | BDL-UX #182, #133 |
+| `doc-baseline` | no doc pair is stale before the wave starts; every other verdict but `ok` is named with its count and fails nothing | the run `sync-check` takes, section requirements included | BDL-UX #182, #133, #396 |
 | `tracker-ids` | every bead's title numbers it the way the tracker did | the bead records | BDL-UX #171 |
 
 `failed` and `unmeasured` are findings and reach exit 1; `passed` is not.

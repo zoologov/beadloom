@@ -1104,6 +1104,23 @@ probes measured below (the owner's ruling of 2026-10-11).
   `summary`, which is `sync-update <ref> --yes`'s closing line without its instrument clause.
   The reader, the claim and the words live in the application layer's `ref-attestation`, which
   `sync-update` imports too, so the two surfaces cannot drift apart.
+- **`beadloom waves` names a document `sync-check` reads incomplete, and every call of the run
+  passes the section requirements or is named (`beadloom-xr2i`, BDL-UX #396).** The plan read
+  its doc baseline through `check_sync` with no section requirements and counted only stale
+  rows. Measured on `1d83de6d` over a project whose rows were ok, exempt and one document
+  lacking a section its peers carry: `sync-check` printed
+  `[warn] thin: thin.md (missing sections: Features)` and the plan printed
+  `doc-baseline: passed — no doc pair is stale before the wave starts` and nothing more. The plan
+  now reads the baseline through `read_pairs`, the reader `sync-update` reads through, and the
+  check names every verdict but `ok` and `stale` with its count in `sync-check`'s order. The
+  same project prints
+  `doc-baseline: passed — no doc pair is stale before the wave starts; sync-check's run also reads rows in other verdicts: 1 exempt, 1 incomplete — …`.
+  The check still fails only on a stale pair, so no exit code moves. The MCP `sync_check` handler reads
+  through `read_pairs` too, and the dispatcher refuses a call without a project root, the one
+  case where the handler read no requirements. `RUNS_WITHOUT_SECTION_REQUIREMENTS` in
+  `application/doc_shape.py` names the one call that passes none, `sync-check --since`, with
+  its reason, and a self-check scans the package and fails on a call of `check_sync`,
+  `run_sync_check`, `check_sync_since` or `read_pairs` that passes nothing and is named nowhere.
 
 ### Known limitations
 
