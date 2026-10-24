@@ -78,6 +78,8 @@
 | 387 | 2026-10-24 | medium | `doctor`'s closing line and the portal's Doctor card call a check that ran in part 'not run' while still counting its warnings — `0 check(s): 0 error(s), 2 warning(s), 0 info; 1 check(s) not run (index_separator)` counts warnings from zero checks; the wording rule awaits the owner | `beadloom-2hd2` |
 | 388 | 2026-10-24 | low | a Go package whose files have two owners is attributed by file-name order (the first non-test `.go` file's owner decides the edge), where the JVM resolver answers None when folder owners disagree; the rule awaits the owner; deferred to S5 | `beadloom-qzau` |
 | 389 | 2026-10-24 | low | three strings inside the code still describe the pre-S4 behaviour — `git_root.py:7` and `docsync.py:449` say `sync-check --since` reads `git show` (it reads `git cat-file --filters`), the viewer legend says `stale docs` (the portal counts pairs), the published-docs reason docstring predates its S4 change; the S4W tech-writer edits `docs/` only | `beadloom-3tnn` |
+| 390 | 2026-10-24 | medium | the portal's published-docs badge calls a document whose pair is `missing`, `unverified` or `exempt` 'reference — not tied to a code symbol' (a `missing` pair blocks the Gate yet reads as reference), the choice depends on row order, and its `check_sync` omits `section_requirements` so `incomplete` rows never reach it; the badge rule awaits the owner | `beadloom-ky4s` |
+| 391 | 2026-10-24 | low | the dashboard's AlertBanner still says 'stale docs' against the pair-counting ruling (#362), and six scaffold comments and test titles keep the document wording; deferred to S5 | `beadloom-wthf` |
 | 365 | 2026-10-20 | medium | a contract's unknown key (`body_from`) is indexed and exported without a word, so a producer that points at an AsyncAPI document federates `CONFIRMED` over a body nobody read | `beadloom-xvjf` |
 | 364 | 2026-10-20 | low | `init --mode import` names the domains it imports after the document file (`readme`, `readme-domain`) instead of the directory the document describes | `beadloom-ix7o` |
 | 363 | 2026-10-20 | medium | `init --bootstrap` exits 0 while it prints that `ci` will fail its lint step on the graph it leaves | `beadloom-dw74` |
@@ -187,12 +189,34 @@
 
 ### Entries
 
+390. [2026-10-24] [MEDIUM] the portal's published-docs badge calls a document whose pair is missing, unverified or exempt 'reference — not tied to a code symbol'
+
+    **Severity:** medium (a false verdict on the portal: a `missing` pair blocks the Gate and reads as 'reference' on the page; an `unverified` or `exempt` pair reads the same; the answer also depends on the order of the document's rows)
+    **Command:** `beadloom site` (the published-docs pages' badge) over a project with a document whose pair is `missing`, `unverified` or `exempt`
+    **Context:** found 2026-10-24 by `beadloom-3tnn` (S4) over `bed92840` while making the published-docs reason docstring state what the code does — and the code does this.
+    **Issue:** `application/site/published_docs.py` `build_published_docs` (at `cdf043cb`) names a document `reference — not tied to a code symbol` whenever its chosen row is neither `stale` nor `ok`, so `unverified`, `missing` and `exempt` rows all read as reference. The chosen row depends on order: a later stale row wins, otherwise the first row stands. Since `qvmp` moved sibling pairs to `unverified`, more documents read as reference. The badge also calls `check_sync` without `section_requirements`, unlike the CLI, so `incomplete` rows never reach it — 'the same code path as sync-check' holds only in part.
+    **Expected:** a rule the owner gives before code — the coordinator's proposal: the badge names the row's own verdict, the document's worst recorded verdict in the order missing > stale > incomplete > unverified > ok, `exempt` named as exempt, and 'reference' only for a document tied to no code; the badge reads `check_sync` with the `section_requirements` the CLI passes. The site-generation SPEC's badge rule and `docs/guides/vitepress-site.md` follow.
+    **Workaround:** read `beadloom sync-check` for the verdict; the badge is not it.
+    **Bead:** `beadloom-ky4s` (filed by the coordinator on 2026-10-24 from the `3tnn` hand-back; S4, rule-first, reviewed by `d5i5`)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `cdf043cb`)
+
+391. [2026-10-24] [LOW] the dashboard's AlertBanner still says 'stale docs' against the pair-counting ruling, and six scaffold comments and test titles keep the document wording
+
+    **Severity:** low (no false verdict: the banner's counts are pair counts; the word lags the ruling of entry 362)
+    **Command:** the portal dashboard's all-clear banner
+    **Context:** found 2026-10-24 by `beadloom-3tnn` (S4) over `bed92840` while bringing the viewer legend and the impact risk to the pair wording.
+    **Issue:** `site_scaffold/.vitepress/theme/widgets/dashboard/ui/AlertBanner.vue:39` prints 'All clear — no … stale docs …'; `stylesheet.js:13`, `node-status.spec.js:12,25,113`, `filters.spec.js:123,132`, `impact.spec.js:126,135` and `support/viewer.js:155` say 'stale docs' in comments and test titles.
+    **Expected:** the banner's text derived from the overview line's phrase, as the legend now is; the comments and titles renamed; the banner text pinned.
+    **Workaround:** none needed.
+    **Bead:** `beadloom-wthf` (filed by the coordinator on 2026-10-24 from the `3tnn` hand-back; deferred to S5 after the S4 merge)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `cdf043cb`)
+
 389. [2026-10-24] [LOW] three strings inside the code still describe the pre-S4 behaviour
 
     **Severity:** low (no verdict is false: two docstrings and one legend label lag the code; the git-root DOC and the overview line already say the current thing, so the code's own words disagree with the documents that describe it)
     **Command:** `grep -n "git show" src/beadloom/infrastructure/git_root.py src/beadloom/services/commands/docsync.py`; the portal's graph viewer legend
     **Context:** found 2026-10-24 by `beadloom-n2io` (S4W) over `3b9c3621` while bringing the documents to the S4 code: three hand-offs addressed to the tech-writer live in code, which that role does not edit (`docs/` only), so they were reported and left.
-    **Issue:** (1) `infrastructure/git_root.py:7` and `services/commands/docsync.py:449` (at `03f7344e`) say `sync-check --since` reads the other side through `git show`; since S4 it reads `git cat-file --filters` (`doc_sync/engine.py:1028`), and the git-root DOC was changed to say so — the docstrings now contradict the DOC. (2) The viewer legend `stale docs` (`site_scaffold/.vitepress/theme/entities/graph-nodes/model/node.js:25,75`) kept the document wording after `r9t5` made the portal count pairs (entry 357); the overview line says pairs, the legend says docs. (3) `site/published_docs.py`'s reason docstring, `qvmp`'s hand-off, describes the reason as it was before S4.
+    **Issue:** (1) `infrastructure/git_root.py:7` and `services/commands/docsync.py:449` (at `03f7344e`) say `sync-check --since` reads the other side through `git show`; since S4 it reads `git cat-file --filters` (`doc_sync/engine.py:1028`), and the git-root DOC was changed to say so — the docstrings now contradict the DOC. (2) The viewer legend `stale docs` (`site_scaffold/.vitepress/theme/entities/graph-nodes/model/node.js:25,75`) kept the document wording after `r9t5` made the portal count pairs (entry 362); the overview line says pairs, the legend says docs. (3) `site/published_docs.py`'s reason docstring, `qvmp`'s hand-off, describes the reason as it was before S4.
     **Expected:** the docstrings name `git cat-file --filters`; the legend uses the overview line's wording; the published-docs docstring states what the code does now; the legend label pinned by a test.
     **Workaround:** none needed — the documents under `docs/` are right; the code's own words are what lag.
     **Bead:** `beadloom-3tnn` (filed by the coordinator on 2026-10-24 from the S4W hand-back; S4, reviewed by `d5i5`)
