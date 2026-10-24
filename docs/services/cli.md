@@ -434,10 +434,28 @@ database error is one `[not run]` row naming the tables that met it, for example
 
 Over a locked index one row names all four tables. 9.0.0 read such a table as `[ok] Every
 indexed path is POSIX.`, and between `beadloom-vc0c` and `beadloom-vvxy` the error raised and
-`doctor` exited 1 with no row. The exit code is 0 in 9.0.0 and in this release. A check with
-such a row and a warning beside it ran in part, so it is counted among the checks that ran and
-named partly run. Measured by `beadloom-2hd2` over an index with a backslash path in
-`file_index` and a `code_imports` table without its path column, the closing line reads:
+`doctor` exited 1 with no row. The exit code is 0 in 9.0.0 and in this release.
+
+Beside such a row the check names the tables it read clean in one `[ok]` row, so its rows say
+what it read (BDL-UX #393, `beadloom-2w8u`). A table the index does not hold was not read and
+is not named. Measured over the monorepo fixture with a `code_imports` table without its path
+column:
+
+```
+[ok] Index separator check read tables 'file_index', 'code_symbols', 'docs': every indexed path in them is POSIX.
+[not run] Index separator check of table 'code_imports' not run: the index could not be read (no such column: file_path).
+Doctor: 10 check(s) clean; 1 check(s) partly run (index_separator); measured by beadloom <version> from <import path>
+```
+
+The commit before `beadloom-2w8u` left no row for the three tables read clean, so the check
+had the `[not run]` row alone and the line read
+`9 check(s) clean; 1 check(s) not run (index_separator)`. A check that read no table, over a
+locked index among them, has `[not run]` rows only and is still named not run.
+
+A check with a `[not run]` row and a row of another kind beside it, a warning or the `[ok]` row
+of the tables it read clean, ran in part, so it is counted among the checks that ran and named
+partly run. Measured by `beadloom-2hd2` over an index with a backslash path in `file_index` and
+a `code_imports` table without its path column, the closing line reads:
 
 ```
 Doctor: 10 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) partly run (index_separator); measured by beadloom <version> from <import path>

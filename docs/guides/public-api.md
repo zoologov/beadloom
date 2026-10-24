@@ -69,7 +69,8 @@ makes it.
      the owner of the package's first file included (#342, #383), so a `lint` verdict over the
      moved edges can move on a project nobody edited.
    `doctor`'s exit code does not move against 9.0.0 over an index table it cannot read: its row
-   reads `[not run]` where 9.0.0 read `[ok] Every indexed path is POSIX.` (BDL-UX #380, #384).
+   reads `[not run]` where 9.0.0 read `[ok] Every indexed path is POSIX.`, beside an `[ok]` row
+   naming the tables it read clean (BDL-UX #380, #384, #393).
 2. **The keys of `.beadloom/config.yml`.** Every key a command reads, and the values each key
    accepts. A key is documented in the reference of the node whose code reads it: `tests:` in the
    [test-mapping SPEC](../domains/context-oracle/features/test-mapping/SPEC.md), `site:` in the

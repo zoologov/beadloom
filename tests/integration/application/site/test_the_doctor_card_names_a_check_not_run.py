@@ -11,6 +11,10 @@ build earlier, at lint, so these tests read doctor's figures and the card direct
 scenario of ``the_doctor_card_names_a_check_not_run.feature`` takes the data builder end to
 end over a shape lint reads.
 
+BDL-UX #393, ``beadloom-2w8u``: over the review's shape the separator check reads three of its
+four tables clean and names them in an ``OK`` row, so it is a check partly run, and the card
+names it so through the same formatter, with no change of its own.
+
 The verdict stays the Gate's: a check not run fails nothing, so the value keeps ``PASS`` and
 carries ``not run`` beside it, as ``beadloom ci`` prints its doctor step.
 """
@@ -41,7 +45,7 @@ _IMPORT_TABLE_WITHOUT_PATH = (
 )
 
 
-def test_a_check_not_run_is_counted_named_and_on_the_card(tmp_path: Path) -> None:
+def test_the_reviews_shape_is_counted_named_and_on_the_card(tmp_path: Path) -> None:
     root = shipped_monorepo_checkout(tmp_path)
     result = CliRunner().invoke(main, ["reindex", "--project", str(root)])
     assert result.exit_code == 0, result.output
@@ -56,14 +60,21 @@ def test_a_check_not_run_is_counted_named_and_on_the_card(tmp_path: Path) -> Non
         summary = doctor_summary(run_checks(conn, project_root=root))
     card = _doctor_card(figures)
 
-    assert summary == "9 check(s) clean; 1 check(s) not run (index_separator)"
+    # The separator check read three tables clean and states them in an ``OK`` row, so it ran
+    # in part (BDL-UX #393, ``beadloom-2w8u``). Before it the summary read ``9 check(s) clean;
+    # 1 check(s) not run (index_separator)`` and the card ``PASS, 1 not run``.
+    assert summary == "10 check(s) clean; 1 check(s) partly run (index_separator)"
     assert (card["status"], card["value"], card["detail"]) == (
         "warn",
-        "PASS, 1 not run",
-        "0 errors, 0 warnings; 1 check(s) not run (index_separator)",
+        "PASS, 1 partly run",
+        "0 errors, 0 warnings; 1 check(s) partly run (index_separator)",
     )
-    assert (figures.get("not_run"), figures.get("not_run_checks")) == (1, ["index_separator"])
-    assert figures["by_severity"] == {"not_run": 1, "ok": 9}
+    assert (figures.get("not_run"), figures.get("not_run_checks")) == (0, [])
+    assert (figures.get("partly_run"), figures.get("partly_run_checks")) == (
+        1,
+        ["index_separator"],
+    )
+    assert figures["by_severity"] == {"not_run": 1, "ok": 10}
     assert figures["passed"] is True  # a check not run fails nothing, as in the Gate
 
 

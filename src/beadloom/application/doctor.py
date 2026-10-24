@@ -347,8 +347,16 @@ def _check_index_separator(conn: sqlite3.Connection) -> list[Check]:
     each table not read is named in a ``NOT_RUN`` row, one row per database error (BDL-UX
     #384, ``beadloom-zw6d``). Until then the first such table returned its row alone, and the
     backslash findings already counted were dropped.
+
+    Beside a table not read, the tables read clean are named in an ``OK`` row, so the rows say
+    what the check read and a check that read part of the index is partly run rather than not
+    run (BDL-UX #393, ``beadloom-2w8u``, the rule derived from the owner's #387 ruling). Until
+    then a clean table left no row, and a check that read three tables clean and could not read
+    the fourth answered with the ``NOT_RUN`` row alone. A table the index does not hold was not
+    read, so the ``OK`` row does not name it, and a check that read no table stays not run.
     """
     findings: list[Check] = []
+    clean: list[str] = []
     unread: dict[str, tuple[sqlite3.OperationalError, list[str]]] = {}
     for table, column in _INDEX_PATH_COLUMNS:
         try:
@@ -361,22 +369,37 @@ def _check_index_separator(conn: sqlite3.Connection) -> list[Check]:
                 unread.setdefault(str(exc), (exc, []))[1].append(table)
             continue
         count = int(row[0]) if row is not None else 0
-        if count:
-            findings.append(
-                Check(
-                    "index_separator",
-                    Severity.WARNING,
-                    f"Index table '{table}' holds {count} path(s) written with a backslash, "
-                    "which no source: matches — rebuild it with `beadloom reindex --full`.",
-                )
+        if not count:
+            clean.append(table)
+            continue
+        findings.append(
+            Check(
+                "index_separator",
+                Severity.WARNING,
+                f"Index table '{table}' holds {count} path(s) written with a backslash, "
+                "which no source: matches — rebuild it with `beadloom reindex --full`.",
             )
+        )
+    if not unread:
+        return findings or [Check("index_separator", Severity.OK, "Every indexed path is POSIX.")]
+    if clean:
+        findings.append(_tables_read_clean(clean))
     findings.extend(
         _not_run("index_separator", f"Index separator check of {_tables_named(tables)}", exc)
         for exc, tables in unread.values()
     )
-    if not findings:
-        return [Check("index_separator", Severity.OK, "Every indexed path is POSIX.")]
     return findings
+
+
+def _tables_read_clean(tables: Sequence[str]) -> Check:
+    """The ``OK`` row naming the *tables* the separator check read and found POSIX."""
+    them = "it" if len(tables) == 1 else "them"
+    return Check(
+        "index_separator",
+        Severity.OK,
+        f"Index separator check read {_tables_named(tables)}: every indexed path in {them} "
+        "is POSIX.",
+    )
 
 
 def _tables_named(tables: Sequence[str]) -> str:

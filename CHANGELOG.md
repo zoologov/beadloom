@@ -931,8 +931,8 @@ probes measured below (the owner's ruling of 2026-10-11).
   (database is locked)` instead of asking for a reindex; the TUI's status bar reads `stale
   pairs not read: database is locked` where it read `0 stale pair(s)`.
 - **`doctor` names a check it could not run (`beadloom-mgux`, `beadloom-vvxy`, `beadloom-zw6d`,
-  `beadloom-2hd2`, BDL-UX #380, #384, #387).** A check that could not read the index reads `[not run]`, with the
-  database error, and `doctor`'s closing line and the Gate's doctor summary name it after the
+  `beadloom-2hd2`, `beadloom-2w8u`, BDL-UX #380, #384, #387, #393).** A check that could not
+  read the index reads `[not run]`, with the database error, and `doctor`'s closing line and the Gate's doctor summary name it after the
   counts, `; K check(s) not run (<names>)`, leaving it out of the clean count. `[not run]`
   fails neither `doctor` nor the Gate. Over a locked index the sync-state checks read `[not
   run]` where they read `[ok]`, and the source-coverage check reads `[not run] Source coverage
@@ -949,9 +949,16 @@ probes measured below (the owner's ruling of 2026-10-11).
   `code_imports` table without its path column the closing line reads `10 check(s): 0
   error(s), 1 warning(s), 0 info; 1 check(s) partly run (index_separator)`, where the branch
   read `9 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) not run (index_separator)`
-  before `beadloom-2hd2`. The portal's Doctor card reads `warn`, `PASS, 1 not run` and `0
-  errors, 0 warnings; 1 check(s) not run (index_separator)` where it read `ok`, `PASS` and `0
-  errors, 0 warnings`, and `PASS, 1 partly run` and `0 errors, 1 warnings; 1 check(s) partly
+  before `beadloom-2hd2`. Beside a table it could not read, the separator check names the
+  tables it read clean in one `[ok]` row, so its rows say what it read:
+  `[ok] Index separator check read tables 'file_index', 'code_symbols', 'docs': every indexed path in them is POSIX.`
+  Over a `code_imports` table without its path column the closing line reads
+  `10 check(s) clean; 1 check(s) partly run (index_separator)`, where it read
+  `9 check(s) clean; 1 check(s) not run (index_separator)` before `beadloom-2w8u` for a check
+  that had read three of its four tables. A check that read no table is still not run. The
+  portal's Doctor card reads `warn`, `PASS, 2 not run` and
+  `0 errors, 0 warnings; 2 check(s) not run (source_coverage, stale_sync)` over a pair table
+  without its `code_path` column, where it read `ok`, `PASS` and `0 errors, 0 warnings`, and `PASS, 1 partly run` and `0 errors, 1 warnings; 1 check(s) partly
   run (index_separator)` for a check partly run; with both it reads `PASS, K not run, J partly
   run`. `dashboard.data.json` gains `doctor.not_run`, `doctor.not_run_checks`,
   `doctor.partly_run` and `doctor.partly_run_checks`. Held by

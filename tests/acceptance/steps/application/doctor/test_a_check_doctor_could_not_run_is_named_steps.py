@@ -11,6 +11,9 @@ which only the separator check reads.
 BDL-UX #384, ``beadloom-zw6d``: one ``file_index`` path rewritten with a backslash beside that
 ``code_imports`` table, so the separator check meets a table it reads with a finding and a
 table it cannot read in one run.
+
+BDL-UX #393, ``beadloom-2w8u``: beside a table it cannot read, the separator check names the
+tables it read clean in an ``OK`` row, so its rows say what it read.
 """
 
 from __future__ import annotations
@@ -139,11 +142,6 @@ def _coverage_not_run(state: dict[str, Any], error: str) -> None:
     _one_row_not_run(state, _COVERAGE_WORDS, error)
 
 
-@then(parsers.parse('the separator row is marked not run and names "{error}"'))
-def _separator_not_run(state: dict[str, Any], error: str) -> None:
-    _one_row_not_run(state, _SEPARATOR_WORDS, error)
-
-
 def _one_row_not_run(state: dict[str, Any], words: tuple[str, ...], error: str) -> None:
     rows = _rows(state, words)
 
@@ -154,16 +152,50 @@ def _one_row_not_run(state: dict[str, Any], words: tuple[str, ...], error: str) 
 
 @then(
     parsers.parse(
-        'the separator rows are a warning for table "{read}" and a row not run for table '
+        'the separator rows are a warning for table "{warned}", an ok row for tables "{read}" '
+        'and a row not run for table "{unread}"'
+    )
+)
+def _separator_rows(state: dict[str, Any], warned: str, read: str, unread: str) -> None:
+    rows = _separator_rows_by_marker(state, ["[warn]", "[ok]", "[not run]"])
+
+    assert f"Index table '{warned}' holds 1 path(s)" in rows[0], rows
+    assert _read_clean(read) == rows[1], rows
+    assert f"Index separator check of table '{unread}' not run" in rows[2], rows
+
+
+@then(
+    parsers.parse(
+        'the separator rows are an ok row for tables "{read}" and a row not run for table '
         '"{unread}"'
     )
 )
-def _separator_rows(state: dict[str, Any], read: str, unread: str) -> None:
+def _separator_rows_read_clean(state: dict[str, Any], read: str, unread: str) -> None:
+    rows = _separator_rows_by_marker(state, ["[ok]", "[not run]"])
+
+    assert _read_clean(read) == rows[0], rows
+    assert f"Index separator check of table '{unread}' not run" in rows[1], rows
+
+
+@then(parsers.parse('the not-run separator row names "{error}"'))
+def _separator_not_run_names(state: dict[str, Any], error: str) -> None:
+    rows = [row for row in _rows(state, _SEPARATOR_WORDS) if row.startswith("[not run] ")]
+
+    assert len(rows) == 1, state["output"]
+    assert error in rows[0], rows
+
+
+def _separator_rows_by_marker(state: dict[str, Any], markers: list[str]) -> list[str]:
+    """The separator check's rows, asserted to carry *markers* in that order."""
     rows = _rows(state, _SEPARATOR_WORDS)
 
-    assert [row.split("] ", 1)[0] + "]" for row in rows] == ["[warn]", "[not run]"], rows
-    assert f"Index table '{read}' holds 1 path(s)" in rows[0], rows
-    assert f"Index separator check of table '{unread}' not run" in rows[1], rows
+    assert [row.split("] ", 1)[0] + "]" for row in rows] == markers, rows
+    return rows
+
+
+def _read_clean(tables: str) -> str:
+    """The ``OK`` row naming *tables*, the check's tables read clean (``beadloom-2w8u``)."""
+    return f"[ok] Index separator check read tables {tables}: every indexed path in them is POSIX."
 
 
 @then(parsers.parse('the drift row reads "{row}"'))

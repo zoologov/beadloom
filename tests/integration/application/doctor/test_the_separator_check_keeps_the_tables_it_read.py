@@ -71,6 +71,12 @@ def test_the_findings_of_the_tables_read_stay_beside_the_table_not_read(tmp_path
             "source: matches — rebuild it with `beadloom reindex --full`.",
         ),
         (
+            # The table read clean, named beside the table not read (``beadloom-2w8u``).
+            "index_separator",
+            Severity.OK,
+            "Index separator check read table 'code_symbols': every indexed path in it is POSIX.",
+        ),
+        (
             "index_separator",
             Severity.NOT_RUN,
             "Index separator check of table 'code_imports' not run: the index could not be "

@@ -683,15 +683,20 @@ One feature node covers the cooperating modules below (all annotated
   **`status_cards`** — one threshold-colored card per metric group (`{group, label, status,
   value, detail}` with `status` ∈ `ok`/`warn`/`error`, the severity computed deterministically
   in Python so the front-end only paints the color). The Doctor card keeps the Gate's verdict
-  and puts the Gate's word beside it when a check was not run: status `warn` (an `ERROR` row
-  still reads `error`), value `PASS, 1 not run`, detail `0 errors, 0 warnings; 1 check(s) not
-  run (index_separator)`. Before BDL-UX #384 (`beadloom-zw6d`) the same index gave `ok`, `PASS`,
-  `0 errors, 0 warnings`. A check partly run is put beside it the same way, after the checks
-  not run: over one backslash path in the file index and a code-import table without its path
-  column the card reads `warn`, `PASS, 1 partly run` and `0 errors, 1 warnings; 1 check(s)
-  partly run (index_separator)`, where it read `PASS, 1 not run` and `0 errors, 1 warnings;
-  1 check(s) not run (index_separator)` before BDL-UX #387 (`beadloom-2hd2`). With both the
-  value reads `PASS, K not run, J partly run`. The detail's clauses are written by
+  and puts the Gate's word beside it when a check was not run: over a pair table without its
+  `code_path` column the card reads status `warn` (an `ERROR` row still reads `error`), value
+  `PASS, 2 not run`, detail
+  `0 errors, 0 warnings; 2 check(s) not run (source_coverage, stale_sync)`. Before BDL-UX #384
+  (`beadloom-zw6d`) the same index gave `ok`, `PASS`, `0 errors, 0 warnings`. A check partly
+  run is put beside it the same way, after the checks not run: over one backslash path in the
+  file index and a code-import table without its path column the card reads `warn`,
+  `PASS, 1 partly run` and `0 errors, 1 warnings; 1 check(s) partly run (index_separator)`,
+  where it read `PASS, 1 not run` and `0 errors, 1 warnings; 1 check(s) not run (index_separator)`
+  before BDL-UX #387 (`beadloom-2hd2`). Over the code-import table alone it reads
+  `PASS, 1 partly run` and `0 errors, 0 warnings; 1 check(s) partly run (index_separator)`,
+  because the separator check names the tables it read clean in an `ok` row, where it read
+  `PASS, 1 not run` before BDL-UX #393 (`beadloom-2w8u`). With both the value reads
+  `PASS, K not run, J partly run`. The detail's clauses are written by
   `doctor.not_run_clauses`, the function `beadloom doctor`'s closing line ends on, so the card
   and the line say one thing. `render_dashboard_md` emits only the page
   title + a short intro + the `<ClientOnly>` component mounts (no per-metric text dump, no

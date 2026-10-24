@@ -68,7 +68,8 @@ def test_a_check_partly_run_is_counted_named_and_on_the_card(tmp_path: Path) -> 
         1,
         ["index_separator"],
     )
-    assert figures["by_severity"] == {"not_run": 1, "ok": 9, "warning": 1}
+    # The tables read clean are an ``OK`` row of the separator check (``beadloom-2w8u``).
+    assert figures["by_severity"] == {"not_run": 1, "ok": 10, "warning": 1}
     assert figures["passed"] is True  # a check partly run fails nothing, as in the Gate
 
 

@@ -45,12 +45,19 @@ Feature: doctor names a check it could not run
     And the closing line reads "8 check(s) clean; 2 check(s) not run (source_coverage, stale_sync)"
     And doctor exits 0
 
-  @bead:beadloom-vvxy
-  Scenario: an index whose code-import table predates its path column reads the separator check as not run
+  # BDL-UX #393, `beadloom-2w8u`. Measured on 2026-10-24 at db7fbe54: the scenario below closed
+  # on "9 check(s) clean; 1 check(s) not run (index_separator)". The check had read three of its
+  # four tables clean and left no row for them, so by the rule of #387, which reads a check's
+  # rows, it was a check not run. The rule derived from #387: a check that read something states
+  # what it read, so the tables read clean are named in an ok row beside the row not run.
+
+  @bead:beadloom-vvxy @bead:beadloom-2w8u
+  Scenario: an index whose code-import table predates its path column reads the separator check as partly run
     Given its code-import table rewritten without the file_path column
     When doctor runs
-    Then the separator row is marked not run and names "no such column: file_path"
-    And the closing line reads "9 check(s) clean; 1 check(s) not run (index_separator)"
+    Then the separator rows are an ok row for tables "'file_index', 'code_symbols', 'docs'" and a row not run for table "code_imports"
+    And the not-run separator row names "no such column: file_path"
+    And the closing line reads "10 check(s) clean; 1 check(s) partly run (index_separator)"
     And doctor exits 0
 
   # BDL-UX #384, `beadloom-zw6d`. Measured on 2026-10-24 at 5129ab73: when a later table could
@@ -58,12 +65,12 @@ Feature: doctor names a check it could not run
   # finding it had already counted for an earlier table, so the closing line called the run
   # clean but for the check not run.
 
-  @bead:beadloom-zw6d @bead:beadloom-2hd2
+  @bead:beadloom-zw6d @bead:beadloom-2hd2 @bead:beadloom-2w8u
   Scenario: the separator check keeps the finding of a table it read beside the table it could not read
     Given its file index holding one path written with a backslash
     And its code-import table rewritten without the file_path column
     When doctor runs
-    Then the separator rows are a warning for table "file_index" and a row not run for table "code_imports"
+    Then the separator rows are a warning for table "file_index", an ok row for tables "'code_symbols', 'docs'" and a row not run for table "code_imports"
     And the closing line reads "10 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) partly run (index_separator)"
     And doctor exits 0
 
@@ -79,6 +86,6 @@ Feature: doctor names a check it could not run
     And its code-import table rewritten without the file_path column
     And its pair table rewritten without the code_path column
     When doctor runs
-    Then the separator rows are a warning for table "file_index" and a row not run for table "code_imports"
+    Then the separator rows are a warning for table "file_index", an ok row for tables "'code_symbols', 'docs'" and a row not run for table "code_imports"
     And the closing line reads "8 check(s): 0 error(s), 1 warning(s), 0 info; 2 check(s) not run (source_coverage, stale_sync); 1 check(s) partly run (index_separator)"
     And doctor exits 0
