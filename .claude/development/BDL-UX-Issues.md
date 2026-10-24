@@ -81,6 +81,7 @@
 | 390 | 2026-10-24 | medium | the portal's published-docs badge calls a document whose pair is `missing`, `unverified` or `exempt` 'reference — not tied to a code symbol' (a `missing` pair blocks the Gate yet reads as reference), the choice depends on row order, and its `check_sync` omits `section_requirements` so `incomplete` rows never reach it; the badge rule awaits the owner | `beadloom-ky4s` |
 | 391 | 2026-10-24 | low | the dashboard's AlertBanner still says 'stale docs' against the pair-counting ruling (#362), and six scaffold comments and test titles keep the document wording; deferred to S5 | `beadloom-wthf` |
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
+| 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 365 | 2026-10-20 | medium | a contract's unknown key (`body_from`) is indexed and exported without a word, so a producer that points at an AsyncAPI document federates `CONFIRMED` over a body nobody read | `beadloom-xvjf` |
 | 364 | 2026-10-20 | low | `init --mode import` names the domains it imports after the document file (`readme`, `readme-domain`) instead of the directory the document describes | `beadloom-ix7o` |
 | 363 | 2026-10-20 | medium | `init --bootstrap` exits 0 while it prints that `ci` will fail its lint step on the graph it leaves | `beadloom-dw74` |
@@ -189,6 +190,17 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+393. [2026-10-24] [MEDIUM] the separator check that read most of the index clean emits only NOT_RUN rows, so the partly-run rule still calls it 'not run'
+
+    **Severity:** medium (a false word of the #387 family left after the fix: a check that read three of four tables is named 'not run'; `9 check(s) clean; 1 check(s) not run (index_separator)` on vvxy's fixture)
+    **Command:** `beadloom doctor` over an index with one unreadable table and clean others
+    **Context:** found 2026-10-24 by `beadloom-2hd2` (S4) while applying the owner's #387 rule, which classifies a check by its rows.
+    **Issue:** `_check_index_separator` (`application/doctor.py` at `cd55434b`) emits no OK row when it has a NOT_RUN row — a clean table leaves no row — so the row set says nothing about the tables it read, and `checks_partly_run` cannot name it. Before S4 the check printed `[ok] Every indexed path is POSIX.` for a clean index, so the fact of reading was once a row.
+    **Expected:** derived from the owner's #387 ruling (the rule applies to what the check did, not to whether it found something): a check that read something states what it read in an OK row beside its NOT_RUN rows — the separator check names the tables it read — so the row set carries the fact and the check reads partly run; a check that read nothing stays 'not run'; every other check that can emit NOT_RUN audited for the same gap. The doctor SPEC and `cli.md` follow.
+    **Workaround:** read the NOT_RUN row's text, which names the tables read.
+    **Bead:** `beadloom-2w8u` (filed by the coordinator on 2026-10-24 from the `2hd2` hand-back; S4, reviewed by `d5i5`)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `cd55434b`)
 
 392. [2026-10-24] [MEDIUM] a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex
 
