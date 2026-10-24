@@ -518,11 +518,36 @@ and the check that produces it reads without touching what it reads.
 Phase 5 runs only when the caller passes `section_requirements`. The required
 sections are derived from the composed doc templates, which live in the
 `onboarding` PEER domain, so they are computed in the application layer and
-injected. The four surfaces that REPORT freshness pass them in (the CI gate,
-`beadloom sync-check`, the MCP `sync_check` tool, the TUI dashboard); `sync-update`
-and the site publisher deliberately do not, because re-baselining a pair cannot
-fix a missing section and publishing a site does not judge one. See
-[`doc-shape`](../doc-shape/SPEC.md).
+injected. The five surfaces that REPORT freshness pass them in (the CI gate,
+`beadloom sync-check`, `beadloom sync-update <ref> --check`, the MCP `sync_check`
+tool, the TUI dashboard); `sync-update`'s attesting modes and the site publisher
+deliberately do not, because re-baselining a pair cannot fix a missing section and
+publishing a site does not judge one. See [`doc-shape`](../doc-shape/SPEC.md).
+
+### `sync-update --check` prints the rows `sync-check` prints
+
+`sync-update <ref> --check` reports one ref, and it reports it in `sync-check`'s words:
+the rows come from the run `sync-check` takes, section requirements included, and each is
+printed through `_row_lines` in `services/commands/docsync.py`, the one formatter of a row's
+human line, which `sync-check` prints through too. Its closing line counts the ref's rows
+by verdict, zero included, through the function `sync-check`'s closing line is built by,
+and names the beadloom that measured it:
+
+```
+$ beadloom sync-update gone --check
+  [missing] gone: gone.md <-> src/gone/gone.py (the paired code file is gone)
+Sync check of gone: 1 row(s): 0 ok, 0 stale, 1 missing, 0 unverified, 0 exempt, 0 incomplete, 0 doc_changed; untracked check read: …; measured by beadloom …
+```
+
+Before BDL-UX #394 `--check` chose its marker from two words, `[stale]` for a stale pair
+and `[ok]` for every other, so a pair that blocks the Gate read ok in the one command that
+exists to show a ref's state. Measured on HEAD 6cd53c60 over a project holding one node in
+each verdict (`tests/support/every_verdict_project.py`): the `missing`, `unverified` and
+`exempt` pairs each printed `[ok]`, the rows named no ref and no reason, and a document the
+check reads `incomplete` had no row, because `--check` passed the check no section
+requirements. Now each of the seven verdicts prints the row `sync-check` prints for it, and
+a row whose status has no marker prints its own token in brackets rather than `[ok]`. The
+exit code of `--check` is unchanged: it exits 0 whatever the verdicts, as it did.
 
 ### The scope of an attestation
 

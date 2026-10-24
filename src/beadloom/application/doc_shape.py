@@ -8,10 +8,10 @@ live in the ``onboarding`` domain; the check that reads a document back lives in
 happens here, in the layer whose job is exactly this kind of orchestration.
 
 One function, one caller shape: every surface that REPORTS freshness to a human
-or to CI calls this and passes the result into ``check_sync``. The three call
-sites that deliberately do not are named in the SPEC — re-baselining a pair
-(``sync-update``) cannot fix a missing section, and publishing a site does not
-judge one.
+or to CI calls this and passes the result into ``check_sync`` — ``sync-update
+--check`` among them since BDL-UX #394. The call sites that deliberately do not
+are named in the SPEC — re-baselining a pair (``sync-update``'s attesting modes)
+cannot fix a missing section, and publishing a site does not judge one.
 """
 
 from __future__ import annotations

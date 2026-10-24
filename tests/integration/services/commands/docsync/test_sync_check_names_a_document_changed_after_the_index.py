@@ -162,7 +162,9 @@ class TestTheDocumentEditedAlone:
         result = _cli(root, "sync-update", project.REF_ID, "--check")
 
         assert result.exit_code == 0
-        assert f"  [doc changed] {project.DOC_PATH} <-> {ALPHA}" in result.output, result.output
+        # The row `sync-check` prints, since `--check` prints through its formatter (#394).
+        row = f"  [doc changed] {project.REF_ID}: {project.DOC_PATH} <-> {ALPHA} ("
+        assert row in result.output, result.output
         assert "[stale]" not in result.output
 
     def test_the_pre_commit_form_exits_0_on_a_commit_that_stages_the_document(

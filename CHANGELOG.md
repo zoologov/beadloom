@@ -1008,6 +1008,17 @@ probes measured below (the owner's ruling of 2026-10-11).
   federation SPEC, the graph README, its own DOC and the node's summary, now call it an unwired
   building block: `body_from:` is carried unread, and message bodies are compared only when
   they are declared inline.
+- **`sync-update <ref> --check` names each pair's own verdict, in `sync-check`'s words
+  (`beadloom-9r6o`, BDL-UX #394).** It chose its marker from two words, so a `missing`,
+  `unverified` or `exempt` pair printed `[ok]`, and a document missing a section its peers
+  carry printed no row, because `--check` passed the check no section requirements. Measured on
+  HEAD 6cd53c60 over a project holding one node in each verdict, a pair whose code file is gone
+  printed `[ok] gone.md <-> src/gone/gone.py`. Each row is now printed through the formatter
+  `sync-check` prints it with, and that pair reads
+  `[missing] gone: gone.md <-> src/gone/gone.py (the paired code file is gone)`. The output
+  closes with `Sync check of <ref>: N row(s): …`, which counts the ref's rows by verdict and
+  names the instrument. A row whose status has no marker prints its own token instead of
+  `[ok]`, in both commands. The exit code of `--check` is unchanged, 0.
 
 ### Known limitations
 

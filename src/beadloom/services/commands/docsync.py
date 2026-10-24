@@ -27,7 +27,11 @@ if TYPE_CHECKING:
     from beadloom.doc_sync.source_reach import UntrackedReach
     from beadloom.doc_sync.sync_rows import SyncRun
 
-from beadloom.doc_sync.doc_shape import STATUS_INCOMPLETE
+from beadloom.doc_sync.doc_shape import (
+    REASON_MISSING_SECTIONS,
+    REASON_SECTION_NOT_IN_USE,
+    STATUS_INCOMPLETE,
+)
 from beadloom.doc_sync.engine import (
     REASON_MISSING_MODULES,
     REASON_SIBLING_SYMBOLS_CHANGED,
@@ -35,7 +39,9 @@ from beadloom.doc_sync.engine import (
     REASON_UNTRACKED_FILES,
     STATUS_DOC_CHANGED,
     STATUS_EXEMPT,
+    STATUS_MISSING,
     STATUS_STALE,
+    STATUS_UNVERIFIED,
     attestation_clears,
     content_remedy,
 )
@@ -116,14 +122,9 @@ def sync_check(
     from beadloom.application.doc_shape import section_requirements
     from beadloom.doc_sync.commit_scope import scope_to_commit
     from beadloom.doc_sync.declared_docs import count_declared_docs
-    from beadloom.doc_sync.doc_shape import (
-        REASON_MISSING_SECTIONS,
-        REASON_SECTION_NOT_IN_USE,
-    )
     from beadloom.doc_sync.engine import (
         BLOCKING_STATUSES,
         STATUS_OK,
-        STATUS_UNVERIFIED,
         _validate_git_ref,
         check_reference_drift,
         check_sync_since,
@@ -327,65 +328,8 @@ def sync_check(
         if not results and not references and not unchecked:
             click.echo(instrument.measured("No sync pairs found."))
         else:
-            read_lines = _read_lines(results, run)
-            for index, r in enumerate(results):
-                marker = _STATUS_MARKER.get(str(r["status"]), "[ok]")
-                reason = r.get("reason", "ok")
-                details = r.get("details", "")
-
-                if r["status"] == "missing":
-                    click.echo(
-                        f"  {marker} {r['ref_id']}: {_pair_label(r)} "
-                        f"({_MISSING_WHY[str(reason)]})"
-                    )
-                elif r["status"] == STATUS_EXEMPT:
-                    click.echo(
-                        f"  {marker} {r['ref_id']}: {r['doc_path']} <-> {r['code_path']} "
-                        f"(not checked: {details or 'declared exempt from freshness'})"
-                    )
-                elif r["status"] == STATUS_UNVERIFIED:
-                    click.echo(
-                        f"  {marker} {r['ref_id']}: {r['doc_path']} <-> {r['code_path']} "
-                        f"(not checked: {_unverified_why(str(reason), str(details))})"
-                    )
-                elif r["status"] == STATUS_DOC_CHANGED:
-                    click.echo(f"  {marker} {r['ref_id']}: {_pair_label(r)} ({details})")
-                elif reason == REASON_UNTRACKED_FILES and details:
-                    # The files alone: what the check read is stated once per node below.
-                    click.echo(
-                        f"  {marker} {r['ref_id']}: {_pair_label(r)} "
-                        f"(untracked: {r.get('untracked', details)})"
-                    )
-                elif reason == REASON_MISSING_MODULES and details:
-                    click.echo(
-                        f"  {marker} {r['ref_id']}: {_pair_label(r)} (missing modules: {details})"
-                    )
-                elif reason == REASON_SECTION_NOT_IN_USE:
-                    click.echo(
-                        f"  {marker} required section(s) {details} — not carried "
-                        f"by a majority of {r['ref_id']}, so no document is "
-                        f"reported for them"
-                    )
-                elif reason == REASON_MISSING_SECTIONS:
-                    click.echo(
-                        f"  {marker} {r['ref_id']}: {r['doc_path']} "
-                        f"(missing sections: {details})"
-                    )
-                elif r["status"] == STATUS_STALE and reason == REASON_SYMBOLS_CHANGED:
-                    click.echo(f"  {marker} {r['ref_id']}: {_symbols_changed_line(r)}")
-                elif r["status"] == "stale" and reason not in (
-                    "ok",
-                    REASON_UNTRACKED_FILES,
-                    REASON_MISSING_MODULES,
-                ):
-                    click.echo(
-                        f"  {marker} {r['ref_id']}: {r['doc_path']} "
-                        f"<-> {r['code_path']} ({reason})"
-                    )
-                else:
-                    click.echo(f"  {marker} {r['ref_id']}: {r['doc_path']} <-> {r['code_path']}")
-                if index in read_lines:
-                    click.echo(read_lines[index])
+            for line in _row_lines(results, run):
+                click.echo(line)
 
             for r in references:
                 marker = "[warn]" if r["status"] == "surface_drift" else "[ok]"
@@ -423,6 +367,72 @@ _POPULATION_STATUSES = (
 )
 
 
+#: The reasons a stale row whose own branch did not print it carries no label for: ``ok``,
+#: and the two content reasons when they hold no details to print.
+_REASONS_WITHOUT_A_LABEL = ("ok", REASON_UNTRACKED_FILES, REASON_MISSING_MODULES)
+
+
+def _row_lines(results: list[dict[str, Any]], run: SyncRun | None) -> list[str]:
+    """The human lines of *results*: one per row, and what the untracked check read.
+
+    The one formatter of a row's line. ``sync-check`` and ``sync-update --check`` both print
+    through it, so a row of one is the row of the other and the two cannot name one pair with
+    two verdicts: ``--check`` chose its marker from two words and printed ``[ok]`` for a pair
+    the check read ``missing`` or ``unverified`` (BDL-UX #394).
+    """
+    read_lines = _read_lines(results, run)
+    lines: list[str] = []
+    for index, row in enumerate(results):
+        lines.append(_row_line(row))
+        if index in read_lines:
+            lines.append(read_lines[index])
+    return lines
+
+
+def _row_line(row: dict[str, Any]) -> str:
+    """One row: the marker of its own verdict, then what it is about and why.
+
+    A status no marker is written for prints its own token rather than a neighbour's word:
+    falling back to ``[ok]`` is how an exempt row read ``[ok]`` (``beadloom-mr2l.76``).
+    """
+    status = str(row["status"])
+    return f"  {_STATUS_MARKER.get(status, f'[{status}]')} {_row_text(row)}"
+
+
+def _row_text(row: dict[str, Any]) -> str:
+    """What follows a row's marker, chosen by its verdict and then by its reason."""
+    status = row["status"]
+    reason = row.get("reason", "ok")
+    details = row.get("details", "")
+    ref_id = row["ref_id"]
+    arrow = f"{row['doc_path']} <-> {row['code_path']}"
+    if status == STATUS_MISSING:
+        return f"{ref_id}: {_pair_label(row)} ({_MISSING_WHY[str(reason)]})"
+    if status == STATUS_EXEMPT:
+        return f"{ref_id}: {arrow} (not checked: {details or 'declared exempt from freshness'})"
+    if status == STATUS_UNVERIFIED:
+        return f"{ref_id}: {arrow} (not checked: {_unverified_why(str(reason), str(details))})"
+    if status == STATUS_DOC_CHANGED:
+        return f"{ref_id}: {_pair_label(row)} ({details})"
+    if reason == REASON_UNTRACKED_FILES and details:
+        # The files alone: what the check read is stated once per node, by `_read_lines`.
+        return f"{ref_id}: {_pair_label(row)} (untracked: {row.get('untracked', details)})"
+    if reason == REASON_MISSING_MODULES and details:
+        return f"{ref_id}: {_pair_label(row)} (missing modules: {details})"
+    if reason == REASON_SECTION_NOT_IN_USE:
+        return (
+            f"required section(s) {details} — not carried by a majority of {ref_id}, "
+            f"so no document is reported for them"
+        )
+    if reason == REASON_MISSING_SECTIONS:
+        return f"{ref_id}: {row['doc_path']} (missing sections: {details})"
+    if status == STATUS_STALE and reason == REASON_SYMBOLS_CHANGED:
+        return f"{ref_id}: {_symbols_changed_line(row)}"
+    if status == STATUS_STALE and reason not in _REASONS_WITHOUT_A_LABEL:
+        return f"{ref_id}: {arrow} ({reason})"
+    return f"{ref_id}: {arrow}"
+
+
 def _read_lines(results: list[dict[str, Any]], run: SyncRun | None) -> dict[int, str]:
     """What the untracked-file check read for each node with an ``untracked_files`` row.
 
@@ -445,16 +455,19 @@ def _read_lines(results: list[dict[str, Any]], run: SyncRun | None) -> dict[int,
     return lines
 
 
-def _population_line(results: list[dict[str, Any]], reach: UntrackedReach | None) -> str:
+def _population_line(
+    results: list[dict[str, Any]], reach: UntrackedReach | None, *, lead: str = "Sync check"
+) -> str:
     """The closing line: every row the check judged, by verdict, zero included.
 
     BDL-UX #374. The human output listed rows and stated no verdict of its own, so it had
     no line to name its instrument in; this is the ``--json`` summary in words. *reach* is
-    what the untracked-file check read (BDL-UX #375), ``None`` where it did not run.
+    what the untracked-file check read (BDL-UX #375), ``None`` where it did not run. *lead*
+    names the population: ``sync-update <ref> --check`` counts one ref's rows (BDL-UX #394).
     """
     counts = Counter(str(r["status"]) for r in results)
     by_status = ", ".join(f"{counts[status]} {status}" for status in _POPULATION_STATUSES)
-    line = f"Sync check: {len(results)} row(s): {by_status}"
+    line = f"{lead}: {len(results)} row(s): {by_status}"
     if reach is None:
         return line
     return f"{line}; untracked check read: {reach.sentence()}"
@@ -1653,6 +1666,43 @@ def _reject_unknown(
     )
 
 
+def _check_only(conn: sqlite3.Connection, project_root: Path, ref_id: str | None) -> None:
+    """``sync-update <ref> --check``: the ref's rows as ``sync-check`` prints them; no write.
+
+    The rows come from the run ``sync-check`` takes, section requirements included, and are
+    printed through its formatter, so ``--check`` names each pair's own verdict and the ref's
+    ``incomplete`` document has its row (BDL-UX #394). The closing line counts them by verdict
+    and names the instrument, as ``sync-check``'s does.
+
+    Answered before anything that re-baselines: the reference-doc branch used to be reached
+    first, so the flag whose whole contract is "tell me, do not change anything" cleared the
+    very drift it was asked to describe (BDL-UX #189).
+    """
+    from beadloom.application.doc_shape import section_requirements
+    from beadloom.doc_sync.engine import describe_reference_doc, run_sync_check
+
+    instrument = announce_instrument(project_root)
+    run = run_sync_check(
+        conn, project_root=project_root, section_requirements=section_requirements(project_root)
+    )
+    rows = [r for r in run.rows if r["ref_id"] == ref_id]
+    if rows:
+        for line in _row_lines(rows, run):
+            click.echo(line)
+        click.echo(
+            instrument.measured(_population_line(rows, run.reach, lead=f"Sync check of {ref_id}"))
+        )
+        return
+    # No row named the ref. The id may instead be a reference doc (BDL-057 Layer 2),
+    # addressed by its doc_path, which is described without being re-baselined.
+    report = describe_reference_doc(conn, ref_id, project_root)
+    if report is None:
+        click.echo(f"No sync pairs found for {ref_id}.")
+        return
+    marker = "[surface drift]" if report["status"] != "ok" else "[ok]"
+    click.echo(f"  {marker} {report['doc_path']} watches {', '.join(report['watches'])}")
+
+
 @main.command("sync-update")
 @click.argument("ref_id", required=False)
 @click.option("--check", "check_only", is_flag=True, help="Only show status, don't open editor.")
@@ -1770,36 +1820,18 @@ def sync_update(
         conn.close()
         return
 
+    if check_only:
+        _check_only(conn, project_root, ref_id)
+        conn.close()
+        return
+
     results = check_sync(conn, project_root=project_root)
     filtered = [r for r in results if r["ref_id"] == ref_id]
 
     if not filtered:
         # No symbol pair matched. The id may instead be a reference doc
         # (BDL-057 Layer 2) addressed by its doc_path.
-        #
-        # `--check` is answered FIRST. This branch used to re-baseline before
-        # the `check_only` guard below could be reached, so the flag whose whole
-        # contract is "tell me, do not change anything" cleared the very drift it
-        # was asked to describe, and the next `sync-check` read clean for a
-        # reason nobody recorded (BDL-UX #189 — #147's defect in another
-        # command, and #163 reached by accident rather than by choice).
-        from beadloom.doc_sync.engine import (
-            describe_reference_doc,
-            mark_reference_synced,
-        )
-
-        if check_only:
-            report = describe_reference_doc(conn, ref_id, project_root)
-            conn.close()
-            if report is None:
-                click.echo(f"No sync pairs found for {ref_id}.")
-                return
-            marker = "[surface drift]" if report["status"] != "ok" else "[ok]"
-            click.echo(
-                f"  {marker} {report['doc_path']} watches "
-                f"{', '.join(report['watches'])}"
-            )
-            return
+        from beadloom.doc_sync.engine import mark_reference_synced
 
         ref_docs = mark_reference_synced(conn, ref_id, project_root)
         if ref_docs:
@@ -1810,16 +1842,6 @@ def sync_update(
         return
 
     stale = [r for r in filtered if r["status"] == "stale"]
-
-    if check_only:
-        for r in filtered:
-            marker = "[stale]" if r["status"] == "stale" else "[ok]"
-            if r["status"] == STATUS_DOC_CHANGED:
-                # Neither word: the document moved after the code (BDL-UX #392).
-                marker = _STATUS_MARKER[STATUS_DOC_CHANGED]
-            click.echo(f"  {marker} {r['doc_path']} <-> {r['code_path']}")
-        conn.close()
-        return
 
     if not stale:
         click.echo(f"All docs for {ref_id} are up to date.")

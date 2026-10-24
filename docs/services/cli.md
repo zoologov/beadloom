@@ -614,6 +614,21 @@ beadloom sync-update REF_ID --yes [--project DIR]
 beadloom sync-update --all --yes [--project DIR]
 ```
 
+**`--check` prints the ref's rows as `sync-check` prints them.** The rows come from the run
+`sync-check` takes, section requirements included, through the same row formatter, so each
+pair is marked with its own verdict: `[ok]`, `[stale]`, `[missing]`, `[not verified]`,
+`[exempt]`, `[doc changed]`, and `[warn]` for a document missing a section its peers carry.
+The closing line counts the ref's rows by verdict, zero included, and names the beadloom that
+measured it. Before BDL-UX #394 a `missing`, `unverified` or `exempt` pair printed `[ok]`, and
+an `incomplete` document printed no row. `--check` exits 0 whatever the verdicts.
+
+```
+$ beadloom sync-update thin --check
+  [ok] thin: thin.md <-> src/thin/thin.py
+  [warn] thin: thin.md (missing sections: Features)
+Sync check of thin: 2 row(s): 1 ok, 0 stale, 0 missing, 0 unverified, 0 exempt, 1 incomplete, 0 doc_changed; untracked check read: …; measured by beadloom …
+```
+
 `--yes` (`-y`) records that the doc(s) for the ref match the code now (recomputes
 file hashes + symbols hash, sets `status='ok'`), prints a concise summary, and
 exits 0 — no editor, no prompt. This is the primitive a CI/script fixpoint loop
