@@ -83,6 +83,7 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 412 | 2026-10-24 | low | `sync-check --ref <ref>` and `--staged` narrow the rows their line counts but keep the lead `Sync check:` that names no ref and report the project's untracked-check reach unlabelled — the #410 sentence on another command; the narrowed line names what it counted and labels the reach as the project's through #410's function; S4 | `beadloom-vb4b` |
 | 411 | 2026-10-24 | low | one site build builds the published docs twice (`_published_doc_slugs` and the page build), each run writing the observed hashes to the index and reading the section requirements; built once and handed to both readers; predates #390; S5 | `beadloom-5odo` |
 | 410 | 2026-10-24 | low | a per-ref closing line of `sync-update` counts one ref's rows and then reports the project's untracked-check reach in the same sentence unlabelled (`Sync check of gone: 1 row(s) …; untracked check read: 6 file(s) under 7 source(s)`); the reach clause names its population; S4 (d5i5 Minor 2) | `beadloom-3z7d` |
 | 409 | 2026-10-24 | medium | the portal's published-docs badge calls a document whose node declares a source with no indexed code under it 'reference — not tied to a code symbol' while `sync-check` prints `[warn] … (not checked: …)` for it — the badge never reads `find_unchecked_doc_nodes`; the badge names it in sync-check's words under the #390 ruling; S4 (d5i5 Major 1) | `beadloom-ndzb` |
@@ -208,6 +209,17 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+412. [2026-10-24] [LOW] `sync-check --ref` and `--staged` count narrowed rows under a lead that names no ref and report the project's reach unlabelled
+
+    **Severity:** low (the #410 sentence on another command: two populations in one line, the second unlabelled, and a lead that does not say the rows were narrowed; the numbers are true)
+    **Command:** `beadloom sync-check --ref gone` over `tests/support/every_verdict_project.py`; the same with `--staged`
+    **Context:** reported 2026-10-24 by `beadloom-3z7d` (S4) after giving `sync-update`'s per-ref lines and the MCP `summary` the labelled clause (`95552230`); `sync-check`'s own line was outside that bead.
+    **Issue:** measured at `95552230`: `Sync check: 1 row(s): 0 ok, 0 stale, 1 missing, 0 unverified, 0 exempt, 0 incomplete, 0 doc_changed; untracked check read: 6 file(s) under 7 source(s), 20 extension(s), depth unlimited`; the `--json` summary has `total` 1 beside `untracked_check.files` 6 and `declared_docs` 7, with no field that says the rows were narrowed.
+    **Expected:** a narrowed line names its population in its lead (`Sync check of <ref>:`, the lead `sync-update` already uses, and an equivalent for `--staged`) and labels the reach clause as the project's through the same function #410 introduced (`population_line`, `PROJECT_REACH_CLAUSE`) — one copy of the words; the whole-project line is byte-identical before and after; `--json` carries a field that names the population so the numbers read beside each other (the coordinator proposes `scope`; the owner may rename); scenarios over the every-verdict fixture for `--ref` and `--staged`, human and JSON, red first; sync-check SPEC, `cli.md`, the cli-commands DOC and CHANGELOG follow.
+    **Workaround:** run `beadloom sync-check` without `--ref` for the project's line.
+    **Bead:** `beadloom-vb4b` (filed by the coordinator on 2026-10-24 from the `3z7d` hand-back; S4, the #410 class; the JSON field flagged to the owner)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `95552230`)
 
 411. [2026-10-24] [LOW] one site build builds the published docs twice, and each build writes to the index
 
