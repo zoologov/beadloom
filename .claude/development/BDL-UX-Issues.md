@@ -83,6 +83,9 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 402 | 2026-10-24 | low | `build_published_docs` reads the hardcoded `project_root / 'docs'` while the engine resolves the documentation folder through `resolve_docs_dir`, so a project whose documents live elsewhere gets a portal with no published pages and is still checked; S5 | `beadloom-nlop` |
+| 401 | 2026-10-24 | medium | surface drift is invisible to a fresh index: a worktree or CI run that reindexes from nothing records the current surface as the baseline, so the Gate on the PR can never fail on a document whose watched surface moved — seven drift rows on the shared tree after `ky4s`, none in its Gate worktree; the rule awaits the owner; S5 | `beadloom-0qkv` |
+| 400 | 2026-10-24 | low | the Gate's ownership report attributes a lint warning that existed before the commit (`features-have-bound-tests` on `doc-shape`) to the bead that edited the node's SPEC — a finding's owner is the commit that introduced it, or the report says it predates the bead; the rule awaits the owner; S5 | `beadloom-5hp4` |
 | 399 | 2026-10-24 | medium | `sync-update <ref> --yes`, and its `--pair`/`--code` forms, over a pair whose code file is gone crash with `sqlite3.IntegrityError` (NOT NULL `sync_state.code_hash_at_sync`), rc 1, empty stdout — the same on 9.0.0; `beadloom-y1ew` (BDL-076) held the `--pair` form; the fix is #395's rule (a `missing` pair is named, not attested) | `beadloom-y1ew` |
 | 398 | 2026-10-24 | low | `services/commands/docsync.py` is about 1870 lines holding four commands, the row formatter and the attesting logic — a cohesion smell beside `oew7`; S5 | `beadloom-s5kx` |
 | 397 | 2026-10-24 | low | the docs say `sync-update --check` 'never writes' while its pair path records the check's result in `sync_state` and commits, as `sync-check` does; the owner chooses which side moves; S5 | `beadloom-nuoc` |
@@ -196,6 +199,39 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+402. [2026-10-24] [LOW] `build_published_docs` reads the hardcoded `project_root / 'docs'` while the engine resolves the documentation folder through `resolve_docs_dir`
+
+    **Severity:** low (a silent omission, not a false word: a project whose documents are declared elsewhere gets a portal with no published-docs pages while `sync-check` judges those documents, so the portal and the check disagree on what the project's documents are)
+    **Command:** `beadloom site` over a project whose config declares a documentation folder other than `docs/`
+    **Context:** found 2026-10-24 by `beadloom-ky4s` (S4) over `7bc257fa` while making the badge call `check_sync` the way the CLI does.
+    **Issue:** `application/site/published_docs.py` `build_published_docs` walks `project_root / "docs"`; the doc-sync engine finds the folder through `resolve_docs_dir`. Two resolvers for one question.
+    **Expected:** the badge builder uses the engine's resolver; a test over a project with a declared non-default folder publishes its pages; the site-generation SPEC names the resolver.
+    **Workaround:** keep the documents under `docs/`.
+    **Bead:** `beadloom-nlop` (filed by the coordinator on 2026-10-24 from the `ky4s` hand-back; S5)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `4d6797b6`)
+
+401. [2026-10-24] [MEDIUM] surface drift is invisible to a fresh index, so the Gate on the PR can never fail on a document whose watched surface moved
+
+    **Severity:** medium (a gate that cannot see a class of fact: the sync-check leg's green on CI is silent about surface drift, and the leg does not say so; the one place drift is ever caught is a developer's local database)
+    **Command:** `beadloom sync-check` on the shared tree after a graph change, against the same command in a fresh worktree of the same commit
+    **Context:** found 2026-10-24 by `beadloom-ky4s` (S4): its import gave the graph two `depends_on` edges (site-generation → doc-shape, → doc-shape-requirements); the shared tree prints seven `[warn] … (surface drift: watches=…graph…)` rows (README.md, README.ru.md, docs/architecture.md, docs/services/cli.md, the bdd-scenarios, parallel-waves and testing guides); the Gate worktree of the same commit prints none and reads 807 fresh.
+    **Issue:** the watched surfaces' baseline lives only in the git-ignored index. A run that builds the index from nothing records the current surface as the baseline and has nothing to compare, and the leg's summary does not say that it had no baseline.
+    **Expected:** a rule the owner gives before code — two shapes: the recorded surface (the watched surfaces' hashes per document) is written to a tracked file beside the graph so a fresh index inherits the baseline and CI compares against it; or the leg's summary states 'surface drift: no baseline in this index, not judged' whenever the index was built in the run, so the green is readable as a measurement of what it read. The present seven rows are cleared by hand in `beadloom-0abo` (S4W2).
+    **Workaround:** read the shared tree's `sync-check` before the PR; it is the only surface that holds the fact.
+    **Bead:** `beadloom-0qkv` (filed by the coordinator on 2026-10-24 from the `ky4s` hand-back; S5, rule-first; placement flagged to the owner)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `4d6797b6`; the shared tree against a fresh worktree)
+
+400. [2026-10-24] [LOW] the Gate's ownership report attributes a lint warning that existed before the commit to the bead that edited the node's SPEC
+
+    **Severity:** low (an attribution that reads as cause: `features-have-bound-tests` on `doc-shape` was there before `ky4s` — the warning count is 62 before and after — and the report names `ky4s` its owner because the commit edited the node's SPEC)
+    **Command:** `beadloom ci` over a commit that edits a file of a node carrying a pre-existing lint warning
+    **Context:** found 2026-10-24 by `beadloom-ky4s` (S4) in its Gate run over `29c19f79`.
+    **Issue:** the ownership report attributes a finding to the bead whose commit touched the node's files, without asking whether the same finding stood on the node before the commit. A bead that edits one caller list in a SPEC is named the owner of the node's missing scenario binding.
+    **Expected:** a rule the owner gives before code — either the report compares each finding against the base (the same finding on the same node before the commit is 'present before', not owned), or its words state proximity, not cause ('on a node this bead touched; present before this commit'). The Gate SPEC's ownership rule follows.
+    **Workaround:** read the lint warning count before and after.
+    **Bead:** `beadloom-5hp4` (filed by the coordinator on 2026-10-24 from the `ky4s` hand-back; S5, rule-first; the report's exact words are read before the fix)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `29c19f79`)
 
 399. [2026-10-24] [MEDIUM] `sync-update <ref> --yes` over a pair whose code file is gone crashes with IntegrityError, rc 1, empty stdout
 
