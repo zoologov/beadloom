@@ -931,7 +931,7 @@ probes measured below (the owner's ruling of 2026-10-11).
   (database is locked)` instead of asking for a reindex; the TUI's status bar reads `stale
   pairs not read: database is locked` where it read `0 stale pair(s)`.
 - **`doctor` names a check it could not run (`beadloom-mgux`, `beadloom-vvxy`, `beadloom-zw6d`,
-  BDL-UX #380, #384).** A check that could not read the index reads `[not run]`, with the
+  `beadloom-2hd2`, BDL-UX #380, #384, #387).** A check that could not read the index reads `[not run]`, with the
   database error, and `doctor`'s closing line and the Gate's doctor summary name it after the
   counts, `; K check(s) not run (<names>)`, leaving it out of the clean count. `[not run]`
   fails neither `doctor` nor the Gate. Over a locked index the sync-state checks read `[not
@@ -942,13 +942,19 @@ probes measured below (the owner's ruling of 2026-10-11).
   `[not run] Index separator check of table 'code_imports' not run: the index could not be read
   (<error>).` It read `[ok] Every indexed path is POSIX.` over the same index in 9.0.0, so the
   exit code does not move against the release. On this branch, between `beadloom-vc0c` and
-  `beadloom-vvxy`, that error raised and `doctor` exited 1. A check named not run still has the
-  warnings of the tables it read counted: over a backslash path in `file_index` and a
-  `code_imports` table without its path column the closing line reads `9 check(s): 0 error(s),
-  1 warning(s), 0 info; 1 check(s) not run (index_separator)`. The portal's Doctor card reads
-  `warn`, `PASS, 1 not run` and `0 errors, 0 warnings; 1 check(s) not run (index_separator)`
-  where it read `ok`, `PASS` and `0 errors, 0 warnings`, and `dashboard.data.json` gains
-  `doctor.not_run` and `doctor.not_run_checks`. Held by
+  `beadloom-vvxy`, that error raised and `doctor` exited 1. A check whose every row is `[not
+  run]` is not run; a check with a finding beside such a row ran in part, is counted among the
+  checks that ran and is named in a second clause, `; J check(s) partly run (<names>)`, so a
+  warning always belongs to a check that ran: over a backslash path in `file_index` and a
+  `code_imports` table without its path column the closing line reads `10 check(s): 0
+  error(s), 1 warning(s), 0 info; 1 check(s) partly run (index_separator)`, where the branch
+  read `9 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) not run (index_separator)`
+  before `beadloom-2hd2`. The portal's Doctor card reads `warn`, `PASS, 1 not run` and `0
+  errors, 0 warnings; 1 check(s) not run (index_separator)` where it read `ok`, `PASS` and `0
+  errors, 0 warnings`, and `PASS, 1 partly run` and `0 errors, 1 warnings; 1 check(s) partly
+  run (index_separator)` for a check partly run; with both it reads `PASS, K not run, J partly
+  run`. `dashboard.data.json` gains `doctor.not_run`, `doctor.not_run_checks`,
+  `doctor.partly_run` and `doctor.partly_run_checks`. Held by
   `tests/acceptance/application/doctor/a_check_doctor_could_not_run_is_named.feature` and
   `tests/acceptance/application/site-generation/the_doctor_card_names_a_check_not_run.feature`.
 - **The MCP `sync_check` tool returns the keys its reference names (`beadloom-j93v`).** A row

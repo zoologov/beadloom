@@ -190,7 +190,8 @@ makes it.
    in [`landscape-data.md`](../services/vitepress-site/landscape-data.md), and neither carries a
    promise.
    The doctor figures BDL-083 S4 added to `dashboard.data.json`, `doctor.not_run` and
-   `doctor.not_run_checks` (BDL-UX #384), are described there on the same terms.
+   `doctor.not_run_checks` (BDL-UX #384), and `doctor.partly_run` and
+   `doctor.partly_run_checks` (BDL-UX #387), are described there on the same terms.
    Key added after 9.0.0, in the next minor release (BDL-082 S1a, unreleased): a `depends_on`
    edge carries `via` with the
    vocabulary `@x`, on the same edges and with the same meaning as in `export` (item 3), beside

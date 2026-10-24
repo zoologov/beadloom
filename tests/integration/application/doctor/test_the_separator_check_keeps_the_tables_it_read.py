@@ -11,6 +11,10 @@ backslash it had counted.
 The check now reads every table. A backslash finding stays a ``WARNING`` row of its table, and
 each table it could not read is named in a ``NOT_RUN`` row, one row per database error, so a
 locked index still answers with one row (``test_a_locked_index_is_no_posix_index.py``).
+
+BDL-UX #387, ``beadloom-2hd2``: such a check has rows of both kinds, so it ran in part. The
+closing line counts it among the checks that ran and names it ``partly run``; until then it
+named it ``not run`` and still counted its warnings, so they belonged to zero checks.
 """
 
 from __future__ import annotations
@@ -75,7 +79,7 @@ def test_the_findings_of_the_tables_read_stay_beside_the_table_not_read(tmp_path
     ]
 
 
-def test_the_closing_line_names_the_findings_and_the_check_not_run(tmp_path: Path) -> None:
+def test_the_closing_line_counts_the_check_that_ran_in_part(tmp_path: Path) -> None:
     conn = _index_with_backslashes_and_an_older_import_table(tmp_path / "older.db")
     try:
         checks = doctor._check_index_separator(conn)
@@ -83,5 +87,5 @@ def test_the_closing_line_names_the_findings_and_the_check_not_run(tmp_path: Pat
         conn.close()
 
     assert doctor.doctor_summary(checks) == (
-        "0 check(s): 0 error(s), 2 warning(s), 0 info; 1 check(s) not run (index_separator)"
+        "1 check(s): 0 error(s), 2 warning(s), 0 info; 1 check(s) partly run (index_separator)"
     )

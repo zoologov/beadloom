@@ -876,21 +876,62 @@ def doctor_summary(checks: list[Check]) -> str:
     Moved here from the gate in BDL-UX #374 (``beadloom-ub74``), because ``beadloom
     doctor`` now ends on the same line and one sentence about one run has one home.
 
-    A check that could not read the index (``Severity.NOT_RUN``) is counted apart and
-    named, so a run with one is never only "clean" (``beadloom-mgux``).
+    A check whose every row says it could not read the index (``Severity.NOT_RUN``) is
+    counted apart and named, so a run with one is never only "clean" (``beadloom-mgux``). A
+    check with both a ``NOT_RUN`` row and a finding ran in part: it is counted among the
+    checks that ran, whose findings it holds, and named in a ``partly run`` clause after the
+    checks not run, so a warning always belongs to a check that ran (BDL-UX #387,
+    ``beadloom-2hd2``; the owner's rule of 2026-10-24). Until then any ``NOT_RUN`` row named
+    its check not run and left it out of the count while its warnings stayed in it.
     """
     not_run = checks_not_run(checks)
     ran = len({c.name for c in checks} - set(not_run))
-    return _ran_clause(checks, ran) + _not_run_clause(not_run)
+    return _ran_clause(checks, ran) + not_run_clauses(not_run, checks_partly_run(checks))
 
 
 def checks_not_run(checks: Sequence[Check]) -> list[str]:
-    """The names of the checks with a ``NOT_RUN`` row, sorted, each named once.
+    """The names of the checks whose every row is ``NOT_RUN``, sorted, each named once.
 
     The one reading of "a check not run" for every surface of a run: the closing line above,
     and the portal's Doctor card (``beadloom-zw6d``), which must not count it differently.
+    A check with a finding beside its ``NOT_RUN`` row is :func:`checks_partly_run`'s.
     """
-    return sorted({c.name for c in checks if c.severity is Severity.NOT_RUN})
+    return sorted(_names_not_run(checks) - _names_with_a_finding(checks))
+
+
+def checks_partly_run(checks: Sequence[Check]) -> list[str]:
+    """The names of the checks with a ``NOT_RUN`` row and a finding row, sorted, each once.
+
+    Such a check read part of what it judges and found something there, so it is one of the
+    checks that ran and is named apart from them, on the closing line and on the portal's
+    Doctor card alike (BDL-UX #387, ``beadloom-2hd2``). A finding is any other row, ``OK``
+    among them.
+    """
+    return sorted(_names_not_run(checks) & _names_with_a_finding(checks))
+
+
+def _names_not_run(checks: Sequence[Check]) -> set[str]:
+    """The names of the checks with at least one ``NOT_RUN`` row."""
+    return {c.name for c in checks if c.severity is Severity.NOT_RUN}
+
+
+def _names_with_a_finding(checks: Sequence[Check]) -> set[str]:
+    """The names of the checks with at least one row that is not ``NOT_RUN``."""
+    return {c.name for c in checks if c.severity is not Severity.NOT_RUN}
+
+
+def not_run_clauses(not_run: Sequence[str], partly_run: Sequence[str]) -> str:
+    """The clauses naming the checks not run, then the checks partly run; nothing for neither.
+
+    One text for every reader: the closing line of ``beadloom doctor`` and the Gate, and the
+    portal's Doctor card, which writes it from the dashboard's figures (``beadloom-2hd2``).
+    """
+    clauses = [
+        f"; {len(names)} check(s) {words} ({', '.join(names)})"
+        for words, names in (("not run", not_run), ("partly run", partly_run))
+        if names
+    ]
+    return "".join(clauses)
 
 
 def _ran_clause(checks: list[Check], ran: int) -> str:
@@ -903,13 +944,6 @@ def _ran_clause(checks: list[Check], ran: int) -> str:
     if not warnings and not infos:
         return f"{ran} check(s) clean"
     return f"{ran} check(s): 0 error(s), {warnings} warning(s), {infos} info"
-
-
-def _not_run_clause(not_run: list[str]) -> str:
-    """The checks that did not run, by name; nothing when every check ran."""
-    if not not_run:
-        return ""
-    return f"; {len(not_run)} check(s) not run ({', '.join(not_run)})"
 
 
 def run_checks(

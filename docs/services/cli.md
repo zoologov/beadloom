@@ -403,7 +403,9 @@ Checks:
 Each row reads `[ok]`, `[info]`, `[warn]`, `[ERR]` or `[not run]`. A check that could not read
 the index, a locked one among them, reads `[not run]` with the database error, and the closing
 line names it after the counts, `; K check(s) not run (<names>)`; it does not change the exit
-code (`beadloom-mgux`). On this repository the Gate's doctor step
+code (`beadloom-mgux`). A check with a `[not run]` row and a finding row beside it ran in part:
+it is counted among the checks that ran and named in a second clause, `; J check(s) partly run
+(<names>)`, after the first when both appear (BDL-UX #387, `beadloom-2hd2`). On this repository the Gate's doctor step
 reads 16 checks, among them `Every indexed path is POSIX.` and `No git root above the project
 root.` The output closes on the line the Gate's doctor step prints, naming the beadloom that
 measured it (BDL-UX #374):
@@ -432,11 +434,19 @@ database error is one `[not run]` row naming the tables that met it, for example
 Over a locked index one row names all four tables. 9.0.0 read such a table as `[ok] Every
 indexed path is POSIX.`, and between `beadloom-vc0c` and `beadloom-vvxy` the error raised and
 `doctor` exited 1 with no row. The exit code is 0 in 9.0.0 and in this release. A check with
-such a row is named in the closing clause while the warnings of the tables it read are still
-counted. Measured by `beadloom-zw6d` over an index with a backslash path in `file_index` and a
-`code_imports` table without its path column, the closing line reads `9 check(s): 0 error(s), 1
-warning(s), 0 info; 1 check(s) not run (index_separator)`, where the commit before it read `9
-check(s) clean; 1 check(s) not run (index_separator)` with the warning dropped. The
+such a row and a warning beside it ran in part, so it is counted among the checks that ran and
+named partly run. Measured by `beadloom-2hd2` over an index with a backslash path in
+`file_index` and a `code_imports` table without its path column, the closing line reads:
+
+```
+Doctor: 10 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) partly run (index_separator); measured by beadloom <version> from <import path>
+```
+
+`beadloom-zw6d` read `9 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) not run
+(index_separator)` over that index, a warning counted for a check left out of the count, and
+the commit before it `9 check(s) clean; 1 check(s) not run (index_separator)` with the warning
+dropped. With the pair table also older than its `code_path` column the line ends `; 2 check(s)
+not run (source_coverage, stale_sync); 1 check(s) partly run (index_separator)`. The
 source-coverage check over a locked index
 reads the first line below, where it read `[ok] Source coverage check failed — skipping.`, and
 over an index held in no file the second:

@@ -649,8 +649,10 @@ One feature node covers the cooperating modules below (all annotated
   `graph/linter.lint`), `debt` (`debt_report.compute_debt_score` + `compute_debt_trend`,
   serialized via `format_debt_json`), `docs` (coverage % + `sync_state` freshness % + stale
   pair count, read-only), `doctor` (`doctor.run_checks` pass/fail summary, plus `not_run` and
-  `not_run_checks`, the count and the names of the checks that could not read the index, by
-  `doctor.checks_not_run`, BDL-UX #384), and an optional
+  `not_run_checks`, the count and the names of the checks whose every row could not read the
+  index, by `doctor.checks_not_run`, BDL-UX #384, and `partly_run` and `partly_run_checks`, the
+  count and the names of the checks with a finding beside such a row, by
+  `doctor.checks_partly_run`, BDL-UX #387), and an optional
   `federated` rollup (per-service edge-verdict health + contract-verdict counts) reusing the
   `federate` output verbatim. It also emits **`trends`** — the recorded time-series from
   `metrics_history.read_history` (sorted by `ts`; ONLY real recorded points — no interpolation,
@@ -684,7 +686,14 @@ One feature node covers the cooperating modules below (all annotated
   and puts the Gate's word beside it when a check was not run: status `warn` (an `ERROR` row
   still reads `error`), value `PASS, 1 not run`, detail `0 errors, 0 warnings; 1 check(s) not
   run (index_separator)`. Before BDL-UX #384 (`beadloom-zw6d`) the same index gave `ok`, `PASS`,
-  `0 errors, 0 warnings`. `render_dashboard_md` emits only the page
+  `0 errors, 0 warnings`. A check partly run is put beside it the same way, after the checks
+  not run: over one backslash path in the file index and a code-import table without its path
+  column the card reads `warn`, `PASS, 1 partly run` and `0 errors, 1 warnings; 1 check(s)
+  partly run (index_separator)`, where it read `PASS, 1 not run` and `0 errors, 1 warnings;
+  1 check(s) not run (index_separator)` before BDL-UX #387 (`beadloom-2hd2`). With both the
+  value reads `PASS, K not run, J partly run`. The detail's clauses are written by
+  `doctor.not_run_clauses`, the function `beadloom doctor`'s closing line ends on, so the card
+  and the line say one thing. `render_dashboard_md` emits only the page
   title + a short intro + the `<ClientOnly>` component mounts (no per-metric text dump, no
   `<noscript>` fallback) — the cards/widgets are the single presentation surface and read the
   honest figures from `dashboard.data.json` (`build_dashboard_data`, unchanged). Since BDL-080

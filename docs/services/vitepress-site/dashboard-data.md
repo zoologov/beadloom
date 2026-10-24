@@ -32,6 +32,12 @@ which stays the Gate's verdict. Its `by_severity` counts rows and carries a `not
 row is one. The Doctor card of `status_cards` reads these fields, so `StatusCards` renders the
 words the data file holds and needs no change of its own.
 
+Since BDL-UX #387 (`beadloom-2hd2`) a check whose every row is not run is the one `not_run`
+counts. A check with a finding beside a row not run, the separator check over a table it could
+not read, ran in part: `partly_run` and `partly_run_checks` count and name it, and it is in
+neither `not_run` figure. The card reads `PASS, 1 partly run` for one such check, and
+`PASS, K not run, J partly run` when both kinds are present.
+
 This repository's portal, measured on 2026-10-10 by S4T: 297 pages (about 2, dashboard 1,
 architecture 2, nodes 139, landscape 2, docs 151), en and ru. The file is not on the public API
 list ([public-api.md](../../guides/public-api.md)), so its keys carry no promise. The full

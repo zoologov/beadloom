@@ -58,11 +58,27 @@ Feature: doctor names a check it could not run
   # finding it had already counted for an earlier table, so the closing line called the run
   # clean but for the check not run.
 
-  @bead:beadloom-zw6d
+  @bead:beadloom-zw6d @bead:beadloom-2hd2
   Scenario: the separator check keeps the finding of a table it read beside the table it could not read
     Given its file index holding one path written with a backslash
     And its code-import table rewritten without the file_path column
     When doctor runs
     Then the separator rows are a warning for table "file_index" and a row not run for table "code_imports"
-    And the closing line reads "9 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) not run (index_separator)"
+    And the closing line reads "10 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) partly run (index_separator)"
+    And doctor exits 0
+
+  # BDL-UX #387, `beadloom-2hd2`. Measured on 2026-10-24 at 50de4970: the scenario above closed
+  # on "9 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) not run (index_separator)", a
+  # check with a finding left out of the count while its warning stayed in it. The owner's rule
+  # of 2026-10-24: a check whose rows are all not run is not run; a check with both kinds of
+  # row is counted among the checks that ran and named partly run, after the checks not run.
+
+  @bead:beadloom-2hd2
+  Scenario: a check not run and a check partly run are named in two clauses of one closing line
+    Given its file index holding one path written with a backslash
+    And its code-import table rewritten without the file_path column
+    And its pair table rewritten without the code_path column
+    When doctor runs
+    Then the separator rows are a warning for table "file_index" and a row not run for table "code_imports"
+    And the closing line reads "8 check(s): 0 error(s), 1 warning(s), 0 info; 2 check(s) not run (source_coverage, stale_sync); 1 check(s) partly run (index_separator)"
     And doctor exits 0

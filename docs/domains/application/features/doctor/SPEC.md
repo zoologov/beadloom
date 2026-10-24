@@ -20,7 +20,7 @@ Enumeration of check result severity levels.
 | `INFO` | `"info"` | Informational finding, no action required |
 | `WARNING` | `"warning"` | Potential data quality issue, should be addressed |
 | `ERROR` | `"error"` | Critical integrity violation |
-| `NOT_RUN` | `"not_run"` | The check could not read what it judges: a database error other than a table the index does not hold, or, for source coverage, an index held in no file. No finding, so it fails nothing; never a clean result, so `doctor_summary` names it (`beadloom-mgux`, `beadloom-vvxy`) |
+| `NOT_RUN` | `"not_run"` | The check could not read what it judges: a database error other than a table the index does not hold, or, for source coverage, an index held in no file. No finding, so it fails nothing; never a clean result, so `doctor_summary` names it (`beadloom-mgux`, `beadloom-vvxy`): a check whose every row is `NOT_RUN` as not run, a check with a finding row beside it as partly run (BDL-UX #387, `beadloom-2hd2`) |
 
 Backed by `enum.Enum` with string values.
 
@@ -107,7 +107,7 @@ node reads "no indexed code" and the declared surface shrinks with nothing that 
 - **Query**: `SELECT COUNT(*) FROM <table> WHERE instr(<column>, '\') > 0` over `file_index.path`, `code_symbols.file_path`, `code_imports.file_path` and `docs.path`; a table the schema does not hold is skipped
 - **On any other `sqlite3.OperationalError`** (a locked index, a table older than its path column): the table is not read, and the check goes on to the next one. Each distinct error is one `Check("index_separator", Severity.NOT_RUN, "Index separator check of table '<table>' not run: the index could not be read (<error>).")`, which names every table that met it (`tables 'file_index', 'code_symbols', 'code_imports', 'docs'` over a locked index). It is not an index whose paths are POSIX (S4R Minor 6, `beadloom-vc0c`). `vc0c` raised the error, and `beadloom doctor` then exited 1 with no row. BDL-UX #380 (`beadloom-vvxy`) gave the check the row the two sync-state checks answer the same error with, returned alone at the first table not read. Since BDL-UX #384 (`beadloom-zw6d`) the findings of the tables read stay beside it, because a table that cannot be read says nothing about the paths of the others
 - **On no backslash path and every table read**: Returns `[Check("index_separator", Severity.OK, "Every indexed path is POSIX.")]`
-- **On backslash paths**: Returns one `Check` per table with `Severity.WARNING`, the count, and the command that rebuilds the index: `beadloom reindex --full`. The `NOT_RUN` rows of the tables not read follow them. Over an index whose `file_index` holds a backslash path and whose `code_imports` is older than its path column, the monorepo fixture's closing line reads `9 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) not run (index_separator)`; before `beadloom-zw6d` it read `9 check(s) clean; 1 check(s) not run (index_separator)`
+- **On backslash paths**: Returns one `Check` per table with `Severity.WARNING`, the count, and the command that rebuilds the index: `beadloom reindex --full`. The `NOT_RUN` rows of the tables not read follow them. Over an index whose `file_index` holds a backslash path and whose `code_imports` is older than its path column, the monorepo fixture's closing line reads `10 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) partly run (index_separator)`: the check found something, so it is one of the checks that ran (BDL-UX #387, `beadloom-2hd2`). Before `beadloom-2hd2` it read `9 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) not run (index_separator)`, and before `beadloom-zw6d` `9 check(s) clean; 1 check(s) not run (index_separator)`. A run in which no table the check read held a backslash has `NOT_RUN` rows only, and the check is named not run
 
 #### 8. `_check_file_owner`
 
@@ -248,13 +248,25 @@ Run all validation checks against the database and return the combined list of `
 def doctor_summary(checks: list[Check]) -> str
 ```
 
-The one-line count over a `run_checks` result: `N check(s) clean`, `N check(s): 0 error(s), W warning(s), I info`, or `E integrity error(s) across N check(s)`. It counts distinct check names, never findings, and never calls a warning clean (BDL-UX #174). A check with a `NOT_RUN` row is not among the `N` that ran; it is named in a closing clause, `; K check(s) not run (<names in name order>)`, so a run with one never reads as only clean (`beadloom-mgux`). The names come from `checks_not_run(checks)`, which the portal's Doctor card reads too (`beadloom-zw6d`). A check with a `NOT_RUN` row and finding rows beside it, the separator check over a table it could not read, is named not run, and its findings are counted with the others. Over an index whose `sync_state` reads meet a lock, the line reads `6 check(s): 0 error(s), 1 warning(s), 1 info; 3 check(s) not run (source_coverage, stale_sync, symbol_drift)`. It read `9 check(s): 0 error(s), 1 warning(s), 1 info` before `beadloom-mgux`, and `7 check(s): …; 2 check(s) not run (stale_sync, symbol_drift)` before `beadloom-vvxy`, which brought the source-coverage check under the rule. Moved here from the Gate in BDL-UX #374, because `beadloom doctor` now ends on the same line and one sentence about one run has one home.
+The one-line count over a `run_checks` result: `N check(s) clean`, `N check(s): 0 error(s), W warning(s), I info`, or `E integrity error(s) across N check(s)`. It counts distinct check names, never findings, and never calls a warning clean (BDL-UX #174). A check whose every row is `NOT_RUN` is not among the `N` that ran; it is named in a closing clause, `; K check(s) not run (<names in name order>)`, so a run with one never reads as only clean (`beadloom-mgux`). A check with a `NOT_RUN` row and a finding row beside it, the separator check over a table it could not read, ran in part: it is among the `N`, its findings are counted with the others, and it is named in a second clause after the first, `; J check(s) partly run (<names in name order>)`, so a warning always belongs to a check that ran (BDL-UX #387, `beadloom-2hd2`, the owner's rule of 2026-10-24). With both, the line ends `; K check(s) not run (…); J check(s) partly run (…)`. The names come from `checks_not_run(checks)` and `checks_partly_run(checks)`, and the clauses from `not_run_clauses`, all three read by the portal's Doctor card too (`beadloom-zw6d`, `beadloom-2hd2`). Until `beadloom-2hd2` any `NOT_RUN` row named its check not run and left it out of `N` while its warnings stayed in the counts: the separator check alone over two backslash paths and one unreadable table read `0 check(s): 0 error(s), 2 warning(s), 0 info; 1 check(s) not run (index_separator)`, and reads `1 check(s): 0 error(s), 2 warning(s), 0 info; 1 check(s) partly run (index_separator)`. Over an index whose `sync_state` reads meet a lock, the line reads `6 check(s): 0 error(s), 1 warning(s), 1 info; 3 check(s) not run (source_coverage, stale_sync, symbol_drift)`. It read `9 check(s): 0 error(s), 1 warning(s), 1 info` before `beadloom-mgux`, and `7 check(s): …; 2 check(s) not run (stale_sync, symbol_drift)` before `beadloom-vvxy`, which brought the source-coverage check under the rule. Moved here from the Gate in BDL-UX #374, because `beadloom doctor` now ends on the same line and one sentence about one run has one home.
 
 ```python
 def checks_not_run(checks: Sequence[Check]) -> list[str]
 ```
 
-The names of the checks with a `NOT_RUN` row, sorted and each named once. It is the one reading of "a check not run" for every surface of a run: `doctor_summary`'s closing clause and the dashboard's `doctor.not_run_checks` (BDL-UX #384, `beadloom-zw6d`).
+The names of the checks whose every row is `NOT_RUN`, sorted and each named once. It is the one reading of "a check not run" for every surface of a run: `doctor_summary`'s closing clause and the dashboard's `doctor.not_run_checks` (BDL-UX #384, `beadloom-zw6d`). Until BDL-UX #387 (`beadloom-2hd2`) it named every check with a `NOT_RUN` row.
+
+```python
+def checks_partly_run(checks: Sequence[Check]) -> list[str]
+```
+
+The names of the checks with a `NOT_RUN` row and a row of any other severity, `OK` among them, sorted and each named once: the one reading of "a check partly run", for `doctor_summary`'s second clause and the dashboard's `doctor.partly_run_checks` (BDL-UX #387, `beadloom-2hd2`). No name is in both lists.
+
+```python
+def not_run_clauses(not_run: Sequence[str], partly_run: Sequence[str]) -> str
+```
+
+The clauses that follow the counts, `; K check(s) not run (<names>)` and then `; J check(s) partly run (<names>)`, each only when it names a check, and the empty string when neither does. `doctor_summary` ends on it, and the portal's Doctor card writes its detail with it from the dashboard's figures, so the two texts cannot drift apart (`beadloom-2hd2`).
 
 ```python
 def get_actual_version() -> str
@@ -329,4 +341,5 @@ Tests should cover the following scenarios:
 - **Agent instructions MCP tool drift**: Create an AGENTS.md with a tool table row count that does not match `_TOOLS`; verify `WARNING` for `agent_instructions_mcp_tools`.
 - **Agent instructions missing files**: Verify that when neither CLAUDE.md nor AGENTS.md exists, `_check_agent_instructions` returns an empty list.
 - **Mixed results**: Combine multiple issues and verify the full result list contains the expected number and types of checks.
+- **Not run and partly run**: A check whose every row is `NOT_RUN` is named by `checks_not_run` and left out of the count; a check with a finding beside a `NOT_RUN` row is named by `checks_partly_run`, counted among the checks that ran, and the closing line ends `; K check(s) not run (…); J check(s) partly run (…)` (`tests/integration/application/doctor/test_a_check_partly_run_is_counted_among_the_checks_that_ran.py`, BDL-UX #387).
 - **Empty database**: Verify behavior on a schema with no rows (all checks should return OK since there are no entities to flag).
