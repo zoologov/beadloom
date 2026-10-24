@@ -83,6 +83,10 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 416 | 2026-10-24 | low | the CHANGELOG's #390 entry states the badge order without `unchecked` after #409 placed it, under the same unreleased version; the entry states the order as shipped and names the #409 entry; S4W3 tech-writer, CHANGELOG.md only | `beadloom-mtmh` |
+| 415 | 2026-10-24 | low | the scenario 'a leg installing different extras is not entered and says which' fails in any environment that installs the `search` extra (`uv sync --all-extras`) and reddens five simulated rooms; the scenario builds the extras it compares or skips by name; S5 | `beadloom-s39m` |
+| 414 | 2026-10-24 | low | `doc_sync/engine.py` is about 1924 lines after #409 moved the not-checked sentence table beside `find_unchecked_doc_nodes`; the not-checked family becomes a module of its own, no output change; S5, after `ze7s` | `beadloom-03ba` |
+| 413 | 2026-10-24 | medium | the portal badge's coverage figure counts only `*.py` files directly in the node's source directory and reads 100% when it finds none, so a non-Python, nested or empty node reads 'coverage 100%'; the figure counts the files the index holds, names its population, and is omitted with the reason when none; S4 | `beadloom-ect0` |
 | 412 | 2026-10-24 | low | `sync-check --ref <ref>` and `--staged` narrow the rows their line counts but keep the lead `Sync check:` that names no ref and report the project's untracked-check reach unlabelled — the #410 sentence on another command; the narrowed line names what it counted and labels the reach as the project's through #410's function; S4 | `beadloom-vb4b` |
 | 411 | 2026-10-24 | low | one site build builds the published docs twice (`_published_doc_slugs` and the page build), each run writing the observed hashes to the index and reading the section requirements; built once and handed to both readers; predates #390; S5 | `beadloom-5odo` |
 | 410 | 2026-10-24 | low | a per-ref closing line of `sync-update` counts one ref's rows and then reports the project's untracked-check reach in the same sentence unlabelled (`Sync check of gone: 1 row(s) …; untracked check read: 6 file(s) under 7 source(s)`); the reach clause names its population; S4 (d5i5 Minor 2) | `beadloom-3z7d` |
@@ -209,6 +213,50 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+416. [2026-10-24] [LOW] the CHANGELOG's #390 entry states the badge order without `unchecked` after #409 placed it
+
+    **Severity:** low (a sentence under the unreleased version that the shipped code will contradict: a reader of the release note meets two orders for one badge)
+    **Command:** read `CHANGELOG.md`'s #390 (ky4s) entry beside its #409 (ndzb) entry
+    **Context:** reported 2026-10-24 by `beadloom-ndzb` (S4), which added its own entry and left `ky4s`'s untouched (finding 4).
+    **Issue:** the #390 entry says the badge names the worst row 'in the order `missing` > `stale` > `incomplete` > `unverified` > `doc_changed` > `exempt` > `ok`'; since `5f0e9d65` the order places `unchecked` after `incomplete`; its sentence about the document whose code is gone predates the not-checked case.
+    **Expected:** the #390 entry states the order as it will ship and names the #409 entry for the addition; its gone-code sentence is re-read against #409 so the two entries do not describe one document differently; nothing else in the file moves. Tech-writer, CHANGELOG.md only.
+    **Workaround:** read the #409 entry.
+    **Bead:** `beadloom-mtmh` (filed by the coordinator on 2026-10-24 from the `ndzb` hand-back; S4W3)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `5f0e9d65`)
+
+415. [2026-10-24] [LOW] a scenario about installed extras fails in any environment that installs the `search` extra
+
+    **Severity:** low (a red the code did not cause, in a developer's environment synced with `--all-extras`; the CI legs' extras do not hit it)
+    **Command:** `uv sync --all-extras` then the Gate suite; `test_room_dependent_assertions.py`
+    **Context:** reported 2026-10-24 by `beadloom-ndzb` (S4), whose first Gate worktree was synced with `--all-extras` (finding 3 and its deviation); the second sync with the legs' extras was green.
+    **Issue:** `test_a_leg_installing_different_extras_is_not_entered_and_says_which` reads the host's installed extras and compares them with a CI leg's; with `search` installed it fails, and through `test_room_dependent_assertions.py` five simulated rooms (Darwin/3.12, Linux 3.10–3.13) go red.
+    **Expected:** the scenario constructs the installed-extras set it compares against, so it is independent of the host; or it skips by name with the reason when the host's extras differ from a leg's and the room-dependent assertion names the skip; the testing guide states which; a guard runs it under a simulated `--all-extras` host.
+    **Workaround:** sync with the legs' extras (dev, graphql, languages, mutation, tui, watch).
+    **Bead:** `beadloom-s39m` (filed by the coordinator on 2026-10-24 from the `ndzb` hand-back; S5)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `5f0e9d65`)
+
+414. [2026-10-24] [LOW] `doc_sync/engine.py` is about 1924 lines after the not-checked sentence table joined it
+
+    **Severity:** low (a cohesion smell of the kind BDL-083's PRD names, beside #398; no false output)
+    **Command:** —
+    **Context:** reported 2026-10-24 by `beadloom-ndzb` (S4), which moved the CLI's `_UNCHECKED_WHY` into the engine as `why_not_checked` beside `find_unchecked_doc_nodes` and `_unchecked_reason`, following the `DOC_CHANGED_DETAILS` precedent (finding 2).
+    **Issue:** one module holds the pair check, the attestation, the doc_changed details and the whole not-checked family.
+    **Expected:** the not-checked family becomes a module of its own in the doc-sync package (the lint boundaries decide the name); every caller imports from it; the suite's rows prove no output change; the formatting of moved code follows `ze7s`; the engine SPEC and doc-sync README name the module.
+    **Workaround:** none needed.
+    **Bead:** `beadloom-03ba` (filed by the coordinator on 2026-10-24 from the `ndzb` hand-back; S5, after `ze7s`)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `5f0e9d65`)
+
+413. [2026-10-24] [MEDIUM] the portal badge's coverage figure reads 100% for a node with no Python file at depth 0
+
+    **Severity:** medium (a false number on the portal: a node whose code is Vue, TypeScript, Go, nested one directory down or absent reads 'coverage 100%' on every badge that shows the figure; #409 hid it on the not-checked badge only)
+    **Command:** the portal badge over a node whose source directory holds no `*.py` file at depth 0
+    **Context:** reported 2026-10-24 by `beadloom-ndzb` (S4), which omitted the figure on a `not checked` badge because 100% contradicted 'no indexed code' (judgement call 4), and found the same figure on every other badge of such a node (finding 1).
+    **Issue:** `application/site/published_docs.py` `_node_coverage_pct` counts only `*.py` files directly in the source directory and returns 100.0 when it finds none.
+    **Expected:** the figure counts the files the index holds for the node (every language the index parses, at any depth), its label names the population (the test fixes the words — e.g. `coverage 72% — 13 of 18 indexed files documented`), and when the index holds no file for the node the figure is omitted and the badge says why, never 100%; integration tests over a nested-Python node, a Vue/TS node and an empty node, red first; a guard that an ordinary Python node's percentage is unchanged; if a portal data file carries the percentage, Breaking with an upgrade step, else Fixed; site-generation SPEC, vitepress-site guide, `cli.md`, CHANGELOG.
+    **Workaround:** none; read `beadloom status` for a node's coverage.
+    **Bead:** `beadloom-ect0` (filed by the coordinator on 2026-10-24 from the `ndzb` hand-back; S4 — a false number; placement flagged to the owner)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `5f0e9d65`)
 
 412. [2026-10-24] [LOW] `sync-check --ref` and `--staged` count narrowed rows under a lead that names no ref and report the project's reach unlabelled
 
