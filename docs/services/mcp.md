@@ -249,7 +249,9 @@ Returns `ref_id`, `pairs_synced`, `attested`, `named`, `unclaimed`, `counts` and
 - `counts` is the ref's rows after the call by verdict, zero included, in the order
   `ok`, `stale`, `missing`, `unverified`, `exempt`, `incomplete`, `doc_changed`.
 - `summary` is the closing line `sync-update <ref> --yes` prints, without its
-  `; measured by beadloom …` clause.
+  `; measured by beadloom …` clause. It counts the ref's rows and states the untracked check's
+  reach as the project's, `untracked check read across the project: …`, because the check
+  reads every source whichever ref the call names (BDL-UX #410).
 
 The tool reads the ref through the reader `sync-update` reads with and attests through the
 function `sync-update` attests through, both in `application/ref_attestation.py`. An `ok` pair

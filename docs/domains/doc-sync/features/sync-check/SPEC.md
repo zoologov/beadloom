@@ -295,6 +295,16 @@ check read, a clause the `--since` mode omits because it runs no such check:
 Sync check: N row(s): a ok, b stale, c missing, d unverified, e exempt, f incomplete, g doc_changed; untracked check read: F file(s) under S source(s), K extension(s), depth unlimited; measured by beadloom <version> from <import path>
 ```
 
+The untracked-file check reads every source of the project in one run, whichever rows a line
+counts. So a line that counts one ref's rows states the same reach as the project's,
+`untracked check read across the project: F file(s) under S source(s), …` (BDL-UX #410, the
+wording rule of #181 and #187). Those lines are `sync-update <ref> --check`'s, the closing line
+of every attesting mode of `sync-update <ref>`, and the MCP `mark_synced` tool's `summary`.
+Before, they read `untracked check read: …` beside one ref's count, and a reader took the
+project's reach as the ref's. `sync-update --all`'s closing line counts the project's rows and
+keeps `untracked check read: …`. `sync-check` keeps it in every mode, including `--ref` and
+`--staged`, which narrow the rows its line counts and not the reach the check read.
+
 It is the `--json` `summary` in words; until then
 the output listed rows and printed no verdict line of its own, so it had nowhere to name its
 instrument. `--json` carries the same instrument under `instrument`, `{version, path,
@@ -551,7 +561,7 @@ and names the beadloom that measured it:
 ```
 $ beadloom sync-update gone --check
   [missing] gone: gone.md <-> src/gone/gone.py (the paired code file is gone)
-Sync check of gone: 1 row(s): 0 ok, 0 stale, 1 missing, 0 unverified, 0 exempt, 0 incomplete, 0 doc_changed; untracked check read: …; measured by beadloom …
+Sync check of gone: 1 row(s): 0 ok, 0 stale, 1 missing, 0 unverified, 0 exempt, 0 incomplete, 0 doc_changed; untracked check read across the project: …; measured by beadloom …
 ```
 
 Before BDL-UX #394 `--check` chose its marker from two words, `[stale]` for a stale pair
@@ -591,7 +601,7 @@ $ beadloom sync-update gone --yes
 Nothing to attest for gone: no pair of its 1 pair(s) is stale or unverified.
 Named and left: 1 row(s) an attestation cannot bring current:
   gone: gone.md <-> src/gone/gone.py (missing) — src/gone/gone.py is gone, so there is no code to attest against: restore it, or run `beadloom reindex`, which retires the pair of a code file the tree no longer holds
-Sync update of gone: 0 pair(s) attested, 1 row(s) named and left, 0 attestable pair(s) left unclaimed; after the run: 1 row(s): 0 ok, 0 stale, 1 missing, 0 unverified, 0 exempt, 0 incomplete, 0 doc_changed; untracked check read: …; measured by beadloom …
+Sync update of gone: 0 pair(s) attested, 1 row(s) named and left, 0 attestable pair(s) left unclaimed; after the run: 1 row(s): 0 ok, 0 stale, 1 missing, 0 unverified, 0 exempt, 0 incomplete, 0 doc_changed; untracked check read across the project: …; measured by beadloom …
 ```
 
 The reindex is the remedy for a gone code file because a pair comes from the files the index

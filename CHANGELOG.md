@@ -1121,6 +1121,18 @@ probes measured below (the owner's ruling of 2026-10-11).
   `application/doc_shape.py` names the one call that passes none, `sync-check --since`, with
   its reason, and a self-check scans the package and fails on a call of `check_sync`,
   `run_sync_check`, `check_sync_since` or `read_pairs` that passes nothing and is named nowhere.
+- **A closing line that counts one ref's rows names the untracked check's reach as the
+  project's (`beadloom-3z7d`, BDL-UX #410).** The untracked-file check reads every source of the
+  project in one run, and `sync-update <ref> --check`, every attesting mode of
+  `sync-update <ref>` and the MCP `mark_synced` tool's `summary` stated that reach unlabelled
+  beside the ref's count. Measured on `3df2f610` over a project holding one node in each
+  verdict, `sync-update gone --check` closed with
+  `Sync check of gone: 1 row(s): …; untracked check read: 6 file(s) under 7 source(s), …`, so the
+  project's reach read as the ref's. The same line now reads
+  `Sync check of gone: 1 row(s): …; untracked check read across the project: 6 file(s) under 7 source(s), …`.
+  `sync-check`'s closing line and `sync-update --all --yes`'s keep `untracked check read: …`,
+  and no exit code moves. Held by
+  `tests/acceptance/doc-sync/sync-check/a_per_ref_closing_line_names_the_reach_as_the_projects.feature`.
 
 ### Known limitations
 

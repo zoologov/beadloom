@@ -306,6 +306,7 @@ def handle_mark_synced(
             unclaimed=len(claim.unclaimed),
             rows=rows,
             reach=after.reach,
+            of_one_ref=True,
         ),
     }
 

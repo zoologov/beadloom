@@ -218,8 +218,21 @@ def attest_ref_rows(
     )
 
 
+#: The words the closing line states the untracked check's reach under, over the project's rows.
+REACH_CLAUSE = "untracked check read"
+
+#: The same words on a line that counts one ref's rows. The check reads every source of the
+#: project in one run, whichever ref the line counts, so the clause names its population, or a
+#: reader takes the project's reach as the ref's (BDL-UX #410, the wording rule of #181/#187).
+PROJECT_REACH_CLAUSE = "untracked check read across the project"
+
+
 def population_line(
-    results: list[dict[str, Any]], reach: UntrackedReach | None, *, lead: str = "Sync check"
+    results: list[dict[str, Any]],
+    reach: UntrackedReach | None,
+    *,
+    lead: str = "Sync check",
+    of_one_ref: bool = False,
 ) -> str:
     """The closing line: every row the check judged, by verdict, zero included.
 
@@ -227,13 +240,16 @@ def population_line(
     no line to name its instrument in; this is the ``--json`` summary in words. *reach* is
     what the untracked-file check read (BDL-UX #375), ``None`` where it did not run. *lead*
     names the population: ``sync-update <ref> --check`` counts one ref's rows (BDL-UX #394).
+    *of_one_ref* says *results* are one ref's rows, so the reach, which is the project's, is
+    named as the project's (BDL-UX #410).
     """
     counts = count_by_verdict(results)
     by_status = ", ".join(f"{count} {status}" for status, count in counts.items())
     line = f"{lead}: {len(results)} row(s): {by_status}"
     if reach is None:
         return line
-    return f"{line}; untracked check read: {reach.sentence()}"
+    clause = PROJECT_REACH_CLAUSE if of_one_ref else REACH_CLAUSE
+    return f"{line}; {clause}: {reach.sentence()}"
 
 
 def count_by_verdict(results: Collection[dict[str, Any]]) -> dict[str, int]:
@@ -250,16 +266,19 @@ def closing_line(
     unclaimed: int,
     rows: list[dict[str, Any]],
     reach: UntrackedReach | None,
+    of_one_ref: bool,
 ) -> str:
     """The line an attesting run closes with: what it attested, named and left, then every row.
 
     *rows* are the ones the re-check read after the run, counted as ``sync-check``'s closing
     line counts them, so 'no pair is still stale' cannot stand beside a pair that blocks the
     Gate (BDL-UX #395). *population* names what the run covered: a ref, or ``N ref(s)``.
+    *of_one_ref* says *rows* are one ref's, not the project's, and is asked of every caller
+    because the reach clause names its population by it (BDL-UX #410).
     """
     lead = (
         f"Sync update of {population}: {attested} pair(s) attested, "
         f"{named} row(s) named and left, {unclaimed} attestable pair(s) "
         f"left unclaimed; after the run"
     )
-    return population_line(rows, reach, lead=lead)
+    return population_line(rows, reach, lead=lead, of_one_ref=of_one_ref)

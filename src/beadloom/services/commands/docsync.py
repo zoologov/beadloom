@@ -1613,14 +1613,20 @@ def _why_left(row: dict[str, Any], attested: Collection[tuple[str, str]]) -> str
 
 
 def _closing_line(
-    population: str, outcome: _Outcome, rows: list[dict[str, Any]], run: SyncRun
+    population: str,
+    outcome: _Outcome,
+    rows: list[dict[str, Any]],
+    run: SyncRun,
+    *,
+    of_one_ref: bool,
 ) -> str:
     """The closing line: what the run attested, named and left, then every row by verdict.
 
     The rows are the ones the re-check read after the run, counted as ``sync-check``'s
     closing line counts them, so 'no pair is still stale' cannot stand beside a pair that
     blocks the Gate (BDL-UX #395). The words are the MCP ``mark_synced`` tool's summary too
-    (BDL-UX #403).
+    (BDL-UX #403). *of_one_ref* says *rows* are one ref's, so the project's reach is named as
+    the project's (BDL-UX #410).
     """
     return closing_line(
         population,
@@ -1629,6 +1635,7 @@ def _closing_line(
         unclaimed=outcome.unclaimed,
         rows=rows,
         reach=run.reach,
+        of_one_ref=of_one_ref,
     )
 
 
@@ -1664,7 +1671,7 @@ def _update_ref(
     rows = [r for r in after.rows if r["ref_id"] == ref_id]
     if outcome.attested:
         _report_left(rows, outcome.attested, scope=f"of {ref_id} ")
-    click.echo(instrument.measured(_closing_line(ref_id, outcome, rows, after)))
+    click.echo(instrument.measured(_closing_line(ref_id, outcome, rows, after, of_one_ref=True)))
 
 
 def _update_all(conn: sqlite3.Connection, project_root: Path) -> None:
@@ -1705,9 +1712,10 @@ def _update_all(conn: sqlite3.Connection, project_root: Path) -> None:
     after = _read_pairs(conn, project_root) if outcome.wrote else run
     if outcome.attested:
         _report_left(after.rows, outcome.attested, scope="")
-    click.echo(
-        instrument.measured(_closing_line(f"{len(selected)} ref(s)", outcome, after.rows, after))
-    )
+    # The rows counted are the project's, so the reach states the same population unlabelled.
+    population = f"{len(selected)} ref(s)"
+    line = _closing_line(population, outcome, after.rows, after, of_one_ref=False)
+    click.echo(instrument.measured(line))
 
 
 def _update_reference_doc(
@@ -1828,9 +1836,8 @@ def _check_only(conn: sqlite3.Connection, project_root: Path, ref_id: str | None
     if rows:
         for line in _row_lines(rows, run):
             click.echo(line)
-        click.echo(
-            instrument.measured(_population_line(rows, run.reach, lead=f"Sync check of {ref_id}"))
-        )
+        line = _population_line(rows, run.reach, lead=f"Sync check of {ref_id}", of_one_ref=True)
+        click.echo(instrument.measured(line))
         return
     # No row named the ref. The id may instead be a reference doc (BDL-057 Layer 2),
     # addressed by its doc_path, which is described without being re-baselined.

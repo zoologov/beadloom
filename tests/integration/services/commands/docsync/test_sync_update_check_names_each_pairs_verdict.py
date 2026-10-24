@@ -37,6 +37,9 @@ MARKERS = {
     "incomplete": "[warn]",
 }
 
+#: The words a line of one ref's rows states the project's reach under (BDL-UX #410).
+PROJECT_REACH = "untracked check read across the project: "
+
 #: The verdicts the closing line counts, in its order.
 COUNTED = ("ok", "stale", "missing", "unverified", "exempt", "incomplete", "doc_changed")
 
@@ -64,6 +67,14 @@ def _closing_line(output: str, ref_id: str) -> str:
     lines = [line for line in output.splitlines() if line.startswith(f"Sync check of {ref_id}: ")]
     assert len(lines) == 1, output
     return lines[0]
+
+
+def _project_reach(root: Path) -> str:
+    """The reach ``sync-check``'s whole-project line states, without its clause's words."""
+    output = _cli(root, "sync-check").output
+    lines = [ln for ln in output.splitlines() if ln.startswith("Sync check: ")]
+    assert len(lines) == 1, output
+    return lines[0].split("; untracked check read: ", 1)[1].split("; ", 1)[0]
 
 
 def _counts(line: str) -> dict[str, int]:
@@ -98,6 +109,17 @@ class TestEachRowIsTheSyncCheckRow:
 
         assert _counts(line)[verdict] == 1, line
         assert "measured by beadloom" in line, line
+
+    def test_the_closing_line_names_the_reach_as_the_projects(
+        self, root: Path, verdict: str
+    ) -> None:
+        """BDL-UX #410: the line counts one ref's rows; the reach it states is the project's."""
+        ref_id = project.REFS[verdict]
+
+        line = _closing_line(_cli(root, "sync-update", ref_id, "--check").output, ref_id)
+
+        assert f"; {PROJECT_REACH}{_project_reach(root)}; " in line, line
+        assert "; untracked check read: " not in line, line
 
 
 @pytest.mark.parametrize("verdict", ["missing", "unverified", "exempt", "doc_changed", "stale"])

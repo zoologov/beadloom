@@ -619,14 +619,17 @@ beadloom sync-update --all --yes [--project DIR]
 pair is marked with its own verdict: `[ok]`, `[stale]`, `[missing]`, `[not verified]`,
 `[exempt]`, `[doc changed]`, and `[warn]` for a document missing a section its peers carry.
 The closing line counts the ref's rows by verdict, zero included, and names the beadloom that
-measured it. Before BDL-UX #394 a `missing`, `unverified` or `exempt` pair printed `[ok]`, and
+measured it. Its last clause, `untracked check read across the project: …`, is the project's
+reach, because the untracked-file check reads every source in one run whichever ref the line
+counts; until BDL-UX #410 it read `untracked check read: …` beside the ref's count, so the
+project's reach read as the ref's. Before BDL-UX #394 a `missing`, `unverified` or `exempt` pair printed `[ok]`, and
 an `incomplete` document printed no row. `--check` exits 0 whatever the verdicts.
 
 ```
 $ beadloom sync-update thin --check
   [ok] thin: thin.md <-> src/thin/thin.py
   [warn] thin: thin.md (missing sections: Features)
-Sync check of thin: 2 row(s): 1 ok, 0 stale, 0 missing, 0 unverified, 0 exempt, 1 incomplete, 0 doc_changed; untracked check read: …; measured by beadloom …
+Sync check of thin: 2 row(s): 1 ok, 0 stale, 0 missing, 0 unverified, 0 exempt, 1 incomplete, 0 doc_changed; untracked check read across the project: …; measured by beadloom …
 ```
 
 **Every mode prints the ref's rows as `sync-check` prints them, and attests only what an
@@ -641,7 +644,9 @@ pair is named as exempt; a `doc_changed` pair names the reindex that records the
 `incomplete` document names its missing sections. An `ok` pair has nothing to do in any mode.
 Each run closes with a line that states what it attested, what it named and how many stale
 or unverified pairs it left unclaimed, then counts every row after the run as `sync-check`'s
-closing line counts them:
+closing line counts them. A run over one ref counts that ref's rows and names the reach as the
+project's, as `--check` does; `--all --yes` counts the project's rows and states the reach as
+`untracked check read: …`:
 
 ```
 $ beadloom sync-update gone --yes
@@ -649,7 +654,7 @@ $ beadloom sync-update gone --yes
 Nothing to attest for gone: no pair of its 1 pair(s) is stale or unverified.
 Named and left: 1 row(s) an attestation cannot bring current:
   gone: gone.md <-> src/gone/gone.py (missing) — src/gone/gone.py is gone, so there is no code to attest against: restore it, or run `beadloom reindex`, which retires the pair of a code file the tree no longer holds
-Sync update of gone: 0 pair(s) attested, 1 row(s) named and left, 0 attestable pair(s) left unclaimed; after the run: 1 row(s): 0 ok, 0 stale, 1 missing, 0 unverified, 0 exempt, 0 incomplete, 0 doc_changed; untracked check read: …; measured by beadloom …
+Sync update of gone: 0 pair(s) attested, 1 row(s) named and left, 0 attestable pair(s) left unclaimed; after the run: 1 row(s): 0 ok, 0 stale, 1 missing, 0 unverified, 0 exempt, 0 incomplete, 0 doc_changed; untracked check read across the project: …; measured by beadloom …
 ```
 
 Measured on f990f5f3 over a project holding one node in each verdict: the interactive run

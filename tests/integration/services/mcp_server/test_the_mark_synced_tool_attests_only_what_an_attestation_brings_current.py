@@ -177,6 +177,13 @@ class TestEveryVerdict:
         assert instrument, line
         assert summary == verdict_words, (summary, line)
 
+    def test_the_summary_names_the_reach_as_the_projects(self, root: Path, verdict: str) -> None:
+        """BDL-UX #410: the summary counts one ref's rows; the reach it states is the project's."""
+        summary = _mark_synced(root, project.REFS[verdict])["summary"]
+
+        assert "; untracked check read across the project: " in summary, summary
+        assert "; untracked check read: " not in summary, summary
+
 
 @pytest.mark.parametrize("verdict", sorted(REMEDIES))
 def test_a_row_left_is_named_with_what_clears_it(root: Path, verdict: str) -> None:

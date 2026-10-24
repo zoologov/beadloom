@@ -40,6 +40,9 @@ if TYPE_CHECKING:
 #: The verdicts an attestation can bring current; every other one is named and left.
 ATTESTABLE = ("stale", "unverified")
 
+#: The words a line of one ref's rows states the project's reach under (BDL-UX #410).
+PROJECT_REACH = "untracked check read across the project: "
+
 #: The arguments each mode adds after ``sync-update <ref>``; interactive adds none.
 MODES = {
     "interactive": lambda ref_id: [],
@@ -88,6 +91,14 @@ def _closing_line(output: str) -> str:
     lines = [line for line in output.splitlines() if line.startswith("Sync update of ")]
     assert len(lines) == 1, output
     return lines[0]
+
+
+def _project_reach(root: Path) -> str:
+    """The reach ``sync-check``'s whole-project line states, without its clause's words."""
+    output = _cli(root, "sync-check").output
+    lines = [ln for ln in output.splitlines() if ln.startswith("Sync check: ")]
+    assert len(lines) == 1, output
+    return lines[0].split("; untracked check read: ", 1)[1].split("; ", 1)[0]
 
 
 def _counts_after(line: str) -> dict[str, int]:
@@ -166,6 +177,17 @@ class TestEveryModeOverEveryVerdict:
         attested = 1 if verdict in ATTESTABLE else 0
         assert line.startswith(f"Sync update of {ref_id}: {attested} pair(s) attested"), line
         assert "measured by beadloom" in line, line
+
+    def test_the_closing_line_names_the_reach_as_the_projects(
+        self, root: Path, mode: str, verdict: str
+    ) -> None:
+        """BDL-UX #410: the line counts one ref's rows; the reach it states is the project's."""
+        reach = _project_reach(root)
+
+        line = _closing_line(_update(root, mode, project.REFS[verdict]).output)
+
+        assert f"; {PROJECT_REACH}{reach}; " in line, line
+        assert "; untracked check read: " not in line, line
 
 
 @pytest.mark.parametrize("verdict", sorted(REMEDIES))
@@ -266,6 +288,15 @@ class TestAllReachesEveryRefThatIsNotOk:
         assert counts["missing"] == 1, line
         assert "2 pair(s) attested" in line, line
         assert "no pair is still stale" not in output, output
+
+    def test_the_closing_line_states_the_projects_reach_unlabelled(self, root: Path) -> None:
+        """The rows it counts are the project's, so its two clauses state one population."""
+        reach = _project_reach(root)
+
+        line = _closing_line(_cli(root, "sync-update", "--all", "--yes").output)
+
+        assert f"; untracked check read: {reach}; " in line, line
+        assert PROJECT_REACH not in line, line
 
     def test_a_project_with_every_row_ok_attests_nothing_and_says_so(self, tmp_path: Path) -> None:
         root = _one_node(tmp_path, files=("only",))
