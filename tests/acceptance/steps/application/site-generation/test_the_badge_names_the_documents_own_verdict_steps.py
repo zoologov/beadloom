@@ -133,7 +133,7 @@ def _no_other(world: dict[str, Any], word: str) -> None:
 def _the_worst_verdict(world: dict[str, Any]) -> None:
     result = _cli(world["root"], "sync-check", "--json")
     statuses: dict[str, list[str]] = {}
-    for row in json.loads(result.output)["pairs"]:
+    for row in json.loads(result.stdout)["pairs"]:
         statuses.setdefault(str(row["doc_path"]), []).append(str(row["status"]))
     for doc_path in _published(world):
         worst = min(statuses[doc_path], key=_WORST_FIRST.index)
