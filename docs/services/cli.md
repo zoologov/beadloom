@@ -1189,7 +1189,9 @@ and writes under `--out` (default `site/`, the directory `beadloom init` ignores
   `landscape-diagram.md`, the published `docs/**` with a badge on each copy, and
   `.vitepress/config.generated.mjs` (nav and sidebar). The badge names the verdict
   `beadloom sync-check` gives the document, read with the same section requirements the
-  command passes, so a document missing a section its peers carry is badged `incomplete`;
+  command passes, so a document missing a section its peers carry is badged `incomplete`,
+  and a document whose node declares a source with no indexed code under it is badged
+  `not checked` with the reason the command's `(not checked: …)` row prints;
 - **the identity:** `.vitepress/site.generated.mjs`, from the `site:` block of
   `.beadloom/config.yml` (title, description, base, repository link and its icon, the logo,
   the footer switch, the favicons), the project's logo copied to `public/logo.svg` or

@@ -134,11 +134,13 @@ def sync_check(
     from beadloom.doc_sync.engine import (
         BLOCKING_STATUSES,
         STATUS_OK,
+        STATUS_UNCHECKED,
         _validate_git_ref,
         check_reference_drift,
         check_sync_since,
         find_unchecked_doc_nodes,
         run_sync_check,
+        why_not_checked,
     )
     from beadloom.doc_sync.git_baseline import staged_paths
     from beadloom.doc_sync.surface_ledger import compare_surface, read_ledger, write_ledger
@@ -330,7 +332,7 @@ def sync_check(
             # ref_id/code_path columns are empty for a reference doc (no pairing).
             click.echo(f"{r['status']}\t\t{r['doc_path']}\t\t{r['reason']}")
         for u in unchecked:
-            click.echo(f"unchecked\t{u['ref_id']}\t{u['doc_path']}\t\t{u['reason']}")
+            click.echo(f"{STATUS_UNCHECKED}\t{u['ref_id']}\t{u['doc_path']}\t\t{u['reason']}")
     else:
         if commit_scope is not None:
             click.echo(commit_scope.describe())
@@ -345,8 +347,7 @@ def sync_check(
 
             for u in unchecked:
                 click.echo(
-                    f"  [warn] {u['ref_id']}: {u['doc_path']} "
-                    f"(not checked: {_UNCHECKED_WHY[u['reason']].format(source=u['details'])})"
+                    f"  [warn] {u['ref_id']}: {u['doc_path']} (not checked: {why_not_checked(u)})"
                 )
 
             if surface.message:
@@ -556,15 +557,6 @@ _MISSING_WHY = {
     "code_missing": "the paired code file is gone",
     "declared_doc_missing": "declared in the graph, not on disk",
 }
-
-# Why a node that declares a doc contributes no sync pair, in the reader's terms.
-_UNCHECKED_WHY = {
-    "no_indexed_code": "no indexed code under '{source}'",
-    "files_owned_by_nested_nodes": "every file under '{source}' belongs to a nested node",
-    "only_test_files": "every file under '{source}' is a test, and a test pairs with no document",
-    "no_source": "the node declares no source path",
-}
-
 
 #: What clears a pair ``--since`` reports stale. That mode spells its verdict
 #: ``hash_changed`` and compares against the code AT A GIT REF, which an

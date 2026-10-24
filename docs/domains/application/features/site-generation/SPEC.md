@@ -785,20 +785,28 @@ One feature node covers the cooperating modules below (all annotated
   (`PublishedDoc`: `status`/`reason`/`synced_at`/`ref_id`/`coverage_pct`); the status comes
   from the `doc_sync` engine via `check_sync`, called with the `section_requirements` that
   `beadloom sync-check` passes, so the badge and the command are one code path and a document
-  lacking a required section reads `incomplete` on the site as it does in the command. The badge
-  names the document's own verdict (BDL-UX #390, the owner's rule of 2026-10-24, amended after
-  #392): the worst of its rows in the order `missing` > `stale` > `incomplete` > `unverified` >
-  `doc_changed` > `exempt` > `ok` (`VERDICTS_WORST_FIRST`; `exempt` is a declaration, so any
-  finding outranks it), so the order of the rows decides nothing. The head is the verdict's
-  mark and the word `sync-check` marks its row with — `⚠️ stale`, `❌ missing`,
+  lacking a required section reads `incomplete` on the site as it does in the command. The
+  documents the command reports as not checked come from the function it reads them from,
+  `find_unchecked_doc_nodes`, read after the check as the command reads it (BDL-UX #409). The
+  badge names the document's own verdict (BDL-UX #390, the owner's rule of 2026-10-24, amended
+  after #392 and #409): the worst of its rows in the order `missing` > `stale` > `incomplete` >
+  `unchecked` > `unverified` > `doc_changed` > `exempt` > `ok` (`VERDICTS_WORST_FIRST`;
+  `exempt` is a declaration, so any finding outranks it; `unchecked` follows `incomplete`, the
+  other row `sync-check` marks `[warn]`), so the order of the rows decides nothing. The head is
+  the verdict's mark and the word `sync-check` marks its row with — `⚠️ stale`, `❌ missing`,
   `❔ not verified`, `⏸️ exempt`, `📝 doc changed` — except `✅ fresh`, the portal's word for
-  `ok`, and `⚠️ incomplete`, which `sync-check` marks `[warn]`. After the word comes the reason
-  token of the rows in that verdict, sorted, without the details `sync-check` prints beside it
+  `ok`, and the two rows `sync-check` marks `[warn]`, named by the words the row prints:
+  `⚠️ incomplete` and `⚠️ not checked`. After the word comes the reason token of the rows in
+  that verdict, sorted, without the details `sync-check` prints beside it
   (`⚠️ stale — hash_changed`, `❌ missing — code_missing`); a `doc changed` badge carries instead
   the sentence its `sync-check` row prints, `DOC_CHANGED_DETAILS`, which names
-  `beadloom reindex`. Until BDL-UX #390 a doc was badged by its last stale row, else by its
-  first row, and a doc whose row was `unverified`, `missing`, `exempt` or `doc_changed` read
-  `reference`. Only a doc no row of the check names — one tied to no code — is now badged
+  `beadloom reindex`, and a `not checked` badge the sentence its `sync-check` row prints after
+  `not checked:`, from the one function both call, `why_not_checked`
+  (`⚠️ not checked — no indexed code under 'src/gone/'`). Until BDL-UX #390 a doc was badged by
+  its last stale row, else by its first row, and a doc whose row was `unverified`, `missing`,
+  `exempt` or `doc_changed` read `reference`; until BDL-UX #409 so did a doc whose node declares
+  a source with no indexed code under it. Only a doc no row names — one tied to no code: a
+  guide no node declares, or the document of a node that declares no source — is now badged
   **neutrally** as `📘 reference — overview/guide, not tied to a code symbol`
   (`STATUS_REFERENCE`; an overview/guide is not a defect, so it is NOT called "untracked").
   `inject_badge(prose, badge_body)` wraps the badge
@@ -811,7 +819,8 @@ One feature node covers the cooperating modules below (all annotated
   shows `last synced` when a pair stores one (`sync_state.synced_at`, not wall-clock →
   deterministic) and the owning node's read-only source-coverage %; the **reference** badge deliberately omits
   the coverage % line — that figure is the node's source coverage, unrelated to the prose, and
-  printing it next to a not-tracked doc reads as a contradiction.
+  printing it next to a not-tracked doc reads as a contradiction. A **not checked** badge omits
+  it too: no code is indexed under the node's source, so the figure has nothing to count.
 
 Three populations, each under its name (the owner's ruling of 2026-10-20, `beadloom-r9t5`,
 BDL-UX #362). A node's stale marker reads `status IN ('stale','missing')`: a pair whose file is
@@ -1245,9 +1254,10 @@ Module `src/beadloom/application/site/published_docs.py`:
 - `STATUS_REFERENCE` — `"reference"`, the status of a doc no row of the check names
 - `VERDICTS_WORST_FIRST` — the verdicts a badge names, worst first (`missing` … `ok`)
 - `build_published_docs(conn, *, project_root)` -> `list[PublishedDoc]` — per-doc validation
-  inputs from `check_sync` with the section requirements `sync-check` passes (one code path);
-  a doc's status is the worst of its rows, and a doc no row names is `reference`, rendered as
-  a neutral `📘 reference` badge (no coverage % line)
+  inputs from `check_sync` with the section requirements `sync-check` passes, and from
+  `find_unchecked_doc_nodes` (one code path); a doc's status is the worst of its rows, and a
+  doc no row names is `reference`, rendered as a neutral `📘 reference` badge (no coverage %
+  line)
 - `inject_badge(prose, badge_body)` -> `str` — marker-delimited badge prefix, below front matter
   gray-matter reads and above any other; re-injection overwrites only the badge region
 - `render_published_doc(doc, prose)` -> `str` — badged Markdown (badge + the prose given)

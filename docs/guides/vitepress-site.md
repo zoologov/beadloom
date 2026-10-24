@@ -169,12 +169,14 @@ structure, passes each Markdown copy through the [project-text path](#project-te
 and injects a per-doc validation badge into the **copy only**:
 
 - The badge status comes from the `doc_sync` engine via `check_sync`, with the
-  section requirements `beadloom sync-check` passes — the SAME code path the command
-  runs — so the badge names the verdict the command gives the document: the worst of
-  its rows, in the order `missing` > `stale` > `incomplete` > `unverified` >
-  `doc_changed` > `exempt` > `ok`, whatever order the rows come in (BDL-UX #390). A
-  doc with a row also shows the stored `last synced` time (deterministic, not
-  wall-clock) and the owning node's source-coverage %.
+  section requirements `beadloom sync-check` passes, and via `find_unchecked_doc_nodes`,
+  which names the documents the command reports as not checked — the SAME code path the
+  command runs — so the badge names the verdict the command gives the document: the worst
+  of its rows, in the order `missing` > `stale` > `incomplete` > `unchecked` >
+  `unverified` > `doc_changed` > `exempt` > `ok`, whatever order the rows come in
+  (BDL-UX #390, #409). A doc with a pair also shows the stored `last synced` time
+  (deterministic, not wall-clock), and every doc with a row, except a not-checked one,
+  shows the owning node's source-coverage %.
 - The badge is wrapped between stable `<!-- beadloom:badge-start -->` /
   `<!-- beadloom:badge-end -->` markers, below the document's front matter when it
   has one that VitePress can read, so regeneration overwrites ONLY the badge region.
@@ -600,12 +602,19 @@ markers; the source `docs/` is never mutated):
   `⚠️ incomplete — missing_sections` (`sync-check` marks that row `[warn]`).
   `<reason>` is the reason token of the rows in that verdict, without the details
   `sync-check` prints beside it.
-- A doc tracked by **no** sync pair (an overview/guide, like this one) is badged
-  neutrally as **`📘 reference — overview/guide, not tied to a code symbol`** —
-  it is not a defect, so it shows no coverage % (which would read as a
-  contradiction). This reworded badge replaced the old "untracked" wording. A doc
-  that has a pair is never badged `reference`: until BDL-UX #390 a `missing`,
-  `unverified`, `exempt` or `doc_changed` pair read as one.
+- A doc whose node declares a `source:` with no indexed code under it is badged
+  `⚠️ not checked — <reason>`, where `<reason>` is the sentence the `sync-check` row
+  `[warn] <ref>: <doc> (not checked: <reason>)` prints for it, such as
+  `no indexed code under 'src/gone/'`. Both read it from one function, and the badge
+  shows no coverage %, since no code is indexed for the figure to count.
+- A doc tracked by **no** sync pair and tied to no code (an overview/guide, like this
+  one, or the document of a node that declares no `source:`) is badged neutrally as
+  **`📘 reference — overview/guide, not tied to a code symbol`** — it is not a defect,
+  so it shows no coverage % (which would read as a contradiction). This reworded badge
+  replaced the old "untracked" wording. A doc that has a pair, or whose node declares a
+  source, is never badged `reference`: until BDL-UX #390 a `missing`, `unverified`,
+  `exempt` or `doc_changed` pair read as one, and until BDL-UX #409 so did a doc whose
+  node's source holds no indexed code.
 
 A **feature SPEC** becomes "tracked" (so its doc shows fresh/stale, not
 reference) by adding a per-symbol annotation comment to the owning source file:

@@ -25,8 +25,18 @@ if TYPE_CHECKING:
 scenarios("../../../application/site-generation/the_badge_names_the_documents_own_verdict.feature")
 
 #: The owner's order of 2026-10-24, worst first, as this scenario states it: the code under
-#: test holds its own copy, and the two must agree.
-_WORST_FIRST = ("missing", "stale", "incomplete", "unverified", "doc_changed", "exempt", "ok")
+#: test holds its own copy, and the two must agree. ``unchecked`` (BDL-UX #409) is a row of
+#: ``find_unchecked_doc_nodes``, never of the pairs this scenario reads.
+_WORST_FIRST = (
+    "missing",
+    "stale",
+    "incomplete",
+    "unchecked",
+    "unverified",
+    "doc_changed",
+    "exempt",
+    "ok",
+)
 
 #: The word a badge names each verdict by.
 _BADGE_WORD = {

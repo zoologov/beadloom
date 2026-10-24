@@ -1086,6 +1086,13 @@ Module `src/beadloom/doc_sync/engine.py`:
   - `no_indexed_code` — the index holds no code file under the declared source.
     Index the code (or check the path: a `source` naming no path on disk is
     reported by `reindex` as a warning).
+- `why_not_checked(row) -> str` — the sentence `sync-check` prints after
+  `not checked:` for a row of `find_unchecked_doc_nodes`, such as
+  `no indexed code under 'src/gone/'`. The command's `[warn]` row and the portal's
+  published-docs badge both call it, so the two say one thing about one document
+  (BDL-UX #409). `STATUS_UNCHECKED` (`unchecked`) is the token `--porcelain` prints for
+  such a row and the badge's status; `REASON_NO_SOURCE` (`no_source`) is the reason the
+  badge leaves a `reference`, because that document is tied to no code.
 - `STATUS_OK` / `STATUS_STALE` / `STATUS_MISSING` / `STATUS_UNVERIFIED`,
   `BLOCKING_STATUSES`, `BASELINE_INDEX` / `BASELINE_GIT` / `BASELINE_NONE`,
   `BASELINE_SOURCE_INDEX_BUILD` / `_CARRIED` / `_ATTESTED` — the verdict and

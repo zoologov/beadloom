@@ -1133,6 +1133,22 @@ probes measured below (the owner's ruling of 2026-10-11).
   `sync-check`'s closing line and `sync-update --all --yes`'s keep `untracked check read: …`,
   and no exit code moves. Held by
   `tests/acceptance/doc-sync/sync-check/a_per_ref_closing_line_names_the_reach_as_the_projects.feature`.
+- **The portal badges a document `sync-check` did not check in `sync-check`'s words
+  (`beadloom-ndzb`, BDL-UX #409, under the owner's #390 ruling).** A document whose node declares
+  a source with no indexed code under it was badged
+  `📘 reference — overview/guide, not tied to a code symbol`, because the badge read the check's
+  pair rows and never the not-checked rows `sync-check` prints from
+  `find_unchecked_doc_nodes`. Measured on `843826b6` over a project holding one node in each
+  verdict, after the `beadloom reindex` the missing pair's remedy names: `sync-check` printed
+  `[warn] gone: gone.md (not checked: no indexed code under 'src/gone/')`, and the badge of
+  `gone.md` read `📘 reference`. The badge now reads the same function, and the same document
+  reads `⚠️ not checked — no indexed code under 'src/gone/'`, the sentence `sync-check`'s row
+  prints, from one function both surfaces call; it shows no coverage %, since no code is
+  indexed for the figure to count. The order a badge names a document's worst row by places
+  `unchecked` after `incomplete`, the other row `sync-check` marks `[warn]`. A document whose
+  node declares no source is tied to no code and stays a `reference`. No exit code moves. Held
+  by
+  `tests/acceptance/application/site-generation/a_document_sync_check_did_not_check_is_badged_not_checked.feature`.
 
 ### Known limitations
 

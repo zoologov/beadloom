@@ -209,6 +209,34 @@ def build_sync_state(conn: sqlite3.Connection) -> list[SyncPair]:
     return pairs
 
 
+#: The status token of a document :func:`find_unchecked_doc_nodes` names: the one
+#: ``sync-check --porcelain`` prints in its first column for the row, and the badge's status.
+STATUS_UNCHECKED = "unchecked"
+
+#: The reason :func:`find_unchecked_doc_nodes` gives a node that declares no source: a
+#: document tied to no code, which the portal badges as a reference.
+REASON_NO_SOURCE = "no_source"
+
+#: Why a node contributes no pair, in the reader's terms, keyed by the reason token of
+#: :func:`find_unchecked_doc_nodes`; ``{source}`` is the row's ``details``.
+_NOT_CHECKED_WHY = {
+    "no_indexed_code": "no indexed code under '{source}'",
+    "files_owned_by_nested_nodes": "every file under '{source}' belongs to a nested node",
+    "only_test_files": "every file under '{source}' is a test, and a test pairs with no document",
+    REASON_NO_SOURCE: "the node declares no source path",
+}
+
+
+def why_not_checked(row: Mapping[str, str]) -> str:
+    """The sentence ``sync-check`` prints after ``not checked:`` for a row of
+    :func:`find_unchecked_doc_nodes`.
+
+    One function, so the command's ``[warn]`` row and the portal's badge of the same document
+    say the same thing (BDL-UX #409, under the owner's #390 ruling).
+    """
+    return _NOT_CHECKED_WHY[row["reason"]].format(source=row["details"])
+
+
 def find_unchecked_doc_nodes(conn: sqlite3.Connection) -> list[dict[str, str]]:
     """Nodes that declare a doc but contribute no sync pair.
 
@@ -263,7 +291,7 @@ def _unchecked_reason(
     nodes.
     """
     if not source:
-        return {"reason": "no_source", "details": ""}
+        return {"reason": REASON_NO_SOURCE, "details": ""}
     if tests is None:
         tests = read_recorded_tests(conn)
     prefix = covering_prefix(source)
