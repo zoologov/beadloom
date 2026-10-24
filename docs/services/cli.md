@@ -404,8 +404,9 @@ Each row reads `[ok]`, `[info]`, `[warn]`, `[ERR]` or `[not run]`. A check that 
 the index, a locked one among them, reads `[not run]` with the database error, and the closing
 line names it after the counts, `; K check(s) not run (<names>)`; it does not change the exit
 code (`beadloom-mgux`). A check with a `[not run]` row and a finding row beside it ran in part:
-it is counted among the checks that ran and named in a second clause, `; J check(s) partly run
-(<names>)`, after the first when both appear (BDL-UX #387, `beadloom-2hd2`). On this repository the Gate's doctor step
+it is counted among the checks that ran and named in a second clause,
+`; J check(s) partly run (<names>)`, after the first when both appear (BDL-UX #387,
+`beadloom-2hd2`). On this repository the Gate's doctor step
 reads 16 checks, among them `Every indexed path is POSIX.` and `No git root above the project
 root.` The output closes on the line the Gate's doctor step prints, naming the beadloom that
 measured it (BDL-UX #374):
