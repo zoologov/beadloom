@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 import re
 import sys
-from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -25,9 +24,18 @@ if TYPE_CHECKING:
 
     from beadloom.application.active_table import ReconcileResult, StagingDecision
     from beadloom.doc_sync.engine import Attestation
-    from beadloom.doc_sync.source_reach import UntrackedReach
     from beadloom.doc_sync.sync_rows import SyncRun
 
+# The reader, the claim and the words an attesting run closes in are shared with the MCP
+# `mark_synced` tool, a peer service, so they live in the application layer (BDL-UX #403);
+# the names this module has always used are kept for its call sites.
+from beadloom.application.ref_attestation import attest_ref_rows, closing_line
+from beadloom.application.ref_attestation import claimed_by_default as _claimed_by_default
+from beadloom.application.ref_attestation import is_attestable as _is_attestable
+from beadloom.application.ref_attestation import pair_of as _pair
+from beadloom.application.ref_attestation import population_line as _population_line
+from beadloom.application.ref_attestation import read_pairs as _read_pairs
+from beadloom.application.ref_attestation import why_named as _why_named
 from beadloom.doc_sync.doc_shape import (
     REASON_MISSING_SECTIONS,
     REASON_SECTION_NOT_IN_USE,
@@ -349,18 +357,6 @@ def sync_check(
         sys.exit(2)
 
 
-#: The verdicts the closing line counts, in the order ``--json``'s summary names them.
-_POPULATION_STATUSES = (
-    "ok",
-    "stale",
-    "missing",
-    "unverified",
-    "exempt",
-    "incomplete",
-    STATUS_DOC_CHANGED,
-)
-
-
 #: The reasons a stale row whose own branch did not print it carries no label for: ``ok``,
 #: and the two content reasons when they hold no details to print.
 _REASONS_WITHOUT_A_LABEL = ("ok", REASON_UNTRACKED_FILES, REASON_MISSING_MODULES)
@@ -447,24 +443,6 @@ def _read_lines(results: list[dict[str, Any]], run: SyncRun | None) -> dict[int,
         if read is not None:
             lines[index] = f"    {ref_id}: the untracked check {read.sentence()}"
     return lines
-
-
-def _population_line(
-    results: list[dict[str, Any]], reach: UntrackedReach | None, *, lead: str = "Sync check"
-) -> str:
-    """The closing line: every row the check judged, by verdict, zero included.
-
-    BDL-UX #374. The human output listed rows and stated no verdict of its own, so it had
-    no line to name its instrument in; this is the ``--json`` summary in words. *reach* is
-    what the untracked-file check read (BDL-UX #375), ``None`` where it did not run. *lead*
-    names the population: ``sync-update <ref> --check`` counts one ref's rows (BDL-UX #394).
-    """
-    counts = Counter(str(r["status"]) for r in results)
-    by_status = ", ".join(f"{counts[status]} {status}" for status in _POPULATION_STATUSES)
-    line = f"{lead}: {len(results)} row(s): {by_status}"
-    if reach is None:
-        return line
-    return f"{line}; untracked check read: {reach.sentence()}"
 
 
 def _refuse_since_below_the_git_root(project_root: Path) -> None:
@@ -1346,97 +1324,6 @@ def _echo_staging(staging: StagingDecision | None) -> None:
 
 
 # beadloom:domain=doc-sync
-#: The verdicts an attestation can bring current (BDL-UX #395, the owner's rule of 2026-10-24):
-#: ``stale``, whose document the person read against the moved code, and ``unverified``, whose
-#: baseline the person records. Every other row is named, with what clears it, and left: an
-#: attestation writes hashes, and no hash brings back a gone file, adds a section, lifts an
-#: exemption or records a document edit the reindex records.
-_ATTESTABLE = frozenset({STATUS_STALE, STATUS_UNVERIFIED})
-
-#: What clears a ``missing`` row, by reason. The pairs come from the files the index read, so a
-#: reindex retires the pair of a code file the tree no longer holds; the graph declares the
-#: documents, so a gone document is retired there.
-_MISSING_REMEDY = {
-    "code_missing": (
-        "{code_path} is gone, so there is no code to attest against: restore it, or run "
-        "`beadloom reindex`, which retires the pair of a code file the tree no longer holds"
-    ),
-    "doc_missing": (
-        "{doc_path} is gone, so there is no document to attest: restore it, or remove it "
-        "from the node's `docs:` in the graph and run `beadloom reindex`"
-    ),
-    "declared_doc_missing": (
-        "{doc_path} is declared in the graph and is not on disk: restore it, or remove it "
-        "from the node's `docs:`"
-    ),
-}
-
-
-def _read_pairs(conn: sqlite3.Connection, project_root: Path) -> SyncRun:
-    """The one reader every ``sync-update`` mode reads a ref through: ``sync-check``'s run.
-
-    With the section requirements ``sync-check`` passes, so no mode sees fewer verdicts than
-    the check does: the attesting modes passed none, and a document the check reads
-    ``incomplete`` had no row in them (BDL-UX #395).
-    """
-    from beadloom.application.doc_shape import section_requirements
-    from beadloom.doc_sync.engine import run_sync_check
-
-    return run_sync_check(
-        conn, project_root=project_root, section_requirements=section_requirements(project_root)
-    )
-
-
-def _pair(row: dict[str, Any]) -> tuple[str, str]:
-    return (str(row["doc_path"]), str(row["code_path"]))
-
-
-def _is_attestable(row: dict[str, Any]) -> bool:
-    """Whether *row* is a pair an attestation can bring current.
-
-    A row with no code file is no pair: the coverage phases add such a row for a node the
-    index holds no pair of, and there is nothing to record a baseline for.
-    """
-    return row["status"] in _ATTESTABLE and bool(row.get("code_path"))
-
-
-def _claimed_by_default(row: dict[str, Any]) -> bool:
-    """Whether a run that names no pair claims the attestable *row*.
-
-    Every one but a sibling's ``unverified``: that pair's own file did not move, its row
-    names the file that did, and attesting that file carries the node's surface to it. A
-    default run that claimed it would record a reading of a document nobody opened, the
-    defect BDL-UX #163 measured at 27 attestations against 1 revision. ``--pair``,
-    ``--code`` and ``--all-pairs`` claim it, because they say somebody read it.
-    """
-    return row.get("reason") != REASON_SIBLING_SYMBOLS_CHANGED
-
-
-def _why_named(row: dict[str, Any]) -> str:
-    """What clears a row an attestation cannot bring current, in one sentence."""
-    status = row["status"]
-    reason = str(row.get("reason", ""))
-    if status == STATUS_MISSING and reason in _MISSING_REMEDY:
-        return _MISSING_REMEDY[reason].format(**row)
-    if status == STATUS_EXEMPT:
-        return "exempt from freshness by declaration, so there is nothing to attest"
-    if status == STATUS_DOC_CHANGED:
-        return (
-            "the document changed after the index was built and its code did not; "
-            "`beadloom reindex` records it, not an attestation"
-        )
-    if reason == REASON_MISSING_SECTIONS:
-        return (
-            f"add the section(s) {row.get('details', '')} to {row['doc_path']}; an "
-            f"attestation records hashes and cannot add a section"
-        )
-    if reason == REASON_SECTION_NOT_IN_USE:
-        return "no document is held to these sections, so there is nothing to attest"
-    if status == STATUS_STALE:
-        return content_remedy(row)
-    return f"an attestation cannot bring a {status} row current"
-
-
 def _report_named(rows: list[dict[str, Any]]) -> int:
     """Name every row of *rows* that is not ok and that no attestation can bring current.
 
@@ -1584,25 +1471,23 @@ def _attest_rows(
     attestable ones in the scope — every one ``--all-pairs`` names, the ones ``--pair`` and
     ``--code`` name, or by default the ones whose own file stands behind the verdict — and
     only those are written, so a ``missing`` pair writes no row and cannot fail the
-    ``NOT NULL`` the index holds a code hash to (BDL-UX #399, ``beadloom-y1ew``).
+    ``NOT NULL`` the index holds a code hash to (BDL-UX #399, ``beadloom-y1ew``). The claim
+    is :func:`~beadloom.application.ref_attestation.attest_ref_rows`, the one the MCP
+    ``mark_synced`` tool attests through (BDL-UX #403); this function prints it.
     """
-    from beadloom.doc_sync.engine import attest_ref
-
-    rows = [r for r in run.rows if r["ref_id"] == ref_id]
-    attestable = [r for r in rows if _is_attestable(r)]
     named_pairs: set[tuple[str, str]] | None = None
     if pair_docs or pair_codes:
         named_pairs = _named_pairs(
             conn, ref_id=ref_id, pair_docs=pair_docs, pair_codes=pair_codes
         )
-        scope = {_pair(r) for r in attestable if _pair(r) in named_pairs}
-    else:
-        scope = {_pair(r) for r in attestable if all_pairs or _claimed_by_default(r)}
+    claim = attest_ref_rows(
+        conn, project_root, run, ref_id, named_pairs=named_pairs, all_pairs=all_pairs
+    )
+    rows = list(claim.rows)
+    attestation, unclaimed = claim.attestation, claim.unclaimed
 
     for line in _row_lines(rows, run):
         click.echo(line)
-    attestation = attest_ref(conn, ref_id, project_root, scope=scope)
-    unclaimed = {_pair(r) for r in attestable} - scope
     nothing = None
     if named_pairs is not None and not named_pairs:
         nothing = "no pair it owns is both on --pair and on --code."
@@ -1616,7 +1501,7 @@ def _attest_rows(
         attested=attestation.attested,
         named=named,
         unclaimed=len(unclaimed),
-        wrote=bool(attestation.attested or attestation.refreshed),
+        wrote=claim.wrote,
     )
 
 
@@ -1734,14 +1619,17 @@ def _closing_line(
 
     The rows are the ones the re-check read after the run, counted as ``sync-check``'s
     closing line counts them, so 'no pair is still stale' cannot stand beside a pair that
-    blocks the Gate (BDL-UX #395).
+    blocks the Gate (BDL-UX #395). The words are the MCP ``mark_synced`` tool's summary too
+    (BDL-UX #403).
     """
-    lead = (
-        f"Sync update of {population}: {len(outcome.attested)} pair(s) attested, "
-        f"{outcome.named} row(s) named and left, {outcome.unclaimed} attestable pair(s) "
-        f"left unclaimed; after the run"
+    return closing_line(
+        population,
+        attested=len(outcome.attested),
+        named=outcome.named,
+        unclaimed=outcome.unclaimed,
+        rows=rows,
+        reach=run.reach,
     )
-    return _population_line(rows, run.reach, lead=lead)
 
 
 def _update_ref(

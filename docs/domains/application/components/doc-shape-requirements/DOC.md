@@ -45,11 +45,13 @@ placeholder vocabulary, derived from the shipped `/templates` command.
 
 ## Where it is called
 
-`section_requirements` is passed into `check_sync` by the six surfaces that REPORT freshness:
-the CI gate, `beadloom sync-check`, every mode of `beadloom sync-update` (`--check` since
-BDL-UX #394, the attesting and interactive modes since #395, so the rows of each are
-`sync-check`'s), the MCP `sync_check` tool, the TUI dashboard and the portal's published-docs
-badge (since BDL-UX #390, so the badge and `sync-check` are one code path). The attesting and
+`section_requirements` is passed into `check_sync` by seven surfaces: the CI gate,
+`beadloom sync-check`, every mode of `beadloom sync-update` (`--check` since BDL-UX #394, the
+attesting and interactive modes since #395, so the rows of each are `sync-check`'s), the MCP
+`sync_check` tool, the MCP `mark_synced` tool (since BDL-UX #403), the TUI dashboard and the
+portal's published-docs badge (since BDL-UX #390, so the badge and `sync-check` are one code
+path). `sync-update` and `mark_synced` pass it through one call, `read_pairs` in
+[`ref-attestation`](../ref-attestation/DOC.md). The attesting and
 interactive modes passed none until #395, because re-baselining cannot fix a missing section;
 they now name the document's missing sections instead of leaving its row out.
 

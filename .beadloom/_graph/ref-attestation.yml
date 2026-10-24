@@ -1,0 +1,11 @@
+nodes:
+  - ref_id: ref-attestation
+    kind: component
+    summary: "Attest one ref by the #395 rule for every surface: the one reader, the pairs a run claims, and the words it names and closes in"
+    source: src/beadloom/application/ref_attestation.py
+    docs:
+      - docs/domains/application/components/ref-attestation/DOC.md
+edges:
+  - src: ref-attestation
+    dst: application
+    kind: part_of

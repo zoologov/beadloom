@@ -1,0 +1,68 @@
+# Ref Attestation (component)
+
+How one ref is attested, the same way on every surface that attests.
+
+**Source:** `src/beadloom/application/ref_attestation.py`
+
+---
+
+## Overview
+
+An attestation records that somebody read a document against its code. The owner's rule of
+2026-10-24 (BDL-UX #395) says what it may record: only a `stale` pair, whose document was read
+against the moved code, and an `unverified` pair, whose baseline is being recorded. Every
+other row is named with what clears it and left, and no `sync_state` row is written for it. A
+`missing` pair has no code to hash, an `exempt` pair is declared outside freshness, a
+`doc_changed` pair is recorded by `beadloom reindex`, and an `incomplete` document needs a
+section that a hash cannot add.
+
+Two surfaces attest: `beadloom sync-update` and the MCP `mark_synced` tool. They are peer
+services, and the layer rule forbids either to import the other. Until BDL-UX #403 the rule
+lived in the command module, and the tool attested every pair of the ref through
+`mark_synced_by_ref`. Measured on `28a45c20` over `tests/support/every_verdict_project.py`, the
+tool raised `sqlite3.IntegrityError` over the missing pair and recorded the exempt,
+doc_changed, incomplete and ok pairs as attested. The doc_changed pair then read ok without
+the reindex that records it. So the reader, the claim and the sentences that report them live
+here, one layer below both surfaces, and each surface prints or returns what they produce.
+
+## Public surface
+
+- `read_pairs(conn, project_root)` — the one reader: `run_sync_check` with the section
+  requirements `sync-check` passes, so an attesting surface sees every verdict the check
+  sees.
+- `attest_ref_rows(conn, project_root, run, ref_id, *, named_pairs=None, all_pairs=False)` —
+  claims the ref's attestable pairs in the scope and attests exactly those through
+  `attest_ref`. The scope is the pairs `named_pairs` holds (`--pair`, `--code`), every
+  attestable pair under `all_pairs`, or by default every one but a sibling's `unverified`,
+  which a run that names no pair leaves to the attestation of the file that moved (BDL-UX
+  #163). Returns a `RefAttestation`: the rows read, the scope, the `Attestation`, the
+  unclaimed pairs, the named rows and whether the run wrote.
+- `ATTESTABLE`, `is_attestable(row)`, `claimed_by_default(row)`, `is_named(row)` and
+  `pair_of(row)` — the vocabulary of the claim.
+- `why_named(row)` — the sentence a row left is named with, by verdict and reason.
+- `closing_line(population, *, attested, named, unclaimed, rows, reach)` — the line an
+  attesting run closes with: what it attested, named and left unclaimed, then every row by
+  verdict after the run.
+- `population_line(results, reach, *, lead)`, `count_by_verdict(results)` and
+  `POPULATION_STATUSES` — the count by verdict, zero included, that `sync-check`'s closing
+  line, `sync-update --check` and `closing_line` are built on.
+
+## Where it is called
+
+`services/commands/docsync.py` imports every name above under the private names it has always
+used (`_read_pairs`, `_why_named`, `_population_line`, …). Its `--yes`, `--pair`, `--code`,
+`--all-pairs` and `--all` modes claim through `attest_ref_rows`, and its interactive mode and
+`--check` read through `read_pairs`. The MCP server's `handle_mark_synced` reads through
+`read_pairs`, claims through `attest_ref_rows` with the default scope, the claim of
+`sync-update <ref> --yes`, and returns `why_named` and `closing_line` in its result, so the tool
+and the command name one row with one sentence and close with one line. A test holds both
+surfaces to the same function objects:
+`tests/integration/application/ref_attestation/test_one_reader_and_one_attestation_for_every_surface.py`.
+
+## Constraints
+
+- The module prints nothing. The CLI echoes and the MCP tool returns JSON, so the words are
+  shared and the medium is each surface's own.
+- The closing line returned here carries no instrument clause. `sync-update` appends
+  `; measured by beadloom …` through `Instrument.measured`, and no MCP tool names its
+  instrument.

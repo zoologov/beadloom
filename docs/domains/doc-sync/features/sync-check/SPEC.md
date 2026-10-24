@@ -519,10 +519,11 @@ and the check that produces it reads without touching what it reads.
 Phase 5 runs only when the caller passes `section_requirements`. The required
 sections are derived from the composed doc templates, which live in the
 `onboarding` PEER domain, so they are computed in the application layer and
-injected. The six surfaces that REPORT freshness pass them in (the CI gate,
-`beadloom sync-check`, every mode of `beadloom sync-update` — `--check` since BDL-UX #394,
-the attesting and interactive modes since #395 —, the MCP `sync_check` tool, the TUI
-dashboard, and since BDL-UX #390 the portal's published-docs badge). The attesting modes
+injected. Seven surfaces pass them in: the CI gate, `beadloom sync-check`, every mode of
+`beadloom sync-update` (`--check` since BDL-UX #394, the attesting and interactive modes since
+#395), the MCP `sync_check` tool, the MCP `mark_synced` tool (since BDL-UX #403, through the
+reader `sync-update` reads with), the TUI dashboard, and since BDL-UX #390 the portal's
+published-docs badge. The attesting modes
 passed none until #395, on the grounds that re-baselining a pair cannot fix a missing
 section; that is true, and it is why they name the document's missing sections rather than
 leave the row out. See [`doc-shape`](../doc-shape/SPEC.md).
@@ -556,7 +557,7 @@ exit code of `--check` is unchanged: it exits 0 whatever the verdicts, as it did
 
 The attesting modes — interactive `sync-update <ref>`, `--yes`, `--all --yes`, `--pair`,
 `--code` and `--all-pairs` — read the ref through the same run `--check` reads it through
-(`_read_pairs` in `services/commands/docsync.py`, section requirements included) and print
+(`read_pairs` in `application/ref_attestation.py`, section requirements included) and print
 its rows through `_row_lines` before they attest anything. An attestation then reaches only
 the two verdicts it can bring current, by the owner's rule of 2026-10-24 (BDL-UX #395):
 
@@ -614,6 +615,28 @@ applied to them: in a git project whose pair read `ok` on an index-built baselin
 it and not attesting it gave the same verdict, `stale (hash_changed)`, after a commit that
 moved the code and a reindex, so the attestation of an `ok` pair records nothing a later
 verdict reads.
+
+### The MCP `mark_synced` tool attests by the same rule (BDL-UX #403)
+
+The tool is the second surface that attests, and it attests through the same two functions as
+`sync-update`: `read_pairs` and `attest_ref_rows` in `application/ref_attestation.py`. The
+command and the tool are peer services, and the layer rule forbids either to import the
+other, so the reader, the claim and their sentences sit one layer below both. The tool takes
+the claim `sync-update <ref> --yes` makes, because it names no pair. It attests the ref's
+`stale` and `unverified` pairs, leaves a sibling's `unverified` to the carry, and names every
+other row that is not ok with `why_named`, the sentence `sync-update` prints after the dash.
+It writes no `sync_state` row for a named row. Its `summary` is `sync-update`'s closing line
+built by `closing_line`, without the `; measured by beadloom …` clause the CLI appends, and its
+`counts` are the ref's rows after the call, by verdict, zero included.
+
+Before, the tool attested every pair of the ref through `mark_synced_by_ref`. Measured on
+`28a45c20` over `tests/support/every_verdict_project.py`, one fresh build per verdict: over the
+missing pair it raised `sqlite3.IntegrityError` (`NOT NULL constraint failed`, on
+`sync_state.code_hash_at_sync`), and it wrote an attested baseline for the doc_changed,
+exempt, incomplete and ok pairs, so the doc_changed pair read ok without the reindex that
+records it. It returned `pairs_synced: 1` for each of those and named nothing. Now the tool
+answers over all seven verdicts, writes a row only for the stale and unverified pairs, and
+names the four others with what clears them.
 
 ### The scope of an attestation
 

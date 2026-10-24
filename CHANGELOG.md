@@ -424,6 +424,19 @@ probes measured below (the owner's ruling of 2026-10-11).
   and a reindex. Every mode still exits 0 whatever the verdicts. Held by
   `tests/acceptance/doc-sync/sync-check/sync_update_attests_only_what_an_attestation_brings_current.feature`.
   *Upgrade:* step 17.
+- **The MCP `mark_synced` tool attests only a stale or an unverified pair, and `pairs_synced`
+  counts the pairs it attested (`beadloom-9xb1`, BDL-UX #403, the owner's #395 ruling applied
+  to the MCP surface).** The tool attested every pair of the ref through
+  `mark_synced_by_ref`. Measured on `28a45c20` over a project holding one node in each
+  verdict, one fresh build per verdict: over the missing pair it raised
+  `sqlite3.IntegrityError: NOT NULL constraint failed: sync_state.code_hash_at_sync`, and over
+  the doc_changed, exempt, incomplete and ok pairs it wrote an attested baseline and returned
+  `pairs_synced: 1`, so the doc_changed pair read ok without the reindex that records it. It
+  now claims what `sync-update <ref> --yes` claims, through the same function: `pairs_synced`
+  is 0 over those five verdicts and 1 over the stale and the unverified pair, and the missing
+  call answers instead of raising. The tool's one argument, `ref_id`, is unchanged. Held by
+  `tests/acceptance/services/mcp-server/the_mark_synced_tool_attests_only_what_an_attestation_brings_current.feature`.
+  *Upgrade:* step 18.
 
 ### Upgrading — what to check
 
@@ -489,6 +502,10 @@ probes measured below (the owner's ruling of 2026-10-11).
     attestation retires it. A script that drives the interactive mode over a reference doc
     answers its prompt, and one that matched `No stale refs to re-baseline.` or
     `no pair … is still stale.` reads the closing line `Sync update of …` instead.
+18. **If an agent reads what the MCP `mark_synced` tool returns**, read `pairs_synced` as the
+    pairs attested, not the pairs written, and read `named` for the rows the call left: a
+    `missing`, `exempt`, `doc_changed` or `incomplete` row is named with its `remedy` and no
+    longer attested. `counts` and `summary` state the ref after the call.
 
 ### Added
 
@@ -1078,6 +1095,15 @@ probes measured below (the owner's ruling of 2026-10-11).
   `All docs for <ref> are up to date.` is printed only when every row reads ok. A reference doc's row reads the same in
   `sync-check` and every `sync-update` mode, `sync-check`'s wording kept: `--check` printed
   `[surface drift] <doc> watches …` for it.
+- **The MCP `mark_synced` tool names what it left, and closes with `sync-update`'s line
+  (`beadloom-9xb1`, BDL-UX #403).** It returned `{ref_id, pairs_synced}` and named nothing.
+  It reads the ref through the reader `sync-update` reads with, section requirements included,
+  and returns `attested`, `named` (each row left, in `sync_check`'s keys, with `remedy`, the
+  sentence `sync-update` names it with), `unclaimed` (a sibling's `unverified` pair, with
+  `carried_surface`), `counts` (the ref's rows after the call by verdict, zero included) and
+  `summary`, which is `sync-update <ref> --yes`'s closing line without its instrument clause.
+  The reader, the claim and the words live in the application layer's `ref-attestation`, which
+  `sync-update` imports too, so the two surfaces cannot drift apart.
 
 ### Known limitations
 

@@ -170,7 +170,12 @@ makes it.
    `baseline`, then `details` on a row that has any, the keys `sync-check --json` gives its
    pair (`beadloom-j93v`). An `incomplete` row carries `baseline` with the value `index`, a key
    the 9.0.0 tool did not return on such a row. The internal keys `unread` and `untracked`
-   reached no release. In what `why` returns, a flattened node reached through an edge only
+   reached no release. `mark_synced` keeps its one argument, `ref_id`, and gains the keys
+   `attested`, `named`, `unclaimed`, `counts` and `summary` (BDL-UX #403). A value whose meaning
+   changed, under *Breaking* in the change log: `pairs_synced` counts the pairs the call
+   attested, only stale or unverified ones, where 9.0.0 counted every pair of the ref it wrote,
+   and the call over a pair whose code file is gone answers where it raised
+   `sqlite3.IntegrityError`. In what `why` returns, a flattened node reached through an edge only
    tests import through carries `edge_from_tests: true`, and `impact_summary` gains
    `test_edges`, zero included (BDL-UX #338). `get_status` keeps its keys, and its `stale_count` is the number `status --json` now
    gives under the same name.

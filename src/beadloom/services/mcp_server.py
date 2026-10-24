@@ -27,6 +27,14 @@ from beadloom.application.active_table import (
     split_table_row as _split_table_row,
 )
 from beadloom.application.gate import GateResult, run_ci_gate
+from beadloom.application.ref_attestation import (
+    attest_ref_rows,
+    closing_line,
+    count_by_verdict,
+    pair_of,
+    read_pairs,
+    why_named,
+)
 from beadloom.application.reindex import incremental_reindex
 from beadloom.application.waves import compose_declaration, declared_refs
 from beadloom.context_oracle.builder import bfs_subgraph, build_context
@@ -36,7 +44,8 @@ from beadloom.context_oracle.cache import (
     compute_bundle_mtimes,
     compute_etag,
 )
-from beadloom.doc_sync.engine import check_sync, mark_synced_by_ref
+from beadloom.doc_sync.engine import check_sync
+from beadloom.doc_sync.sync_rows import public_row
 from beadloom.graph.diff import compute_diff
 from beadloom.graph.linter import LintResult, lint
 from beadloom.graph.loader import update_node_in_yaml
@@ -258,9 +267,47 @@ def handle_mark_synced(
     *,
     ref_id: str,
 ) -> dict[str, Any]:
-    """Mark all doc-code pairs for ref_id as synced."""
-    count = mark_synced_by_ref(conn, ref_id, project_root)
-    return {"ref_id": ref_id, "pairs_synced": count}
+    """Attest the stale and unverified pairs of *ref_id*, name the rest, and count the ref.
+
+    BDL-UX #403, the owner's #395 rule on this surface: the tool reads the ref through the
+    reader ``sync-update`` reads it through and attests through the function
+    ``sync-update <ref> --yes`` attests through, so it claims what that command claims. It
+    attested every pair through ``mark_synced_by_ref``: it raised ``sqlite3.IntegrityError``
+    over a pair whose code file is gone, and recorded exempt and doc_changed pairs as current.
+
+    ``named`` carries each row left, in ``sync-check --json``'s keys, with the sentence that
+    names what clears it; ``unclaimed`` the attestable pairs a run that names no pair leaves
+    (a sibling's ``unverified``), each with ``carried_surface``, whether the attestation gave it
+    the node's current symbol surface, which clears that verdict; ``counts`` and ``summary`` the
+    ref's rows after the call, the summary in the words of ``sync-update``'s closing line.
+    """
+    run = read_pairs(conn, project_root)
+    claim = attest_ref_rows(conn, project_root, run, ref_id)
+    after = read_pairs(conn, project_root) if claim.wrote else run
+    rows = [r for r in after.rows if r["ref_id"] == ref_id]
+    attested = claim.attestation.attested
+    carried = set(claim.attestation.refreshed)
+    named = claim.named
+    return {
+        "ref_id": ref_id,
+        "pairs_synced": len(attested),
+        "attested": [{"doc_path": doc, "code_path": code} for doc, code in attested],
+        "named": [{**public_row(row), "remedy": why_named(row)} for row in named],
+        "unclaimed": [
+            {**public_row(row), "carried_surface": pair_of(row) in carried}
+            for row in claim.rows
+            if pair_of(row) in claim.unclaimed
+        ],
+        "counts": count_by_verdict(rows),
+        "summary": closing_line(
+            ref_id,
+            attested=len(attested),
+            named=len(named),
+            unclaimed=len(claim.unclaimed),
+            rows=rows,
+            reach=after.reach,
+        ),
+    }
 
 
 def handle_search(
@@ -1222,7 +1269,9 @@ _TOOLS = [
         name="mark_synced",
         description=(
             "Mark documentation as synchronized with code for a ref_id. "
-            "Call this after updating stale documentation to reset sync state."
+            "Call this after updating stale documentation: it attests the ref's stale and "
+            "unverified pairs, names every other pair that is not ok with what clears it, "
+            "and counts the ref's pairs by verdict after the call."
         ),
         input_schema={
             "type": "object",

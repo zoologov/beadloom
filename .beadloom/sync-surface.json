@@ -1,6 +1,6 @@
 {
-  "declared_docs": 146,
-  "declared_pairs": 807,
+  "declared_docs": 147,
+  "declared_pairs": 809,
   "pairs": [
     ["architecture.md", "src/beadloom/__init__.py"],
     ["architecture.md", "src/beadloom/services/__init__.py"],
@@ -81,6 +81,7 @@
     ["domains/application/README.md", "src/beadloom/application/mutation_scope/touched.py"],
     ["domains/application/README.md", "src/beadloom/application/pipeline_sources.py"],
     ["domains/application/README.md", "src/beadloom/application/planning_report.py"],
+    ["domains/application/README.md", "src/beadloom/application/ref_attestation.py"],
     ["domains/application/README.md", "src/beadloom/application/reindex/change_detection.py"],
     ["domains/application/README.md", "src/beadloom/application/reindex/enrichment.py"],
     ["domains/application/README.md", "src/beadloom/application/reindex/full.py"],
@@ -168,6 +169,7 @@
     ["domains/application/components/mutation-scope/DOC.md", "src/beadloom/application/mutation_scope/survivors.py"],
     ["domains/application/components/mutation-scope/DOC.md", "src/beadloom/application/mutation_scope/touched.py"],
     ["domains/application/components/planning-report/DOC.md", "src/beadloom/application/planning_report.py"],
+    ["domains/application/components/ref-attestation/DOC.md", "src/beadloom/application/ref_attestation.py"],
     ["domains/application/components/source-derivation/DOC.md", "src/beadloom/application/source_derivation/body_shapes.py"],
     ["domains/application/components/source-derivation/DOC.md", "src/beadloom/application/source_derivation/branches.py"],
     ["domains/application/components/source-derivation/DOC.md", "src/beadloom/application/source_derivation/call_graph.py"],
@@ -810,5 +812,5 @@
     ["services/vitepress-site/url-state.md", "src/beadloom/site_scaffold/.vitepress/theme/features/url-state/lib/queryState.js"],
     ["services/vitepress-site/url-state.md", "src/beadloom/site_scaffold/.vitepress/theme/features/url-state/model/useUrlState.js"]
   ],
-  "recorded_at": "2026-10-23T23:45:43.193274+00:00"
+  "recorded_at": "2026-10-24T14:23:52.615907+00:00"
 }

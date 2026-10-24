@@ -213,7 +213,9 @@ Invalidates L1 and L2 cache for the affected ref_id.
 
 #### mark_synced
 
-Mark all doc-code pairs for a ref_id as synced (after updating docs).
+Attest a ref_id's documentation after updating it, by the rule `sync-update <ref> --yes`
+follows (BDL-UX #395 and #403): only a `stale` or an `unverified` pair is attested, and every
+other pair that is not ok is named with what clears it and left as it was.
 
 ```json
 {
@@ -224,7 +226,28 @@ Mark all doc-code pairs for a ref_id as synced (after updating docs).
 }
 ```
 
-Returns: `{ "ref_id": "...", "pairs_synced": N }`.
+Returns `ref_id`, `pairs_synced`, `attested`, `named`, `unclaimed`, `counts` and `summary`.
+
+- `pairs_synced` is the number of pairs attested, the length of `attested`.
+- `attested` lists each attested pair as `{doc_path, code_path}`.
+- `named` lists each row left, in the keys a `sync_check` row carries, with `remedy`, the
+  sentence `sync-update` names the row with: a `missing` pair (no `sync_state` row is written
+  for it), an `exempt` pair, a `doc_changed` pair (the reindex records it) and an
+  `incomplete` document (its missing sections).
+- `unclaimed` lists the stale or unverified pairs the call did not claim, which is a sibling's
+  `unverified` pair whose own file did not move, in the same keys plus `carried_surface`. That
+  key is `true` when the attestation of the file that moved gave the pair the node's current
+  symbol surface, which clears its verdict.
+- `counts` is the ref's rows after the call by verdict, zero included, in the order
+  `ok`, `stale`, `missing`, `unverified`, `exempt`, `incomplete`, `doc_changed`.
+- `summary` is the closing line `sync-update <ref> --yes` prints, without its
+  `; measured by beadloom …` clause.
+
+The tool reads the ref through the reader `sync-update` reads with and attests through the
+function `sync-update` attests through, both in `application/ref_attestation.py`. An `ok` pair
+gets no baseline. Until BDL-UX #403 the tool attested every pair of the ref: over a pair
+whose code file is gone it raised `sqlite3.IntegrityError`, and it recorded exempt and
+doc_changed pairs as current, with `pairs_synced` counting every pair written.
 
 #### search
 
@@ -431,7 +454,7 @@ Handler functions (sync, testable without MCP transport):
 - `handle_sync_check(conn, ref_id=None, project_root=None)` -- sync status, including the `incomplete` document-shape rows when `project_root` is given (the required sections are resolved from that root, so they cannot be resolved without one)
 - `handle_get_status(conn)` -- index statistics
 - `handle_update_node(conn, project_root, *, ref_id, summary=None, source=None)` -- update node
-- `handle_mark_synced(conn, project_root, *, ref_id)` -- mark synced
+- `handle_mark_synced(conn, project_root, *, ref_id)` -- attest the ref's stale and unverified pairs through `application.ref_attestation`, name the rest, and count the ref after the call
 - `handle_search(conn, *, query, kind=None, limit=10)` -- FTS5 search
 - `handle_why(conn, *, ref_id, depth=3)` -- impact analysis with flattened upstream/downstream
 - `handle_diff(project_root, *, since="HEAD~1")` -- graph diff
