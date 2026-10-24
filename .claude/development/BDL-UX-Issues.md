@@ -83,6 +83,9 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 411 | 2026-10-24 | low | one site build builds the published docs twice (`_published_doc_slugs` and the page build), each run writing the observed hashes to the index and reading the section requirements; built once and handed to both readers; predates #390; S5 | `beadloom-5odo` |
+| 410 | 2026-10-24 | low | a per-ref closing line of `sync-update` counts one ref's rows and then reports the project's untracked-check reach in the same sentence unlabelled (`Sync check of gone: 1 row(s) …; untracked check read: 6 file(s) under 7 source(s)`); the reach clause names its population; S4 (d5i5 Minor 2) | `beadloom-3z7d` |
+| 409 | 2026-10-24 | medium | the portal's published-docs badge calls a document whose node declares a source with no indexed code under it 'reference — not tied to a code symbol' while `sync-check` prints `[warn] … (not checked: …)` for it — the badge never reads `find_unchecked_doc_nodes`; the badge names it in sync-check's words under the #390 ruling; S4 (d5i5 Major 1) | `beadloom-ndzb` |
 | 408 | 2026-10-24 | low | `sync-check --since` reads no document shape, so a required section lost in the range reads fresh in the one mode CI runs; the choice is named in code (`RUNS_WITHOUT_SECTION_REQUIREMENTS`) and not in the summary line — whether the mode reads the requirements is the owner's word; S5 | `beadloom-i8r7` |
 | 407 | 2026-10-24 | medium | the wave plan's doc-baseline check passes over a `missing` pair that `beadloom sync-check` fails on with exit 2, so a wave can be planned over a baseline the Gate refuses; since `9d5110f4` the detail names the row — whether it fails the check is the owner's word; S5, re-rank to S4 open | `beadloom-hd94` |
 | 406 | 2026-10-24 | low | two scenarios with the same name in different feature files collapse into one test under pytest-bdd, and the scenario-binding self-check fails on a count (959 against 960) with no word about the cause; the check names the colliding scenarios; S5 | `beadloom-du14` |
@@ -206,6 +209,39 @@
 
 ### Entries
 
+411. [2026-10-24] [LOW] one site build builds the published docs twice, and each build writes to the index
+
+    **Severity:** low (no false output; an index written twice per site build and the section requirements read twice, found by the review while reading #390's code; predates `ky4s`)
+    **Command:** `beadloom site generate` (or the service alias) with a counter on `check_sync` calls
+    **Context:** reported 2026-10-24 by the `d5i5` review (Nitpick 5) over `71f2c0a7`.
+    **Issue:** `application/site/generate.py` `_published_doc_slugs` calls `build_published_docs` a second time per build; each call runs `check_sync`, which records the observed hashes in `sync_state` and commits, and since `29c19f79` reads the section requirements.
+    **Expected:** the published docs are built once per site build and the result handed to the slug reader and to the page builder; the site's files are byte-identical before and after, held by a test; the index is written once per build, held by a test counting the calls.
+    **Workaround:** none needed.
+    **Bead:** `beadloom-5odo` (filed by the coordinator on 2026-10-24 from the `d5i5` review; S5)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `9d5110f4`)
+
+410. [2026-10-24] [LOW] a per-ref closing line of `sync-update` reports the project's untracked-check reach beside one ref's count without saying so
+
+    **Severity:** low (two populations in one sentence, the second unlabelled: a reader takes the project's reach as the ref's; the numbers are true, the attribution is not stated — the #181/#187 wording rule)
+    **Command:** `beadloom sync-update gone --yes` over `tests/support/every_verdict_project.py`
+    **Context:** reported 2026-10-24 by the `d5i5` review (Minor 2) over `71f2c0a7`; the line is `closing_line`/`population_line` of `application/ref_attestation.py`, printed by every per-ref mode since `9r6o`, `pnpr` and `9xb1`, and returned by the MCP tool as `summary`.
+    **Issue:** measured: `Sync check of gone: 1 row(s) …; untracked check read: 6 file(s) under 7 source(s)` — the first clause counts one ref, the second counts the whole project.
+    **Expected:** on a per-ref line the reach clause names its population in words (the project's), so each number says what it counts; the whole-project line is unchanged; the MCP `summary` follows through the same function (the twin-build test holds it); the wording test covers the per-ref form, red first; the sentences in sync-check SPEC, `cli.md` and `mcp.md` that quote the line follow.
+    **Workaround:** read `beadloom sync-check` for the project's reach.
+    **Bead:** `beadloom-3z7d` (filed by the coordinator on 2026-10-24 from the `d5i5` review; S4 — the coordinator chose labelling over dropping the clause, flagged to the owner)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `9d5110f4`)
+
+409. [2026-10-24] [MEDIUM] the portal's published-docs badge calls a document whose node declares a source with no indexed code under it 'reference — not tied to a code symbol'
+
+    **Severity:** medium (a false word on the portal against the #390 ruling: the node declares `source:`, so the document is tied to code the index did not find, and `sync-check` says so in a `[warn] … (not checked: …)` row the badge never reads; 9.0.0 does the same under its old `untracked` token — unfinished work under the ruling, not a regression)
+    **Command:** `beadloom reindex` then `beadloom sync-check` and the portal's badge over `tests/support/every_verdict_project.py`
+    **Context:** reported 2026-10-24 by the `d5i5` review (Major 1) over `71f2c0a7`; `ky4s` (`29c19f79` + `4d6797b6`) built the badge over `check_sync`'s pair rows only.
+    **Issue:** measured: `sync-check` prints `[warn] gone: gone.md (not checked: no indexed code under 'src/gone/')`; the badge for `gone.md` reads `📘 reference — overview/guide, not tied to a code symbol`. The 'not checked' rows come from `find_unchecked_doc_nodes`, which `_rows_by_doc` / `build_published_docs` do not call.
+    **Expected:** under the #390 ruling (sync-check's words, one code path) a document whose node declares a source and has no indexed code under it is badged with sync-check's 'not checked' word and its reason, read from the same function; 'reference' stays for a document whose node declares no source; the order places 'not checked' where `ky4s`'s judgement call (3) put the unchecked class; a scenario over the every-verdict fixture after a reindex asserts the badge against sync-check's row for the same document; site-dashboard SPEC / published-docs DOC and `cli.md`'s badge sentence follow.
+    **Workaround:** read `beadloom sync-check`'s `[warn] … (not checked: …)` rows.
+    **Bead:** `beadloom-ndzb` (filed by the coordinator on 2026-10-24 from the `d5i5` review; S4, no new word — the #390 ruling)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `9d5110f4`)
+
 408. [2026-10-24] [LOW] `sync-check --since` reads no document shape, and the choice is named in code, not in the summary line
 
     **Severity:** low (a mode that measures less than the default one and says so to a reader of the source only; the default mode and the Gate read the shape, so the gap is the `--since` range check alone)
@@ -324,6 +360,7 @@
     **Context:** reported 2026-10-24 by `beadloom-9r6o` (S4), which made the row formatter (`_row_lines`, `_row_line`, `_row_text`, `_population_line`) and left it in the command module because moving it meant renaming about ten private names to public ones (the `hook_templates` precedent).
     **Issue:** one module holds the click wiring of four commands, the text of every sync row and the attesting logic; a change to a row's wording and a change to a command's options land in the same file, and `beadloom waves` serialises every bead that touches either.
     **Expected:** the row formatter and the attesting logic become modules of their own (the lint boundaries decide the package), the command module keeps the wiring; no output changes — the suite's rows are the proof; the formatting of moved code follows `ze7s`. Runs after #395 (the same file).
+    **Also:** the `d5i5` review found on 2026-10-24 (Minor 4) that the one-claim rule has two copies — `_report_named` re-implements `is_named`, and the interactive path computes its own default claim and calls `attest_ref` directly instead of `attest_ref_rows`; one `default_scope` function in `ref_attestation` both paths use, under this bead.
     **Workaround:** none needed.
     **Bead:** `beadloom-s5kx` (filed by the coordinator on 2026-10-24 from the `9r6o` hand-back; S5, after `pnpr`)
     **measured_on:** 2026-10-24 9.0.0 (the S4 code at `f990f5f3`)
@@ -335,6 +372,7 @@
     **Context:** reported 2026-10-24 by `beadloom-9r6o` (S4) over `6cd53c60`; true before that bead and on 9.0.0.
     **Issue:** the doc-sync README and `cli.md` say `--check` 'never writes'. The pair path runs `run_sync_check`, which records the observed hashes and the status in `sync_state` and commits, exactly as `beadloom sync-check` does. It attests nothing, which is what the sentence meant.
     **Expected:** the owner chooses which side moves: the documents state what `--check` does (it records what it observed, like `sync-check`, and attests nothing), or `--check` reads without recording — then it opens the index read-only and the sync-check SPEC names the difference. The doc-sync README, `cli.md` and the cli-commands DOC follow.
+    **Also:** the `d5i5` review measured on 2026-10-24 (Minor 3) that `sync-update <ref> --check --yes` writes an attestation — `Re-baselined moved: attested 1 pair(s)`, rc 0, on 9.0.0 and at `9d5110f4`; `pnpr` kept it on purpose. The reviewer's fix: refuse the combination. Part of the same ruling.
     **Workaround:** none needed; the write is the one `sync-check` makes.
     **Bead:** `beadloom-nuoc` (filed by the coordinator on 2026-10-24 from the `9r6o` hand-back; S5)
     **measured_on:** 2026-10-24 9.0.0 (the S4 code at `f990f5f3`)
