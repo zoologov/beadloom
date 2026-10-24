@@ -51,6 +51,7 @@ from beadloom.doc_sync.doc_shape import (
 from beadloom.doc_sync.engine import (
     BLOCKING_STATUSES,
     REASON_SIBLING_SYMBOLS_CHANGED,
+    STATUS_DOC_CHANGED,
     STATUS_EXEMPT,
     STATUS_MISSING,
     STATUS_OK,
@@ -531,7 +532,11 @@ def _sync_summary(
     """
     missing = [r for r in results if r.get("status") == STATUS_MISSING]
     stale = [r for r in results if r.get("status") == STATUS_STALE]
-    suffix = _excused_clause(results) + (f"; {surface.headline}" if surface.headline else "")
+    suffix = (
+        _excused_clause(results)
+        + _doc_changed_clause(results)
+        + (f"; {surface.headline}" if surface.headline else "")
+    )
     if missing or stale:
         parts = []
         if missing:
@@ -551,6 +556,22 @@ def _sync_summary(
     if unverified:
         summary += f", {len(unverified)} NOT VERIFIED (no baseline — index rebuilt)"
     return summary + suffix
+
+
+def _doc_changed_clause(results: list[dict[str, object]]) -> str:
+    """How many pairs read ``doc_changed``, and what records them (BDL-UX #392).
+
+    Neither fresh nor stale, so neither count above holds them, and a line that left them
+    out would state a population short of the one the check judged. Empty when there is
+    none, which is every Gate run that reindexed first.
+    """
+    changed = sum(1 for r in results if r.get("status") == STATUS_DOC_CHANGED)
+    if not changed:
+        return ""
+    return (
+        f", {changed} pair(s) whose document changed after the index "
+        f"(`beadloom reindex` records it)"
+    )
 
 
 def _excused_clause(results: list[dict[str, object]]) -> str:

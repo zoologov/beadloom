@@ -32,8 +32,9 @@ to be opened.
 
 **BDL-083 S4, the false-stale family, moves the exit code of `sync-check` and `scope-check` and
 of `lint` over a `rules.yml` key 9.0.0 ignored, and changes what `status --json` counts as
-`stale_count`.** `sync-check` no longer reads a test, a file another node owns or a freshly
-indexed CRLF tree as a stale document (2 → 0), and it now reads a code edit a reindex absorbed,
+`stale_count`.** `sync-check` no longer reads a test, a file another node owns, a freshly
+indexed CRLF tree or a document edited after the index beside unchanged code as a stale
+document (2 → 0), and it now reads a code edit a reindex absorbed,
 the neighbours of a narrowed attestation, a line-ending conversion and a committed file the
 index has not read yet as stale (0 → 2). `scope-check` over an `## Axes` section read as zero
 rows exits 0 with `NOT CHECKED` (2 → 0). Every verdict names the beadloom that measured it, and
@@ -264,10 +265,10 @@ probes measured below (the owner's ruling of 2026-10-11).
   `a_go_package_import_lands_on_its_file_s_owner.feature` beside it.
 - **Two runs over one tree give one answer, and a code edit a reindex absorbed reads stale
   (`beadloom-zl7e`, `beadloom-5lnh`, `beadloom-gri6`, BDL-UX #361, #373).** A run that observes
-  a document edit records it before it judges the pair. The code on disk becomes the code
-  baseline only when the document differs from the hash the index holds for it, so a code edit
-  made after the reindex that recorded a document edit reads `stale (hash_changed)` on every
-  run, where 9.0.0 read it stale once and `ok` on the next run over the same tree. Measured on
+  a document edit records it before it judges the pair. The check does not move the code
+  baseline (since `beadloom-597t`, below; before it, only while the index had not recorded the
+  document), so a code edit made after the reindex that recorded a document edit reads
+  `stale (hash_changed)` on every run, where 9.0.0 read it stale once and `ok` on the next run over the same tree. Measured on
   the monorepo fixture (reindex, check, edit the document, reindex, edit the code, check
   twice): rc 2 on both runs, where the first S4 fix had read `ok` twice, rc 0. A reindex keeps
   a pair's code baseline while its document has not moved since the baseline was recorded,
@@ -279,6 +280,33 @@ probes measured below (the owner's ruling of 2026-10-11).
   once where a reindex had absorbed a code edit. Held by
   `tests/acceptance/doc-sync/sync-check/two_runs_over_one_tree_give_one_answer.feature` and
   `the_first_check_judges_a_code_edit_as_a_second_would.feature` beside it. *Upgrade:* step 13.
+- **A document edited after the index is not stale (`beadloom-597t`, BDL-UX #392, the owner's
+  rule of 2026-10-24).** A pair whose document differs from the hash the index recorded, while
+  its code is the code the pair's baseline holds, reads `doc_changed`: the status and the reason
+  are one token, the details name `beadloom reindex`, which records the new hash, and the
+  closing line and the `--json` summary count it in a bucket of its own, `doc_changed`. It does
+  not move the exit code, and the index records the pair `ok`, so `status --json` `stale_count`
+  and the debt report do not count it. Measured on a one-node project, one document paired with
+  two code files, indexed, committed and checked once, then the document edited alone: on the
+  released 9.0.0, both pairs `[stale] … (hash_changed)`, rc 2, twice, with no closing line; on
+  the branch at `924ee84d`, the same rows and
+  `Sync check: 3 row(s): 0 ok, 2 stale, 0 missing, 0 unverified, 0 exempt, 1 incomplete`, rc 2;
+  now both pairs `[doc changed]`,
+  `Sync check: 3 row(s): 0 ok, 0 stale, 0 missing, 0 unverified, 0 exempt, 1 incomplete, 2 doc_changed`,
+  rc 0, twice. The code edited alone still reads `stale (hash_changed)` with rc 2, the code and
+  the document edited together read the moved file's pair stale on every run and the other
+  pair `doc_changed`, rc 2, and a reindex after the document edit reads both pairs `ok`, rc 0.
+  `doc_changed` is assigned only where every other comparison read `ok`, so `untracked_files`,
+  `missing_modules`, a symbol move and the git corroboration still win over it. An edit the
+  index has not recorded, observed beside code that moved, is no longer recorded by the check,
+  so such a pair whose first check since its reindex came after both edits reads `ok` after
+  the next reindex, as it does when no check ran, where it read `stale (hash_changed)` (2 → 0). The pre-commit
+  hook's `sync-check --staged` over a commit that stages such a document exits 0 (2 → 0).
+  `sync-update <ref> --yes` claims no `doc_changed` pair, where it claimed them as stale, and a
+  run that attests nothing says how many pairs read `doc_changed` and names the reindex. The
+  MCP `sync_check` tool returns such a row, and the Gate's sync-check line, under
+  `--no-reindex`, counts it in a clause of its own. `--since` is unchanged. Held by
+  `tests/acceptance/doc-sync/sync-check/a_document_edited_after_the_index_is_not_stale.feature`.
 - **A file's line endings are part of its content (`beadloom-tvap`, BDL-UX #370).** The index
   and the check hash a file's bytes as stored, through one function,
   `infrastructure.content_digest`, where the index hashed the bytes and the check the
@@ -429,6 +457,11 @@ probes measured below (the owner's ruling of 2026-10-11).
 15. **If a script reads `status --json`**, read the missing pairs from `missing_count`:
     `stale_count` no longer includes them. A `status --debt-report --fail-if score>N` threshold
     can move, because a node now weighs one `stale_doc` per stale pair.
+16. **If a script reads `sync-check`'s rows or its exit code**, read `doc_changed` as a verdict
+    of its own: a document edited after the index beside unchanged code reads `doc_changed`,
+    exit 0, where it read `stale`, exit 2. `beadloom reindex` records it, and
+    `sync-update <ref> --yes` no longer attests such a pair; name it with `--pair <doc_path>`
+    to attest it.
 
 ### Added
 

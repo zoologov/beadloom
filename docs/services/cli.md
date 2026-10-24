@@ -512,7 +512,9 @@ beadloom sync-check [--porcelain] [--json] [--report] [--ref REF_ID] [--staged]
                     [--since GIT_REF] [--record-surface] [--project DIR]
 ```
 
-Exit codes: 0 = all OK, 1 = error, 2 = a pair is stale **or missing**.
+Exit codes: 0 = all OK, 1 = error, 2 = a pair is stale **or missing**. A pair whose document
+changed after the index was built, beside code that did not move, reads `doc_changed` and does
+not move the exit code (BDL-UX #392); before, a document edited alone exited 2.
 
 `--since` on a project root below the git root exits 1, in the JSON mode too (BDL-083 S2e,
 BDL-UX #325), with:
@@ -528,7 +530,7 @@ The human output closes on one population line naming the beadloom that counted 
 (BDL-UX #374) and, outside `--since`, what the untracked-file check read (BDL-UX #375):
 
 ```
-Sync check: N row(s): a ok, b stale, c missing, d unverified, e exempt, f incomplete; untracked check read: F file(s) under S source(s), K extension(s), depth unlimited; measured by beadloom <version> from <import path>
+Sync check: N row(s): a ok, b stale, c missing, d unverified, e exempt, f incomplete, g doc_changed; untracked check read: F file(s) under S source(s), K extension(s), depth unlimited; measured by beadloom <version> from <import path>
 ```
 
 `--json` carries that population as `summary.untracked_check`
@@ -550,9 +552,11 @@ instrument as `instrument` (`{version, path, mismatch}`), in the `--since` mode 
 
 Measured on this repository, 2026-08-24: 330 declared pairs, all of them checked and 0 listed as unchecked.
 
-**Six verdicts, because unverifiable is not clean.** `ok` and `stale` are outcomes of a comparison that happened. `missing` (the doc file, the code file, or a doc the graph DECLARES is not on disk) fails the check at exit 2 — the gate is not satisfied by having less to check. `unverified` (`reason=no_baseline`) means nothing could be compared; it is printed as `[not verified]`, counted separately, and never counted as fresh. `incomplete` (`missing_sections`, `section_not_in_use`, BDL-061 S4) is the only verdict about a document's STRUCTURE rather than its currency: the four content reasons all measure bytes changing, so none of them can see a README edited down to a title. It never blocks and is never written to `sync_state`. `exempt` (`working_space`, BDL-061 S5) means the document is in the WORKING space and a project's config declared that space exempt from freshness; the declared reason travels in `details`, and `missing` is decided BEFORE any exemption applies, so a deleted file is never made quieter by a declaration. Every pair also reports `baseline` — `index`, `git:HEAD` or `none` — so a green result says what it was green against.
+**Seven verdicts, because unverifiable is not clean.** `ok` and `stale` are outcomes of a comparison that happened. `missing` (the doc file, the code file, or a doc the graph DECLARES is not on disk) fails the check at exit 2 — the gate is not satisfied by having less to check. `unverified` (`reason=no_baseline`) means nothing could be compared; it is printed as `[not verified]`, counted separately, and never counted as fresh. `incomplete` (`missing_sections`, `section_not_in_use`, BDL-061 S4) is the only verdict about a document's STRUCTURE rather than its currency: the four content reasons all measure bytes changing, so none of them can see a README edited down to a title. It never blocks and is never written to `sync_state`. `exempt` (`working_space`, BDL-061 S5) means the document is in the WORKING space and a project's config declared that space exempt from freshness; the declared reason travels in `details`, and `missing` is decided BEFORE any exemption applies, so a deleted file is never made quieter by a declaration. Every pair also reports `baseline` — `index`, `git:HEAD` or `none` — so a green result says what it was green against.
 
-**The verdicts sum to the total.** `incomplete` and `exempt` each had no summary counter, so `ok + stale + missing + unverified + unchecked` did not add up to `total` and a machine consumer reading only the summary saw neither. Both keys are in the summary now (stored-baseline mode; the `--since` shape is untouched), and the sum that holds is `ok + stale + missing + unverified + exempt + incomplete`. `unchecked` is deliberately outside it — it counts NODES that contribute no pair at all, a different population from the pairs the verdicts describe. Measured on this repository, 2026-08-24: `total 330 = 326 ok + 4 incomplete`, with `exempt 0` and `unchecked 0`.
+**A document edited after the index is not stale (BDL-UX #392).** A pair whose document differs from the hash the index recorded, while its code is the code the pair's baseline holds, reads `doc_changed` (the status and the reason are one token), printed as `[doc changed]` with details that say the document changed after the index was built and its code did not, and that `beadloom reindex` records the document's new hash. The reindex reads the pair `ok`. The verdict is assigned only where every other comparison read `ok`, so `untracked_files`, `missing_modules`, a symbol move and the git corroboration still win over it, and it does not move the exit code. The index records `ok` for such a pair, so `status` and `doctor` count no stale pair for it. The code edited alone, or with the document, still reads `stale (hash_changed)`. Measured on a one-node project with one document and two code files, indexed, committed and checked once, then the document edited alone: on 9.0.0 and on the branch before the fix both pairs read `[stale] … (hash_changed)` and the run exited 2; now both read `[doc changed]`, the closing line reads `Sync check: 3 row(s): 0 ok, 0 stale, 0 missing, 0 unverified, 0 exempt, 1 incomplete, 2 doc_changed; …`, and the run exits 0. `--since` is unchanged: it compares against the ref, and already read such a pair `ok`.
+
+**The verdicts sum to the total.** `incomplete` and `exempt` each had no summary counter, so `ok + stale + missing + unverified + unchecked` did not add up to `total` and a machine consumer reading only the summary saw neither. Both keys are in the summary now (stored-baseline mode; the `--since` shape is untouched), and the sum that holds is `ok + stale + missing + unverified + exempt + incomplete + doc_changed`, the last key since BDL-UX #392. `unchecked` is deliberately outside it — it counts NODES that contribute no pair at all, a different population from the pairs the verdicts describe. Measured on this repository, 2026-08-24: `total 330 = 326 ok + 4 incomplete`, with `exempt 0` and `unchecked 0`.
 
 **Where the baseline lives, and why a rebuild no longer blinds it.** `.beadloom/beadloom.db` is a cache, not the record: a database built from scratch used to store the current tree AS the baseline, so `sync-check` reported every pair fresh, including pairs whose doc was never updated (measured before the fix: incremental reindex → exit 2 with 6 stale; `rm .beadloom/beadloom.db*` + reindex → exit 0 with 0 stale, same tree). Each pair now records where its baseline came from, and a pair whose baseline was fabricated at index-build time is corroborated against **git `HEAD`** — the baseline a rebuild cannot destroy, because it is committed. Where git cannot answer (not a repository, no commit, no git binary), the pair reads `unverified` rather than fresh. `--since <ref>` remains the strongest form and is what the CI harness passes on a fresh checkout. A clean database is still the right instrument for `lint`, and it is no longer a way to get a green `sync-check` for free.
 
@@ -615,7 +619,10 @@ file hashes + symbols hash, sets `status='ok'`), prints a concise summary, and
 exits 0 — no editor, no prompt. This is the primitive a CI/script fixpoint loop
 uses to re-baseline freshness after a doc is rewritten; it is the same operation
 the interactive path performs after an edit. `--all` re-baselines every ref
-`sync-check` currently flags stale (deterministic; requires `--yes`).
+`sync-check` currently flags stale (deterministic; requires `--yes`). A `doc_changed` pair is not
+claimed: the check recorded its observed edit as attested, and `beadloom reindex` records its
+hash. A run that attests nothing over such a ref says how many pairs read `doc_changed` and
+names the reindex, where it said that no document had been revised (BDL-UX #392).
 
 **It names what it did not clear.** An attestation rewrites recorded hashes, so
 it clears `hash_changed`, `hash_changed_since_head` and `symbols_changed` and

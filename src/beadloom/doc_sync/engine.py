@@ -318,6 +318,28 @@ STATUS_UNVERIFIED = "unverified"
 #: evidence of nothing and deleting a pair must not make a check quieter.
 STATUS_EXEMPT = "exempt"
 
+#: A pair whose DOCUMENT changed after the index was built, beside code that did not move
+#: from the pair's baseline (BDL-UX #392, the owner's rule of 2026-10-24). Not ``stale``:
+#: ``stale`` says the code moved after the document was last brought current, and here the
+#: document moved after the code, so its writer has just made it current. Not ``ok`` either:
+#: the index still holds the document's old hash, and the reindex that records the new one is
+#: the remedy the row names. Deliberately absent from :data:`BLOCKING_STATUSES`, because no
+#: verdict is lost — the reindex reads the pair ``ok``, by its own rule that a document edit
+#: it reads takes the code beside it as the pair's baseline (#361, #373). The engine assigns it
+#: only where every other comparison read ``ok``, so it is the ``ok`` a reindex would record
+#: and never hides a verdict a reindex would not clear. The status and its reason are one
+#: token, as ``ok`` is: there is one way for a pair to be in this state.
+STATUS_DOC_CHANGED = "doc_changed"
+REASON_DOC_CHANGED = "doc_changed"
+
+#: The details of a ``doc_changed`` row: what happened and what records it, in one sentence,
+#: so a surface that prints the details (``sync-check``, the MCP ``sync_check`` rows) names
+#: the remedy without a lookup of its own.
+DOC_CHANGED_DETAILS = (
+    "the document changed after the index was built and its code did not; "
+    "`beadloom reindex` records the document's new hash"
+)
+
 #: Why an exempt pair was not checked — one reason token, so a caller reads
 #: the same field it reads for every other outcome.
 REASON_WORKING_SPACE = "working_space"
@@ -479,8 +501,16 @@ BASELINE_NONE = "none"
 #: Statuses that must fail a gate: the tree does not meet the bar (``stale``) or
 #: the thing to check is gone (``missing``). ``unverified`` is deliberately NOT
 #: here — it is reported by name and never counted as fresh, but a project that
-#: cannot supply a baseline is not thereby broken.
+#: cannot supply a baseline is not thereby broken. Nor is ``doc_changed``: its
+#: pair reads ``ok`` after the reindex it names (BDL-UX #392).
 BLOCKING_STATUSES = frozenset({STATUS_STALE, STATUS_MISSING})
+
+#: The verdicts a check that needs no baseline may overrule with its own stale reason
+#: (``untracked_files``, ``missing_modules``): a comparison that found nothing, or could
+#: not be made. ``doc_changed`` is one of them, since it is an ``ok`` the index has not
+#: recorded yet, and a non-blocking verdict that kept a blocking one off the row would lose
+#: it, the way a ``hash_changed`` row keeps ``untracked_files`` off its own.
+_OVERRULED_BY_CONTENT = frozenset({STATUS_OK, STATUS_UNVERIFIED, STATUS_DOC_CHANGED})
 
 #: Re-exported so a caller that already imports the status vocabulary from the
 #: engine finds the structural one beside the five content ones, rather than
@@ -753,34 +783,37 @@ def run_sync_check(
             and bool(doc_hash_at_last_edit)
             and current_doc_hash != doc_hash_at_last_edit
         )
+        # The two facts the verdict is taken from: the document differs from the hash the
+        # index recorded for it, and the code differs from the pair's baseline.
+        doc_unrecorded = current_doc_hash != stored_doc_hash
+        code_moved = current_code_hash != stored_code_hash
 
         # Record an observed document edit BEFORE judging, and judge against what was
         # recorded. Judging first compared the code with the baseline this run was about
         # to replace, so the pair read stale once and ok on the next run over the same
         # tree, and the Gate runs sync-check once (BDL-UX #361).
-        if doc_edited and current_doc_hash:
-            # Doc was edited: record new doc hash. An OBSERVED doc edit is evidence, so
-            # this baseline stops being the tree's own echo and becomes attested
-            # (BDL-UX #175). The code baseline moves to the code on disk only while the
-            # index has not recorded this document: a reindex that read the edit wrote
-            # it beside the code it was observed with, and a code edit made after that
-            # reindex is drift the document edit does not excuse (S4R on #361).
-            if current_doc_hash != stored_doc_hash:
-                stored_code_hash = current_code_hash or stored_code_hash
+        #
+        # An OBSERVED doc edit is evidence, so this baseline stops being the tree's own echo
+        # and becomes attested (BDL-UX #175), and its hash becomes the pair's last edit. The
+        # code baseline is never moved here (S4R on #361): a reindex that read the edit
+        # wrote it beside the code it was observed with, and a code edit made after that
+        # reindex is drift the document edit does not excuse.
+        #
+        # An edit the index has not recorded, observed beside code that moved, records
+        # nothing (BDL-UX #392). Recording its hash as the last edit would leave the next
+        # run no way to tell that the code moved before it, so the pair would read stale
+        # once and doc_changed after; left unrecorded, it reads stale on every run, and the
+        # reindex that reads the document takes the code beside it as the baseline, as it
+        # does when no check ran between the edits and the reindex.
+        observed_beside_moved_code = doc_unrecorded and code_moved
+        if doc_edited and current_doc_hash and not observed_beside_moved_code:
             conn.execute(
-                "UPDATE sync_state SET baseline_source = ? "
+                "UPDATE sync_state SET baseline_source = ?, doc_hash_at_last_edit = ? "
                 "WHERE doc_path = ? AND code_path = ?",
-                (BASELINE_SOURCE_ATTESTED, doc_path, code_path),
+                (BASELINE_SOURCE_ATTESTED, current_doc_hash, doc_path, code_path),
             )
             baseline_source = BASELINE_SOURCE_ATTESTED
-            conn.execute(
-                "UPDATE sync_state "
-                "SET doc_hash_at_last_edit = ?, "
-                "code_hash_at_sync = ? "
-                "WHERE doc_path = ? AND code_path = ?",
-                (current_doc_hash, stored_code_hash, doc_path, code_path),
-            )
-        elif not doc_hash_at_last_edit and current_doc_hash:
+        elif not doc_hash_at_last_edit and current_doc_hash and not observed_beside_moved_code:
             # Legacy/first run: initialize doc_hash_at_last_edit.
             conn.execute(
                 "UPDATE sync_state "
@@ -789,10 +822,7 @@ def run_sync_check(
                 (current_doc_hash, doc_path, code_path),
             )
 
-        if current_code_hash and current_code_hash != stored_code_hash:
-            status = "stale"
-            reason = REASON_HASH_CHANGED
-        if current_doc_hash and current_doc_hash != stored_doc_hash:
+        if code_moved:
             status = "stale"
             reason = REASON_HASH_CHANGED
 
@@ -827,10 +857,17 @@ def run_sync_check(
                 doc_path, code_path, git_changed, spaces.docs_dir
             )
 
-        # Update status in DB.
+        # Every comparison read ok, and the document is not the one the index recorded: the
+        # ok a reindex would record, which the row names until one does (BDL-UX #392).
+        if status == STATUS_OK and doc_unrecorded:
+            status, reason, details = STATUS_DOC_CHANGED, REASON_DOC_CHANGED, DOC_CHANGED_DETAILS
+
+        # Update status in DB. The column records the pair's freshness, and a doc_changed
+        # pair is not behind its code, so it records ok: what the reindex the row names would
+        # write, and what `status`, `doctor` and the portal read as not stale.
         conn.execute(
             "UPDATE sync_state SET status = ? WHERE doc_path = ? AND code_path = ?",
-            (status, doc_path, code_path),
+            (STATUS_OK if status == STATUS_DOC_CHANGED else status, doc_path, code_path),
         )
 
         results.append(
@@ -882,10 +919,10 @@ def run_sync_check(
         if gap_ref_id in ref_id_indices:
             # Update existing results: if any are "ok", change to "stale"
             for idx in ref_id_indices[gap_ref_id]:
-                # ``unverified`` is included: a pair nothing could be compared
-                # against is still allowed to be found stale by a check that
-                # does not need a baseline.
-                if results[idx]["status"] in (STATUS_OK, STATUS_UNVERIFIED):
+                # ``unverified`` and ``doc_changed`` are included: a pair nothing
+                # could be compared against, or one whose document the index has not
+                # recorded, is still found stale by a check that needs no baseline.
+                if results[idx]["status"] in _OVERRULED_BY_CONTENT:
                     results[idx]["status"] = "stale"
                     results[idx]["reason"] = REASON_UNTRACKED_FILES
                     results[idx]["details"] = details
@@ -926,10 +963,10 @@ def run_sync_check(
 
         if gap_ref_id in ref_id_indices:
             for idx in ref_id_indices[gap_ref_id]:
-                # ``unverified`` is included: a pair nothing could be compared
-                # against is still allowed to be found stale by a check that
-                # does not need a baseline.
-                if results[idx]["status"] in (STATUS_OK, STATUS_UNVERIFIED):
+                # ``unverified`` and ``doc_changed`` are included: a pair nothing
+                # could be compared against, or one whose document the index has not
+                # recorded, is still found stale by a check that needs no baseline.
+                if results[idx]["status"] in _OVERRULED_BY_CONTENT:
                     results[idx]["status"] = "stale"
                     results[idx]["reason"] = REASON_MISSING_MODULES
                     results[idx]["details"] = details

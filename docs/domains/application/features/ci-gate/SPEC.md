@@ -35,7 +35,12 @@ tracker=None)` runs, in order:
    with (`… 326 pair(s) fresh, 4 exempt — <reason>`). The clause is absent when
    nothing was excused, so a project that declares no exemption keeps its line.
    A failing line counts stale PAIRS (`3 stale pair(s)`), the number of stale
-   entries `sync-check --json` holds, and not documents.
+   entries `sync-check --json` holds, and not documents. A pair whose document
+   changed after the index, beside code that did not move, is neither fresh nor
+   stale (BDL-UX #392): the line names it in a clause of its own,
+   `2 pair(s) whose document changed after the index` with the
+   `beadloom reindex` that records it, and the step passes on it. The Gate
+   reindexes before it checks, so the clause appears only under `--no-reindex`.
 4. **docs-audit** — numeric/version fact freshness; fails on `stale>0`, and
    states how much of the declared fact surface it covered.
 5. **docs-quality** — every check that reads the project's planning documents,

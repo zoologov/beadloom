@@ -254,13 +254,14 @@ node's last `untracked_files` pair:
 
 The `--json` details keep the sentence, because a JSON row is read on its own.
 
-### The six verdicts — unverifiable is not clean
+### The seven verdicts — unverifiable is not clean
 
 `ok` and `stale` are outcomes of a comparison that HAPPENED. `missing` and
 `unverified` are states in which the checker cannot know, and they exist because
 they used to print `ok`. `incomplete` and `exempt` were added later and each
 answers a different question again — the document's SHAPE, and a freshness
-exemption the project DECLARED:
+exemption the project DECLARED. `doc_changed` (BDL-UX #392, below) is a comparison
+that happened and found the document moved after the code:
 
 | Verdict | Reason | Meaning | Exit |
 |---|---|---|---|
@@ -270,6 +271,7 @@ exemption the project DECLARED:
 | `unverified` | `no_baseline`, `sibling_symbols_changed` | there was nothing to compare against, or nothing this pair can settle | 0, reported by name |
 | `incomplete` | `missing_sections`, `section_not_in_use` | the document is current and does not carry the shape its kind requires | 0, reported by name |
 | `exempt` | `working_space` | the document is in the WORKING space and is exempt from freshness by declaration | 0, reported by name and counted |
+| `doc_changed` | `doc_changed` | the document changed after the index was built, beside code that did not move; `beadloom reindex` records it | 0, reported by name and counted |
 
 Every result also carries `baseline` — `index`, `git:HEAD` or `none` — so a green
 result says what it was green against (BDL-UX #175).
@@ -285,12 +287,12 @@ it.
 `unverified` does not block, and is never counted as fresh. `beadloom ci` prints
 the sync-check step as **WARN** with the count, rather than `PASS`.
 
-The human output closes on the six verdicts counted, zero included, and names the beadloom
+The human output closes on the seven verdicts counted, zero included, and names the beadloom
 that counted them (BDL-UX #374). Since BDL-UX #375 it also states what the untracked-file
 check read, a clause the `--since` mode omits because it runs no such check:
 
 ```
-Sync check: N row(s): a ok, b stale, c missing, d unverified, e exempt, f incomplete; untracked check read: F file(s) under S source(s), K extension(s), depth unlimited; measured by beadloom <version> from <import path>
+Sync check: N row(s): a ok, b stale, c missing, d unverified, e exempt, f incomplete, g doc_changed; untracked check read: F file(s) under S source(s), K extension(s), depth unlimited; measured by beadloom <version> from <import path>
 ```
 
 It is the `--json` `summary` in words; until then
@@ -300,6 +302,62 @@ mismatch}`, in both the stored-baseline and the `--since` mode, and `--report` e
 italic `Doc sync report; measured by …` line. When `.venv/bin/beadloom` beside the project
 root imports another copy than the running one, one `Instrument mismatch: …` line goes to
 stderr first. No exit code moves on either.
+
+### A document edited after the index is not stale (BDL-UX #392)
+
+A pair whose document differs from the hash the index recorded for it, while its code is the
+code the pair's baseline holds, reads `doc_changed`: the verdict and the reason are one token,
+and the row's details say that the document changed after the index was built and that
+`beadloom reindex` records its new hash. The closing line and the `--json` summary count such
+rows in a bucket of their own, `doc_changed`, so the seven counts sum to the total. The row alone leaves the exit code at 0, and
+`sync_state.status` records `ok` for it, so `status`, `doctor`, the debt report and the
+portal's node card, which read the recorded verdict, count no stale pair for it.
+
+The owner's rule of 2026-10-24. Observed twice on that day: on the released 9.0.0 and on the
+branch, an edit to a document alone read every pair of the document `stale (hash_changed)`,
+exit 2, until a reindex or a re-attestation (21 pairs of `docs/domains/doc-sync/README.md`;
+the digest's pairs of the monorepo fixture). The fact was true — the index held the old hash
+— and the word was false: `stale` says the code moved after the document was last brought
+current, and here the document moved after the code. No verdict is lost by not blocking: the
+reindex reads the pair `ok`, since a reindex that reads a document edit takes the code beside
+it as the pair's baseline.
+
+`doc_changed` is the `ok` a reindex would record, and nothing else. The engine assigns it
+only after every other comparison of the pair read `ok`: the code against its baseline, the
+symbol surface, and, for an `index_build` baseline, git. A stale reason that needs no baseline
+overrules it as it overrules `ok` — `untracked_files` and `missing_modules` read through it —
+because a non-blocking verdict that kept a blocking one off the row would lose it.
+
+The other cases keep their verdicts:
+
+| Edited since the index | The moved file's pair | The document's other pairs | Exit |
+|---|---|---|---|
+| the document alone | `doc_changed` | `doc_changed` | 0 |
+| the code alone | `stale (hash_changed)` | `ok` | 2 |
+| both | `stale (hash_changed)`, on every run | `doc_changed` | 2 |
+| the document, then a reindex | `ok` | `ok` | 0 |
+
+**An edit the index has not recorded, observed beside code that moved, is not recorded by the
+check.** A run that observes a document edit records its hash as the pair's last edit and the
+baseline as `attested` (BDL-UX #175) — except where the index has not recorded the document
+and the code moved from the pair's baseline. Recorded there, the next run would hold a last
+edit equal to the document and a code baseline that no longer said the code had moved, so the
+pair would read `stale` once and `doc_changed` after it, the shape #361 removed. Left
+unrecorded, it reads `stale (hash_changed)` on every run, and the reindex that reads the
+document takes the code beside it as the baseline and reads the pair `ok`, whether or not a
+check ran between the edits and the reindex. Before #392, a pair never checked since its
+reindex, with its document and its code edited, recorded the document's hash at the first
+check and kept reading `stale` after the next reindex, measured on HEAD 924ee84d; the check no
+longer decides that answer.
+
+`--since <ref>` is not changed by this rule. Its baseline is the ref, not the index, and it
+already reads a pair whose document changed since the ref and whose code did not as `ok`.
+
+`sync-update <ref> --yes` claims the stale and missing pairs, as before, so it attests no
+`doc_changed` pair: the check already recorded the observed edit as attested, and the reindex
+records the hash. A run that finds nothing stale over such a ref says how many pairs read
+`doc_changed` and names the reindex, where it said that no document had been revised.
+`--pair <doc_path>` still attests the document's pairs.
 
 ### The staleness fact is computed per FILE, and a sibling gets a different word
 
@@ -634,12 +692,14 @@ Two baselines live outside it, and both are committed:
    recorded baseline. Until BDL-083 S4 the run judged first, so a pair whose
    code had moved read `stale (hash_changed)` once and `ok` on the next run over
    the same tree (BDL-UX #361).
-   The code on disk becomes the code baseline only when the doc differs from the
-   hash the index holds for it. A reindex that read the doc's edit recorded it
-   beside the code it was observed with, so a code edit made after that reindex
-   reads `stale (hash_changed)` on every run, as the same code edit reads without
-   the doc edit. The first S4 fix took the moved code as the baseline there and
-   read the pair `ok` on every run (S4R on BDL-UX #361).
+   A check never moves the code baseline. A reindex that read the doc's edit
+   recorded it beside the code it was observed with, so a code edit made after
+   that reindex reads `stale (hash_changed)` on every run, as the same code edit
+   reads without the doc edit. The first S4 fix took the moved code as the
+   baseline there and read the pair `ok` on every run (S4R on BDL-UX #361). The
+   second moved the baseline only while the index had not recorded the doc, where
+   the code then either had not moved, so the move changed nothing, or had moved,
+   where BDL-UX #392 records nothing at all (above).
    A reindex keeps a pair's code baseline while its doc has not moved since the
    baseline was recorded, whether or not a check ever ran: the doc's recorded
    hash is its last edit where a check wrote one, and otherwise the hash the
@@ -813,8 +873,10 @@ question rather than a hook one.
   untouched by Layer 2, which lives in its own `reference_state` table and is
   additive in output.
 - `sync-check` exits non-zero on symbol-pair staleness AND on `missing`;
-  `surface_drift`, `unverified` and the unchecked accounting are warnings and
-  never change the exit code.
+  `surface_drift`, `unverified`, `doc_changed` and the unchecked accounting are
+  warnings and never change the exit code.
+- A document edit alone does not make a pair stale: the pair reads `doc_changed`
+  until a reindex records the document, and `ok` after it (BDL-UX #392).
 - A pair reads `ok` only when a comparison happened. Nothing that was not
   checked prints the word a checked pair prints.
 - A declared doc that is not on disk fails, whether or not a reindex has
@@ -882,6 +944,10 @@ Module `src/beadloom/doc_sync/engine.py`:
   `BLOCKING_STATUSES`, `BASELINE_INDEX` / `BASELINE_GIT` / `BASELINE_NONE`,
   `BASELINE_SOURCE_INDEX_BUILD` / `_CARRIED` / `_ATTESTED` — the verdict and
   baseline vocabulary, owned by the domain that interprets it.
+- `STATUS_DOC_CHANGED` / `REASON_DOC_CHANGED` (both `doc_changed`) and
+  `DOC_CHANGED_DETAILS`, the sentence the row's details carry — the verdict of a
+  document edited after the index beside code that did not move (BDL-UX #392).
+  Not in `BLOCKING_STATUSES`.
 - `REASON_HASH_CHANGED` / `REASON_HASH_CHANGED_SINCE_HEAD` /
   `REASON_UNTRACKED_FILES` / `REASON_MISSING_MODULES`, beside the existing
   `REASON_SYMBOLS_CHANGED` / `REASON_SIBLING_SYMBOLS_CHANGED` — the stale-reason

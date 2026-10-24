@@ -444,7 +444,12 @@ prints one line per document the run attested a pair of or named by `--pair`: ho
 pairs were attested and how many left as they were, zero included, and those given only the
 node's current symbol surface when there are any (BDL-UX #372: a narrowed run printed one pair
 and turned the document's others ok, with nothing in its output to show it). The unclaimed
-pairs of the ref stay a count, printed whatever it is. `sync-update --yes` re-runs the check after attesting and `_report_left_stale`
+pairs of the ref stay a count, printed whatever it is. A run that attested nothing says, through
+`_why_nothing_stale`, how many of the ref's pairs read `doc_changed` and names `beadloom reindex`,
+where it said that no document had been revised (BDL-UX #392). `sync-check` prints such a row as
+`[doc changed]` with the engine's details, counts it on the closing line and in `--json`'s
+summary as `doc_changed`, and in `--report` as a table row present only when there is one; the
+row does not move the exit code. `sync-update --yes` re-runs the check after attesting and `_report_left_stale`
 names each pair the verdict did not move for, choosing between three causes in `_why_left`: the
 reason is one re-attesting cannot clear, the pair was outside what the run claimed, or it was
 attested and the re-check still found the reason. The exit code does not change. `_pair_label`

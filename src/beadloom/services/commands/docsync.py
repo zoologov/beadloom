@@ -33,6 +33,7 @@ from beadloom.doc_sync.engine import (
     REASON_SIBLING_SYMBOLS_CHANGED,
     REASON_SYMBOLS_CHANGED,
     REASON_UNTRACKED_FILES,
+    STATUS_DOC_CHANGED,
     STATUS_EXEMPT,
     STATUS_STALE,
     attestation_clears,
@@ -105,7 +106,9 @@ def sync_check(
     Exit codes: 0 = all ok, 1 = error, 2 = a pair is stale or MISSING.
 
     A pair reads ``ok`` only when it was compared against a baseline and found
-    fresh. ``missing`` (the doc or code file is gone, or the graph declares a doc
+    fresh. ``doc_changed`` (the document changed after the index was built, beside
+    code that did not move) names the reindex that records it and does not fail the
+    check. ``missing`` (the doc or code file is gone, or the graph declares a doc
     that is not on disk) fails the check; ``unverified`` (the index was rebuilt,
     so its baseline is the tree it was built from, and git could not supply one)
     is reported by name and never counted as fresh.
@@ -261,7 +264,7 @@ def sync_check(
             summary["missing"] = sum(1 for r in results if r["status"] == "missing")
             summary["unverified"] = len(unverified)
             # Every verdict has a key, so `ok + stale + missing + unverified +
-            # exempt + incomplete` sums to `total`. It did not while `exempt` and
+            # exempt + incomplete + doc_changed` sums to `total`. It did not while `exempt` and
             # `incomplete` had none, and a consumer computing `total - ok` read
             # unexplained pairs (`beadloom-mr2l.76`). `unchecked` is deliberately
             # NOT in that sum: it counts NODES that contribute no pair at all,
@@ -269,6 +272,10 @@ def sync_check(
             summary["exempt"] = sum(1 for r in results if r["status"] == STATUS_EXEMPT)
             summary["incomplete"] = sum(
                 1 for r in results if r["status"] == STATUS_INCOMPLETE
+            )
+            # A bucket of its own, not `ok` and not `stale` (BDL-UX #392).
+            summary["doc_changed"] = sum(
+                1 for r in results if r["status"] == STATUS_DOC_CHANGED
             )
             summary["unchecked"] = len(unchecked)
             if reach is not None:
@@ -341,6 +348,8 @@ def sync_check(
                         f"  {marker} {r['ref_id']}: {r['doc_path']} <-> {r['code_path']} "
                         f"(not checked: {_unverified_why(str(reason), str(details))})"
                     )
+                elif r["status"] == STATUS_DOC_CHANGED:
+                    click.echo(f"  {marker} {r['ref_id']}: {_pair_label(r)} ({details})")
                 elif reason == REASON_UNTRACKED_FILES and details:
                     # The files alone: what the check read is stated once per node below.
                     click.echo(
@@ -403,7 +412,15 @@ def sync_check(
 
 
 #: The verdicts the closing line counts, in the order ``--json``'s summary names them.
-_POPULATION_STATUSES = ("ok", "stale", "missing", "unverified", "exempt", "incomplete")
+_POPULATION_STATUSES = (
+    "ok",
+    "stale",
+    "missing",
+    "unverified",
+    "exempt",
+    "incomplete",
+    STATUS_DOC_CHANGED,
+)
 
 
 def _read_lines(results: list[dict[str, Any]], run: SyncRun | None) -> dict[int, str]:
@@ -512,6 +529,8 @@ _STATUS_MARKER = {
     # Unverifiable, excused and clean are three states, and an exempt row read
     # `[ok]` — the word for a comparison that happened (`beadloom-mr2l.76`).
     STATUS_EXEMPT: "[exempt]",
+    # Not `[stale]`: the document moved after the code, not the code after it (BDL-UX #392).
+    STATUS_DOC_CHANGED: "[doc changed]",
 }
 
 #: Why an ``unverified`` pair was not verified, in the reader's terms. Keyed by
@@ -604,6 +623,7 @@ def _build_sync_report(results: list[dict[str, str]], *, since_ref: str | None =
     ok_count = sum(1 for r in results if r["status"] == "ok")
     stale_count = sum(1 for r in results if r["status"] == "stale")
     stale_pairs = [r for r in results if r["status"] == "stale"]
+    doc_changed = sum(1 for r in results if r["status"] == STATUS_DOC_CHANGED)
 
     lines: list[str] = [
         "## Beadloom Doc Sync Report",
@@ -613,6 +633,10 @@ def _build_sync_report(results: list[dict[str, str]], *, since_ref: str | None =
         f"| OK | {ok_count} |",
         f"| Stale | {stale_count} |",
     ]
+    # Counted where there is one, so a report over a tree without such a pair keeps its
+    # shape; the pairs are neither OK nor Stale, and `beadloom reindex` records them.
+    if doc_changed:
+        lines.append(f"| Document changed after the index (`beadloom reindex`) | {doc_changed} |")
 
     if stale_pairs:
         # One row per PAIR — the table's own columns are node, doc and the code
@@ -1335,7 +1359,11 @@ def _grounded_pairs(
 
 
 def _report_attestation(
-    ref_id: str, attestation: Attestation, *, documents: Collection[str] = ()
+    ref_id: str,
+    attestation: Attestation,
+    *,
+    documents: Collection[str] = (),
+    doc_changed: int = 0,
 ) -> None:
     """Say what was claimed, pair by pair, and in the same breath what was not.
 
@@ -1346,6 +1374,9 @@ def _report_attestation(
     and how many left as they were, zero included, because a narrowed attestation that
     printed one pair and turned the document's others ok had nothing in its output to
     show it (BDL-UX #372). The ref's unclaimed pairs stay a count, printed whatever it is.
+
+    *doc_changed* is how many of the ref's pairs the check read ``doc_changed``: a run that
+    attested nothing does not say no document was revised when one was (BDL-UX #392).
     """
     claimed = len(attestation.attested)
     carried = len(attestation.carried)
@@ -1358,7 +1389,7 @@ def _report_attestation(
     if claimed == 0:
         click.echo(
             f"Nothing to attest for {ref_id}: no pair of its {carried} pair(s) is "
-            f"stale, so no document has been revised for this run to record. "
+            f"stale, {_why_nothing_stale(doc_changed)} "
             f"Use `--pair <doc_path>` for a document you have read, or "
             f"`--all-pairs` to attest the whole ref deliberately."
         )
@@ -1375,6 +1406,16 @@ def _report_attestation(
         )
     else:
         click.echo("  Left unclaimed: 0 pair(s): every pair of the ref was attested.")
+
+
+def _why_nothing_stale(doc_changed: int) -> str:
+    """What a run that found nothing stale to attest says about the documents it read."""
+    if not doc_changed:
+        return "so no document has been revised for this run to record."
+    return (
+        f"and {doc_changed} read doc_changed: their document changed after the index was "
+        f"built and its code did not, and `beadloom reindex` records it."
+    )
 
 
 def _report_documents(attestation: Attestation, named: Collection[str]) -> None:
@@ -1466,7 +1507,14 @@ def _mark_synced_noninteractive(
     if not attestation.attested and not attestation.carried:
         click.echo(f"No sync pairs found for {ref_id}; nothing to re-baseline.")
         return
-    _report_attestation(ref_id, attestation, documents=pair_docs)
+    doc_changed = 0
+    if not attestation.attested and not pair_docs:
+        doc_changed = sum(
+            1
+            for r in check_sync(conn, project_root=project_root)
+            if r["ref_id"] == ref_id and r["status"] == STATUS_DOC_CHANGED
+        )
+    _report_attestation(ref_id, attestation, documents=pair_docs, doc_changed=doc_changed)
     if attestation.attested:
         _report_left_stale(
             conn, project_root, ref_id=ref_id, attested=set(attestation.attested)
@@ -1766,6 +1814,9 @@ def sync_update(
     if check_only:
         for r in filtered:
             marker = "[stale]" if r["status"] == "stale" else "[ok]"
+            if r["status"] == STATUS_DOC_CHANGED:
+                # Neither word: the document moved after the code (BDL-UX #392).
+                marker = _STATUS_MARKER[STATUS_DOC_CHANGED]
             click.echo(f"  {marker} {r['doc_path']} <-> {r['code_path']}")
         conn.close()
         return

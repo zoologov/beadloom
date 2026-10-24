@@ -52,6 +52,10 @@ makes it.
      configuration under a recorded test root or a test beside the code (2 → 0, BDL-UX #349,
      #366), where a file another node owns was read as the directory's (2 → 0, #342, #347),
      and on a freshly indexed tree whose code holds CRLF line endings (2 → 0, #370);
+   - `sync-check` exits 0 on a document edited after the index beside code that did not move,
+     whose pairs read `doc_changed` where they read `stale (hash_changed)` (2 → 0, #392), and so
+     does the pre-commit hook's `sync-check --staged` over a commit that stages that document;
+     `sync-update <ref> --yes` attests no such pair, where it attested them as stale;
    - `sync-check` exits 2 on a code edit made after the reindex that recorded a document edit,
      on the second run as on the first (0 → 2, #361), on a committed code edit after a reindex
      over an index no check had read (0 → 2, #373), on a line-ending conversion against an
@@ -127,6 +131,11 @@ makes it.
    changes its meaning), and the key `missing_count` counts the missing ones (BDL-UX #362). The
    debt report counts stale PAIRS under `doc_gaps.stale`, where it counted nodes, so its score
    and a `--fail-if score>N` verdict can move on a project nobody edited.
+   Changed after 9.0.0, in the next major release (BDL-083 S4, unreleased), under *Breaking*:
+   after a `sync-check` over a document edited since the index beside code that did not move,
+   `status --json` `stale_count` and the debt report's `doc_gaps.stale` no longer count that
+   document's pairs, because the check records them `ok` (BDL-UX #392). A `--fail-if score>N`
+   verdict can move on such a tree.
    Key added after 9.0.0, in the next major release (BDL-083 S4, unreleased): an edge of
    `export` and of `ctx --json` carries `from_tests: true` when every importer behind it is a
    recorded test file, and no `from_tests` key otherwise (BDL-UX #338). The export stays
@@ -161,6 +170,10 @@ makes it.
    tests import through carries `edge_from_tests: true`, and `impact_summary` gains
    `test_edges`, zero included (BDL-UX #338). `get_status` keeps its keys, and its `stale_count` is the number `status --json` now
    gives under the same name.
+   Value added after 9.0.0, in the next major release (BDL-083 S4, unreleased): a row of
+   `sync_check` takes `doc_changed` as its `status` and its `reason`, with `details` naming
+   `beadloom reindex`, for a pair whose document changed after the index beside code that did
+   not move, where the 9.0.0 tool returned `stale` and `hash_changed` (BDL-UX #392).
 5. **The portal data file's schema**: the `schema_version` the generator writes and the keys under
    it. The reference is
    [`docs/services/vitepress-site/architecture-data.md`](../services/vitepress-site/architecture-data.md).

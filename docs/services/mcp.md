@@ -169,6 +169,14 @@ current and does not carry the shape its kind requires (`missing_sections`,
 resolves the required sections from the project's composed doc templates, so an
 `ref_id`-less call is the honest whole-project view.
 
+Since BDL-UX #392 a pair whose document changed after the index was built, beside code that
+did not move, is a row with `status` and `reason` both `doc_changed`, not
+`stale (hash_changed)`. Its `details` say what happened and name `beadloom reindex`, which
+records the document's new hash. Such a row is not stale, and `get_status` counts no stale pair for it,
+because the check records the pair `ok` in the index. The tool's transport reindexes first
+when a graph or document file is newer than the last reindex, so a client that calls it after
+editing a document usually reads that pair `ok`; the row appears where no such reindex ran.
+
 #### get_status
 
 Get index statistics.
