@@ -83,6 +83,7 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 403 | 2026-10-24 | medium | the MCP `mark_synced` tool attests through `mark_synced_by_ref` with no scope: it raises `IntegrityError` over a `missing` pair and attests `exempt` and `doc_changed` pairs as current, against the #395 rule the CLI now follows; the tool reads and attests through the CLI's reader and attesting function | `beadloom-9xb1` |
 | 402 | 2026-10-24 | low | `build_published_docs` reads the hardcoded `project_root / 'docs'` while the engine resolves the documentation folder through `resolve_docs_dir`, so a project whose documents live elsewhere gets a portal with no published pages and is still checked; S5 | `beadloom-nlop` |
 | 401 | 2026-10-24 | medium | surface drift is invisible to a fresh index: a worktree or CI run that reindexes from nothing records the current surface as the baseline, so the Gate on the PR can never fail on a document whose watched surface moved — seven drift rows on the shared tree after `ky4s`, none in its Gate worktree; the rule awaits the owner; S5 | `beadloom-0qkv` |
 | 400 | 2026-10-24 | low | the Gate's ownership report attributes a lint warning that existed before the commit (`features-have-bound-tests` on `doc-shape`) to the bead that edited the node's SPEC — a finding's owner is the commit that introduced it, or the report says it predates the bead; the rule awaits the owner; S5 | `beadloom-5hp4` |
@@ -199,6 +200,17 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+403. [2026-10-24] [MEDIUM] the MCP `mark_synced` tool crashes over a missing pair and attests exempt and doc_changed pairs as current
+
+    **Severity:** medium (a false attestation on the MCP surface: a pair the #395 rule names and leaves is recorded as current by the tool, so the index then reads ok for a pair nobody brought current; over a `missing` pair the tool raises instead of answering)
+    **Command:** the MCP `mark_synced` tool over `tests/support/every_verdict_project.py`
+    **Context:** found 2026-10-24 by `beadloom-pnpr` (S4) over `e971d126` while making every CLI `sync-update` mode follow the #395 rule; the MCP surface was outside that bead's file.
+    **Issue:** the tool calls `mark_synced_by_ref` with no scope. Measured: `sqlite3.IntegrityError` (NOT NULL `sync_state.code_hash_at_sync`) over a missing pair — the crash the CLI had before `28a45c20` — and `exempt` and `doc_changed` pairs attested as current.
+    **Expected:** the owner's #395 ruling applied to the MCP surface (one reader, one attesting function for every surface): the tool reads the ref's pairs through the CLI's reader with the section requirements and attests through the function `pnpr` made (lifted to the application layer if the lint boundaries require), so it attests stale and unverified pairs only and names missing (no row written), exempt, doc_changed and incomplete in its result, counted by verdict like the CLI's closing line. The MCP documentation's `mark_synced` entry and the sync-check SPEC's surfaces sentence follow.
+    **Workaround:** attest from the CLI with `beadloom sync-update <ref> --yes`.
+    **Bead:** `beadloom-9xb1` (filed by the coordinator on 2026-10-24 from the `pnpr` hand-back; S4, reviewed by `d5i5`; `waves`: before `xr2i`)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `28a45c20`)
 
 402. [2026-10-24] [LOW] `build_published_docs` reads the hardcoded `project_root / 'docs'` while the engine resolves the documentation folder through `resolve_docs_dir`
 
