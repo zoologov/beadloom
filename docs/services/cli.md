@@ -1137,8 +1137,10 @@ and writes under `--out` (default `site/`, the directory `beadloom init` ignores
   `architecture-diagram.md` (the Mermaid C4 fallback), one page per node under `domains/`,
   `services/`, `features/` or `other/` with the viewer opened on the node, `dashboard.md` with
   `dashboard.data.json`, `landscape.md` with `public/landscape.data.json`,
-  `landscape-diagram.md`, the published `docs/**` with a freshness badge on each copy, and
-  `.vitepress/config.generated.mjs` (nav and sidebar);
+  `landscape-diagram.md`, the published `docs/**` with a badge on each copy, and
+  `.vitepress/config.generated.mjs` (nav and sidebar). The badge names the verdict
+  `beadloom sync-check` gives the document, read with the same section requirements the
+  command passes, so a document missing a section its peers carry is badged `incomplete`;
 - **the identity:** `.vitepress/site.generated.mjs`, from the `site:` block of
   `.beadloom/config.yml` (title, description, base, repository link and its icon, the logo,
   the footer switch, the favicons), the project's logo copied to `public/logo.svg` or
