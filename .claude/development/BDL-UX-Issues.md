@@ -83,6 +83,8 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 408 | 2026-10-24 | low | `sync-check --since` reads no document shape, so a required section lost in the range reads fresh in the one mode CI runs; the choice is named in code (`RUNS_WITHOUT_SECTION_REQUIREMENTS`) and not in the summary line — whether the mode reads the requirements is the owner's word; S5 | `beadloom-i8r7` |
+| 407 | 2026-10-24 | medium | the wave plan's doc-baseline check passes over a `missing` pair that `beadloom sync-check` fails on with exit 2, so a wave can be planned over a baseline the Gate refuses; since `9d5110f4` the detail names the row — whether it fails the check is the owner's word; S5, re-rank to S4 open | `beadloom-hd94` |
 | 406 | 2026-10-24 | low | two scenarios with the same name in different feature files collapse into one test under pytest-bdd, and the scenario-binding self-check fails on a count (959 against 960) with no word about the cause; the check names the colliding scenarios; S5 | `beadloom-du14` |
 | 405 | 2026-10-24 | medium | `mark_synced_by_ref` has no caller in `src/` and attests every pair of a ref, `missing` included, so any future caller brings the #399 crash back; retired or made to refuse a missing pair by name — the owner's word; S5 | `beadloom-gjo0` |
 | 404 | 2026-10-24 | low | the MCP tool listing still describes `mark_synced` as 'Mark doc-code pair as synchronized' while the tool attests only stale and unverified pairs and names the rest; the sentence states what the tool does, held by test; S5 | `beadloom-6zpt` |
@@ -204,6 +206,28 @@
 
 ### Entries
 
+408. [2026-10-24] [LOW] `sync-check --since` reads no document shape, and the choice is named in code, not in the summary line
+
+    **Severity:** low (a mode that measures less than the default one and says so to a reader of the source only; the default mode and the Gate read the shape, so the gap is the `--since` range check alone)
+    **Command:** `beadloom sync-check --since <ref>` over a document that lost a required section between the two refs
+    **Context:** reported 2026-10-24 by `beadloom-xr2i` (S4), whose self-check requires every `sync-check` run in `src/` to pass the section requirements or be named in `RUNS_WITHOUT_SECTION_REQUIREMENTS` (`application/doc_shape.py`); `check_sync_since` is the one named entry.
+    **Issue:** the `--since` mode compares a document against a git ref and never reads its shape, so the lost section is `incomplete` in the default mode and fresh in this one; the summary line of `--since` says nothing about shape.
+    **Expected:** the owner's word before code — either the `--since` mode reads the section requirements too (a lost section is `incomplete` there as well), or it stays range-only and its summary line states that the section requirements were not read, so a green is a measurement of what it read (#187, #181). Either way a scenario holds it, sync-check SPEC states it, and the list entry is removed or its reason quotes the ruling.
+    **Workaround:** run `beadloom sync-check` without `--since` as well.
+    **Bead:** `beadloom-i8r7` (filed by the coordinator on 2026-10-24 from the `xr2i` hand-back; S5, rule-first)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `9d5110f4`)
+
+407. [2026-10-24] [MEDIUM] the wave plan's doc-baseline check passes over a `missing` pair that `beadloom sync-check` fails on with exit 2
+
+    **Severity:** medium (a `passed` the Gate contradicts: the plan clears a wave to start over a document the pre-push Gate will refuse; since `9d5110f4` the detail names the missing row, so the verdict is honest about what it judged — the question is whether it should judge it)
+    **Command:** `beadloom waves <ids>` over `tests/support/every_verdict_project.py` with its stale node removed
+    **Context:** reported 2026-10-24 by `beadloom-xr2i` (S4), which moved the check to `sync-check`'s reader (`read_pairs`) and made it count every verdict; it kept the failure rule as it found it — stale only — because changing what fails the check is a user-visible rule.
+    **Issue:** the check judges the stale count alone. Measured at `9d5110f4`: over the full every-verdict project `doc-baseline: failed — 1 stale pair` naming `1 missing, 1 unverified, 1 exempt, 1 incomplete, 1 doc_changed`; with the stale node removed, `passed`, while `beadloom sync-check` over the same project exits 2 on the missing pair.
+    **Expected:** the owner's word before code — either a missing pair fails the baseline like a stale one (the plan refuses what the Gate refuses), or the check stays stale-only and its line says so in words ('fails on stale only; the Gate also fails on missing'). Either way a scenario over the every-verdict fixture holds the rule, and wave-plan SPEC and `parallel-waves.md` state it.
+    **Workaround:** run `beadloom sync-check` before `beadloom waves`.
+    **Bead:** `beadloom-hd94` (filed by the coordinator on 2026-10-24 from the `xr2i` hand-back; S5, rule-first; re-rank to S4 flagged to the owner)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `9d5110f4`)
+
 406. [2026-10-24] [LOW] two same-named scenarios in different feature files collapse into one test, and the scenario-binding self-check fails on a count with no word about the cause
 
     **Severity:** low (a self-check whose failure names no cause: the difference of two counts, found by hand)
@@ -211,6 +235,7 @@
     **Context:** hit 2026-10-24 by `beadloom-9xb1` (S4), whose first scenario name copied `pnpr`'s; the run read 959 against 960 and the cause was found by reading the two feature files.
     **Issue:** pytest-bdd names an outline's generated test after the scenario name, so two same-named scenarios produce one collected test; the self-check compares declared scenarios with collected tests and reports only the counts.
     **Expected:** the self-check lists scenario names that appear in more than one feature file and names each with both files in its failure message; a fixture with two same-named scenarios holds the message; the testing guide states that scenario names are unique across the tree and why.
+    **Also:** on 2026-10-24 `beadloom-xr2i` found one collision already in the tree — 'a node reached through code edges only counts zero test edges and has no such heading' is declared in two feature files; the check fails on it on its first run, and the pair is renamed under the same bead.
     **Workaround:** grep the feature files for the duplicated scenario name.
     **Bead:** `beadloom-du14` (filed by the coordinator on 2026-10-24 from the `9xb1` hand-back; S5)
     **measured_on:** 2026-10-24 9.0.0 (the S4 code at `28a45c20`)
