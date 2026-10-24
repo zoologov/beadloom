@@ -9,26 +9,31 @@ are the source of truth, rendered as-is). Into the COPY only, a per-doc
 
 Honest by construction
 -----------------------
-The badge status is derived from the ``doc_sync`` engine via
-:func:`beadloom.doc_sync.engine.check_sync` — the SAME code path that
-``beadloom sync-check`` runs — so a doc the gate calls stale shows stale on the
-site. A doc with several pairs is badged by its last stale row, else by its
-first row. Per published doc the badge shows:
+The badge is derived from the ``doc_sync`` engine via
+:func:`beadloom.doc_sync.engine.check_sync`, called with the section requirements
+``beadloom sync-check`` passes (:func:`beadloom.application.doc_shape.section_requirements`),
+so the badge and the command read one code path and a document the command reports reads the
+same on the site (BDL-UX #390, the owner's rule of 2026-10-24). A document's badge names its
+WORST row, in the order ``missing`` > ``stale`` > ``incomplete`` > ``unverified`` >
+``doc_changed`` > ``exempt`` > ``ok``, so the order of the rows decides nothing. Per published
+doc the badge shows:
 
-- ``✅ fresh`` when that row is ``ok``, or ``⚠️ stale — <reason>`` when it is
-  ``stale``. The reason is the row's reason token, one of the five a stale row
-  carries: ``hash_changed``, ``hash_changed_since_head``, ``symbols_changed``,
-  ``untracked_files`` or ``missing_modules``. It is ``sync-check``'s reason for
-  that pair without the details ``sync-check`` prints beside it, such as the
-  symbols a ``symbols_changed`` file added or removed;
+- the verdict's mark and word. The word is the one ``sync-check`` marks the row with —
+  ``⚠️ stale``, ``❌ missing``, ``❔ not verified``, ``⏸️ exempt``, ``📝 doc changed`` — except
+  ``✅ fresh``, the portal's word for ``ok``, and ``⚠️ incomplete``, a row ``sync-check``
+  marks ``[warn]``, which names a severity rather than a verdict;
+- after the word, the reason token of the rows of that verdict, sorted and without the
+  details ``sync-check`` prints beside it. A stale row carries one of five:
+  ``hash_changed``, ``hash_changed_since_head``, ``symbols_changed``, ``untracked_files`` or
+  ``missing_modules``. A ``doc changed`` badge carries instead the sentence ``sync-check``'s
+  row prints (:data:`beadloom.doc_sync.engine.DOC_CHANGED_DETAILS`), which names the reindex;
 - ``last synced <ts>`` — the stored ``sync_state.synced_at`` (a persisted value,
   NOT wall-clock, so the diffed output stays deterministic);
-- the owning node's doc-coverage % (tracked source files / total, read-only) —
-  for fresh/stale docs only;
-- every other doc is badged neutrally as a ``reference`` (an overview/guide not
-  tied to a code symbol), with no coverage % (that figure is the node's source
-  coverage, unrelated to the prose, so it would mislead): a doc tracked by NO
-  pair, and a doc whose row is ``unverified``, ``missing`` or ``exempt``.
+- the owning node's doc-coverage % (tracked source files / total, read-only);
+- a doc no row of the check names — one tied to no code, an overview or a guide — is badged
+  neutrally as a ``reference``, with no coverage % (that figure is the node's source coverage,
+  unrelated to the prose, so it would mislead). A doc that has a pair is never badged
+  ``reference``, whatever its verdict.
 
 Never mutate the source
 -----------------------
@@ -68,6 +73,16 @@ from beadloom.application.site.vitepress_markdown import (
     front_matter_is_read,
     front_matter_length,
 )
+from beadloom.doc_sync.doc_shape import STATUS_INCOMPLETE
+from beadloom.doc_sync.engine import (
+    DOC_CHANGED_DETAILS,
+    STATUS_DOC_CHANGED,
+    STATUS_EXEMPT,
+    STATUS_MISSING,
+    STATUS_OK,
+    STATUS_STALE,
+    STATUS_UNVERIFIED,
+)
 
 if TYPE_CHECKING:
     import sqlite3
@@ -87,14 +102,48 @@ _COVERAGE_EXCLUDE = frozenset({"__init__.py", "__main__.py", "conftest.py"})
 #: The project directory the documentation is published from, as a path inside it.
 _DOCS_DIR = PurePosixPath("docs")
 
+#: The badge status of a document no row of the check names: one tied to no code.
+STATUS_REFERENCE = "reference"
+
+#: The verdicts a document's badge can name, worst first: the owner's order of 2026-10-24
+#: (BDL-UX #390, amended after #392). ``exempt`` is a declaration rather than a finding, so it
+#: ranks above ``ok`` alone: any finding on the same document names the badge.
+VERDICTS_WORST_FIRST: tuple[str, ...] = (
+    STATUS_MISSING,
+    STATUS_STALE,
+    STATUS_INCOMPLETE,
+    STATUS_UNVERIFIED,
+    STATUS_DOC_CHANGED,
+    STATUS_EXEMPT,
+    STATUS_OK,
+)
+
+#: The mark and the word each verdict's badge opens with. The word is the one ``sync-check``
+#: marks the row with, except ``ok``, which the portal has always called ``fresh``, and
+#: ``incomplete``, which ``sync-check`` marks ``[warn]``: a severity, not a verdict.
+_VERDICT_HEADS: dict[str, tuple[str, str]] = {
+    STATUS_MISSING: ("❌", "missing"),
+    STATUS_STALE: ("⚠️", "stale"),
+    STATUS_INCOMPLETE: ("⚠️", "incomplete"),
+    STATUS_UNVERIFIED: ("❔", "not verified"),
+    STATUS_DOC_CHANGED: ("📝", "doc changed"),
+    STATUS_EXEMPT: ("⏸️", "exempt"),
+    STATUS_OK: ("✅", "fresh"),
+}
+
+#: The head of a badge on a document tied to no code.
+_REFERENCE_HEAD = "📘 **reference** — overview/guide, not tied to a code symbol"
+
 
 @dataclass(frozen=True)
 class PublishedDoc:
     """A doc copied into ``site/docs/`` plus its validation badge inputs.
 
-    ``status`` is the literal ``check_sync`` status for ``doc_path`` (``fresh`` /
-    ``stale`` / ``untracked``); ``reason`` matches ``sync-check``'s reason for a
-    stale doc. All fields are deterministic (``synced_at`` is a stored value).
+    ``status`` is the worst ``check_sync`` status of ``doc_path``'s rows (one of
+    :data:`VERDICTS_WORST_FIRST`), or :data:`STATUS_REFERENCE` when no row names it;
+    ``reason`` is the reason tokens of the rows of that status, sorted and joined by
+    ``", "`` (empty for a reference). All fields are deterministic (``synced_at`` is a
+    stored value).
     """
 
     doc_path: str
@@ -185,35 +234,66 @@ def _synced_at_for(conn: sqlite3.Connection, doc_path: str) -> str:
     return str(row["synced_at"]) if row is not None else ""
 
 
+#: One row of the check, reduced to what a badge reads: ``(status, reason, ref_id)``.
+_Row = tuple[str, str, str]
+
+
+def _rank(status: str) -> int:
+    """Where *status* stands in :data:`VERDICTS_WORST_FIRST`; a verdict it lacks ranks worst."""
+    return VERDICTS_WORST_FIRST.index(status) if status in VERDICTS_WORST_FIRST else -1
+
+
+def _document_verdict(rows: list[_Row]) -> _Row:
+    """The ``(status, reason, ref_id)`` a document's badge names, from its rows of the check.
+
+    The status is the worst of the rows; the reason is the distinct reasons of the rows in
+    that status, sorted, and the ref id the least of theirs, so the order of *rows* decides
+    nothing (BDL-UX #390). *rows* is not empty.
+    """
+    worst = min((status for status, _, _ in rows), key=_rank)
+    held = [row for row in rows if row[0] == worst]
+    reason = ", ".join(sorted({reason for _, reason, _ in held}))
+    return worst, reason, min(ref_id for _, _, ref_id in held)
+
+
+def _rows_by_doc(conn: sqlite3.Connection, project_root: Path) -> dict[str, list[_Row]]:
+    """Every row of the check, by document, from the run ``sync-check`` takes.
+
+    The section requirements are the ones the command passes, so a document lacking a
+    required section reads ``incomplete`` here as it does there. The engine's result dicts
+    are ``Any``-typed; the primitives a badge reads are taken out of them here.
+    """
+    from beadloom.application.doc_shape import section_requirements
+    from beadloom.doc_sync.engine import check_sync
+
+    results = check_sync(
+        conn,
+        project_root=project_root,
+        section_requirements=section_requirements(project_root),
+    )
+    by_doc: dict[str, list[_Row]] = {}
+    for res in results:
+        row = (str(res["status"]), str(res.get("reason", "")), str(res["ref_id"]))
+        by_doc.setdefault(str(res["doc_path"]), []).append(row)
+    return by_doc
+
+
 def build_published_docs(
     conn: sqlite3.Connection, *, project_root: Path
 ) -> list[PublishedDoc]:
     """Build the per-doc validation inputs for every doc on disk under ``docs/``.
 
-    Status comes from :func:`check_sync` (the sync-check code path); a doc with
-    no sync pair is ``untracked``. Sorted by ``doc_path`` (deterministic).
+    Status comes from :func:`check_sync` (the sync-check code path, with its section
+    requirements) as the worst of the doc's rows; a doc no row names is a
+    :data:`STATUS_REFERENCE`. Sorted by ``doc_path`` (deterministic).
     """
-    from beadloom.doc_sync.engine import check_sync
-
     docs_dir = project_root / "docs"
     if not docs_dir.is_dir():
         return []
 
-    # Authoritative status/reason per doc_path — the literal sync-check path.
-    # Extract the primitives we need (status/reason/ref_id) so the rest of the
-    # function is free of the engine's ``Any``-typed result dicts.
-    results = check_sync(conn, project_root=project_root)
-    by_doc: dict[str, tuple[str, str, str]] = {}
-    for res in results:
-        doc_path = str(res["doc_path"])
-        status = str(res["status"])
-        # A doc may appear in multiple pairs; stale wins over ok (matches the
-        # gate, which fails if any pair is stale).
-        prior = by_doc.get(doc_path)
-        if prior is None or status == "stale":
-            by_doc[doc_path] = (status, str(res.get("reason", "ok")), str(res["ref_id"]))
+    rows_by_doc = _rows_by_doc(conn, project_root)
 
-    # ref_id lookup from the docs table for untracked docs (no sync pair).
+    # ref_id lookup from the docs table for docs no row names.
     ref_by_doc: dict[str, str] = {}
     for row in conn.execute(
         "SELECT path, ref_id FROM docs WHERE ref_id IS NOT NULL"
@@ -226,14 +306,13 @@ def build_published_docs(
         if any(part.startswith(".") for part in rel_path.parts):
             continue  # skip hidden docs (consistent with publish_docs)
         rel = str(rel_path)
-        entry = by_doc.get(rel)
-        if entry is not None and entry[0] in ("ok", "stale"):
-            raw_status, reason, ref_id = entry
-            status = "fresh" if raw_status == "ok" else "stale"
+        rows = rows_by_doc.get(rel)
+        if rows:
+            status, reason, ref_id = _document_verdict(rows)
             synced_at = _synced_at_for(conn, rel)
             coverage = _node_coverage_pct(conn, ref_id, project_root)
         else:
-            status, reason, synced_at = "untracked", "untracked", ""
+            status, reason, synced_at = STATUS_REFERENCE, "", ""
             ref_id = ref_by_doc.get(rel, "")
             coverage = _node_coverage_pct(conn, ref_id, project_root) if ref_id else 0.0
         published.append(
@@ -249,23 +328,29 @@ def build_published_docs(
     return published
 
 
+def _badge_head(doc: PublishedDoc) -> str:
+    """The badge's first line: the verdict's mark and word, then what the rows say."""
+    if doc.status == STATUS_REFERENCE:
+        # A guide/overview tied to no code is not a defect, so the wording is neutral.
+        return _REFERENCE_HEAD
+    mark, word = _VERDICT_HEADS.get(doc.status, ("❔", doc.status))
+    if doc.status == STATUS_DOC_CHANGED:
+        # The sentence sync-check's row prints, which names the reindex (BDL-UX #392).
+        return f"{mark} **{word}** — {DOC_CHANGED_DETAILS}"
+    if doc.status == STATUS_OK or not doc.reason:
+        return f"{mark} **{word}**"
+    return f"{mark} **{word}** — {doc.reason}"
+
+
 def _badge_body(doc: PublishedDoc) -> str:
     """The human-readable badge body for a published doc (deterministic)."""
-    if doc.status == "fresh":
-        head = "✅ **fresh**"
-    elif doc.status == "stale":
-        head = f"⚠️ **stale** — {doc.reason}"
-    else:
-        # An untracked doc is a guide/overview not tied to a code symbol — not a
-        # defect. Use neutral wording and DO NOT print a coverage % (the node's
-        # source-coverage is unrelated to this prose and reads as a contradiction).
-        head = "📘 **reference** — overview/guide, not tied to a code symbol"
-
-    parts = [f"> {head}"]
+    parts = [f"> {_badge_head(doc)}"]
     meta: list[str] = []
     if doc.synced_at:
         meta.append(f"last synced {doc.synced_at}")
-    if doc.ref_id and doc.status != "untracked":
+    # No coverage % on a reference: the node's source coverage is unrelated to this prose
+    # and reads as a contradiction beside it.
+    if doc.ref_id and doc.status != STATUS_REFERENCE:
         meta.append(f"coverage {doc.coverage_pct:.0f}% (`{doc.ref_id}`)")
     if meta:
         parts.append("> ")

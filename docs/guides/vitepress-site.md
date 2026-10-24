@@ -168,11 +168,13 @@ none and renders without a click, so the map never links to a dead URL.
 structure, passes each Markdown copy through the [project-text path](#project-text-on-the-portal),
 and injects a per-doc validation badge into the **copy only**:
 
-- The badge status comes from the `doc_sync` engine via `check_sync` — the SAME
-  code path `beadloom sync-check` runs — so a doc the gate calls stale shows
-  `stale — <reason>` on the site (`fresh` / `stale` / `untracked`). The badge
-  also shows the stored `last synced` time (deterministic, not wall-clock) and
-  the owning node's source-coverage %.
+- The badge status comes from the `doc_sync` engine via `check_sync`, with the
+  section requirements `beadloom sync-check` passes — the SAME code path the command
+  runs — so the badge names the verdict the command gives the document: the worst of
+  its rows, in the order `missing` > `stale` > `incomplete` > `unverified` >
+  `doc_changed` > `exempt` > `ok`, whatever order the rows come in (BDL-UX #390). A
+  doc with a row also shows the stored `last synced` time (deterministic, not
+  wall-clock) and the owning node's source-coverage %.
 - The badge is wrapped between stable `<!-- beadloom:badge-start -->` /
   `<!-- beadloom:badge-end -->` markers, below the document's front matter when it
   has one that VitePress can read, so regeneration overwrites ONLY the badge region.
@@ -589,12 +591,21 @@ Published docs carry a per-doc badge (injected into the `site/docs/` **copy**
 only, between `<!-- beadloom:badge-start -->` / `<!-- beadloom:badge-end -->`
 markers; the source `docs/` is never mutated):
 
-- A doc tied to a code symbol shows `✅ fresh` or `⚠️ stale — <reason>`, computed
-  by `doc_sync` via the SAME path `beadloom sync-check` runs.
+- A doc tied to code names its own verdict, computed by `doc_sync` via the SAME
+  path `beadloom sync-check` runs, in the word `sync-check` marks the row with:
+  `⚠️ stale — <reason>`, `❌ missing — <reason>`, `❔ not verified — <reason>`,
+  `⏸️ exempt — <reason>` and `📝 doc changed`, followed by the sentence the
+  `sync-check` row prints, which names `beadloom reindex`. An `ok` doc is
+  `✅ fresh`, and a doc lacking a section its peers carry is
+  `⚠️ incomplete — missing_sections` (`sync-check` marks that row `[warn]`).
+  `<reason>` is the reason token of the rows in that verdict, without the details
+  `sync-check` prints beside it.
 - A doc tracked by **no** sync pair (an overview/guide, like this one) is badged
   neutrally as **`📘 reference — overview/guide, not tied to a code symbol`** —
   it is not a defect, so it shows no coverage % (which would read as a
-  contradiction). This reworded badge replaced the old "untracked" wording.
+  contradiction). This reworded badge replaced the old "untracked" wording. A doc
+  that has a pair is never badged `reference`: until BDL-UX #390 a `missing`,
+  `unverified`, `exempt` or `doc_changed` pair read as one.
 
 A **feature SPEC** becomes "tracked" (so its doc shows fresh/stale, not
 reference) by adding a per-symbol annotation comment to the owning source file:

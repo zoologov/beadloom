@@ -8,8 +8,10 @@ structure (the source is the truth, rendered as-is) and injects a per-doc
 - a fresh doc badges ``fresh``;
 - a stale doc badges ``stale`` with ``check_sync``'s reason token (one of five,
   ``hash_changed`` among them);
-- a doc tracked by no pair badges ``untracked`` honestly;
-- the badge status EQUALS the ``check_sync`` status for the same doc;
+- a doc tracked by no pair badges ``reference``, neutrally;
+- the badge status EQUALS the ``check_sync`` status for the same doc (every verdict and the
+  row order are held in
+  ``tests/integration/application/site/test_the_badge_names_the_documents_own_verdict.py``);
 - the source ``docs/`` files are byte-unchanged after generation;
 - regeneration overwrites ONLY the marker-delimited badge region, never prose;
 - output is deterministic (no wall-clock; ``last synced`` from ``sync_state``).
@@ -231,7 +233,7 @@ def test_untracked_doc_badges_neutral_reference(
 
 
 def test_untracked_doc_badge_no_coverage_even_with_ref(project: Path) -> None:
-    """A doc linked to a node but with NO sync pair is still untracked and must
+    """A doc linked to a node but with NO sync pair is a reference and must
     not print the node's source-coverage % (it is unrelated to this doc)."""
     db = sqlite3.connect(":memory:")
     db.row_factory = sqlite3.Row
@@ -246,7 +248,7 @@ def test_untracked_doc_badge_no_coverage_even_with_ref(project: Path) -> None:
     docs = build_published_docs(db, project_root=project)
     by_path = {d.doc_path: d for d in docs}
     gs = by_path["getting-started.md"]
-    assert gs.status == "untracked"
+    assert gs.status == "reference"
     body = _badge_body(gs)
     assert "coverage" not in body.lower()
     assert "reference" in body.lower()

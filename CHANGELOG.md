@@ -1019,6 +1019,23 @@ probes measured below (the owner's ruling of 2026-10-11).
   closes with `Sync check of <ref>: N row(s): …`, which counts the ref's rows by verdict and
   names the instrument. A row whose status has no marker prints its own token instead of
   `[ok]`, in both commands. The exit code of `--check` is unchanged, 0.
+- **The portal's published-docs badge names the document's own verdict (`beadloom-ky4s`,
+  BDL-UX #390, the owner's ruling of 2026-10-24).** A document whose pair was `missing`,
+  `unverified`, `exempt` or changed after the index was badged
+  `📘 reference — overview/guide, not tied to a code symbol`, and a document lacking a section
+  its peers carry was badged `✅ fresh`, because the badge read the check without the section
+  requirements `sync-check` passes; which row named the badge also depended on the order of
+  the rows. Measured on HEAD
+  f990f5f3 over a project holding one node in each verdict, the document whose code file is
+  gone read `📘 reference`. The badge now reads the check with the same section requirements
+  and names the worst of a document's rows, in the order `missing` > `stale` > `incomplete` >
+  `unverified` > `doc_changed` > `exempt` > `ok`: that document reads
+  `❌ missing — code_missing`, a document edited after the index reads `📝 doc changed` with the
+  sentence its `sync-check` row prints, which names `beadloom reindex`, and the badges add
+  `❔ not verified`, `⏸️ exempt` and `⚠️ incomplete`. Only a document no row names, one tied to
+  no code, is badged `reference`. Two stale reasons on one document are both named, sorted.
+  Held by
+  `tests/acceptance/application/site-generation/the_badge_names_the_documents_own_verdict.feature`.
 
 ### Known limitations
 

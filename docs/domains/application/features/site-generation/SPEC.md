@@ -783,21 +783,33 @@ One feature node covers the cooperating modules below (all annotated
   links to every published doc) is also emitted so the `/docs/` nav target resolves.
   `build_published_docs(conn, *, project_root)` returns the deterministic per-doc inputs
   (`PublishedDoc`: `status`/`reason`/`synced_at`/`ref_id`/`coverage_pct`); the status comes
-  from the `doc_sync` engine via `check_sync` — the SAME code path `beadloom sync-check` runs —
-  so a doc the gate calls stale shows `stale` on the site. A doc with several pairs is badged by
-  its last stale row, else by its first row. The badge head is `✅ fresh` / `⚠️ stale — <reason>`
-  for tracked docs, where `<reason>` is the row's reason token without the details `sync-check`
-  prints beside it; a doc tracked by NO doc-code pair, and a doc whose row is `unverified`,
-  `missing` or `exempt`, is badged **neutrally** as `📘 reference — overview/guide, not tied to a
-  code symbol` (an overview/guide is not a defect, so it is NOT called "untracked"). `inject_badge(prose, badge_body)` wraps the badge
+  from the `doc_sync` engine via `check_sync`, called with the `section_requirements` that
+  `beadloom sync-check` passes, so the badge and the command are one code path and a document
+  lacking a required section reads `incomplete` on the site as it does in the command. The badge
+  names the document's own verdict (BDL-UX #390, the owner's rule of 2026-10-24, amended after
+  #392): the worst of its rows in the order `missing` > `stale` > `incomplete` > `unverified` >
+  `doc_changed` > `exempt` > `ok` (`VERDICTS_WORST_FIRST`; `exempt` is a declaration, so any
+  finding outranks it), so the order of the rows decides nothing. The head is the verdict's
+  mark and the word `sync-check` marks its row with — `⚠️ stale`, `❌ missing`,
+  `❔ not verified`, `⏸️ exempt`, `📝 doc changed` — except `✅ fresh`, the portal's word for
+  `ok`, and `⚠️ incomplete`, which `sync-check` marks `[warn]`. After the word comes the reason
+  token of the rows in that verdict, sorted, without the details `sync-check` prints beside it
+  (`⚠️ stale — hash_changed`, `❌ missing — code_missing`); a `doc changed` badge carries instead
+  the sentence its `sync-check` row prints, `DOC_CHANGED_DETAILS`, which names
+  `beadloom reindex`. Until BDL-UX #390 a doc was badged by its last stale row, else by its
+  first row, and a doc whose row was `unverified`, `missing`, `exempt` or `doc_changed` read
+  `reference`. Only a doc no row of the check names — one tied to no code — is now badged
+  **neutrally** as `📘 reference — overview/guide, not tied to a code symbol`
+  (`STATUS_REFERENCE`; an overview/guide is not a defect, so it is NOT called "untracked").
+  `inject_badge(prose, badge_body)` wraps the badge
   between the stable `<!-- beadloom:badge-start -->` / `-end -->` markers, below a closed
   front matter that gray-matter reads (BDL-076 `beadloom-ujzb.21`: VitePress reads front matter
   only at the very top of a page; `beadloom-ujzb.23`, m1: a block gray-matter cannot parse
   would fail the build there, so the badge then goes first and the block below it is shown as
   Markdown), so regeneration overwrites ONLY the badge region;
-  `render_published_doc(doc, prose)` renders the badged Markdown. Fresh/stale badges show `last
-  synced` (the stored `sync_state.synced_at`, not wall-clock → deterministic) and the owning
-  node's read-only source-coverage %; the **reference** (untracked) badge deliberately omits
+  `render_published_doc(doc, prose)` renders the badged Markdown. A badge on a doc with a row
+  shows `last synced` when a pair stores one (`sync_state.synced_at`, not wall-clock →
+  deterministic) and the owning node's read-only source-coverage %; the **reference** badge deliberately omits
   the coverage % line — that figure is the node's source coverage, unrelated to the prose, and
   printing it next to a not-tracked doc reads as a contradiction.
 
@@ -1230,9 +1242,12 @@ Module `src/beadloom/application/site/published_docs.py`:
 - `BADGE_START` / `BADGE_END` — stable markers delimiting the injected badge region
 - `PublishedDoc` — frozen dataclass: `doc_path`, `status`, `reason`, `synced_at`, `ref_id`,
   `coverage_pct`
+- `STATUS_REFERENCE` — `"reference"`, the status of a doc no row of the check names
+- `VERDICTS_WORST_FIRST` — the verdicts a badge names, worst first (`missing` … `ok`)
 - `build_published_docs(conn, *, project_root)` -> `list[PublishedDoc]` — per-doc validation
-  inputs from `check_sync` (same source as `sync-check`); a doc with no doc-code pair is
-  `untracked` and rendered as a neutral `📘 reference` badge (no coverage % line)
+  inputs from `check_sync` with the section requirements `sync-check` passes (one code path);
+  a doc's status is the worst of its rows, and a doc no row names is `reference`, rendered as
+  a neutral `📘 reference` badge (no coverage % line)
 - `inject_badge(prose, badge_body)` -> `str` — marker-delimited badge prefix, below front matter
   gray-matter reads and above any other; re-injection overwrites only the badge region
 - `render_published_doc(doc, prose)` -> `str` — badged Markdown (badge + the prose given)

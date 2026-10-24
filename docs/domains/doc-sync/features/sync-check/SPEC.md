@@ -518,11 +518,11 @@ and the check that produces it reads without touching what it reads.
 Phase 5 runs only when the caller passes `section_requirements`. The required
 sections are derived from the composed doc templates, which live in the
 `onboarding` PEER domain, so they are computed in the application layer and
-injected. The five surfaces that REPORT freshness pass them in (the CI gate,
+injected. The six surfaces that REPORT freshness pass them in (the CI gate,
 `beadloom sync-check`, `beadloom sync-update <ref> --check`, the MCP `sync_check`
-tool, the TUI dashboard); `sync-update`'s attesting modes and the site publisher
-deliberately do not, because re-baselining a pair cannot fix a missing section and
-publishing a site does not judge one. See [`doc-shape`](../doc-shape/SPEC.md).
+tool, the TUI dashboard, and since BDL-UX #390 the portal's published-docs badge);
+`sync-update`'s attesting modes deliberately do not, because re-baselining a pair
+cannot fix a missing section. See [`doc-shape`](../doc-shape/SPEC.md).
 
 ### `sync-update --check` prints the rows `sync-check` prints
 

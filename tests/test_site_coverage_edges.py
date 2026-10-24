@@ -359,13 +359,13 @@ def test_published_directory_source_coverage_counted(
 def test_published_untracked_doc_with_no_ref_zero_coverage(
     conn: sqlite3.Connection, tmp_path: Path
 ) -> None:
-    """A doc tracked by no node gets ``untracked`` status and 0.0 coverage."""
+    """A doc no row of the check names is a ``reference`` with 0.0 coverage (BDL-UX #390)."""
     docs = tmp_path / "docs"
     docs.mkdir()
     (docs / "orphan.md").write_text("# Orphan\n", encoding="utf-8")
     published = build_published_docs(conn, project_root=tmp_path)
     by_path = {d.doc_path: d for d in published}
-    assert by_path["orphan.md"].status == "untracked"
+    assert by_path["orphan.md"].status == "reference"
     assert by_path["orphan.md"].coverage_pct == 0.0
     assert by_path["orphan.md"].ref_id == ""
 

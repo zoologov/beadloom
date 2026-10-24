@@ -72,10 +72,12 @@ application layer resolves them
 ([`doc-shape-requirements`](../../../application/components/doc-shape-requirements/DOC.md)) and
 `check_sync(..., section_requirements=...)` receives them.
 
-`section_requirements=None` means **structure was not checked**. Four surfaces pass them in — the
-CI gate, `beadloom sync-check`, the MCP `sync_check` tool and the TUI dashboard. Three
-deliberately do not: `sync-update` (twice), because re-baselining a pair cannot fix a missing
-section, and `site_published`, because publishing a site does not judge one.
+`section_requirements=None` means **structure was not checked**. Six surfaces pass them in — the
+CI gate, `beadloom sync-check`, `beadloom sync-update <ref> --check` (since BDL-UX #394), the
+MCP `sync_check` tool, the TUI dashboard and the portal's published-docs badge (since BDL-UX
+#390, so a document lacking a required section reads `incomplete` on the site as it does in
+`sync-check`). `sync-update`'s attesting paths deliberately do not, because re-baselining a
+pair cannot fix a missing section.
 
 ### The same policy over the flow's planning documents
 
