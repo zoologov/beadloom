@@ -83,6 +83,9 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 406 | 2026-10-24 | low | two scenarios with the same name in different feature files collapse into one test under pytest-bdd, and the scenario-binding self-check fails on a count (959 against 960) with no word about the cause; the check names the colliding scenarios; S5 | `beadloom-du14` |
+| 405 | 2026-10-24 | medium | `mark_synced_by_ref` has no caller in `src/` and attests every pair of a ref, `missing` included, so any future caller brings the #399 crash back; retired or made to refuse a missing pair by name — the owner's word; S5 | `beadloom-gjo0` |
+| 404 | 2026-10-24 | low | the MCP tool listing still describes `mark_synced` as 'Mark doc-code pair as synchronized' while the tool attests only stale and unverified pairs and names the rest; the sentence states what the tool does, held by test; S5 | `beadloom-6zpt` |
 | 403 | 2026-10-24 | medium | the MCP `mark_synced` tool attests through `mark_synced_by_ref` with no scope: it raises `IntegrityError` over a `missing` pair and attests `exempt` and `doc_changed` pairs as current, against the #395 rule the CLI now follows; the tool reads and attests through the CLI's reader and attesting function | `beadloom-9xb1` |
 | 402 | 2026-10-24 | low | `build_published_docs` reads the hardcoded `project_root / 'docs'` while the engine resolves the documentation folder through `resolve_docs_dir`, so a project whose documents live elsewhere gets a portal with no published pages and is still checked; S5 | `beadloom-nlop` |
 | 401 | 2026-10-24 | medium | surface drift is invisible to a fresh index: a worktree or CI run that reindexes from nothing records the current surface as the baseline, so the Gate on the PR can never fail on a document whose watched surface moved — seven drift rows on the shared tree after `ky4s`, none in its Gate worktree; the rule awaits the owner; S5 | `beadloom-0qkv` |
@@ -200,6 +203,39 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+406. [2026-10-24] [LOW] two same-named scenarios in different feature files collapse into one test, and the scenario-binding self-check fails on a count with no word about the cause
+
+    **Severity:** low (a self-check whose failure names no cause: the difference of two counts, found by hand)
+    **Command:** `uv run pytest tests/self_check` after adding a scenario whose name already exists in another feature file
+    **Context:** hit 2026-10-24 by `beadloom-9xb1` (S4), whose first scenario name copied `pnpr`'s; the run read 959 against 960 and the cause was found by reading the two feature files.
+    **Issue:** pytest-bdd names an outline's generated test after the scenario name, so two same-named scenarios produce one collected test; the self-check compares declared scenarios with collected tests and reports only the counts.
+    **Expected:** the self-check lists scenario names that appear in more than one feature file and names each with both files in its failure message; a fixture with two same-named scenarios holds the message; the testing guide states that scenario names are unique across the tree and why.
+    **Workaround:** grep the feature files for the duplicated scenario name.
+    **Bead:** `beadloom-du14` (filed by the coordinator on 2026-10-24 from the `9xb1` hand-back; S5)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `28a45c20`)
+
+405. [2026-10-24] [MEDIUM] `mark_synced_by_ref` has no caller in `src/` and attests every pair of a ref, missing included, so any future caller brings the #399 crash back
+
+    **Severity:** medium (a function that carries a known crash on a verdict the #395 rule names, alive in the engine with no caller — the crash is gone from every surface only because nothing calls it)
+    **Command:** —
+    **Context:** reported 2026-10-24 by `beadloom-9xb1` (S4) after moving the MCP tool to the scoped attesting function `pnpr` made (`28a45c20`), which left `mark_synced_by_ref` without a caller.
+    **Issue:** the function writes a `sync_state` row for every pair of the ref; a missing pair has no code hash, so SQLite refuses the row (`NOT NULL sync_state.code_hash_at_sync`, #399). It also attests exempt and doc_changed pairs as current, against the rule.
+    **Expected:** the owner's word before code — the coordinator recommends retiring it with its tests and the sentences that name it (doc-sync README, engine SPEC); if a reason to keep it is found, it refuses a missing pair with a named error, a test holds that, and its docstring says no surface uses it. A declared public item goes under Breaking with an upgrade step.
+    **Workaround:** none needed; nothing calls it.
+    **Bead:** `beadloom-gjo0` (filed by the coordinator on 2026-10-24 from the `9xb1` hand-back; S5, rule-first)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `5c4c8f06`)
+
+404. [2026-10-24] [LOW] the MCP tool listing still describes `mark_synced` as 'Mark doc-code pair as synchronized'
+
+    **Severity:** low (a stale sentence an MCP client shows before the tool is called: since `5c4c8f06` the tool attests stale and unverified pairs only and names the rest)
+    **Command:** list the MCP server's tools (`infrastructure/mcp_tools.py` holds the descriptions)
+    **Context:** reported 2026-10-24 by `beadloom-9xb1` (S4), which rewrote the handler and `docs/services/mcp.md` but not the listing, outside its file.
+    **Issue:** the listing's sentence describes the pre-#395 behaviour; nothing holds the listing to the handler.
+    **Expected:** the description states the #395 rule in one sentence, derived from the same phrase the CLI uses where one exists; a test holds the listing to the handler's docstring or that phrase; every other tool description audited against its handler, each verdict reported.
+    **Workaround:** read `docs/services/mcp.md`'s `mark_synced` entry.
+    **Bead:** `beadloom-6zpt` (filed by the coordinator on 2026-10-24 from the `9xb1` hand-back; S5)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `5c4c8f06`)
 
 403. [2026-10-24] [MEDIUM] the MCP `mark_synced` tool crashes over a missing pair and attests exempt and doc_changed pairs as current
 
