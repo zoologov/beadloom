@@ -77,6 +77,7 @@
 | 386 | 2026-10-24 | low | a dashboard or site build over an index whose `code_imports` lacks `file_path` raises `LintError` before doctor's row can name the shape, so the portal cannot be built over an index an older Beadloom wrote; the error is honest; deferred to S5 | `beadloom-up9a` |
 | 387 | 2026-10-24 | medium | `doctor`'s closing line and the portal's Doctor card call a check that ran in part 'not run' while still counting its warnings — `0 check(s): 0 error(s), 2 warning(s), 0 info; 1 check(s) not run (index_separator)` counts warnings from zero checks; the wording rule awaits the owner | `beadloom-2hd2` |
 | 388 | 2026-10-24 | low | a Go package whose files have two owners is attributed by file-name order (the first non-test `.go` file's owner decides the edge), where the JVM resolver answers None when folder owners disagree; the rule awaits the owner; deferred to S5 | `beadloom-qzau` |
+| 389 | 2026-10-24 | low | three strings inside the code still describe the pre-S4 behaviour — `git_root.py:7` and `docsync.py:449` say `sync-check --since` reads `git show` (it reads `git cat-file --filters`), the viewer legend says `stale docs` (the portal counts pairs), the published-docs reason docstring predates its S4 change; the S4W tech-writer edits `docs/` only | `beadloom-3tnn` |
 | 365 | 2026-10-20 | medium | a contract's unknown key (`body_from`) is indexed and exported without a word, so a producer that points at an AsyncAPI document federates `CONFIRMED` over a body nobody read | `beadloom-xvjf` |
 | 364 | 2026-10-20 | low | `init --mode import` names the domains it imports after the document file (`readme`, `readme-domain`) instead of the directory the document describes | `beadloom-ix7o` |
 | 363 | 2026-10-20 | medium | `init --bootstrap` exits 0 while it prints that `ci` will fail its lint step on the graph it leaves | `beadloom-dw74` |
@@ -185,6 +186,17 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+389. [2026-10-24] [LOW] three strings inside the code still describe the pre-S4 behaviour
+
+    **Severity:** low (no verdict is false: two docstrings and one legend label lag the code; the git-root DOC and the overview line already say the current thing, so the code's own words disagree with the documents that describe it)
+    **Command:** `grep -n "git show" src/beadloom/infrastructure/git_root.py src/beadloom/services/commands/docsync.py`; the portal's graph viewer legend
+    **Context:** found 2026-10-24 by `beadloom-n2io` (S4W) over `3b9c3621` while bringing the documents to the S4 code: three hand-offs addressed to the tech-writer live in code, which that role does not edit (`docs/` only), so they were reported and left.
+    **Issue:** (1) `infrastructure/git_root.py:7` and `services/commands/docsync.py:449` (at `03f7344e`) say `sync-check --since` reads the other side through `git show`; since S4 it reads `git cat-file --filters` (`doc_sync/engine.py:1028`), and the git-root DOC was changed to say so — the docstrings now contradict the DOC. (2) The viewer legend `stale docs` (`site_scaffold/.vitepress/theme/entities/graph-nodes/model/node.js:25,75`) kept the document wording after `r9t5` made the portal count pairs (entry 357); the overview line says pairs, the legend says docs. (3) `site/published_docs.py`'s reason docstring, `qvmp`'s hand-off, describes the reason as it was before S4.
+    **Expected:** the docstrings name `git cat-file --filters`; the legend uses the overview line's wording; the published-docs docstring states what the code does now; the legend label pinned by a test.
+    **Workaround:** none needed — the documents under `docs/` are right; the code's own words are what lag.
+    **Bead:** `beadloom-3tnn` (filed by the coordinator on 2026-10-24 from the S4W hand-back; S4, reviewed by `d5i5`)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `03f7344e`)
 
 387. [2026-10-24] [MEDIUM] doctor's closing line and the portal's Doctor card call a check that ran in part 'not run' while still counting its warnings
 
