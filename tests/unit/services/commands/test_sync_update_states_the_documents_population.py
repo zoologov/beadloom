@@ -28,8 +28,9 @@ def _lines(
     capsys: pytest.CaptureFixture[str],
     attestation: Attestation,
     documents: tuple[str, ...] = (),
+    nothing: str | None = None,
 ) -> list[str]:
-    _report_attestation(REF, attestation, documents=documents)
+    _report_attestation(REF, attestation, unclaimed=(), documents=documents, nothing=nothing)
     return capsys.readouterr().out.splitlines()
 
 
@@ -45,7 +46,7 @@ def test_zero_left_is_stated(capsys: pytest.CaptureFixture[str]) -> None:
     lines = _lines(capsys, Attestation(attested=((DOC, READ), (DOC, UNREAD)), carried=()))
 
     assert f"  {DOC}: 2 of its 2 pair(s) attested, 0 left as they were" in lines
-    assert lines[-1] == "  Left unclaimed: 0 pair(s): every pair of the ref was attested."
+    assert lines[-1] == "  Left unclaimed: 0 pair(s): every stale or unverified pair was attested."
 
 
 def test_each_document_attested_has_a_line_and_one_attested_nothing_of_has_none(
@@ -68,6 +69,7 @@ def test_a_document_the_run_named_is_stated_with_zero_attested(
         capsys,
         Attestation(attested=(), carried=((DOC, READ), (DOC, UNREAD))),
         documents=(DOC,),
+        nothing="no pair it owns is both on --pair and on --code.",
     )
 
     assert lines[0] == (

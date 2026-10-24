@@ -353,11 +353,12 @@ longer decides that answer.
 `--since <ref>` is not changed by this rule. Its baseline is the ref, not the index, and it
 already reads a pair whose document changed since the ref and whose code did not as `ok`.
 
-`sync-update <ref> --yes` claims the stale and missing pairs, as before, so it attests no
-`doc_changed` pair: the check already recorded the observed edit as attested, and the reindex
-records the hash. A run that finds nothing stale over such a ref says how many pairs read
-`doc_changed` and names the reindex, where it said that no document had been revised.
-`--pair <doc_path>` still attests the document's pairs.
+No mode of `sync-update` attests a `doc_changed` pair: the check already recorded the observed
+edit as attested, and the reindex records the hash. Each such pair is named with the reindex
+that records it, where a run that attested nothing said that no document had been revised.
+Until BDL-UX #395 `--pair <doc_path>` and `--code <file>` still attested it and turned it ok
+without the reindex; every mode now agrees (see "Every mode of `sync-update` names each row"
+below).
 
 ### The staleness fact is computed per FILE, and a sibling gets a different word
 
@@ -519,10 +520,12 @@ Phase 5 runs only when the caller passes `section_requirements`. The required
 sections are derived from the composed doc templates, which live in the
 `onboarding` PEER domain, so they are computed in the application layer and
 injected. The six surfaces that REPORT freshness pass them in (the CI gate,
-`beadloom sync-check`, `beadloom sync-update <ref> --check`, the MCP `sync_check`
-tool, the TUI dashboard, and since BDL-UX #390 the portal's published-docs badge);
-`sync-update`'s attesting modes deliberately do not, because re-baselining a pair
-cannot fix a missing section. See [`doc-shape`](../doc-shape/SPEC.md).
+`beadloom sync-check`, every mode of `beadloom sync-update` — `--check` since BDL-UX #394,
+the attesting and interactive modes since #395 —, the MCP `sync_check` tool, the TUI
+dashboard, and since BDL-UX #390 the portal's published-docs badge). The attesting modes
+passed none until #395, on the grounds that re-baselining a pair cannot fix a missing
+section; that is true, and it is why they name the document's missing sections rather than
+leave the row out. See [`doc-shape`](../doc-shape/SPEC.md).
 
 ### `sync-update --check` prints the rows `sync-check` prints
 
@@ -549,6 +552,69 @@ requirements. Now each of the seven verdicts prints the row `sync-check` prints 
 a row whose status has no marker prints its own token in brackets rather than `[ok]`. The
 exit code of `--check` is unchanged: it exits 0 whatever the verdicts, as it did.
 
+### Every mode of `sync-update` names each row, and attests only what it can bring current
+
+The attesting modes — interactive `sync-update <ref>`, `--yes`, `--all --yes`, `--pair`,
+`--code` and `--all-pairs` — read the ref through the same run `--check` reads it through
+(`_read_pairs` in `services/commands/docsync.py`, section requirements included) and print
+its rows through `_row_lines` before they attest anything. An attestation then reaches only
+the two verdicts it can bring current, by the owner's rule of 2026-10-24 (BDL-UX #395):
+
+| Verdict | What every mode does with it |
+|---|---|
+| `stale` | attested: the person read the document against the moved code |
+| `unverified` | attested: the person records the baseline; a sibling's `unverified` is left to the carry by a run that names no pair |
+| `missing` | named with the gone file and what retires the pair, and no `sync_state` row is written for it; the ref's other pairs are attested as usual |
+| `exempt` | named as exempt from freshness by declaration |
+| `doc_changed` | named with the reindex that records the document |
+| `incomplete` | named with the document's missing sections |
+| `ok` | nothing to do, in every mode, `--pair` and `--all-pairs` included |
+
+A stale row with no code file, which the coverage phases add for a node that holds no pair,
+is named with `content_remedy`. The named rows print under one heading, one line each:
+
+```
+$ beadloom sync-update gone --yes
+  [missing] gone: gone.md <-> src/gone/gone.py (the paired code file is gone)
+Nothing to attest for gone: no pair of its 1 pair(s) is stale or unverified.
+Named and left: 1 row(s) an attestation cannot bring current:
+  gone: gone.md <-> src/gone/gone.py (missing) — src/gone/gone.py is gone, so there is no code to attest against: restore it, or run `beadloom reindex`, which retires the pair of a code file the tree no longer holds
+Sync update of gone: 0 pair(s) attested, 1 row(s) named and left, 0 attestable pair(s) left unclaimed; after the run: 1 row(s): 0 ok, 0 stale, 1 missing, 0 unverified, 0 exempt, 0 incomplete, 0 doc_changed; untracked check read: …; measured by beadloom …
+```
+
+The reindex is the remedy for a gone code file because a pair comes from the files the index
+read: measured over the fixture, `beadloom reindex` after the deletion retires the pair, and
+the node is then reported as not checked (`no indexed code under 'src/gone/'`). A gone
+document is retired in the graph, by its node's `docs:` entry: after a reindex alone it reads
+`missing (declared_doc_missing)`.
+
+The closing line states what the run attested, what it named and how many stale or unverified
+pairs it left unclaimed, then counts every row the re-check read after the run through the
+function `sync-check`'s closing line is built by: one ref's rows, or every row under `--all`.
+`--all` reaches every ref holding a row that is not ok, and each reference document whose
+watched surface moved; a reference document whose surface did not move is not re-baselined
+and not counted. `All docs for <ref> are up to date.` is printed only when every row of the
+ref reads ok, and `Re-checked after attesting: every row … reads ok.` only when the re-check
+reads every row ok.
+
+Measured on f990f5f3 over `tests/support/every_verdict_project.py`, one fresh build per run:
+the interactive run printed `All docs for <ref> are up to date.` over the missing, unverified,
+exempt, incomplete and doc_changed nodes; `--yes`, `--pair`, `--code` and `--all-pairs` over
+the missing pair raised `sqlite3.IntegrityError` (`NOT NULL constraint failed`, on
+`sync_state.code_hash_at_sync`), exit code 1 and nothing on stdout
+(BDL-UX #399, `beadloom-y1ew`); `--pair` and `--code` turned the doc_changed pair ok and wrote
+an attested baseline for the exempt, incomplete and ok pairs; and `--all --yes` reached only
+the stale node and closed `Re-checked after attesting: no pair is still stale.` with the
+missing pair left. On the same fixture every one of those 36 runs now exits 0 and raises
+nothing. Every mode exits 0 whatever the verdicts, as before; the runs that crashed are the
+only exit code that moved, from 1 to 0.
+
+An `ok` pair is not attested by `--pair` or `--all-pairs` either. Measured before the rule was
+applied to them: in a git project whose pair read `ok` on an index-built baseline, attesting
+it and not attesting it gave the same verdict, `stale (hash_changed)`, after a commit that
+moved the code and a reindex, so the attestation of an `ok` pair records nothing a later
+verdict reads.
+
 ### The scope of an attestation
 
 Bead `.78` moved the freshness FACT to the file. The CLAIM stayed on the ref:
@@ -572,8 +638,10 @@ below where `.78` closed it.
   `synced_at` and `baseline_source = attested` are a **claim about a document somebody read**,
   and are written only inside the scope.
 
-The default scope of `sync-update <ref> --yes` is the pairs the check reports as
-`stale` or `missing` — the ones it demands action on. What withholding the claim
+The default scope of `sync-update <ref> --yes` is the stale and unverified pairs — the ones
+an attestation can bring current — except a sibling's `unverified`, which the attestation of
+the file that moved clears through the carry. Until BDL-UX #395 it was the `stale` and
+`missing` pairs, and a missing pair failed the attestation's `NOT NULL` code hash. What withholding the claim
 buys is not cosmetic: a pair whose baseline stays `index_build` is corroborated
 against git rather than trusted (step 1 above), so the bulk form used to switch
 the harder check off for every document nobody had opened.
@@ -588,7 +656,8 @@ would have recorded a reading of a change the operator had not seen.
 
 `--all-pairs` is the deliberate whole-ref attestation and is kept, because an
 operator who really did read all of a ref's documents must be able to say so in
-one command; taking that away would be its own cost.
+one command; taking that away would be its own cost. It claims every stale or unverified
+pair of the ref, a sibling's included, and nothing an attestation cannot bring current.
 
 ### A narrowed attestation attests the pair it names and no other (BDL-UX #372)
 
@@ -622,7 +691,7 @@ document's pairs it attested and how many it left as they were, zero included:
 Re-baselined digest: attested 1 pair(s).
   attested: backend/digest.md <-> backend/src/digest/sections.py
   backend/digest.md: 1 of its 2 pair(s) attested, 1 left as they were
-  Left unclaimed: 1 pair(s) nobody read — their baseline stands. ...
+  Left unclaimed: 1 stale or unverified pair(s) nobody named — their baseline stands. ...
 Still stale after this run: 1 pair(s) — the verdict on these did not move:
   digest: backend/digest.md <-> backend/src/digest/__init__.py (symbols_changed: added heading; removed title) — not claimed by this run; attest it with `--pair backend/digest.md --code backend/src/digest/__init__.py`
 ```
@@ -631,7 +700,9 @@ A pair that received the node's current hash and nothing else is counted apart, 
 `N given only the node's current symbol surface`, because that fact clears its
 `sibling_symbols_changed` verdict; the clause is printed only when N is above zero,
 since the attested and left counts add up to the document's pairs without it. The
-`Left unclaimed` count of the ref is printed whatever it is, `0 pair(s)` included. A
+`Left unclaimed` count of the ref's stale and unverified pairs the run did not claim is
+printed whatever it is, `0 pair(s)` included; it says how many of them the carry reached,
+and offers `--pair` and `--all-pairs` only for the ones it did not. A
 `--pair` and a `--code` whose pairs do not meet attest nothing and say so:
 `Nothing attested for <ref>: no pair it owns is both on --pair and on --code.`, then
 the document's line with `0 of its N pair(s) attested`.
@@ -687,10 +758,10 @@ not write: measured, attesting every pair left `sync-check --since HEAD` exactly
 stale. The flag answers for the stored-baseline check, and the `--report` footer
 under `--since` tells no pair to re-attest.
 
-A pair that is `unverified` with `no_baseline` is not cleared by the bare
-`sync-update <ref> --yes` either: that form claims the stale and missing pairs
-only, so it attests nothing here. `--pair <doc_path>` does clear it, and that is
-the form the gate names.
+A pair that is `unverified` with `no_baseline` is cleared by the bare
+`sync-update <ref> --yes` since BDL-UX #395: the person records the baseline. Before, that
+form claimed the stale and missing pairs only and attested nothing here. `--pair <doc_path>`
+clears it as well, and that is the form the gate names.
 
 ### Where the baseline lives
 
@@ -802,8 +873,14 @@ no `UPDATE` and no `commit`.
 
 ```
 $ beadloom sync-update docs/architecture.md --check
-  [surface drift] docs/architecture.md watches cli, graph
+  [warn] docs/architecture.md (surface drift: watches=cli,graph; run `beadloom sync-update docs/architecture.md`)
 ```
+
+The row is the one `sync-check` prints for the document, made by one function,
+`_reference_line`, in every mode: until BDL-UX #395 `--check` printed
+`[surface drift] docs/architecture.md watches cli, graph` for it. `--yes` and the interactive
+mode print the row too and re-baseline the document only when its surface moved, the
+interactive mode after the editor closes; they printed no row and re-baselined it unasked.
 
 **Stated limit: the annotation is matched anywhere in the document.**
 `parse_watches` searches the whole text, so a document that *shows* the syntax
@@ -939,8 +1016,8 @@ rather than left to be discovered:
   carried index baseline on a machine that has one.
 - A project that is not a git repository and has just been indexed has no
   baseline at all. It reports `unverified` and says so, and the way back to a
-  checkable state is `sync-update <ref> --yes --pair <doc_path>`, because the
-  bare form claims no unverified pair.
+  checkable state is `sync-update <ref> --yes`, which attests an unverified pair
+  since BDL-UX #395, or `--pair <doc_path>` for one document.
 
 ## API
 

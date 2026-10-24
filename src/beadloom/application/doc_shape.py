@@ -9,10 +9,9 @@ happens here, in the layer whose job is exactly this kind of orchestration.
 
 One function, one caller shape: every surface that REPORTS freshness to a human
 or to CI calls this and passes the result into ``check_sync`` — ``sync-update
---check`` among them since BDL-UX #394, and the portal's published-docs badge since
-BDL-UX #390. The call sites that deliberately do not are named in the SPEC —
-re-baselining a pair (``sync-update``'s attesting modes) cannot fix a missing
-section.
+--check`` among them since BDL-UX #394, the portal's published-docs badge since
+BDL-UX #390, and every attesting mode of ``sync-update`` since BDL-UX #395, which
+names a missing section rather than re-baselining over it.
 """
 
 from __future__ import annotations

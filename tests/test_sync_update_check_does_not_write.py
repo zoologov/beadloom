@@ -103,15 +103,29 @@ class TestCheckDoesNotWrite:
     def test_without_check_the_reference_doc_is_still_re_baselined(
         self, tmp_path: Path
     ) -> None:
-        """TESTS MUST BITE: the guard must not disable the command it guards."""
+        """TESTS MUST BITE: the guard must not disable the command it guards.
+
+        Since BDL-UX #395 the interactive mode re-baselines a reference document only when its
+        watched surface moved, and only after the person opened it, so the surface is drifted
+        here and the prompt answered.
+        """
+        import sqlite3
+
         root = _project_with_a_reference_doc(tmp_path / "widget")
         runner = CliRunner()
         runner.invoke(
             main, ["init", "--yes", "--mode", "bootstrap", "--project", str(root)]
         )
+        conn = sqlite3.connect(root / ".beadloom" / "beadloom.db")
+        conn.execute("UPDATE reference_state SET aggregate_hash = 'OLD'")
+        conn.commit()
+        conn.close()
 
         result = runner.invoke(
-            main, ["sync-update", _DOC, "--project", str(root)]
+            main,
+            ["sync-update", _DOC, "--project", str(root)],
+            input="y\n",
+            env={"EDITOR": "true", "VISUAL": "true"},
         )
 
         assert "Re-baselined" in result.output

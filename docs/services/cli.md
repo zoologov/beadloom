@@ -604,13 +604,13 @@ Review and update stale documentation.
 # Show sync status for a ref_id
 beadloom sync-update REF_ID --check [--project DIR]
 
-# Interactive: open stale docs in $EDITOR, mark synced after editing
+# Interactive: open each stale or unverified doc in $EDITOR, attest it after editing
 beadloom sync-update REF_ID [--project DIR]
 
-# Non-interactive: re-baseline freshness without an editor or prompt
+# Non-interactive: attest the stale and unverified pairs without an editor or prompt
 beadloom sync-update REF_ID --yes [--project DIR]
 
-# Non-interactive, fixpoint loop: re-baseline every currently-stale ref
+# Non-interactive, fixpoint loop: every ref holding a row that is not ok
 beadloom sync-update --all --yes [--project DIR]
 ```
 
@@ -629,39 +629,76 @@ $ beadloom sync-update thin --check
 Sync check of thin: 2 row(s): 1 ok, 0 stale, 0 missing, 0 unverified, 0 exempt, 1 incomplete, 0 doc_changed; untracked check read: …; measured by beadloom …
 ```
 
+**Every mode prints the ref's rows as `sync-check` prints them, and attests only what an
+attestation can bring current** (BDL-UX #395). The interactive mode, `--yes`, `--all --yes`,
+`--pair`, `--code` and `--all-pairs` read the ref through the run `sync-check` takes, section
+requirements included, and print its rows through the same formatter before they attest
+anything. A `stale` pair is attested, and so is an `unverified` one, whose baseline the person
+records. Every other row is named with what clears it and left as it was: a `missing` pair
+names the gone file and the `beadloom reindex` that retires the pair of a gone code file, or
+the node's `docs:` entry for a gone document, and no baseline is written for it; an `exempt`
+pair is named as exempt; a `doc_changed` pair names the reindex that records the document; an
+`incomplete` document names its missing sections. An `ok` pair has nothing to do in any mode.
+Each run closes with a line that states what it attested, what it named and how many stale
+or unverified pairs it left unclaimed, then counts every row after the run as `sync-check`'s
+closing line counts them:
+
+```
+$ beadloom sync-update gone --yes
+  [missing] gone: gone.md <-> src/gone/gone.py (the paired code file is gone)
+Nothing to attest for gone: no pair of its 1 pair(s) is stale or unverified.
+Named and left: 1 row(s) an attestation cannot bring current:
+  gone: gone.md <-> src/gone/gone.py (missing) — src/gone/gone.py is gone, so there is no code to attest against: restore it, or run `beadloom reindex`, which retires the pair of a code file the tree no longer holds
+Sync update of gone: 0 pair(s) attested, 1 row(s) named and left, 0 attestable pair(s) left unclaimed; after the run: 1 row(s): 0 ok, 0 stale, 1 missing, 0 unverified, 0 exempt, 0 incomplete, 0 doc_changed; untracked check read: …; measured by beadloom …
+```
+
+Measured on f990f5f3 over a project holding one node in each verdict: the interactive run
+printed `All docs for <ref> are up to date.` over the missing, unverified, exempt, incomplete
+and doc_changed nodes; `--yes`, `--pair`, `--code` and `--all-pairs` over the missing pair
+crashed with `sqlite3.IntegrityError`, exit code 1 and nothing on stdout (BDL-UX #399);
+`--pair` and `--code` turned the doc_changed pair ok without the reindex; and `--all --yes`
+reached only the stale node. `All docs for <ref> are up to date.` is now printed only when every
+row of the ref reads ok.
+
 `--yes` (`-y`) records that the doc(s) for the ref match the code now (recomputes
-file hashes + symbols hash, sets `status='ok'`), prints a concise summary, and
+file hashes + symbols hash, sets `status='ok'`) for the pairs it attests, and
 exits 0 — no editor, no prompt. This is the primitive a CI/script fixpoint loop
 uses to re-baseline freshness after a doc is rewritten; it is the same operation
-the interactive path performs after an edit. `--all` re-baselines every ref
-`sync-check` currently flags stale (deterministic; requires `--yes`). A `doc_changed` pair is not
-claimed: the check recorded its observed edit as attested, and `beadloom reindex` records its
-hash. A run that attests nothing over such a ref says how many pairs read `doc_changed` and
-names the reindex, where it said that no document had been revised (BDL-UX #392).
+the interactive path performs after an edit. `--all` reaches every ref holding a row that is
+not ok, and each reference doc whose watched surface moved (deterministic; requires `--yes`);
+until BDL-UX #395 it reached only the refs `sync-check` flagged stale.
 
 **It names what it did not clear.** An attestation rewrites recorded hashes, so
 it clears `hash_changed`, `hash_changed_since_head` and `symbols_changed` and
 cannot clear `missing_modules` or `untracked_files`, which read what the files
 say. After attesting, `--yes` re-runs the check — over the one ref, or over every
-ref with `--all` — and names every pair still stale, with what clears it. Measured on a repository whose
-`ledger` document does not name its `journal` module (BDL-069):
+ref with `--all` — and names every pair still stale or unverified, with what clears it.
+Measured over a project whose `widgets` document does not name its `beta` module:
 
 ```
 $ beadloom sync-update --yes --all
-Re-baselined ledger: attested 3 pair(s).
-Marked 1 ref(s) synced (3 pair(s) total).
-Still stale after this run: 3 pair(s) — the verdict on these did not move:
-  ledger: domains/ledger/README.md <-> src/ledger/__init__.py (missing_modules: journal) — name journal in domains/ledger/README.md; re-attesting cannot clear missing_modules, because the check reads what the document says, not a recorded hash
+  [stale] widgets: widgets.md <-> src/widgets/alpha.py (missing modules: beta)
+  [stale] widgets: widgets.md <-> src/widgets/beta.py (missing modules: beta)
+Re-baselined widgets: attested 2 pair(s).
+  attested: widgets.md <-> src/widgets/alpha.py
+  attested: widgets.md <-> src/widgets/beta.py
+  widgets.md: 2 of its 2 pair(s) attested, 0 left as they were
+  Left unclaimed: 0 pair(s): every stale or unverified pair was attested.
   …
+Still stale after this run: 2 pair(s) — the verdict on these did not move:
+  widgets: widgets.md <-> src/widgets/alpha.py (missing_modules: beta) — name beta in widgets.md; re-attesting cannot clear missing_modules, because the check reads what the document says, not a recorded hash
+  …
+Sync update of 1 ref(s): 2 pair(s) attested, 1 row(s) named and left, 0 attestable pair(s) left unclaimed; after the run: 3 row(s): 0 ok, 2 stale, 0 missing, 0 unverified, 0 exempt, 1 incomplete, 0 doc_changed; untracked check read: …; measured by beadloom …
 ```
 
-Before BDL-069 the run stopped after the second line, and an operator read it as
+Before BDL-069 the run stopped after the attestation's count, and an operator read it as
 the defect fixed. A pair the run left unclaimed — a second document outside
 `--pair`, or a second code file outside `--code` — says `not claimed by this run`
-with the `--pair <doc> --code <code>` that attests exactly it, and a run that cleared
-everything says `Re-checked after attesting: no pair … is still stale.` The exit
-code is unchanged: `--yes` exits 0 in every case, and what it attests is
-untouched.
+with the `--pair <doc> --code <code>` that attests exactly it, and a run after which every
+row reads ok says `Re-checked after attesting: every row … reads ok.`, where it said
+`no pair … is still stale.` beside a missing pair (BDL-UX #395). The exit code is unchanged:
+every mode exits 0 whatever the verdicts. The runs over a missing pair that crashed with exit
+code 1 are the one exception, and they exit 0 now.
 
 **It attests the pair it names and no other, and states the population.**
 `--pair DOC_PATH` names a document, `--code CODE_PATH` a code file, and the two
@@ -669,16 +706,17 @@ together the one pair. A pair the run did not name keeps its verdict: before
 BDL-UX #372 a narrowed run turned the document's other pairs, stale by
 `symbols_changed`, to `ok` as well. Under the attested pairs, one line per
 document gives how many of its pairs the run attested and how many it left as
-they were, zero included, and the ref's `Left unclaimed` count follows whatever
-it is. Measured on the monorepo fixture, one document paired with two files whose
-symbols moved:
+they were, zero included, and the ref's `Left unclaimed` count of its stale and unverified
+pairs follows whatever it is. Measured on the monorepo fixture, one document paired with two
+files whose symbols moved (the ref's rows, printed first since BDL-UX #395, are elided):
 
 ```
 $ beadloom sync-update digest --yes --pair backend/digest.md --code backend/src/digest/sections.py
+  …
 Re-baselined digest: attested 1 pair(s).
   attested: backend/digest.md <-> backend/src/digest/sections.py
   backend/digest.md: 1 of its 2 pair(s) attested, 1 left as they were
-  Left unclaimed: 1 pair(s) nobody read — their baseline stands. …
+  Left unclaimed: 1 stale or unverified pair(s) nobody named — their baseline stands. …
 Still stale after this run: 1 pair(s) — the verdict on these did not move:
   digest: backend/digest.md <-> backend/src/digest/__init__.py (symbols_changed: added heading; removed title) — not claimed by this run; attest it with `--pair backend/digest.md --code backend/src/digest/__init__.py`
 ```
@@ -687,16 +725,22 @@ Still stale after this run: 1 pair(s) — the verdict on these did not move:
 read `ok` and it exited 0.
 
 `REF_ID` also accepts the **path of a reference doc** (one carrying a
-`watches:` annotation). In that case `sync-update` recomputes and stores the
-doc's aggregate surface hash, clearing a `surface_drift` warning — the same
-re-attestation as a symbol pair.
+`watches:` annotation). In that case `sync-update` prints the doc's row as `sync-check`
+prints it and, when its watched surface moved, recomputes and stores the doc's aggregate
+surface hash, clearing a `surface_drift` warning — the same re-attestation as a symbol pair,
+made by `--yes` at once and by the interactive mode after the editor closes. A doc whose
+surface did not move is not re-baselined; until BDL-UX #395 both modes re-baselined it unasked
+and printed no row.
 
 **`--check` never writes**, on either kind of argument:
 
 ```bash
 $ beadloom sync-update docs/architecture.md --check
-  [surface drift] docs/architecture.md watches cli, graph
+  [warn] docs/architecture.md (surface drift: watches=cli,graph; run `beadloom sync-update docs/architecture.md`)
 ```
+
+The row is the one `sync-check` prints, in every mode; until BDL-UX #395 `--check` printed
+`[surface drift] docs/architecture.md watches cli, graph` for it.
 
 It did until BDL-061 S3b. The reference-doc branch was reached *before* the
 `--check` guard, so the flag whose whole contract is "tell me, do not change

@@ -404,6 +404,26 @@ probes measured below (the owner's ruling of 2026-10-11).
   pairs with no document, because the edge flag and the pairs read one set of recorded tests
   (`beadloom-evgb`). Held by
   `tests/acceptance/graph/rule-engine/a_layer_rule_includes_or_excludes_test_edges.feature`.
+- **`sync-update` attests only a stale or an unverified pair, in every mode, and exits 0 over
+  the missing pair it crashed on (`beadloom-pnpr`, BDL-UX #395 and #399, the owner's ruling of
+  2026-10-24).** `sync-update <ref> --yes`, and its `--pair`, `--code` and `--all-pairs` forms,
+  over a ref holding a pair whose code file is gone raised
+  `sqlite3.IntegrityError: NOT NULL constraint failed: sync_state.code_hash_at_sync`, with exit
+  code 1 and nothing on stdout, measured on f990f5f3 and on the released 9.0.0
+  (`beadloom-y1ew`). They exit 0 now, name the pair with the gone file and the
+  `beadloom reindex` that retires it, and attest the ref's other pairs (1 → 0). What each mode
+  attests moves with the rule: a bare `--yes`, `--all --yes` and the interactive mode attest an
+  `unverified (no_baseline)` pair, which they left; `--pair`, `--code` and `--all-pairs` write
+  no baseline for an `ok`, `exempt`, `doc_changed` or `incomplete` pair's document, and no
+  longer turn a `doc_changed` pair ok without the reindex; `--all` reaches every ref holding a
+  row that is not ok, where it reached the stale ones only, and re-baselines and counts only the
+  reference docs whose watched surface moved; `--yes` and the interactive mode re-baseline a
+  reference doc only when its surface moved, the interactive mode after the editor closes.
+  Measured before the rule was applied to `--pair` and `--all-pairs`: attesting an `ok` pair
+  and not attesting it gave the same `stale (hash_changed)` after a commit that moved its code
+  and a reindex. Every mode still exits 0 whatever the verdicts. Held by
+  `tests/acceptance/doc-sync/sync-check/sync_update_attests_only_what_an_attestation_brings_current.feature`.
+  *Upgrade:* step 17.
 
 ### Upgrading — what to check
 
@@ -459,9 +479,16 @@ probes measured below (the owner's ruling of 2026-10-11).
     can move, because a node now weighs one `stale_doc` per stale pair.
 16. **If a script reads `sync-check`'s rows or its exit code**, read `doc_changed` as a verdict
     of its own: a document edited after the index beside unchanged code reads `doc_changed`,
-    exit 0, where it read `stale`, exit 2. `beadloom reindex` records it, and
-    `sync-update <ref> --yes` no longer attests such a pair; name it with `--pair <doc_path>`
-    to attest it.
+    exit 0, where it read `stale`, exit 2. `beadloom reindex` records it, and no mode of
+    `sync-update` attests such a pair: `--pair <doc_path>` did until BDL-UX #395, and now names
+    the reindex as the other modes do.
+17. **If a script runs `sync-update --yes` or `--all --yes`**, expect it to attest the
+    `unverified` pairs it left before, and to name every `missing`, `exempt`, `doc_changed` and
+    `incomplete` row instead of attesting it. A missing pair is retired by `beadloom reindex`
+    when its code file is gone, and in the graph's `docs:` when its document is gone; no
+    attestation retires it. A script that drives the interactive mode over a reference doc
+    answers its prompt, and one that matched `No stale refs to re-baseline.` or
+    `no pair … is still stale.` reads the closing line `Sync update of …` instead.
 
 ### Added
 
@@ -1036,6 +1063,21 @@ probes measured below (the owner's ruling of 2026-10-11).
   no code, is badged `reference`. Two stale reasons on one document are both named, sorted.
   Held by
   `tests/acceptance/application/site-generation/the_badge_names_the_documents_own_verdict.feature`.
+- **Every mode of `sync-update` names each pair's own verdict, in `sync-check`'s words
+  (`beadloom-pnpr`, BDL-UX #395).** The modes that attest judged a ref by `stale` alone.
+  Measured on f990f5f3 over a project holding one node in each verdict: the interactive run
+  printed `All docs for <ref> are up to date.` over the missing, unverified, exempt, incomplete
+  and doc_changed nodes; `--all --yes` never reached the node whose only bad pair was missing
+  and closed `Re-checked after attesting: no pair is still stale.` with it left; and `--yes`
+  over the unverified, exempt and incomplete nodes said only that no pair was stale. Every mode
+  now reads the ref through the run `sync-check` takes, section requirements included, prints
+  its rows through `sync-check`'s formatter, names each row an attestation cannot bring current
+  under `Named and left:` with what clears it, and closes with
+  `Sync update of <ref>: N pair(s) attested, M row(s) named and left, K attestable pair(s) left unclaimed; after the run: …`,
+  which counts every row after the run as `sync-check` counts it. The sentence
+  `All docs for <ref> are up to date.` is printed only when every row reads ok. A reference doc's row reads the same in
+  `sync-check` and every `sync-update` mode, `sync-check`'s wording kept: `--check` printed
+  `[surface drift] <doc> watches …` for it.
 
 ### Known limitations
 

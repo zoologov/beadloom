@@ -63,6 +63,10 @@ makes it.
      `sync-update --pair --code` did not name (0 → 2, #372), and on a committed source file
      the index has not read that is not a `*.py` directly in the node's directory (0 → 2,
      #375);
+   - `sync-update <ref> --yes`, and its `--pair`, `--code` and `--all-pairs` forms, over a ref
+     holding a pair whose code file is gone exit 0 and name the pair, where they crashed with
+     `sqlite3.IntegrityError` (1 → 0, #399); every mode of `sync-update` attests only a stale
+     or an unverified pair and names the rest (#395);
    - `scope-check` on an `## Axes` section read as zero rows exits 0 with `NOT CHECKED`
      (2 → 0, #316), a false finding removed on every owned path;
    - `lint` reads `test_edges:` on a `layers` rule, a key 9.0.0 accepted by ignoring it:

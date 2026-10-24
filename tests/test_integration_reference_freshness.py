@@ -738,10 +738,13 @@ class TestInteractiveSyncUpdateReferenceDoc:
         assert check_reference_drift(conn, project)[0]["status"] == "surface_drift"
         conn.close()
 
-        # Act: interactive sync-update (no --yes) addressed by the doc path.
+        # Act: interactive sync-update (no --yes) addressed by the doc path. Since
+        # BDL-UX #395 it re-baselines after the person opened the document, as it does a pair.
         result = CliRunner().invoke(
             main,
             ["sync-update", "docs/architecture.md", "--project", str(project)],
+            input="y\n",
+            env={"EDITOR": "true", "VISUAL": "true"},
         )
 
         # Assert: it did NOT print the misleading "No sync pairs found", and the

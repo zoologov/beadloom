@@ -10,6 +10,7 @@ import json
 import re
 import sys
 from collections import Counter
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -18,7 +19,7 @@ import click
 
 if TYPE_CHECKING:
     import sqlite3
-    from collections.abc import Collection
+    from collections.abc import Collection, Mapping
     from types import ModuleType
     from typing import Any
 
@@ -332,14 +333,7 @@ def sync_check(
                 click.echo(line)
 
             for r in references:
-                marker = "[warn]" if r["status"] == "surface_drift" else "[ok]"
-                if r["status"] == "surface_drift":
-                    click.echo(
-                        f"  {marker} {r['doc_path']} (surface drift: watches="
-                        f"{r['watches']}; run `beadloom sync-update {r['doc_path']}`)"
-                    )
-                else:
-                    click.echo(f"  {marker} {r['doc_path']} (watches={r['watches']})")
+                click.echo(_reference_line(r))
 
             for u in unchecked:
                 click.echo(
@@ -1352,31 +1346,138 @@ def _echo_staging(staging: StagingDecision | None) -> None:
 
 
 # beadloom:domain=doc-sync
-def _grounded_pairs(
-    results: list[dict[str, Any]], ref_id: str
-) -> set[tuple[str, str]]:
-    """The pairs of *ref_id* a run has grounds to attest.
+#: The verdicts an attestation can bring current (BDL-UX #395, the owner's rule of 2026-10-24):
+#: ``stale``, whose document the person read against the moved code, and ``unverified``, whose
+#: baseline the person records. Every other row is named, with what clears it, and left: an
+#: attestation writes hashes, and no hash brings back a gone file, adds a section, lifts an
+#: exemption or records a document edit the reindex records.
+_ATTESTABLE = frozenset({STATUS_STALE, STATUS_UNVERIFIED})
 
-    Grounds are the verdicts ``sync-check`` demands action on — ``stale`` and
-    ``missing``. A pair the check calls ``unverified`` because a SIBLING moved
-    is exactly the pair bead ``.78`` said nobody can revise, so a re-baseline
-    that claimed it would record a reading that did not happen (BDL-UX #163).
+#: What clears a ``missing`` row, by reason. The pairs come from the files the index read, so a
+#: reindex retires the pair of a code file the tree no longer holds; the graph declares the
+#: documents, so a gone document is retired there.
+_MISSING_REMEDY = {
+    "code_missing": (
+        "{code_path} is gone, so there is no code to attest against: restore it, or run "
+        "`beadloom reindex`, which retires the pair of a code file the tree no longer holds"
+    ),
+    "doc_missing": (
+        "{doc_path} is gone, so there is no document to attest: restore it, or remove it "
+        "from the node's `docs:` in the graph and run `beadloom reindex`"
+    ),
+    "declared_doc_missing": (
+        "{doc_path} is declared in the graph and is not on disk: restore it, or remove it "
+        "from the node's `docs:`"
+    ),
+}
+
+
+def _read_pairs(conn: sqlite3.Connection, project_root: Path) -> SyncRun:
+    """The one reader every ``sync-update`` mode reads a ref through: ``sync-check``'s run.
+
+    With the section requirements ``sync-check`` passes, so no mode sees fewer verdicts than
+    the check does: the attesting modes passed none, and a document the check reads
+    ``incomplete`` had no row in them (BDL-UX #395).
     """
-    from beadloom.doc_sync.engine import BLOCKING_STATUSES
+    from beadloom.application.doc_shape import section_requirements
+    from beadloom.doc_sync.engine import run_sync_check
 
-    return {
-        (str(r["doc_path"]), str(r["code_path"]))
-        for r in results
-        if r["ref_id"] == ref_id and r["status"] in BLOCKING_STATUSES and r["code_path"]
-    }
+    return run_sync_check(
+        conn, project_root=project_root, section_requirements=section_requirements(project_root)
+    )
+
+
+def _pair(row: dict[str, Any]) -> tuple[str, str]:
+    return (str(row["doc_path"]), str(row["code_path"]))
+
+
+def _is_attestable(row: dict[str, Any]) -> bool:
+    """Whether *row* is a pair an attestation can bring current.
+
+    A row with no code file is no pair: the coverage phases add such a row for a node the
+    index holds no pair of, and there is nothing to record a baseline for.
+    """
+    return row["status"] in _ATTESTABLE and bool(row.get("code_path"))
+
+
+def _claimed_by_default(row: dict[str, Any]) -> bool:
+    """Whether a run that names no pair claims the attestable *row*.
+
+    Every one but a sibling's ``unverified``: that pair's own file did not move, its row
+    names the file that did, and attesting that file carries the node's surface to it. A
+    default run that claimed it would record a reading of a document nobody opened, the
+    defect BDL-UX #163 measured at 27 attestations against 1 revision. ``--pair``,
+    ``--code`` and ``--all-pairs`` claim it, because they say somebody read it.
+    """
+    return row.get("reason") != REASON_SIBLING_SYMBOLS_CHANGED
+
+
+def _why_named(row: dict[str, Any]) -> str:
+    """What clears a row an attestation cannot bring current, in one sentence."""
+    status = row["status"]
+    reason = str(row.get("reason", ""))
+    if status == STATUS_MISSING and reason in _MISSING_REMEDY:
+        return _MISSING_REMEDY[reason].format(**row)
+    if status == STATUS_EXEMPT:
+        return "exempt from freshness by declaration, so there is nothing to attest"
+    if status == STATUS_DOC_CHANGED:
+        return (
+            "the document changed after the index was built and its code did not; "
+            "`beadloom reindex` records it, not an attestation"
+        )
+    if reason == REASON_MISSING_SECTIONS:
+        return (
+            f"add the section(s) {row.get('details', '')} to {row['doc_path']}; an "
+            f"attestation records hashes and cannot add a section"
+        )
+    if reason == REASON_SECTION_NOT_IN_USE:
+        return "no document is held to these sections, so there is nothing to attest"
+    if status == STATUS_STALE:
+        return content_remedy(row)
+    return f"an attestation cannot bring a {status} row current"
+
+
+def _report_named(rows: list[dict[str, Any]]) -> int:
+    """Name every row of *rows* that is not ok and that no attestation can bring current.
+
+    Returns how many it named. Before BDL-UX #395 the attesting modes judged a ref by
+    ``stale`` alone, so these rows went unmentioned, or crashed the run (#399).
+    """
+    named = [r for r in rows if r["status"] != "ok" and not _is_attestable(r)]
+    if not named:
+        return 0
+    click.echo(f"Named and left: {len(named)} row(s) an attestation cannot bring current:")
+    for row in named:
+        label = _pair_label(row) if row["doc_path"] else f"required section(s) {row['details']}"
+        click.echo(f"  {row['ref_id']}: {label} ({row['status']}) — {_why_named(row)}")
+    return len(named)
+
+
+@dataclass(frozen=True)
+class _Outcome:
+    """What one ref's run did: attested, named and left unclaimed, and whether it wrote."""
+
+    attested: tuple[tuple[str, str], ...] = ()
+    named: int = 0
+    unclaimed: int = 0
+    wrote: bool = False
+
+    def __add__(self, other: _Outcome) -> _Outcome:
+        return _Outcome(
+            attested=(*self.attested, *other.attested),
+            named=self.named + other.named,
+            unclaimed=self.unclaimed + other.unclaimed,
+            wrote=self.wrote or other.wrote,
+        )
 
 
 def _report_attestation(
     ref_id: str,
     attestation: Attestation,
     *,
+    unclaimed: Collection[tuple[str, str]],
     documents: Collection[str] = (),
-    doc_changed: int = 0,
+    nothing: str | None = None,
 ) -> None:
     """Say what was claimed, pair by pair, and in the same breath what was not.
 
@@ -1386,49 +1487,60 @@ def _report_attestation(
     ones the run named), then gets its population: how many of its pairs were attested
     and how many left as they were, zero included, because a narrowed attestation that
     printed one pair and turned the document's others ok had nothing in its output to
-    show it (BDL-UX #372). The ref's unclaimed pairs stay a count, printed whatever it is.
+    show it (BDL-UX #372).
 
-    *doc_changed* is how many of the ref's pairs the check read ``doc_changed``: a run that
-    attested nothing does not say no document was revised when one was (BDL-UX #392).
+    *unclaimed* is the ref's stale and unverified pairs this run did not claim, counted
+    whatever their number once something was attested or left. The ref's other pairs are not
+    in it: an ok pair has nothing to attest and a named row was named (BDL-UX #395). *nothing* is
+    why a run that attested nothing attested nothing, when the caller knows better than
+    "no pair is stale or unverified".
     """
     claimed = len(attestation.attested)
-    carried = len(attestation.carried)
-    if claimed == 0 and documents:
+    if claimed == 0:
+        total = len(attestation.carried)
+        # A sibling's unverified pair is left to the attestation of the file that moved.
+        own = " by its own file" if unclaimed else ""
         click.echo(
-            f"Nothing attested for {ref_id}: no pair it owns is both on --pair and on --code."
+            f"Nothing attested for {ref_id}: {nothing}"
+            if nothing is not None
+            else f"Nothing to attest for {ref_id}: no pair of its {total} pair(s) is "
+            f"stale or unverified{own}."
         )
         _report_documents(attestation, documents)
-        return
-    if claimed == 0:
-        click.echo(
-            f"Nothing to attest for {ref_id}: no pair of its {carried} pair(s) is "
-            f"stale, {_why_nothing_stale(doc_changed)} "
-            f"Use `--pair <doc_path>` for a document you have read, or "
-            f"`--all-pairs` to attest the whole ref deliberately."
-        )
+        if unclaimed:
+            _report_unclaimed(unclaimed, attestation.refreshed)
         return
     click.echo(f"Re-baselined {ref_id}: attested {claimed} pair(s).")
     for doc_path, code_path in attestation.attested:
         click.echo(f"  attested: {_pair_label({'doc_path': doc_path, 'code_path': code_path})}")
     _report_documents(attestation, documents)
-    if carried:
-        click.echo(
-            f"  Left unclaimed: {carried} pair(s) nobody read — their baseline "
-            f"stands. Use `--pair <doc_path>` per document, or `--all-pairs` to "
-            f"attest every pair of the ref."
-        )
-    else:
-        click.echo("  Left unclaimed: 0 pair(s): every pair of the ref was attested.")
+    _report_unclaimed(unclaimed, attestation.refreshed)
 
 
-def _why_nothing_stale(doc_changed: int) -> str:
-    """What a run that found nothing stale to attest says about the documents it read."""
-    if not doc_changed:
-        return "so no document has been revised for this run to record."
-    return (
-        f"and {doc_changed} read doc_changed: their document changed after the index was "
-        f"built and its code did not, and `beadloom reindex` records it."
+def _report_unclaimed(
+    unclaimed: Collection[tuple[str, str]], refreshed: Collection[tuple[str, str]]
+) -> None:
+    """The ref's stale and unverified pairs this run left, and how many the carry reached.
+
+    A pair given the node's current symbol surface had a sibling verdict the attestation of
+    its mover clears, so the way to attest it is offered only for the pairs still waiting.
+    """
+    if not unclaimed:
+        click.echo("  Left unclaimed: 0 pair(s): every stale or unverified pair was attested.")
+        return
+    given = len(set(unclaimed) & set(refreshed))
+    line = (
+        f"  Left unclaimed: {len(unclaimed)} stale or unverified pair(s) nobody named — "
+        f"their baseline stands"
     )
+    if given:
+        line += f"; {given} of them given only the node's current symbol surface"
+    if len(unclaimed) > given:
+        line += (
+            ". Use `--pair <doc_path>` per document you have read, or `--all-pairs` to "
+            "attest every stale or unverified pair of the ref."
+        )
+    click.echo(line if line.endswith(".") else f"{line}.")
 
 
 def _report_documents(attestation: Attestation, named: Collection[str]) -> None:
@@ -1456,132 +1568,158 @@ def _report_documents(attestation: Attestation, named: Collection[str]) -> None:
         click.echo(line)
 
 
-def _mark_synced_noninteractive(
+def _attest_rows(
     conn: sqlite3.Connection,
     project_root: Path,
+    run: SyncRun,
+    ref_id: str,
     *,
-    ref_id: str | None,
-    all_refs: bool,
     pair_docs: tuple[str, ...] = (),
     pair_codes: tuple[str, ...] = (),
     all_pairs: bool = False,
-) -> None:
-    """Re-baseline freshness for a ref (or every stale ref) without prompting.
+) -> _Outcome:
+    """``sync-update <ref> --yes``, and each ref of ``--all``: print, attest, name.
 
-    Wraps ``attest_ref``. The default scope is the pairs the check reports as
-    stale; ``pair_docs`` and ``pair_codes`` name what the operator read, and
-    ``all_pairs`` is the deliberate whole-ref attestation. Prints a deterministic summary and
-    exits 0.
+    The ref's rows print as ``sync-check`` prints them. The pairs claimed are the
+    attestable ones in the scope — every one ``--all-pairs`` names, the ones ``--pair`` and
+    ``--code`` name, or by default the ones whose own file stands behind the verdict — and
+    only those are written, so a ``missing`` pair writes no row and cannot fail the
+    ``NOT NULL`` the index holds a code hash to (BDL-UX #399, ``beadloom-y1ew``).
     """
-    from beadloom.doc_sync.engine import attest_ref, check_sync, mark_reference_synced
+    from beadloom.doc_sync.engine import attest_ref
 
-    if all_refs:
-        results = check_sync(conn, project_root=project_root)
-        stale_refs = sorted({r["ref_id"] for r in results if r["status"] == "stale"})
-        total = 0
-        attested: set[tuple[str, str]] = set()
-        for ref in stale_refs:
-            attestation = attest_ref(
-                conn, ref, project_root, scope=_grounded_pairs(results, ref)
-            )
-            total += len(attestation.attested)
-            attested.update(attestation.attested)
-            _report_attestation(ref, attestation)
-        # Also clear any reference-doc surface drift (BDL-057 Layer 2; advisory).
-        ref_docs = mark_reference_synced(conn, None, project_root, all_docs=True)
-        if not stale_refs and not ref_docs:
-            click.echo("No stale refs to re-baseline.")
-            return
-        if stale_refs:
-            click.echo(f"Marked {len(stale_refs)} ref(s) synced ({total} pair(s) total).")
-        if ref_docs:
-            click.echo(f"Re-baselined {ref_docs} reference doc(s).")
-        if attested:
-            _report_left_stale(conn, project_root, ref_id=None, attested=attested)
-        return
+    rows = [r for r in run.rows if r["ref_id"] == ref_id]
+    attestable = [r for r in rows if _is_attestable(r)]
+    named_pairs: set[tuple[str, str]] | None = None
+    if pair_docs or pair_codes:
+        named_pairs = _named_pairs(
+            conn, ref_id=ref_id, pair_docs=pair_docs, pair_codes=pair_codes
+        )
+        scope = {_pair(r) for r in attestable if _pair(r) in named_pairs}
+    else:
+        scope = {_pair(r) for r in attestable if all_pairs or _claimed_by_default(r)}
 
-    assert ref_id is not None  # guaranteed by the command-level validation
-    # A reference doc (watches annotation) is addressed by its doc_path; try that
-    # first so `sync-update docs/architecture.md --yes` clears surface drift.
-    ref_docs = mark_reference_synced(conn, ref_id, project_root)
-    if ref_docs:
-        click.echo(f"Re-baselined reference doc {ref_id}.")
-        return
-
-    scope = _resolve_scope(
-        conn,
-        project_root,
-        ref_id=ref_id,
-        pair_docs=pair_docs,
-        pair_codes=pair_codes,
-        all_pairs=all_pairs,
-    )
+    for line in _row_lines(rows, run):
+        click.echo(line)
     attestation = attest_ref(conn, ref_id, project_root, scope=scope)
-    if not attestation.attested and not attestation.carried:
-        click.echo(f"No sync pairs found for {ref_id}; nothing to re-baseline.")
-        return
-    doc_changed = 0
-    if not attestation.attested and not pair_docs:
-        doc_changed = sum(
-            1
-            for r in check_sync(conn, project_root=project_root)
-            if r["ref_id"] == ref_id and r["status"] == STATUS_DOC_CHANGED
-        )
-    _report_attestation(ref_id, attestation, documents=pair_docs, doc_changed=doc_changed)
-    if attestation.attested:
-        _report_left_stale(
-            conn, project_root, ref_id=ref_id, attested=set(attestation.attested)
-        )
-
-
-def _report_left_stale(
-    conn: sqlite3.Connection,
-    project_root: Path,
-    *,
-    ref_id: str | None,
-    attested: Collection[tuple[str, str]],
-) -> None:
-    """Re-check after attesting, and name every pair whose verdict did not move.
-
-    BDL-069 Q1. ``sync-update --yes --all`` returned rc 0 and "Marked 2 ref(s)
-    synced (4 pair(s) total)" over a staleness re-attesting cannot clear, and the
-    operator believed the defect fixed: the command reported the population it
-    attested and nothing about the one it left. Output only — what the command
-    attests (BDL-UX #279) and its exit code are unchanged.
-
-    *ref_id* ``None`` is the ``--all`` run, whose population is every ref.
-    """
-    from beadloom.doc_sync.engine import check_sync
-
-    left = [
-        r
-        for r in check_sync(conn, project_root=project_root)
-        if r["status"] == STATUS_STALE and (ref_id is None or r["ref_id"] == ref_id)
-    ]
-    if not left:
-        scope = "" if ref_id is None else f"of {ref_id} "
-        click.echo(f"Re-checked after attesting: no pair {scope}is still stale.")
-        return
-    click.echo(
-        f"Still stale after this run: {len(left)} pair(s) — the verdict on these did not move:"
+    unclaimed = {_pair(r) for r in attestable} - scope
+    nothing = None
+    if named_pairs is not None and not named_pairs:
+        nothing = "no pair it owns is both on --pair and on --code."
+    elif named_pairs is not None:
+        nothing = "no pair this run names is stale or unverified."
+    _report_attestation(
+        ref_id, attestation, unclaimed=unclaimed, documents=pair_docs, nothing=nothing
     )
-    for r in left:
+    named = _report_named(rows)
+    return _Outcome(
+        attested=attestation.attested,
+        named=named,
+        unclaimed=len(unclaimed),
+        wrote=bool(attestation.attested or attestation.refreshed),
+    )
+
+
+def _attest_interactively(
+    conn: sqlite3.Connection, project_root: Path, run: SyncRun, ref_id: str
+) -> _Outcome:
+    """``sync-update <ref>``: print the rows, open each document a claim needs, name the rest.
+
+    The documents opened are the ones a run that names no pair claims: their stale and
+    unverified pairs, grouped by document. A document the person read is attested pair by
+    pair through the one attestation ``--yes`` writes with. 'All docs for <ref> are up to
+    date.' is printed only when every row of the ref reads ok: it was printed whenever no
+    row read ``stale``, a missing pair included (BDL-UX #395).
+    """
+    from beadloom.doc_sync.engine import attest_ref
+    from beadloom.infrastructure.doc_roots import resolve_docs_dir
+
+    rows = [r for r in run.rows if r["ref_id"] == ref_id]
+    for line in _row_lines(rows, run):
+        click.echo(line)
+    attestable = [r for r in rows if _is_attestable(r)]
+    by_document: dict[str, list[dict[str, Any]]] = {}
+    for row in attestable:
+        if _claimed_by_default(row):
+            by_document.setdefault(str(row["doc_path"]), []).append(row)
+
+    docs_dir = resolve_docs_dir(project_root)
+    attested: list[tuple[str, str]] = []
+    wrote = False
+    for doc_path, pairs in sorted(by_document.items()):
+        click.echo(f"\n  Doc: {doc_path}")
+        for row in pairs:
+            click.echo(f"    {_STATUS_MARKER[row['status']]} {row['code_path']}")
+        doc_full_path = project_root / docs_dir / doc_path
+        if not doc_full_path.exists():
+            click.echo(f"    Warning: {doc_full_path} does not exist, skipping.")
+            continue
+        if not click.confirm(f"\n  Open {doc_path} in editor?", default=True):
+            continue
+        click.edit(filename=str(doc_full_path))
+        attestation = attest_ref(conn, ref_id, project_root, scope={_pair(r) for r in pairs})
+        wrote = True
+        click.echo(f"  Synced: {doc_path}")
+        for doc, code in attestation.attested:
+            click.echo(f"    attested: {_pair_label({'doc_path': doc, 'code_path': code})}")
+        attested.extend(attestation.attested)
+
+    named = _report_named(rows)
+    if all(r["status"] == "ok" for r in rows):
+        click.echo(f"All docs for {ref_id} are up to date.")
+    return _Outcome(
+        attested=tuple(attested),
+        named=named,
+        unclaimed=len({_pair(r) for r in attestable} - set(attested)),
+        wrote=wrote,
+    )
+
+
+def _report_left(
+    rows: list[dict[str, Any]], attested: Collection[tuple[str, str]], *, scope: str
+) -> None:
+    """Re-checked after attesting: name every pair the attestation could reach and did not move.
+
+    BDL-069 Q1. ``sync-update --yes --all`` returned rc 0 and "Marked 2 ref(s) synced (4
+    pair(s) total)" over a staleness re-attesting cannot clear, and the operator believed the
+    defect fixed. The rows that are neither stale nor unverified were named before the
+    attestation; the closing line counts every row, so no sentence here can call the run
+    clean beside a pair that blocks the Gate (BDL-UX #395). *scope* is ``"of <ref> "``, or
+    empty for ``--all``.
+    """
+    stale = [r for r in rows if r["status"] == STATUS_STALE and r.get("code_path")]
+    unverified = [r for r in rows if r["status"] == STATUS_UNVERIFIED]
+    if all(r["status"] == "ok" for r in rows):
+        click.echo(f"Re-checked after attesting: every row {scope}reads ok.")
+        return
+    if stale:
+        click.echo(
+            f"Still stale after this run: {len(stale)} pair(s) — the verdict on these did "
+            f"not move:"
+        )
+    for r in stale:
         details = r.get("details")
         found = f"{r['reason']}: {details}" if details else str(r["reason"])
         click.echo(f"  {r['ref_id']}: {_pair_label(r)} ({found}) — {_why_left(r, attested)}")
+    if unverified:
+        click.echo(f"Still unverified after this run: {len(unverified)} pair(s):")
+    for r in unverified:
+        click.echo(f"  {r['ref_id']}: {_pair_label(r)} ({r['reason']}) — {_why_left(r, attested)}")
 
 
 def _why_left(row: dict[str, Any], attested: Collection[tuple[str, str]]) -> str:
-    """Why an attestation left *row* stale, in the words that say what clears it.
+    """Why an attestation left *row* stale or unverified, in the words that say what clears it.
 
-    Three causes read three ways: the reason is one re-attesting cannot clear,
-    the pair was outside what this run claimed, or it was attested and the
-    re-check still found the reason.
+    Four causes read four ways: a sibling waits for the file that moved, the reason is one
+    re-attesting cannot clear, the pair was outside what this run claimed, or it was attested
+    and the re-check still found the reason.
     """
     reason = str(row.get("reason", ""))
-    if not attestation_clears(reason):
+    if reason == REASON_SIBLING_SYMBOLS_CHANGED:
+        return f"{row.get('details') or 'another file of the node'} moved, not this file"
+    if row["status"] == STATUS_STALE and not attestation_clears(reason):
         return content_remedy(row)
-    if (row["doc_path"], row["code_path"]) not in attested:
+    if _pair(row) not in attested:
         return (
             f"not claimed by this run; attest it with "
             f"`--pair {row['doc_path']} --code {row['code_path']}`"
@@ -1589,30 +1727,146 @@ def _why_left(row: dict[str, Any], attested: Collection[tuple[str, str]]) -> str
     return f"attested by this run, and the re-check still found {reason}"
 
 
-def _resolve_scope(
+def _closing_line(
+    population: str, outcome: _Outcome, rows: list[dict[str, Any]], run: SyncRun
+) -> str:
+    """The closing line: what the run attested, named and left, then every row by verdict.
+
+    The rows are the ones the re-check read after the run, counted as ``sync-check``'s
+    closing line counts them, so 'no pair is still stale' cannot stand beside a pair that
+    blocks the Gate (BDL-UX #395).
+    """
+    lead = (
+        f"Sync update of {population}: {len(outcome.attested)} pair(s) attested, "
+        f"{outcome.named} row(s) named and left, {outcome.unclaimed} attestable pair(s) "
+        f"left unclaimed; after the run"
+    )
+    return _population_line(rows, run.reach, lead=lead)
+
+
+def _update_ref(
     conn: sqlite3.Connection,
     project_root: Path,
-    *,
     ref_id: str,
-    pair_docs: tuple[str, ...],
-    pair_codes: tuple[str, ...],
-    all_pairs: bool,
-) -> set[tuple[str, str]] | None:
-    """Which pairs of *ref_id* this invocation may claim.
-
-    ``None`` is the whole ref and is reached only by an explicit ``--all-pairs``:
-    the operator saying they looked at all of it is a different statement from
-    the tool assuming it.
-    """
-    from beadloom.doc_sync.engine import check_sync
-
-    if all_pairs:
-        return None
-    if pair_docs or pair_codes:
-        return _named_pairs(
-            conn, ref_id=ref_id, pair_docs=pair_docs, pair_codes=pair_codes
+    *,
+    interactive: bool,
+    pair_docs: tuple[str, ...] = (),
+    pair_codes: tuple[str, ...] = (),
+    all_pairs: bool = False,
+) -> None:
+    """``sync-update <ref>``, interactive or ``--yes``: one reader, one formatter, one line."""
+    instrument = announce_instrument(project_root)
+    run = _read_pairs(conn, project_root)
+    if not any(r["ref_id"] == ref_id for r in run.rows):
+        _update_reference_doc(conn, project_root, ref_id, interactive=interactive)
+        return
+    if interactive:
+        outcome = _attest_interactively(conn, project_root, run, ref_id)
+    else:
+        outcome = _attest_rows(
+            conn,
+            project_root,
+            run,
+            ref_id,
+            pair_docs=pair_docs,
+            pair_codes=pair_codes,
+            all_pairs=all_pairs,
         )
-    return _grounded_pairs(check_sync(conn, project_root=project_root), ref_id)
+    after = _read_pairs(conn, project_root) if outcome.wrote else run
+    rows = [r for r in after.rows if r["ref_id"] == ref_id]
+    if outcome.attested:
+        _report_left(rows, outcome.attested, scope=f"of {ref_id} ")
+    click.echo(instrument.measured(_closing_line(ref_id, outcome, rows, after)))
+
+
+def _update_all(conn: sqlite3.Connection, project_root: Path) -> None:
+    """``sync-update --all --yes``: every ref holding a row that is not ok, then the references.
+
+    A ref is reached by any row that is not ok, not by ``stale`` alone: a ref whose only bad
+    pair was missing was never reached, and the run closed 'no pair is still stale' with that
+    pair blocking the Gate (BDL-UX #395). A row about a node kind's sections names no ref, so
+    it is named once after the refs and counted as no ref. A reference document is
+    re-baselined only when its watched surface moved, and only those are counted.
+    """
+    from beadloom.doc_sync.engine import check_reference_drift, mark_reference_synced
+
+    instrument = announce_instrument(project_root)
+    run = _read_pairs(conn, project_root)
+    # A section no document of a node kind carries is a row about the kind, not a ref.
+    conventions = [r for r in run.rows if r.get("reason") == REASON_SECTION_NOT_IN_USE]
+    selected = sorted(
+        {str(r["ref_id"]) for r in run.rows if r["status"] != "ok" and r not in conventions}
+    )
+    outcome = _Outcome()
+    for ref_id in selected:
+        outcome += _attest_rows(conn, project_root, run, ref_id)
+    if conventions:
+        for line in _row_lines(conventions, run):
+            click.echo(line)
+        outcome += _Outcome(named=_report_named(conventions))
+
+    drifted = [r for r in check_reference_drift(conn, project_root) if r["status"] != "ok"]
+    for reference in drifted:
+        click.echo(_reference_line(reference))
+        mark_reference_synced(conn, str(reference["doc_path"]), project_root)
+    if not selected and not conventions:
+        click.echo("Every row reads ok: no ref holds a pair to attest or to name.")
+    if drifted:
+        click.echo(f"Re-baselined {len(drifted)} reference doc(s).")
+
+    after = _read_pairs(conn, project_root) if outcome.wrote else run
+    if outcome.attested:
+        _report_left(after.rows, outcome.attested, scope="")
+    click.echo(
+        instrument.measured(_closing_line(f"{len(selected)} ref(s)", outcome, after.rows, after))
+    )
+
+
+def _update_reference_doc(
+    conn: sqlite3.Connection, project_root: Path, doc_path: str, *, interactive: bool
+) -> None:
+    """A reference document (BDL-057 Layer 2), addressed by its path: its row, then its claim.
+
+    Re-baselined only when its watched surface moved, and in the interactive mode only after
+    the person opened it. Both modes re-baselined it unasked and printed no row, whether or
+    not the surface had moved (BDL-UX #395).
+    """
+    from beadloom.doc_sync.engine import describe_reference_doc, mark_reference_synced
+
+    report = describe_reference_doc(conn, doc_path, project_root)
+    if report is None:
+        suffix = "." if interactive else "; nothing to re-baseline."
+        click.echo(f"No sync pairs found for {doc_path}{suffix}")
+        return
+    click.echo(_reference_line({**report, "watches": ",".join(report["watches"])}))
+    if report["status"] == "ok":
+        click.echo(
+            f"Nothing to re-baseline for reference doc {doc_path}: its watched surface "
+            f"has not moved."
+        )
+        return
+    if interactive:
+        if not click.confirm(f"\n  Open {doc_path} in editor?", default=True):
+            return
+        click.edit(filename=str(project_root / doc_path))
+    mark_reference_synced(conn, doc_path, project_root)
+    click.echo(f"Re-baselined reference doc {doc_path}.")
+
+
+def _reference_line(reference: Mapping[str, Any]) -> str:
+    """A reference document's row: the one wording ``sync-check`` and ``sync-update`` print.
+
+    ``sync-check`` printed ``[warn] … (surface drift: …)`` and ``--check`` printed
+    ``[surface drift] … watches …`` for the same document (BDL-UX #395); ``sync-check``'s
+    wording is kept, because its drifted row names the command that clears the drift.
+    """
+    doc_path, watches = reference["doc_path"], reference["watches"]
+    if reference["status"] == "surface_drift":
+        return (
+            f"  [warn] {doc_path} (surface drift: watches={watches}; run "
+            f"`beadloom sync-update {doc_path}`)"
+        )
+    return f"  [ok] {doc_path} (watches={watches})"
 
 
 def _named_pairs(
@@ -1667,7 +1921,7 @@ def _reject_unknown(
 
 
 def _check_only(conn: sqlite3.Connection, project_root: Path, ref_id: str | None) -> None:
-    """``sync-update <ref> --check``: the ref's rows as ``sync-check`` prints them; no write.
+    """``sync-update <ref> --check``: the ref's rows as ``sync-check`` prints them; no attestation.
 
     The rows come from the run ``sync-check`` takes, section requirements included, and are
     printed through its formatter, so ``--check`` names each pair's own verdict and the ref's
@@ -1678,13 +1932,10 @@ def _check_only(conn: sqlite3.Connection, project_root: Path, ref_id: str | None
     first, so the flag whose whole contract is "tell me, do not change anything" cleared the
     very drift it was asked to describe (BDL-UX #189).
     """
-    from beadloom.application.doc_shape import section_requirements
-    from beadloom.doc_sync.engine import describe_reference_doc, run_sync_check
+    from beadloom.doc_sync.engine import describe_reference_doc
 
     instrument = announce_instrument(project_root)
-    run = run_sync_check(
-        conn, project_root=project_root, section_requirements=section_requirements(project_root)
-    )
+    run = _read_pairs(conn, project_root)
     rows = [r for r in run.rows if r["ref_id"] == ref_id]
     if rows:
         for line in _row_lines(rows, run):
@@ -1699,8 +1950,7 @@ def _check_only(conn: sqlite3.Connection, project_root: Path, ref_id: str | None
     if report is None:
         click.echo(f"No sync pairs found for {ref_id}.")
         return
-    marker = "[surface drift]" if report["status"] != "ok" else "[ok]"
-    click.echo(f"  {marker} {report['doc_path']} watches {', '.join(report['watches'])}")
+    click.echo(_reference_line({**report, "watches": ",".join(report["watches"])}))
 
 
 @main.command("sync-update")
@@ -1717,7 +1967,7 @@ def _check_only(conn: sqlite3.Connection, project_root: Path, ref_id: str | None
     "--all",
     "all_refs",
     is_flag=True,
-    help="With --yes: re-baseline every currently-stale ref (for the fixpoint loop).",
+    help="With --yes: every ref holding a row that is not ok (for the fixpoint loop).",
 )
 @click.option(
     "--pair",
@@ -1739,9 +1989,9 @@ def _check_only(conn: sqlite3.Connection, project_root: Path, ref_id: str | None
     "--all-pairs",
     "all_pairs",
     is_flag=True,
-    help="Attest EVERY pair the ref owns, including documents this run has no "
-    "grounds for. The deliberate whole-ref attestation; without it, only the "
-    "stale pairs are claimed.",
+    help="Attest EVERY stale or unverified pair the ref owns, including documents this "
+    "run has no grounds for. The deliberate whole-ref attestation; without it, a pair "
+    "whose own file did not move is not claimed.",
 )
 @click.option(
     "--project",
@@ -1765,18 +2015,18 @@ def sync_update(
     Use --check to only display status without opening an editor.
 
     Use --yes (-y) for a non-interactive re-baseline (no editor/prompt): records
-    that the doc(s) match the code now. Add --all to re-baseline every stale ref
-    in one call (useful for an automated fixpoint loop).
+    that the doc(s) match the code now. Add --all to reach every ref holding a row
+    that is not ok in one call (useful for an automated fixpoint loop).
 
-    The claim is scoped to the pairs the run has grounds for — the STALE ones.
-    A pair whose own file did not move is left unclaimed and its baseline
-    stands. Name a document you have read with --pair, narrow it to one code
-    file with --code, or attest the whole ref deliberately with --all-pairs.
+    Every mode prints the ref's rows as sync-check prints them and attests only
+    what an attestation can bring current — a stale or an unverified pair. A
+    missing, exempt, doc_changed or incomplete row is named with what clears it
+    and left. Name a document you have read with --pair, narrow it to one code
+    file with --code, or attest every stale or unverified pair with --all-pairs.
 
     For automated doc updates, use your AI agent (Claude Code, Cursor, etc.)
     with Beadloom's MCP tools (update_node, mark_synced).
     """
-    from beadloom.doc_sync.engine import check_sync
     from beadloom.infrastructure.db import open_db
 
     if all_refs and not assume_yes:
@@ -1793,7 +2043,7 @@ def sync_update(
     if (pair_docs or pair_codes or all_pairs) and all_refs:
         raise click.UsageError(
             "--pair/--code and --all-pairs scope ONE ref; --all crosses every "
-            "stale ref."
+            "ref that is not ok."
         )
     if (pair_docs or pair_codes or all_pairs) and not assume_yes:
         raise click.UsageError("--pair, --code and --all-pairs require --yes.")
@@ -1806,75 +2056,21 @@ def sync_update(
         sys.exit(1)
 
     conn = open_db(db_path)
-
-    if assume_yes:
-        _mark_synced_noninteractive(
-            conn,
-            project_root,
-            ref_id=ref_id,
-            all_refs=all_refs,
-            pair_docs=pair_docs,
-            pair_codes=pair_codes,
-            all_pairs=all_pairs,
-        )
-        conn.close()
-        return
-
-    if check_only:
-        _check_only(conn, project_root, ref_id)
-        conn.close()
-        return
-
-    results = check_sync(conn, project_root=project_root)
-    filtered = [r for r in results if r["ref_id"] == ref_id]
-
-    if not filtered:
-        # No symbol pair matched. The id may instead be a reference doc
-        # (BDL-057 Layer 2) addressed by its doc_path.
-        from beadloom.doc_sync.engine import mark_reference_synced
-
-        ref_docs = mark_reference_synced(conn, ref_id, project_root)
-        if ref_docs:
-            click.echo(f"Re-baselined reference doc {ref_id}.")
+    try:
+        if all_refs:
+            _update_all(conn, project_root)
+        elif check_only and not assume_yes:
+            _check_only(conn, project_root, ref_id)
         else:
-            click.echo(f"No sync pairs found for {ref_id}.")
+            assert ref_id is not None  # guaranteed by the validation above
+            _update_ref(
+                conn,
+                project_root,
+                ref_id,
+                interactive=not assume_yes,
+                pair_docs=pair_docs,
+                pair_codes=pair_codes,
+                all_pairs=all_pairs,
+            )
+    finally:
         conn.close()
-        return
-
-    stale = [r for r in filtered if r["status"] == "stale"]
-
-    if not stale:
-        click.echo(f"All docs for {ref_id} are up to date.")
-        conn.close()
-        return
-
-    # Interactive mode: open editor for each stale doc.
-    from beadloom.doc_sync.engine import mark_synced
-
-    # Group stale pairs by doc_path (one doc may have multiple code files).
-    doc_stale: dict[str, list[dict[str, str]]] = {}
-    for r in stale:
-        doc_stale.setdefault(r["doc_path"], []).append(r)
-
-    for doc_path, pairs in doc_stale.items():
-        click.echo(f"\n  Doc: {doc_path}")
-        for r in pairs:
-            click.echo(f"    Code changed: {r['code_path']}")
-
-        doc_full_path = project_root / "docs" / doc_path
-        if not doc_full_path.exists():
-            click.echo(f"    Warning: {doc_full_path} does not exist, skipping.")
-            continue
-
-        if not click.confirm(f"\n  Open {doc_path} in editor?", default=True):
-            continue
-
-        # Open in $EDITOR.
-        click.edit(filename=str(doc_full_path))
-
-        # Mark all pairs for this doc as synced.
-        for r in pairs:
-            mark_synced(conn, r["doc_path"], r["code_path"], project_root)
-        click.echo(f"  Synced: {doc_path}")
-
-    conn.close()

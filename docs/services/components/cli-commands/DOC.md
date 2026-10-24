@@ -443,16 +443,30 @@ none, so nobody could see that a spec file was one of the three. Under them `_re
 prints one line per document the run attested a pair of or named by `--pair`: how many of its
 pairs were attested and how many left as they were, zero included, and those given only the
 node's current symbol surface when there are any (BDL-UX #372: a narrowed run printed one pair
-and turned the document's others ok, with nothing in its output to show it). The unclaimed
-pairs of the ref stay a count, printed whatever it is. A run that attested nothing says, through
-`_why_nothing_stale`, how many of the ref's pairs read `doc_changed` and names `beadloom reindex`,
-where it said that no document had been revised (BDL-UX #392). `sync-check` prints such a row as
-`[doc changed]` with the engine's details, counts it on the closing line and in `--json`'s
-summary as `doc_changed`, and in `--report` as a table row present only when there is one; the
-row does not move the exit code. `sync-update --yes` re-runs the check after attesting and `_report_left_stale`
-names each pair the verdict did not move for, choosing between three causes in `_why_left`: the
-reason is one re-attesting cannot clear, the pair was outside what the run claimed, or it was
-attested and the re-check still found the reason. The exit code does not change. `_pair_label`
+and turned the document's others ok, with nothing in its output to show it). The ref's stale
+and unverified pairs the run did not claim stay a count, printed whatever it is by
+`_report_unclaimed` with how many of them the carry reached. `sync-check` prints a
+`doc_changed` row as `[doc changed]` with the engine's details, counts it on the closing line
+and in `--json`'s summary as `doc_changed`, and in `--report` as a table row present only when
+there is one; the row does not move the exit code.
+
+Every mode of `sync-update` reads a ref through `_read_pairs` — `sync-check`'s run, section
+requirements included — and prints its rows through `_row_lines` before it attests anything
+(BDL-UX #395). `_attest_rows` serves `--yes`, `--pair`, `--code`, `--all-pairs` and each ref of
+`--all`; `_attest_interactively` serves the interactive mode; `_update_ref` and `_update_all`
+read the ref again after a write and print the closing line `_closing_line` builds over
+`_population_line`: what the run attested, named and left unclaimed, then every row after the
+run counted as `sync-check` counts it. Only a
+`stale` or `unverified` pair is attested (`_is_attestable`), a sibling's `unverified` only when
+the run names it (`_claimed_by_default`). `_report_named` names every other row that is not ok,
+with what clears it from `_why_named`, and writes nothing for it, so a `missing` pair no longer
+fails the attestation's `NOT NULL` code hash (BDL-UX #399). After a write `_report_left` names
+each stale or unverified pair the verdict did not move for, choosing between four causes in
+`_why_left`: a sibling waits for the file that moved, the reason is one re-attesting cannot
+clear, the pair was outside what the run claimed, or it was attested and the re-check still
+found the reason. Every mode exits 0 whatever the verdicts. A reference doc's row is printed by
+`_reference_line`, the one wording of `sync-check` and every `sync-update` mode, and
+`_update_reference_doc` re-baselines the doc only when its surface moved. `_pair_label`
 is the one rendering of a pair — `doc_path <-> code_path`, or the document alone for a row with
 no code file — and every `sync-check` line that names a pair goes through it, so two pairs over
 one document never print one line.

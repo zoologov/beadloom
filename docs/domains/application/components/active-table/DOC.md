@@ -270,16 +270,17 @@ headings, the Progress Log, and non-Status columns are always left untouched.
   git-tracked) so the tracker artifact stays honest across branch/squash-merge.
   The module also hosts the `sync-check` command, which since BDL-061 S4b
   resolves the project's required document sections and passes them into
-  `check_sync` — so does `sync-update <ref> --check` since BDL-UX #394, while
-  `sync-update`'s attesting and interactive paths in the same module
-  deliberately do not, because re-baselining a pair cannot fix a missing
-  section. Its renderers own the verdict vocabulary a reader sees:
+  `check_sync` — so does `sync-update <ref> --check` since BDL-UX #394, and
+  every attesting and interactive mode of `sync-update` since BDL-UX #395,
+  which names a document's missing sections rather than re-baselining over
+  them. Its renderers own the verdict vocabulary a reader sees:
   `_STATUS_MARKER` carries one word per verdict (`[exempt]` among them since
   `beadloom-mr2l.76`, where an excused pair printed `[ok]`, and `[doc changed]`
   since BDL-UX #392, where a document edited alone printed `[stale]`), one row
-  formatter, `_row_lines`, prints a row for `sync-check` and for
-  `sync-update --check` alike (BDL-UX #394, where `--check` printed `[ok]` for
-  a missing or unverified pair), and the `--json` summary counts every verdict
+  formatter, `_row_lines`, prints a row for `sync-check` and for every mode of
+  `sync-update` alike (BDL-UX #394, where `--check` printed `[ok]` for a
+  missing or unverified pair, and #395, where the attesting modes printed no
+  row), and the `--json` summary counts every verdict
   so they sum to the total. Every human line that names a pair goes through
   `_pair_label`, so two code files of one document print two different lines
   (BDL-069).

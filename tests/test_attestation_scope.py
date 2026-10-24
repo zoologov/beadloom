@@ -214,13 +214,17 @@ class TestTheCommandSurface:
         result = _run(project, "widgets", "--yes")
         assert result.exit_code == 0, result.output
         assert "Nothing to attest for widgets" in result.output
-        assert "--all-pairs" in result.output
+        # Every pair reads ok, and an ok pair has nothing to attest in any mode (BDL-UX #395),
+        # so the run no longer offers `--all-pairs` for them.
+        assert "is stale or unverified" in result.output
         assert all(
             row["baseline_source"] != BASELINE_SOURCE_ATTESTED
             for row in _rows(project).values()
         )
 
     def test_all_pairs_attests_the_whole_ref_deliberately(self, project: Path) -> None:
+        """The two stale pairs and the four siblings: every stale or unverified pair (#395)."""
+        _move_alpha(project)
         result = _run(project, "widgets", "--yes", "--all-pairs")
         assert result.exit_code == 0, result.output
         assert "attested 6 pair(s)" in result.output
@@ -290,6 +294,8 @@ class TestAPairIsNamedByBothSides:
     def test_code_narrows_a_document_to_the_file_that_was_read(
         self, project: Path
     ) -> None:
+        # A sibling of the moved file is unverified, so an attestation can reach it (#395).
+        _move_alpha(project)
         result = _run(
             project,
             "widgets",
@@ -309,6 +315,8 @@ class TestAPairIsNamedByBothSides:
     def test_code_alone_claims_that_file_under_every_document(
         self, project: Path
     ) -> None:
+        # A sibling of the moved file is unverified, so an attestation can reach it (#395).
+        _move_alpha(project)
         result = _run(project, "widgets", "--yes", "--code", "src/widgets/beta.py")
         assert result.exit_code == 0, result.output
         claimed = {

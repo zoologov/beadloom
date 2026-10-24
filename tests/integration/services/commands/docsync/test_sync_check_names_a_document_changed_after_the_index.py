@@ -152,8 +152,10 @@ class TestTheDocumentEditedAlone:
 
         assert result.exit_code == 0
         assert "no document has been revised" not in result.output
-        assert "2 read doc_changed" in result.output, result.output
-        assert "`beadloom reindex`" in result.output
+        # Each doc_changed pair is named with the reindex that records it (BDL-UX #395).
+        named = [ln for ln in result.output.splitlines() if "(doc_changed) — " in ln]
+        assert len(named) == 2, result.output
+        assert all("`beadloom reindex`" in line for line in named), result.output
 
     def test_sync_update_check_marks_the_pairs_doc_changed(self, tmp_path: Path) -> None:
         root = _checked_once(tmp_path)

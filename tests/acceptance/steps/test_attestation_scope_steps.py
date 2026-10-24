@@ -149,8 +149,11 @@ def then_only_mover_attested(world: dict[str, Any]) -> None:
 @then("the run says how many pairs it left unclaimed")
 def then_run_reports_unclaimed(world: dict[str, Any]) -> None:
     output = world["result"].output
-    assert "4 pair(s)" in output, output
-    assert "--all-pairs" in output, output
+    # Since BDL-UX #395 the count is of the stale and unverified pairs, and the four siblings
+    # are counted as reached by the node's symbol surface, which cleared their verdict, so the
+    # run offers no `--all-pairs` for them.
+    assert "Left unclaimed: 4 stale or unverified pair(s)" in output, output
+    assert "4 of them given only the node's current symbol surface" in output, output
 
 
 @then("only that document's pairs are recorded as attested")

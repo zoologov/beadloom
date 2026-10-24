@@ -46,11 +46,12 @@ placeholder vocabulary, derived from the shipped `/templates` command.
 ## Where it is called
 
 `section_requirements` is passed into `check_sync` by the six surfaces that REPORT freshness:
-the CI gate, `beadloom sync-check`, `beadloom sync-update <ref> --check` (since BDL-UX #394,
-so its rows are `sync-check`'s), the MCP `sync_check` tool, the TUI dashboard and the portal's
-published-docs badge (since BDL-UX #390, so the badge and `sync-check` are one code path). The
-call sites that deliberately do not pass it are `sync-update`'s attesting and interactive
-paths, where re-baselining cannot fix a missing section.
+the CI gate, `beadloom sync-check`, every mode of `beadloom sync-update` (`--check` since
+BDL-UX #394, the attesting and interactive modes since #395, so the rows of each are
+`sync-check`'s), the MCP `sync_check` tool, the TUI dashboard and the portal's published-docs
+badge (since BDL-UX #390, so the badge and `sync-check` are one code path). The attesting and
+interactive modes passed none until #395, because re-baselining cannot fix a missing section;
+they now name the document's missing sections instead of leaving its row out.
 
 `planning_documents`, `shipped_placeholders` and `shipped_decision_sections` are called by
 `beadloom docs quality` and by the `docs-quality` gate step, all three through
