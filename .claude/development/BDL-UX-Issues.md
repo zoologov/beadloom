@@ -83,6 +83,9 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 449 | 2026-10-25 | low | a graph `docs:` entry pointing outside the docs directory (`../NOTES.md`) produces no sync-check row, no doctor word and no error while `declared_docs` counts it, and doctor says `no doc linked` of a node declaring two; `README.md` → `docs/README.md` missing is the SPEC's docs-relative rule; f4ij hand-off F3, measured; rule first: outside docs/ judged, or refused with a named error; S5 (S4 if ruled a defect) | `beadloom-3x0f` |
+| 448 | 2026-10-25 | low | two feature files share one scenario name (`a node reached through code edges only counts zero test edges and has no such heading`: context-oracle/why line 25, services/tui line 44), the only duplicate across 991 Scenario lines; one renamed to say its surface; the measured example of #406; f4ij hand-off F1; S5 | `beadloom-z79o` |
+| 447 | 2026-10-25 | medium | `sync-update <ref>` (interactive) prints `All docs for <ref> are up to date.` while the ref's own declared document carries a `watches` marker and has drifted, and prints no row for it; `--check` drops the row too; the ref's own reference rows printed and judged by `CheckPopulation.references_of` (#445); f4ij hand-off F2, measured; S4 | `beadloom-m0eg` |
 | 446 | 2026-10-25 | low | bd 1.0.4 stages `.beads/issues.jsonl` by itself after a mutation (`bd comments add` alone moved it from ` M` to `M `), so the project layer's 'bd rewrites the export' understates it and a role agent's plain `git commit` would carry the export; the project layer and the pre-commit hook name the staging, the hook says when a commit carries the export beside other paths; i72n hand-off F2, bisected by the coordinator; S5 | `beadloom-8rth` |
 | 445 | 2026-10-25 | medium | a narrowed `--report --ref <ref>` closes `All documentation of <ref> is up to date.` while the same report lists the ref's own declared document under `surface_drift` (it carries a `watches` marker, so it is a reference document too); a reference row whose document the ref declares withholds the ref's sentence; i72n hand-off F1, measured by the coordinator; S4 | `beadloom-f4ij` |
 | 444 | 2026-10-25 | low | `POPULATION_STATUSES` and `VERDICTS_WORST_FIRST` are two copies of the seven-verdict list in two orders; `_unchecked_line` imports inside the function for a monkeypatch; one tuple derived from the other, the import at module level; d5i5 pass 2 Minor 3 + Nitpick 5; S5 | `beadloom-81s8` |
@@ -243,6 +246,39 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+449. [2026-10-25] [LOW] a declared document outside the docs directory vanishes without a word
+
+    **Severity:** low while unruled (nothing a user asked for is printed falsely about a pair; doctor's `no doc linked` is false of the graph, and the owner's ruling decides whether the silence is a defect of the contract — S4 then)
+    **Command:** `beadloom sync-check --project <copy of the reference fixture>` after node `added` is given `docs: [../NOTES.md, README.md]` with both files at the project root, committed, reindexed; `sync-check --json`; `doctor`; `ctx added`
+    **Context:** `beadloom-f4ij` hand-off finding F3 (read from `read_declared_docs`), measured by the coordinator at `e0ded298`.
+    **Issue:** `sync-check` prints `[missing] added: docs/README.md (declared in the graph, not on disk)` and no row for `../NOTES.md`; `--json` says `declared_docs: 3` over two rows and `unchecked: []`; `doctor` says `[warn] Node 'added' has no doc linked.`; `ctx added` says the TO-BE space holds no document. The sync-check SPEC (about line 721) says a `sync_state` row names its document relative to the docs directory, so `README.md` → `docs/README.md` is the contract and that row is true; the `../NOTES.md` entry is dropped with no word, and the declared count does not add up to the rows.
+    **Expected:** RULE FIRST, the owner decides: (1) a `docs:` entry may point outside the docs directory (a service's root `README.md` is a common case) — the pair is indexed and judged like any other; or (2) it may not — `reindex`, `doctor` and `lint` name the entry and the node with an error and never drop it silently. Either way `declared_docs` equals the rows plus the named refusals, and doctor says `no doc linked` only of a node that declares none; the `docs:` contract written into the architecture-model guide; red first over both spellings.
+    **Workaround:** declare documents under the docs directory only; compare `declared_docs` with the row count by hand.
+    **Bead:** `beadloom-3x0f` (filed by the coordinator on 2026-10-25 from the `f4ij` hand-off; S5 rule first, S4 re-rank flagged)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `e0ded298`; one build and four runs by the coordinator, `scratchpad/coord-f3`)
+
+448. [2026-10-25] [LOW] two feature files share one scenario name
+
+    **Severity:** low (nothing is printed falsely; under pytest-bdd the two collapse into one test, #406)
+    **Command:** `grep -rh '^\s*Scenario' tests/acceptance --include='*.feature' | sort | uniq -d`
+    **Context:** `beadloom-f4ij` hand-off finding F1 (its uniqueness grep before naming its own scenarios), re-measured by the coordinator at `e0ded298`.
+    **Issue:** exactly one duplicate across 991 Scenario lines: `a node reached through code edges only counts zero test edges and has no such heading`, in `tests/acceptance/context-oracle/why/a_test_edge_is_shown_apart_by_why.feature` line 25 and `tests/acceptance/services/tui/a_test_edge_is_shown_apart_by_the_tui.feature` line 44. #406 (`du14`) asks the scenario-binding self-check to name such a pair; this is the pair.
+    **Expected:** one of the two renamed so the name says its surface, its step binding moved with it; the grep prints nothing; the collected-test count of the two modules before and after recorded on `du14` as #406's measured example.
+    **Workaround:** none needed; the rename is the fix.
+    **Bead:** `beadloom-z79o` (filed by the coordinator on 2026-10-25 from the `f4ij` hand-off; S5)
+    **measured_on:** 2026-10-25 (tree at `e0ded298`; one grep by the coordinator)
+
+447. [2026-10-25] [MEDIUM] `sync-update <ref>` says all docs are up to date while the ref's own reference document has drifted
+
+    **Severity:** medium (a false user-visible verdict about the ref's own documentation; the row that would contradict it is not printed)
+    **Command:** `beadloom sync-update steady --project <the #445 fixture: docs/steady.md with a watches=graph marker, baselined, the graph moved> </dev/null`; `beadloom sync-update steady --check --project <the same>`
+    **Context:** `beadloom-f4ij` hand-off finding F2 (read from `_attest_interactively`), measured by the coordinator at `e0ded298` over the coord-f1 fixture.
+    **Issue:** `sync-check --ref steady` prints `[ok] steady: steady.md <-> src/steady/steady.py` and `[warn] docs/steady.md (surface drift: watches=graph; run `beadloom sync-update docs/steady.md`)`. `sync-update steady` with stdin closed prints the `[ok]` row, `All docs for steady are up to date.` and the closing line, rc 0 — no reference row, a sentence false of steady's own document. `sync-update steady --check` prints the `[ok]` row and the closing line, no reference row, no sentence. #445 (`f4ij`, `e0ded298`) fixed the same verdict on `sync-check --report --ref` through `CheckPopulation.references_of`; sync-update's sentence still reads pair rows only.
+    **Expected:** `sync-update <ref>` and `--check` print the ref's own reference rows (the rows `references_of` picks) through the same line sync-check prints, and the interactive sentence is withheld while any of them is not ok; the #395 ok-only rule for pair rows kept; no second copy of the rule; the row's own remedy is the instruction; red first over the #445 shape (drifted and re-baselined), a guard for an undeclared reference document; `--yes`, whole-project and sync-check outputs byte-identical save the row.
+    **Workaround:** run `beadloom sync-check --ref <ref>` beside `sync-update`; its `[warn] <doc> (surface drift …)` row is the truth the sentence hides.
+    **Bead:** `beadloom-m0eg` (filed by the coordinator on 2026-10-25 from the `f4ij` hand-off; S4; `d5i5` pass 3 and `7bi4` depend on it)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `e0ded298`; three runs by the coordinator)
 
 446. [2026-10-25] [LOW] bd stages the tracker export by itself, and the project's words say it only rewrites it
 
