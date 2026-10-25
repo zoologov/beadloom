@@ -31,7 +31,11 @@ UP_TO_DATE = "All documentation is up to date."
 
 #: Any up-to-date sentence the report can close with: the whole project's, or a narrowed
 #: report's, which names its rows (BDL-UX #442), so a 'does not say' rules out both.
-ANY_UP_TO_DATE = re.compile(r"^All documentation( of .+)? is up to date\.$", re.M)
+ANY_UP_TO_DATE = re.compile(
+    r"^All (judged )?documentation( of .+)? is up to date"
+    r"(\.|; \d+ row\(s\) exempt by declaration, not judged\.)$",
+    re.M,
+)
 
 #: The line that names the reference rows' population, above their table.
 REFERENCE_LEAD = (

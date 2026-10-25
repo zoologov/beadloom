@@ -466,14 +466,23 @@ table's verdicts: `VERDICTS_WORST_FIRST` from the doc-sync engine, or `SINCE_VER
 `### Stale Pairs` table and its closing instructions as before. `_verdict_section` prints every
 other row that needs attention under `` ### `<verdict>` rows ``, as the lines `_row_line` and
 `_unchecked_line` print for the human output, in a fence longer than any backtick run inside.
-`_up_to_date` allows `All documentation is up to date.` only over at least one row, every one
-`ok` or `exempt`, with no `unchecked` node and every reference row `ok`. The heading carries
-`CheckPopulation.of_clause`, so it names the ref or the staging in the words of the closing
-line's lead, and so does the sentence: `_UP_TO_DATE` takes the clause, and a narrowed report
-closes `All documentation of <ref> is up to date.` or `... of the staged pairs ...`.
-`_up_to_date(..., narrowed=True)` judges that sentence over the narrowed pair rows and the
-reference rows `CheckPopulation.references_of` picks for them: a reference document that is
-the document of one of those pair rows, which `check_reference_drift` names under
+`ClosingSentence` is the one object that decides the report's closing sentence (BDL-UX #450,
+the owner's ruling of 2026-10-25, with #440 folded in): `ClosingSentence.over` counts the pair
+rows read, the `exempt` ones among them, the reference rows the sentence speaks of and whether
+any of those, or an `unchecked` node, needs attention, and `text` names the rows with
+`CheckPopulation.of_clause`. Every pair row `ok` closes `All documentation is up to date.`;
+`ok` rows beside `exempt` ones close
+`All judged documentation is up to date; N row(s) exempt by declaration, not judged.`;
+`exempt` rows alone close `No pair judged; N row(s) exempt by declaration, not judged.`; no
+pair row at all closes `No pair read; nothing judged.`, unless a reference row was read, which
+the check did judge. A row that needs attention withholds the three sentences over pair rows.
+`_report_closing` builds the object for the report from the rows, the `unchecked` nodes, the
+reference rows and the population. The heading carries `CheckPopulation.of_clause`, so it
+names the ref or the staging in the words of the closing line's lead, and so does the
+sentence: a narrowed report closes `All documentation of <ref> is up to date.` or
+`... of the staged pairs ...`. A narrowed sentence is judged over the narrowed pair rows and
+the reference rows `CheckPopulation.references_of` picks for them: a reference document that
+is the document of one of those pair rows, which `check_reference_drift` names under
 `declared_by` and `pair_doc_path` (BDL-UX #445). Every other reference row, and the
 `unchecked` nodes under `--staged`, are the project's and decide only the whole project's
 sentence (BDL-UX #442). `_own_references_line` names the picked rows under the project's
@@ -518,7 +527,9 @@ them to `_attest_interactively`, to `_attest_rows` and to `_report_left`, and `_
 prints them before its closing line; `_update_all` passes none, because it prints the
 project's drifted ones once, after every ref. `All docs for <ref> are up to date.` and
 `Re-checked after attesting: every row of <ref> reads ok.` need each of them `ok` beside every
-pair row; the drifted row names the command that clears it (BDL-UX #447). `_pair_label`
+pair row; the drifted row names the command that clears it (BDL-UX #447). Both sentences ask
+`ClosingSentence.every_row_ok`, the object the report's sentence is decided by, so an `exempt`
+row withholds them as it keeps the report from calling it up to date (BDL-UX #450). `_pair_label`
 is the one rendering of a pair — `doc_path <-> code_path`, or the document alone for a row with
 no code file — and every `sync-check` line that names a pair goes through it, so two pairs over
 one document never print one line.

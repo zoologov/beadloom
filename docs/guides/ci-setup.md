@@ -505,8 +505,10 @@ which `--ref` and `--staged` narrow and the closing line's lead names (BDL-UX #4
   `exempt` or `doc_changed`, a node listed as `unchecked` and a reference document's surface
   drift are counted and printed, and leave the code at 0. So 0 does not say every document is
   current: the whole project's `--report` closes `All documentation is up to date.` only over
-  at least one row, every one `ok` or `exempt`, with no `unchecked` node and every reference
-  document `ok`. A narrowed report names its rows instead,
+  at least one row, every one `ok`, with no `unchecked` node and every reference document
+  `ok`. Beside an `exempt` row, which the check did not judge, it closes
+  `All judged documentation is up to date; N row(s) exempt by declaration, not judged.`
+  (BDL-UX #450). A narrowed report names its rows instead,
   `All documentation of <ref> is up to date.`, and is judged over its own pair rows alone.
 - `1` — the run could not judge, and nothing is counted: no index (`database not found`), an
   invalid `--since` ref, or `--since` on a project root below the git root.

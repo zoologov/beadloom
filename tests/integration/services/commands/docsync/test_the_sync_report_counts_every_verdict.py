@@ -58,10 +58,16 @@ def test_a_report_over_no_row_counts_every_verdict_at_zero_and_does_not_say_up_t
     assert UP_TO_DATE not in report
 
 
-def test_ok_and_exempt_rows_alone_are_up_to_date() -> None:
+def test_ok_and_exempt_rows_alone_are_up_to_date_of_the_judged_row_and_name_the_exempt_one() -> (
+    None
+):
+    # BDL-UX #450, the owner's ruling of 2026-10-25: an exempt row is one the check did not
+    # judge, so 'up to date' is said of the ok row and the exempt row is counted as not judged.
     report = _build_sync_report([_row("ok"), _row("exempt", ref_id="excused")])
 
-    assert report.splitlines()[-1] == UP_TO_DATE
+    assert report.splitlines()[-1] == (
+        "All judged documentation is up to date; 1 row(s) exempt by declaration, not judged."
+    )
 
 
 def test_a_node_that_contributes_no_pair_is_counted_named_and_withholds_up_to_date() -> None:

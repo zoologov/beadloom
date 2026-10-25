@@ -926,6 +926,23 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **`sync-check --report` says 'up to date' only of the rows it judged, and names what it did
+  not judge (BDL-UX #450 and #440, `beadloom-tek4`).** Measured at `ee6b229c` over the
+  every-verdict fixture: `--report --ref excused`, one `exempt` row that `sync-check` prints as
+  `not checked`, counted `exempt` 1 and `ok` 0 and closed
+  `All documentation of excused is up to date.`; a whole project of one `ok` and one `exempt`
+  row closed `All documentation is up to date.`; and `--ref gone` after a reindex,
+  `--ref NOPE` and an empty `--staged` ended with their zero-count table and no sentence. By
+  the owner's ruling of 2026-10-25, the first now closes
+  `No pair judged of excused; 1 row(s) exempt by declaration, not judged.`, the second
+  `All judged documentation is up to date; 1 row(s) exempt by declaration, not judged.`, and
+  the three empty reports close `No pair read of gone; nothing judged.`,
+  `No pair read of NOPE; nothing judged.` and
+  `No pair read of the staged pairs; nothing judged.`. A report whose every row is `ok` closes
+  as before. One object, `ClosingSentence`, decides the sentence, and `sync-update` asks it
+  before it says `All docs for <ref> are up to date.`, so the two commands keep one rule.
+  `sync-update`, the plain run, `--porcelain` and `--json` print what they printed, and no
+  exit code moved.
 - **`waves` no longer places a bead in wave 1 beside a running bead it conflicts with (BDL-UX
   #453, `beadloom-dgaq`).** Measured by the coordinator at `2f99ca11`, with `beadloom-m0eg` in
   progress, `beadloom waves beadloom-3x0f beadloom-tek4` printed
@@ -1243,8 +1260,9 @@ probes measured below (the owner's ruling of 2026-10-11).
   `missing`, `incomplete`, `unchecked`, `unverified` and `doc_changed` row is named under a
   heading of its verdict, in the line the human output prints for it. The whole project's
   sentence is printed only over at least one row, every one `ok` or `exempt`, with no
-  `unchecked` node; a narrowed report's sentence names its rows (BDL-UX #442, below). The heading
-  names a narrowed report's rows in the words of the closing line's lead:
+  `unchecked` node, and since BDL-UX #450 (above) it is said of the `ok` rows and names the
+  `exempt` ones as not judged; a narrowed report's sentence names its rows (BDL-UX #442,
+  below). The heading names a narrowed report's rows in the words of the closing line's lead:
   `## Beadloom Doc Sync Report of gone`, `... of the staged pairs`,
   `... of the staged pairs of <ref>`. The whole project's heading and its `### Stale Pairs`
   section are unchanged. A consumer that matched the table's old labels (`| OK |`, `| Stale |`,

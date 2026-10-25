@@ -31,9 +31,21 @@ scenarios(
 
 #: Any up-to-date sentence the report can close with, whichever population it names: the
 #: whole project's ``All documentation is up to date.``, or a narrowed report's, which names its
-#: rows (BDL-UX #442). The bare sentence alone no longer stands for every form a 'does not say'
-#: must rule out.
-ANY_UP_TO_DATE = re.compile(r"^All documentation( of .+)? is up to date\.$", re.M)
+#: rows (BDL-UX #442), and either said of the judged rows beside the exempt rows the report
+#: counts and did not judge (BDL-UX #450). The bare sentence alone no longer stands for every
+#: form a 'does not say' must rule out.
+ANY_UP_TO_DATE = re.compile(
+    r"^All (judged )?documentation( of .+)? is up to date"
+    r"(\.|; \d+ row\(s\) exempt by declaration, not judged\.)$",
+    re.M,
+)
+
+#: Any sentence the report can close with: an up-to-date one, or one over rows it did not judge
+#: — exempt rows alone, or no pair row at all (BDL-UX #450, #440).
+ANY_CLOSING = re.compile(
+    rf"{ANY_UP_TO_DATE.pattern}|^No pair (judged|read)( of .+)?; .*(not judged|nothing judged)\.$",
+    re.M,
+)
 
 #: The heading of the whole-project report, as the tree at ``fd8a9b0b`` printed it (measured
 #: before this bead).
@@ -152,9 +164,9 @@ def _not_up_to_date(world: dict[str, Any]) -> None:
     assert ANY_UP_TO_DATE.search(world["report"]) is None, world["report"]
 
 
-@then(parsers.parse("its up-to-date sentence is {sentence}"))
+@then(parsers.parse("its closing sentence is {sentence}"))
 def _the_sentence(world: dict[str, Any], sentence: str) -> None:
-    said = [match.group(0) for match in ANY_UP_TO_DATE.finditer(world["report"])]
+    said = [match.group(0) for match in ANY_CLOSING.finditer(world["report"])]
     expected = [] if sentence == "none" else [sentence.strip('"')]
     assert said == expected, world["report"]
 

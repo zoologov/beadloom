@@ -32,7 +32,10 @@ scenarios(
 INSTRUMENT_LEAD = "_Doc sync report; measured by beadloom "
 
 #: Every form of the up-to-date sentence: the project's and each narrowed population's.
-ANY_UP_TO_DATE = re.compile(r"^All documentation( of .+)? is up to date\.$")
+ANY_UP_TO_DATE = re.compile(
+    r"^All (judged )?documentation( of .+)? is up to date"
+    r"(\.|; \d+ row\(s\) exempt by declaration, not judged\.)$",
+)
 
 #: The header of the project's reference table.
 REFERENCE_TABLE_HEADER = "| Reference status | Count |"

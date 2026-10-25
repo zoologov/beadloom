@@ -397,13 +397,15 @@ The report follows the #395 ruling, as `sync-update` does:
   output prints them through, so the two shapes cannot word one row differently. The fence is
   longer than any run of backticks inside it, so the block holds the line byte for byte. An
   `ok` or `exempt` row is counted and not listed.
-- **`All documentation is up to date.` is printed only over at least one row, every one `ok`
-  or `exempt`, and no `unchecked` node.** A report over no row has measured nothing, and a node
-  that contributes no pair was not checked. Since BDL-UX #425 every reference row must read
-  `ok` too; see the next section. That is the whole project's sentence: since BDL-UX #442 a
+- **`All documentation is up to date.` is printed only over at least one row, every one `ok`,
+  and no `unchecked` node.** A report over no row has measured nothing, and a node that
+  contributes no pair was not checked. Since BDL-UX #425 every reference row must read `ok`
+  too; see the next section. That is the whole project's sentence: since BDL-UX #442 a
   narrowed report's sentence names its rows and is judged over its own pair rows, and since
   BDL-UX #445 over the reference documents that are documents of those rows; see the section
-  on it below.
+  on it below. #419 let an `exempt` row earn the sentence as well. Since BDL-UX #450 an
+  `exempt` row is one the check did not judge: it still withholds no sentence, and the report
+  names it as not judged instead of calling it up to date; see the section on it below.
 - **The heading names the rows the report counts**, with `CheckPopulation.of_clause`, the
   words the closing line's lead carries after `Sync check`:
   `## Beadloom Doc Sync Report of gone`, `## Beadloom Doc Sync Report of the staged pairs` and
@@ -475,15 +477,17 @@ the project's reference rows, and it named neither.
   `All documentation of the staged pairs of <ref> is up to date.`. The whole project's
   sentence is `All documentation is up to date.`, as it was.
 - **A narrowed sentence is judged over the narrowed pair rows:** at least one row, every one
-  `ok` or `exempt`. The reference table is the project's under every narrowing, and the
-  report counts it under the line that calls it the project's (#425; ruling 5 on #421).
+  `ok` or `exempt`, the `exempt` ones named as not judged since BDL-UX #450. The reference
+  table is the project's under every narrowing, and the report counts it under the line that
+  calls it the project's (#425; ruling 5 on #421).
   Under `--staged` the `unchecked` nodes are the project's as well. A reference document that
   is the document of none of the narrowed rows, and those `unchecked` nodes, do not decide a
   sentence about other rows. Since BDL-UX #445 a reference document that is the document of
   one of them does; see below. A ref's own `unchecked` node contributes no pair, so a ref that
   has one has no pair row to call up to date.
 - **The whole project's sentence keeps its condition:** at least one pair row, every one `ok`
-  or `exempt`, no `unchecked` node, and every reference row `ok`.
+  or `exempt`, no `unchecked` node, and every reference row `ok`. Since BDL-UX #450 the
+  `exempt` ones are named as not judged.
 
 **A reference document of the report's own rows belongs to them (BDL-UX #445).** A document
 the graph declares for a node can carry a `watches` line as well, and then it is a reference
@@ -528,8 +532,9 @@ printed before, byte for byte.
 
 `sync-update <ref>`'s interactive run closes with a sentence of its own,
 `All docs for <ref> are up to date.`, printed only when every row of the ref reads `ok`
-(#395). The two rules differ on an `exempt` row, which the report counts as needing nothing
-(#419) and the interactive run does not.
+(#395). The two rules differed on an `exempt` row, which the report called up to date (#419)
+and the interactive run did not. Since BDL-UX #450 they are one rule: neither says 'up to
+date' of an `exempt` row.
 
 **`sync-update <ref>` prints and judges the same reference rows (BDL-UX #447).** Measured at
 `e0ded298` by the coordinator and at `2f99ca11` by `beadloom-m0eg`, over the same git copy
@@ -571,6 +576,59 @@ project's reference table and the drifted document under `` ### `surface_drift` 
 whole project's report over the reference-bearing fixture is unchanged byte for byte. Over the
 every-verdict fixture one line moved, in every report with a stale pair: the re-attest
 instruction under `### Stale Pairs` is followed by one blank line, not two. The human output,
+`--porcelain` and `--json` are unchanged, and no exit code moves.
+
+### The report says up to date only of the rows it judged (BDL-UX #450, #440)
+
+An `exempt` row is a row the check did not judge: `sync-check` prints it as
+`[exempt] … (not checked: …)`. The report called it up to date. Measured at `2f99ca11` by the
+coordinator and at `ee6b229c` by `beadloom-tek4`, over the every-verdict fixture:
+`--report --ref excused` counted `exempt` 1 and `ok` 0 and closed
+`All documentation of excused is up to date.`, exit code 0, while `sync-update excused` named
+the same row `exempt from freshness by declaration, so there is nothing to attest` and said no
+'up to date'. A whole project of one `ok` and one `exempt` row closed
+`All documentation is up to date.`, and so did `--staged` over those two pairs, with
+`of the staged pairs`. A report over no pair row at all — `--ref gone` after a reindex has
+retired the pair of the gone code file, `--ref` of a node the graph does not hold, an empty
+`--staged` — ended with its zero-count table and said nothing in place of the sentence it
+withheld (BDL-UX #440).
+
+The owner's ruling of 2026-10-25: 'up to date' is said only of what was judged, the `ok`
+rows, and never of an `exempt` row; the report states what it did not judge; one rule across
+`sync-check --report` and `sync-update`.
+
+- **The report closes with one of four sentences, each naming its rows** with
+  `CheckPopulation.of_clause`:
+  - every pair row `ok`: `All documentation{of_clause} is up to date.`, as before;
+  - `ok` rows beside `exempt` ones:
+    `All judged documentation{of_clause} is up to date; N row(s) exempt by declaration, not judged.`;
+  - `exempt` rows alone, so no pair was judged:
+    `No pair judged{of_clause}; N row(s) exempt by declaration, not judged.`;
+  - no pair row at all: `No pair read{of_clause}; nothing judged.`, beside an `unchecked` node
+    as well, which contributes no pair.
+- **The conditions that withhold the sentence are #419's, #425's, #442's and #445's,
+  unchanged.** A pair row that needs attention, a reference row the sentence speaks of that is
+  not `ok`, and on the whole project's sentence an `unchecked` node withhold every one of the
+  three sentences over pair rows. A report over no pair row and a reference row the sentence
+  speaks of prints no sentence: a reference row is a verdict the check reached, so 'nothing
+  judged' would be false there.
+- **One object decides it.** `ClosingSentence` in the sync-check command module is built by
+  `ClosingSentence.over` from the pair rows, the reference rows `CheckPopulation.references_of`
+  picks and the `CheckPopulation` that names them; `text` is the report's sentence.
+  `sync-update <ref>` asks the same object `every_row_ok` before it prints
+  `All docs for <ref> are up to date.` and `Re-checked after attesting: every row of <ref> reads ok.`,
+  so an `exempt` row withholds those sentences, as #395 ruled.
+
+The same fixtures after the change: `--report --ref excused` closes
+`No pair judged of excused; 1 row(s) exempt by declaration, not judged.`; the whole project of
+one `ok` and one `exempt` row closes
+`All judged documentation is up to date; 1 row(s) exempt by declaration, not judged.`, and
+`--staged` over those two pairs closes the same sentence `of the staged pairs`;
+`--report --ref gone` after the reindex closes `No pair read of gone; nothing judged.`,
+`--ref NOPE` closes `No pair read of NOPE; nothing judged.`, and an empty `--staged` closes
+`No pair read of the staged pairs; nothing judged.`. `--report --ref steady` closes
+`All documentation of steady is up to date.`, and the every-verdict fixture's whole-project
+report is the one printed before, byte for byte. `sync-update`'s output, the plain run,
 `--porcelain` and `--json` are unchanged, and no exit code moves.
 
 ### A document edited after the index is not stale (BDL-UX #392)

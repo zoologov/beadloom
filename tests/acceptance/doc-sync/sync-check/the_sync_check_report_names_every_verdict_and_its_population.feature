@@ -14,7 +14,9 @@
 # to date' is said only when every row is ok or exempt; the heading names the rows it counts
 # with the words of `sync-check`'s own lead (#412). Since BDL-UX #442 (`beadloom-i72n`) a
 # narrowed report's up-to-date sentence names its rows in the same words: before, `--ref steady`
-# closed `All documentation is up to date.` while the whole project exited 2.
+# closed `All documentation is up to date.` while the whole project exited 2. Since BDL-UX #450
+# (`beadloom-tek4`, the owner's ruling of 2026-10-25) 'up to date' is said of ok rows only: an
+# exempt row is one the check did not judge, and the sentence names it as such.
 
 @bead:beadloom-qi3l @node:sync-check
 Feature: the sync-check report counts every verdict, worst first, and names the rows it counts
@@ -46,20 +48,20 @@ Feature: the sync-check report counts every verdict, worst first, and names the 
     Then the report opens with the heading it opened with before the verdicts were counted
     And its stale-pair section reads as it read before the verdicts were counted
 
-  Scenario Outline: a narrowed sync-check report names its rows in its heading and in its up-to-date sentence, said only over ok or exempt rows
+  Scenario Outline: a narrowed sync-check report names its rows in its heading and in its closing sentence, up to date only over ok rows
     Given a project holding one node in each verdict, committed to git with the moved node's document staged
     When the sync-check report is printed with <arguments>
     Then the report opens with the heading "<heading>"
     And its status table counts <count> <verdict> row(s) and no other row
-    And its up-to-date sentence is <sentence>
+    And its closing sentence is <sentence>
 
     Examples:
-      | arguments            | heading                                                    | verdict | count | sentence                                      |
-      | --ref gone           | ## Beadloom Doc Sync Report of gone                        | missing | 1     | none                                          |
-      | --ref steady         | ## Beadloom Doc Sync Report of steady                      | ok      | 1     | "All documentation of steady is up to date."  |
-      | --ref excused        | ## Beadloom Doc Sync Report of excused                     | exempt  | 1     | "All documentation of excused is up to date." |
-      | --staged             | ## Beadloom Doc Sync Report of the staged pairs            | stale   | 1     | none                                          |
-      | --ref moved --staged | ## Beadloom Doc Sync Report of the staged pairs of moved   | stale   | 1     | none                                          |
+      | arguments            | heading                                                    | verdict | count | sentence                                                                  |
+      | --ref gone           | ## Beadloom Doc Sync Report of gone                        | missing | 1     | none                                                                      |
+      | --ref steady         | ## Beadloom Doc Sync Report of steady                      | ok      | 1     | "All documentation of steady is up to date."                              |
+      | --ref excused        | ## Beadloom Doc Sync Report of excused                     | exempt  | 1     | "No pair judged of excused; 1 row(s) exempt by declaration, not judged."  |
+      | --staged             | ## Beadloom Doc Sync Report of the staged pairs            | stale   | 1     | none                                                                      |
+      | --ref moved --staged | ## Beadloom Doc Sync Report of the staged pairs of moved   | stale   | 1     | none                                                                      |
 
   Scenario: the sync-check report against a git ref counts only the verdicts that mode gives
     Given a project holding one node in each verdict, committed to git with the moved node's document staged

@@ -634,15 +634,101 @@ def _stale_remedies(stale_pairs: list[dict[str, str]], since_ref: str | None) ->
 
 
 #: The verdicts a row may carry with nothing for its reader to do: the report counts them and
-#: lists no row of them, and says 'up to date' only when every row carries one (BDL-UX #419,
-#: the #395 ruling).
+#: lists no row of them (BDL-UX #419, the #395 ruling). Only ``ok`` of the two is a verdict the
+#: check reached; an exempt row is one it did not judge (BDL-UX #450).
 _NOTHING_TO_ATTEND = frozenset({STATUS_OK, STATUS_EXEMPT})
 
-#: The sentence the report closes with when every row it judged needs nothing. It names the rows
-#: with :attr:`CheckPopulation.of_clause`, the words the heading carries, so a narrowed report
-#: says it of its own rows and the whole project's reads ``All documentation is up to date.``
-#: (BDL-UX #442).
+#: The report's closing sentences, each naming its rows with :attr:`CheckPopulation.of_clause`,
+#: the words the heading carries (BDL-UX #442). 'Up to date' is said of the judged rows only —
+#: ``ok`` rows — and never of an exempt row, which the sentence counts as a row it did not judge
+#: (BDL-UX #450, the owner's ruling of 2026-10-25); over exempt rows alone no pair was judged,
+#: and over no pair row none was read (BDL-UX #440).
 _UP_TO_DATE = "All documentation{of_clause} is up to date."
+_JUDGED_UP_TO_DATE = (
+    "All judged documentation{of_clause} is up to date; {exempt} row(s) exempt by declaration, "
+    "not judged."
+)
+_NONE_JUDGED = "No pair judged{of_clause}; {exempt} row(s) exempt by declaration, not judged."
+_NONE_READ = "No pair read{of_clause}; nothing judged."
+
+
+@dataclass(frozen=True)
+class ClosingSentence:
+    """What a closing sentence may say of the rows it speaks of: one rule for every surface.
+
+    BDL-UX #450, the owner's ruling of 2026-10-25: 'up to date' is said only of what the check
+    judged — ``ok`` rows — and never of an exempt row; the sentence states what it did not
+    judge. ``sync-check --report`` closes with :attr:`text`; ``sync-update`` says its
+    ``All docs for <ref> are up to date.`` only when :attr:`every_row_ok`, the #395 rule, which
+    an exempt row withholds as well. Built by :meth:`over` from the rows the sentence speaks of
+    and the population that names them (BDL-UX #442).
+    """
+
+    #: The rows the sentence speaks of, named after a title by ``population.of_clause``.
+    population: CheckPopulation
+    #: The pair rows read.
+    read: int
+    #: Of them, the rows exempt by declaration: read and not judged.
+    exempt: int
+    #: The reference rows the sentence speaks of, each a verdict the check reached.
+    references: int
+    #: Whether a pair row, a reference row or an unchecked node the sentence speaks of needs
+    #: attention, which the report names in a section of its own.
+    attention: bool
+
+    @classmethod
+    def over(
+        cls,
+        rows: Collection[Mapping[str, Any]],
+        *,
+        references: Collection[Mapping[str, Any]] = (),
+        population: CheckPopulation | None = None,
+        unchecked: bool = False,
+    ) -> ClosingSentence:
+        """The sentence over *rows* and *references*, the rows :meth:`text` speaks of.
+
+        *unchecked* says a node the sentence speaks of declares a document and contributes no
+        pair, so its document is not known to be current.
+        """
+        statuses = [str(r["status"]) for r in rows]
+        return cls(
+            population=population or CheckPopulation(),
+            read=len(statuses),
+            exempt=statuses.count(STATUS_EXEMPT),
+            references=len(references),
+            attention=unchecked
+            or any(status not in _NOTHING_TO_ATTEND for status in statuses)
+            or any(r["status"] != STATUS_OK for r in references),
+        )
+
+    @property
+    def judged(self) -> int:
+        """The pair rows the check reached a verdict on: every row read but the exempt ones."""
+        return self.read - self.exempt
+
+    @property
+    def every_row_ok(self) -> bool:
+        """True when the check judged a row and every row spoken of reads ``ok``, none exempt."""
+        return self.read > 0 and not self.exempt and not self.attention
+
+    @property
+    def text(self) -> str | None:
+        """The sentence, or ``None`` when no sentence is true of the rows spoken of.
+
+        No pair row read says so, unless a reference row was: that is a verdict the check
+        reached, so 'nothing judged' would be false there. A row that needs attention withholds
+        the rest, because the report names it in a section of its own.
+        """
+        of_clause = self.population.of_clause
+        if not self.read:
+            return None if self.references else _NONE_READ.format(of_clause=of_clause)
+        if self.attention:
+            return None
+        if not self.judged:
+            return _NONE_JUDGED.format(of_clause=of_clause, exempt=self.exempt)
+        if self.exempt:
+            return _JUDGED_UP_TO_DATE.format(of_clause=of_clause, exempt=self.exempt)
+        return _UP_TO_DATE.format(of_clause=of_clause)
 
 #: The shortest Markdown code fence: three backticks.
 _MIN_FENCE = 3
@@ -670,8 +756,8 @@ def _build_sync_report(
     pairs, every other row in the words ``sync-check`` prints it in. A second table counts the
     reference rows, and a drifted one is named after the pairs, as the plain run prints it. A
     narrowed report names, under that table, the reference documents that are documents of its
-    own rows (BDL-UX #445). 'Up to date' is said of the rows *population* names, by
-    :func:`_up_to_date`. With no reference row the report carries no reference line.
+    own rows (BDL-UX #445). The closing sentence is :func:`_report_closing`'s, said of the rows
+    *population* names. With no reference row the report carries no reference line.
     """
     population = population or CheckPopulation()
     rows_of: dict[str, list[str]] = {}
@@ -711,40 +797,42 @@ def _build_sync_report(
     drifted = [_reference_line(r) for r in references if r["status"] == STATUS_SURFACE_DRIFT]
     if drifted:
         lines.extend(_verdict_section(STATUS_SURFACE_DRIFT, drifted))
-    if _up_to_date(results, unchecked, spoken_of, narrowed=population.narrowed):
-        lines.extend(["", _UP_TO_DATE.format(of_clause=population.of_clause)])
+    closing = _report_closing(results, unchecked, spoken_of, population=population).text
+    if closing is not None:
+        lines.extend(["", closing])
 
     return "\n".join(lines)
 
 
-def _up_to_date(
+def _report_closing(
     results: list[dict[str, str]],
     unchecked: Sequence[Mapping[str, str]],
     references: Sequence[Mapping[str, Any]],
     *,
-    narrowed: bool = False,
-) -> bool:
-    """True when the check judged a row and every row the sentence speaks of needs nothing.
+    population: CheckPopulation,
+) -> ClosingSentence:
+    """The report's closing sentence over the rows it speaks of.
 
-    Zero rows judged is nothing measured, so a report over none does not call it up to date.
     The whole project's sentence speaks of every row the project holds: a node that contributes
     no pair was not checked, so its document is not known to be current, and a reference
     document whose watched surface drifted is one the plain run warns about.
 
     *references* are the reference rows the sentence speaks of, chosen by
     :meth:`CheckPopulation.references_of`: every one the project holds, or under a narrowing
-    the documents of the narrowed pair rows (BDL-UX #445). A *narrowed* sentence names its rows
+    the documents of the narrowed pair rows (BDL-UX #445). A narrowed sentence names its rows
     (``of <ref>``, ``of the staged pairs``) and is judged over those pair rows and their own
     reference documents (BDL-UX #442); every other reference row is the project's, counted
     under a line that says so (#425, ruling 5 on #421), and under ``--staged`` so are the
     unchecked nodes. A ref's own unchecked node contributes no pair, so a ref that has one has
-    no pair row to call up to date.
+    no pair row to call up to date. Which sentence the rows earn is :class:`ClosingSentence`'s
+    rule (BDL-UX #450, #440).
     """
-    if not results or any(r["status"] not in _NOTHING_TO_ATTEND for r in results):
-        return False
-    if not narrowed and unchecked:
-        return False
-    return all(r["status"] == STATUS_OK for r in references)
+    return ClosingSentence.over(
+        results,
+        references=references,
+        population=population,
+        unchecked=not population.narrowed and bool(unchecked),
+    )
 
 
 def _reference_table(references: Sequence[Mapping[str, Any]]) -> list[str]:
@@ -1713,7 +1801,10 @@ def _attest_interactively(
     to date.' is printed only when every row of the ref reads ok, each of those included: it
     was printed whenever no row read ``stale``, a missing pair included (BDL-UX #395), and over
     the ref's own document drifted from the surface it watches, whose row was not printed
-    (BDL-UX #447). That row names the command that clears the drift.
+    (BDL-UX #447). That row names the command that clears the drift. The rule is
+    :attr:`ClosingSentence.every_row_ok`, the object the report's closing sentence is decided
+    by, so an exempt row withholds this sentence as it withholds the report's 'up to date' of
+    every row (BDL-UX #450).
     """
     from beadloom.doc_sync.engine import attest_ref
     from beadloom.infrastructure.doc_roots import resolve_docs_dir
@@ -1751,7 +1842,8 @@ def _attest_interactively(
         attested.extend(attestation.attested)
 
     named = _report_named(rows)
-    if all(r["status"] == STATUS_OK for r in (*rows, *references)):
+    population = CheckPopulation(ref_id=ref_id)
+    if ClosingSentence.over(rows, references=references, population=population).every_row_ok:
         click.echo(f"All docs for {ref_id} are up to date.")
     return _Outcome(
         attested=tuple(attested),
@@ -1782,7 +1874,7 @@ def _report_left(
     """
     stale = [r for r in rows if r["status"] == STATUS_STALE and r.get("code_path")]
     unverified = [r for r in rows if r["status"] == STATUS_UNVERIFIED]
-    if all(r["status"] == STATUS_OK for r in (*rows, *references)):
+    if ClosingSentence.over(rows, references=references).every_row_ok:
         click.echo(f"Re-checked after attesting: every row {scope}reads ok.")
         return
     if stale:

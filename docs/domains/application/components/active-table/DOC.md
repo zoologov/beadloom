@@ -289,6 +289,9 @@ headings, the Progress Log, and non-Status columns are always left untouched.
   `All documentation of <ref> is up to date.` on a narrowed report, judged over
   those pair rows (BDL-UX #442) and the reference documents that are documents
   of them, which the report names under its reference table (BDL-UX #445).
+  It says 'up to date' of the `ok` rows only: an `exempt` row is named as a
+  row the check did not judge, and a report over no pair row says that none
+  was read, through one object, `ClosingSentence` (BDL-UX #450, #440).
   `sync-update <ref>` prints those reference documents of the ref's own rows
   through `_reference_line` after its pair rows, in every single-ref mode, and
   holds its own up-to-date sentences to them (BDL-UX #447). Every
