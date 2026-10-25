@@ -283,7 +283,9 @@ headings, the Progress Log, and non-Status columns are always left untouched.
   row), and the `--json` summary counts every verdict
   so they sum to the total. The `--report` Markdown counts every verdict too,
   and names each row that needs attention in the line the same formatter prints
-  (BDL-UX #419). Every human line that names a pair goes through
+  (BDL-UX #419), and counts the reference documents beside the pairs, naming
+  each drifted one in the line `_reference_line` prints (BDL-UX #425). Every
+  human line that names a pair goes through
   `_pair_label`, so two code files of one document print two different lines
   (BDL-069).
   The `--stage` flag (via `_restage_within_this_commit`) re-stages the corrected

@@ -463,8 +463,14 @@ table's verdicts: `VERDICTS_WORST_FIRST` from the doc-sync engine, or `SINCE_VER
 other row that needs attention under `` ### `<verdict>` rows ``, as the lines `_row_line` and
 `_unchecked_line` print for the human output, in a fence longer than any backtick run inside.
 `_up_to_date` allows `All documentation is up to date.` only over at least one row, every one
-`ok` or `exempt`, with no `unchecked` node. The heading carries `CheckPopulation.of_clause`, so
-it names the ref or the staging in the words of the closing line's lead.
+`ok` or `exempt`, with no `unchecked` node and every reference row `ok`. The heading carries
+`CheckPopulation.of_clause`, so it names the ref or the staging in the words of the closing
+line's lead. `_reference_table` counts the reference rows `check_reference_drift` produced, the
+project's under every narrowing, by `REFERENCE_VERDICTS_WORST_FIRST` under a line naming their
+number, and prints nothing when the project declares no reference document, so that report is
+#419's byte for byte; each drifted one is named after the pair sections under
+`` ### `surface_drift` rows ``, as `_reference_line` prints it for the human output
+(BDL-UX #425).
 
 Every mode of `sync-update` reads a ref through `_read_pairs` — `sync-check`'s run, section
 requirements included — and prints its rows through `_row_lines` before it attests anything

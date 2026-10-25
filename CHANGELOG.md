@@ -1220,6 +1220,19 @@ probes measured below (the owner's ruling of 2026-10-11).
   section are unchanged. A consumer that matched the table's old labels (`| OK |`, `| Stale |`,
   `| Document changed after the index (...) |`) reads the tokens now. No exit code moves. Held by
   `tests/acceptance/doc-sync/sync-check/the_sync_check_report_names_every_verdict_and_its_population.feature`.
+- **`sync-check --report` carries the reference documents the plain run prints
+  (`beadloom-rrx9`, BDL-UX #425).** The report read the pair rows and not the reference rows.
+  Measured on `35ad654d` over a project with one `ok` pair and two reference documents, one of
+  whose watched surface had moved: the plain run printed
+  `[warn] docs/overview.md (surface drift: watches=graph; …)` and `--json` counted
+  `surface_drift: 1`, while the report closed `All documentation is up to date.` with no
+  reference row anywhere in it. The report now counts the project's reference documents in a
+  second table under the pair table, `surface_drift` 1 and `ok` 1 over the same project, names
+  each drifted one under `` ### `surface_drift` rows `` in the line the human output prints, and
+  says 'up to date' only when every reference row is `ok` as well. A project with no reference
+  document gets the #419 report byte for byte. The human output and `--json` are unchanged, and
+  no exit code moves. Held by
+  `tests/acceptance/doc-sync/sync-check/the_sync_check_report_carries_the_reference_documents.feature`.
 - **The GitHub action records sync-check's exit code and does what its inputs say
   (`beadloom-7sdl`, BDL-UX #426).** The `sync-check` step of `ci-templates/action.yml` ran
   `beadloom sync-check --porcelain` and then `echo "exit_code=$?"` under `shell: bash`, which

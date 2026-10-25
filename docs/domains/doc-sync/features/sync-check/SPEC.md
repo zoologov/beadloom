@@ -373,7 +373,8 @@ The report follows the #395 ruling, as `sync-update` does:
   `ok` or `exempt` row is counted and not listed.
 - **`All documentation is up to date.` is printed only over at least one row, every one `ok`
   or `exempt`, and no `unchecked` node.** A report over no row has measured nothing, and a node
-  that contributes no pair was not checked.
+  that contributes no pair was not checked. Since BDL-UX #425 every reference row must read
+  `ok` too; see the next section.
 - **The heading names the rows the report counts**, with `CheckPopulation.of_clause`, the
   words the closing line's lead carries after `Sync check`:
   `## Beadloom Doc Sync Report of gone`, `## Beadloom Doc Sync Report of the staged pairs` and
@@ -388,6 +389,42 @@ section for each of the five rows that needs attention and no `up to date` sente
 every other verdict 0, names the pair under `` ### `missing` rows `` and prints no `up to date`
 sentence. No exit code moves. Under `--staged` the `unchecked` row counts the nodes the human
 output names, which are the project's; whether a narrowed run narrows them is BDL-UX #421.
+
+### The Markdown report carries the reference documents (BDL-UX #425)
+
+The human output prints two populations: the pair rows, then the rows `check_reference_drift`
+produces for the reference documents. `--report` read the first and not the second. Measured
+at `35ad654d` over a project with one `ok` pair and two reference documents, `docs/overview.md`
+watching `graph` and `docs/commands.md` watching `cli`, after a node was added to the graph:
+the plain run printed `[ok] docs/commands.md (watches=cli)` and
+`[warn] docs/overview.md (surface drift: watches=graph; …)`, and `--json` counted
+`surface_drift: 1`, while the report printed the pair table and closed
+`All documentation is up to date.` with no reference row anywhere in it.
+
+The report follows #419's rule over the second population:
+
+- **A second table counts the reference rows, worst first, zero included**, under a line that
+  names the population: `The project's N reference document(s), each compared with the surface it watches:`
+  and the columns `| Reference status | Count |`. The order is
+  `REFERENCE_VERDICTS_WORST_FIRST`, `surface_drift` then `ok`, the tokens `--json` names in
+  `references`. The table stands under the pair table and its note. It is a table of its own
+  because a reference document is not a pair, so one total over both would count two
+  populations. The rows are the project's under `--ref` and `--staged` as well, as in the
+  human output; whether a narrowed run narrows them is BDL-UX #421.
+- **A drifted reference document is named under `` ### `surface_drift` rows ``**, after the
+  pair sections, in a fenced block holding the line the human output prints for it. The line
+  comes from `_reference_line`, the function `sync-check` and `sync-update` print the row
+  through. An `ok` reference document is counted and not listed.
+- **`All documentation is up to date.` needs every reference row `ok`**, on top of #419's
+  condition, which still requires at least one pair row.
+- **A project with no reference document gets #419's report byte for byte**, with no table and
+  no line about reference documents. `--since` evaluates no reference document, so its report
+  counts none, as its human output prints none.
+
+The same fixture after the change: the reference table reads `surface_drift` 1 and `ok` 1, the
+drifted document is named under `` ### `surface_drift` rows ``, and no `up to date` sentence is
+printed. The human output and `--json` are unchanged, and no exit code moves: surface drift is
+a warning.
 
 ### A document edited after the index is not stale (BDL-UX #392)
 
@@ -1206,6 +1243,9 @@ Module `src/beadloom/doc_sync/engine.py`:
   Writes nothing, commits nothing; this is what `--check` calls.
 - `check_reference_drift(conn, project_root) -> list[dict]` — recompute and
   report reference surface drift (warning severity).
+- `STATUS_SURFACE_DRIFT` (`surface_drift`) and `REFERENCE_VERDICTS_WORST_FIRST`
+  (`surface_drift`, `ok`) — a reference row's verdicts, worst first; the `--report` reference
+  table counts them in that order (BDL-UX #425).
 - `mark_reference_synced(conn, doc_path, project_root, *, all_docs=False) -> int`
   — re-baseline a reference doc, clearing its drift.
 

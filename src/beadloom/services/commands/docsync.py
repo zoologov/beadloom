@@ -46,12 +46,14 @@ from beadloom.doc_sync.engine import (
     REASON_SIBLING_SYMBOLS_CHANGED,
     REASON_SYMBOLS_CHANGED,
     REASON_UNTRACKED_FILES,
+    REFERENCE_VERDICTS_WORST_FIRST,
     SINCE_VERDICTS,
     STATUS_DOC_CHANGED,
     STATUS_EXEMPT,
     STATUS_MISSING,
     STATUS_OK,
     STATUS_STALE,
+    STATUS_SURFACE_DRIFT,
     STATUS_UNCHECKED,
     STATUS_UNVERIFIED,
     VERDICTS_WORST_FIRST,
@@ -228,7 +230,7 @@ def sync_check(
     has_blocking = any(r["status"] in BLOCKING_STATUSES for r in results)
     unverified = [r for r in results if r["status"] == STATUS_UNVERIFIED]
     # Surface drift is advisory (warning) — it NEVER affects the exit code.
-    drifted_refs = [r for r in references if r["status"] == "surface_drift"]
+    drifted_refs = [r for r in references if r["status"] == STATUS_SURFACE_DRIFT]
 
     pair_count = declared_pairs
     if record_surface:
@@ -327,7 +329,11 @@ def sync_check(
     elif output_report:
         click.echo(
             _build_sync_report(
-                results, since_ref=since_ref, unchecked=unchecked, population=population
+                results,
+                since_ref=since_ref,
+                unchecked=unchecked,
+                population=population,
+                references=references,
             )
         )
         click.echo("")
@@ -636,6 +642,7 @@ def _build_sync_report(
     since_ref: str | None = None,
     unchecked: Sequence[Mapping[str, str]] = (),
     population: CheckPopulation | None = None,
+    references: Sequence[Mapping[str, Any]] = (),
 ) -> str:
     """Build a Markdown report from sync-check results.
 
@@ -643,12 +650,15 @@ def _build_sync_report(
     staleness no attestation clears. *unchecked* are the nodes that declare a document and
     contribute no pair, the rows the human output prints ``not checked``. *population* names the
     rows the heading says the report counts, in the words of ``sync-check``'s own lead
-    (BDL-UX #412, #419); the project's when omitted.
+    (BDL-UX #412, #419); the project's when omitted. *references* are the reference documents'
+    rows ``check_reference_drift`` produced, the project's under every narrowing (BDL-UX #425).
 
     The status table counts every verdict the run can give, worst first, zero included. Every
     row that needs attention is named under its verdict: a stale pair in the table of stale
-    pairs, every other row in the words ``sync-check`` prints it in. 'Up to date' is said only
-    over at least one row, every one ``ok`` or ``exempt``.
+    pairs, every other row in the words ``sync-check`` prints it in. A second table counts the
+    reference rows, and a drifted one is named after the pairs, as the plain run prints it.
+    'Up to date' is said only over at least one row, every one ``ok`` or ``exempt``, and every
+    reference row ``ok``. With no reference row the report is #419's, byte for byte.
     """
     population = population or CheckPopulation()
     rows_of: dict[str, list[str]] = {}
@@ -674,26 +684,62 @@ def _build_sync_report(
                 f"no pair; the other verdicts count the {len(results)} row(s) the check judged.",
             ]
         )
+    lines.extend(_reference_table(references))
     for verdict in verdicts:
         if verdict == STATUS_STALE:
             lines.extend(_stale_section(results, since_ref))
         elif verdict not in _NOTHING_TO_ATTEND and rows_of.get(verdict):
             lines.extend(_verdict_section(verdict, rows_of[verdict]))
-    if _up_to_date(results, unchecked):
+    drifted = [_reference_line(r) for r in references if r["status"] == STATUS_SURFACE_DRIFT]
+    if drifted:
+        lines.extend(_verdict_section(STATUS_SURFACE_DRIFT, drifted))
+    if _up_to_date(results, unchecked, references):
         lines.extend(["", _UP_TO_DATE])
 
     return "\n".join(lines)
 
 
-def _up_to_date(results: list[dict[str, str]], unchecked: Sequence[Mapping[str, str]]) -> bool:
+def _up_to_date(
+    results: list[dict[str, str]],
+    unchecked: Sequence[Mapping[str, str]],
+    references: Sequence[Mapping[str, Any]],
+) -> bool:
     """True when the check judged a row and every row it judged needs nothing.
 
     Zero rows judged is nothing measured, so a report over none does not call it up to date; a
-    node that contributes no pair was not checked, so its document is not known to be current.
+    node that contributes no pair was not checked, so its document is not known to be current;
+    a reference document whose watched surface drifted is one the plain run warns about.
     """
     return (
-        bool(results) and not unchecked and all(r["status"] in _NOTHING_TO_ATTEND for r in results)
+        bool(results)
+        and not unchecked
+        and all(r["status"] in _NOTHING_TO_ATTEND for r in results)
+        and all(r["status"] == STATUS_OK for r in references)
     )
+
+
+def _reference_table(references: Sequence[Mapping[str, Any]]) -> list[str]:
+    """The reference rows counted by verdict, worst first, under the population they are.
+
+    A table of its own beside the pairs' rather than rows in it: a reference document is not a
+    pair, and one table counting both would be two populations under one total (#181, #187).
+    The rows are the project's whichever pairs the run narrowed to, so the line says so. Empty
+    when the project declares no reference document, which keeps #419's report byte for byte.
+    """
+    if not references:
+        return []
+    return [
+        "",
+        f"The project's {len(references)} reference document(s), each compared with the surface "
+        "it watches:",
+        "",
+        "| Reference status | Count |",
+        "|------------------|-------|",
+        *(
+            f"| {verdict} | {sum(1 for r in references if r['status'] == verdict)} |"
+            for verdict in REFERENCE_VERDICTS_WORST_FIRST
+        ),
+    ]
 
 
 def _report_verdicts(rows_of: Mapping[str, list[str]], *, since_ref: str | None) -> list[str]:
@@ -1853,7 +1899,7 @@ def _reference_line(reference: Mapping[str, Any]) -> str:
     wording is kept, because its drifted row names the command that clears the drift.
     """
     doc_path, watches = reference["doc_path"], reference["watches"]
-    if reference["status"] == "surface_drift":
+    if reference["status"] == STATUS_SURFACE_DRIFT:
         return (
             f"  [warn] {doc_path} (surface drift: watches={watches}; run "
             f"`beadloom sync-update {doc_path}`)"

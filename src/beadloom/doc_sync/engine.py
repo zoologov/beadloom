@@ -1518,6 +1518,15 @@ def build_reference_state(conn: sqlite3.Connection, project_root: Path) -> int:
     return len(discovered)
 
 
+#: The verdict of a reference document whose watched surface moved after its baseline
+#: (BDL-057 Layer 2): a warning, never an exit code.
+STATUS_SURFACE_DRIFT = "surface_drift"
+
+#: Every verdict a reference row can carry, worst first: the order the ``--report`` counts them
+#: in beside :data:`VERDICTS_WORST_FIRST`, which orders the pair rows (BDL-UX #425).
+REFERENCE_VERDICTS_WORST_FIRST: tuple[str, ...] = (STATUS_SURFACE_DRIFT, STATUS_OK)
+
+
 def check_reference_drift(
     conn: sqlite3.Connection,
     project_root: Path,
@@ -1546,7 +1555,7 @@ def check_reference_drift(
 
         current = aggregate_hash(watches, conn, project_root)
         drifted = current != baseline
-        status = "surface_drift" if drifted else "ok"
+        status = STATUS_SURFACE_DRIFT if drifted else STATUS_OK
 
         conn.execute(
             "UPDATE reference_state SET status = ? WHERE doc_path = ?",
@@ -1599,7 +1608,7 @@ def describe_reference_doc(
     return {
         "doc_path": row["doc_path"],
         "watches": watches,
-        "status": "surface_drift" if drifted else "ok",
+        "status": STATUS_SURFACE_DRIFT if drifted else STATUS_OK,
         "baseline_hash": row["aggregate_hash"],
         "current_hash": current,
     }
