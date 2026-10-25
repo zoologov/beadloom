@@ -83,6 +83,9 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 444 | 2026-10-25 | low | `POPULATION_STATUSES` and `VERDICTS_WORST_FIRST` are two copies of the seven-verdict list in two orders; `_unchecked_line` imports inside the function for a monkeypatch; one tuple derived from the other, the import at module level; d5i5 pass 2 Minor 3 + Nitpick 5; S5 | `beadloom-81s8` |
+| 443 | 2026-10-25 | low | `sync-update <ref> --check` over a not-checked node prints the closing line alone and drops the `[warn] … (not checked: …)` row `sync-check --ref` prints; the check mode prints the ref's unchecked rows through `_unchecked_line`; d5i5 pass 2 Minor 2; S5 | `beadloom-11i1` |
+| 442 | 2026-10-25 | medium | a narrowed `--report --ref <ref>` closes with `All documentation is up to date.` over one ref's rows while the project exits 2, and withholds it over the project's reference drift — a sentence naming neither population; the words from `CheckPopulation`; d5i5 pass 2 Major 1 (+ Nitpick 4); S4 | `beadloom-i72n` |
 | 441 | 2026-10-25 | low | README.ru.md's 'отметка свежести' undersells the badge, which since S4 reads stale, incomplete, not checked, code missing; the Russian sentence names the badge's verdicts, README.md follows; the owner's ruling; S5 tech-writer, after #438 | `beadloom-ngt9` |
 | 440 | 2026-10-25 | low | `sync-check --report` over zero rows withholds 'up to date' (#419 call 6) and prints nothing in its place; an explicit 'No pair read … nothing judged' line from the closing-line object; the owner's ruling; S5 | `beadloom-ea6c` |
 | 439 | 2026-10-25 | low | `sync-check --json`'s `scope` is a string the consumer splits (`ref:<id>+staged`); while unreleased it becomes an object `{ref, staged}`; the owner's ruling on #412 calls 1–2; S5, before the next release | `beadloom-hux5` |
@@ -238,6 +241,39 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+444. [2026-10-25] [LOW] two copies of the verdict list, and an import placed for a test
+
+    **Severity:** low (code shape; no false output — a new verdict added to one list and not the other would be the failure)
+    **Command:** read `application/ref_attestation.py` `POPULATION_STATUSES` beside `doc_sync/engine.py` `VERDICTS_WORST_FIRST`; read `_unchecked_line` in `services/commands/docsync.py`
+    **Context:** `beadloom-d5i5` pass 2 (2026-10-25, over `cd214c6d`) Minor 3 and Nitpick 5, on `qi3l`.
+    **Issue:** the seven verdicts are listed twice, in the closing line's order and worst first; `_unchecked_line` imports `why_not_checked` inside the function so a test's monkeypatch of the engine module reaches it (#419 call 8).
+    **Expected:** one tuple is the source and the other derived from it, with a test that they hold the same set; the closing line and the report byte-identical; the import at module level and the test patching the name where it is read.
+    **Workaround:** none needed.
+    **Bead:** `beadloom-81s8` (filed by the coordinator on 2026-10-25 from the d5i5 pass-2 review; S5)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `cd214c6d`; read by the review)
+
+443. [2026-10-25] [LOW] `sync-update --check` drops the not-checked row `sync-check --ref` prints
+
+    **Severity:** low (a missing row above an identical closing line; nothing false is printed)
+    **Command:** after `beadloom reindex` over the every-verdict fixture: `beadloom sync-check --ref gone` beside `beadloom sync-update gone --check`
+    **Context:** `beadloom-d5i5` pass 2 Minor 2 (on `tnyn`, `9r6o`), re-measured by the coordinator at `3ea05391`.
+    **Issue:** `sync-check --ref gone` prints `[warn] gone: gone.md (not checked: no indexed code under 'src/gone/')`, the declared-surface warning and `Sync check of gone: 0 row(s): …`; `sync-update gone --check` prints the closing line alone, rc 0 both.
+    **Expected:** `_check_only` prints the ref's unchecked rows through `_unchecked_line`, so the two commands print the same rows above the same line; the declared-surface warning under `--check` decided as #420 call 2 was and recorded; a scenario over the fixture's unchecked node holds byte-identical output for both.
+    **Workaround:** run `sync-check --ref <ref>`.
+    **Bead:** `beadloom-11i1` (filed by the coordinator on 2026-10-25 from the d5i5 pass-2 review; S5)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `cd214c6d`, tree at `3ea05391`)
+
+442. [2026-10-25] [MEDIUM] a narrowed report says 'All documentation is up to date' about one ref while the project is red
+
+    **Severity:** medium (a false user-visible verdict: the sentence names no population, so a reader takes it as the project's; the project exits 2 at the same moment)
+    **Command:** `beadloom sync-check --report --ref steady --project <git copy of the every-verdict fixture>` (line 16) beside `beadloom sync-check --project <the same>; echo $?`
+    **Context:** `beadloom-d5i5` pass 2 Major 1 (on `qi3l`, `rrx9`), re-measured by the coordinator at `3ea05391`.
+    **Issue:** the narrowed report is headed `## Beadloom Doc Sync Report of steady`, counts `ok | 1`, and closes `All documentation is up to date.` rc 0, while the whole project exits 2 over a missing and a stale pair; over the reference fixture the same command withholds the sentence because the project's `docs/overview.md` drifted although steady's row is ok — so the sentence is judged over one population's pairs and another's reference rows and names neither. The scenario at line 57 of `the_sync_check_report_names_every_verdict_and_its_population.feature` requires the false sentence. Nitpick 4 of the same review: a double blank line after the stale-remedy line.
+    **Expected:** the closing sentence is built from `CheckPopulation` — `All documentation of <ref> is up to date.` / `… of the staged pairs …`, judged over the narrowed pair rows; the project's reference drift either applies to the whole-project sentence only or is stated separately as the project's (rulings (5) #421 and (9) #425), never silently withheld; `sync-update`'s `All docs for <ref> are up to date.` read beside it as one rule; whole-project reports byte-identical; the double blank line removed; SPEC, cli-commands DOC, CHANGELOG Fixed.
+    **Workaround:** read the heading's `of <ref>` as the sentence's scope; check the exit code of the whole-project run.
+    **Bead:** `beadloom-i72n` (filed by the coordinator on 2026-10-25 from the d5i5 pass-2 review; S4; `d5i5` pass 3 and `7bi4` depend on it)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `cd214c6d`, tree at `3ea05391`; two runs by the coordinator)
 
 441. [2026-10-25] [LOW] README.ru.md's freshness sentence undersells the badge
 
