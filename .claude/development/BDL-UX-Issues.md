@@ -83,6 +83,7 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 446 | 2026-10-25 | low | bd 1.0.4 stages `.beads/issues.jsonl` by itself after a mutation (`bd comments add` alone moved it from ` M` to `M `), so the project layer's 'bd rewrites the export' understates it and a role agent's plain `git commit` would carry the export; the project layer and the pre-commit hook name the staging, the hook says when a commit carries the export beside other paths; i72n hand-off F2, bisected by the coordinator; S5 | `beadloom-8rth` |
 | 445 | 2026-10-25 | medium | a narrowed `--report --ref <ref>` closes `All documentation of <ref> is up to date.` while the same report lists the ref's own declared document under `surface_drift` (it carries a `watches` marker, so it is a reference document too); a reference row whose document the ref declares withholds the ref's sentence; i72n hand-off F1, measured by the coordinator; S4 | `beadloom-f4ij` |
 | 444 | 2026-10-25 | low | `POPULATION_STATUSES` and `VERDICTS_WORST_FIRST` are two copies of the seven-verdict list in two orders; `_unchecked_line` imports inside the function for a monkeypatch; one tuple derived from the other, the import at module level; d5i5 pass 2 Minor 3 + Nitpick 5; S5 | `beadloom-81s8` |
 | 443 | 2026-10-25 | low | `sync-update <ref> --check` over a not-checked node prints the closing line alone and drops the `[warn] … (not checked: …)` row `sync-check --ref` prints; the check mode prints the ref's unchecked rows through `_unchecked_line`; d5i5 pass 2 Minor 2; S5 | `beadloom-11i1` |
@@ -242,6 +243,17 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+446. [2026-10-25] [LOW] bd stages the tracker export by itself, and the project's words say it only rewrites it
+
+    **Severity:** low (nothing beadloom prints is false; a role agent's commit without `--only` would carry the export the coordinator is meant to land)
+    **Command:** `git status --short .beads/issues.jsonl` before and after `bd comments add beadloom-f4ij "…"` (bd 1.0.4, no daemon)
+    **Context:** `beadloom-i72n` hand-off finding F2 (`.beads/issues.jsonl` staged in the index with no `git add` by the bead), bisected by the coordinator at `cfcc4b3c`.
+    **Issue:** with the export at ` M` (worktree changed, index equal to HEAD), `bd comments add` alone moved it to `M ` (staged); `git show`, `beadloom active-sync --check`, `beadloom waves`, `git log`, `bd show`, `bd ready --limit 0` and `beadloom landing-check` run afterwards changed nothing, and neither did `git commit --only <docs>` or `git commit --only .beads/issues.jsonl` with their pre-commit hook. The same `bd comments add` run while the export equalled HEAD left the path clean, so the staging is bd's flush of a changed export. The project layer of `.beadloom/flow/claude/CLAUDE.md` says 'bd rewrites `.beads/issues.jsonl` after every command, so a role agent releases the slot and leaves the export out of its commit', and the hook's active-sync paragraph says it 're-stages ONLY those of them this commit already stages' — both true, both silent about bd having staged the path first.
+    **Expected:** the project layer says bd stages the export after a mutation and names `--only` as what keeps it out of a role agent's commit; the pre-commit hook (through the flow template it is composed from) prints one non-blocking line when a commit stages `.beads/issues.jsonl` beside other paths, and no line for the coordinator's export-only commit; a test over a scratch repository for both shapes, red first.
+    **Workaround:** `git commit --only <paths>` in every role agent's commit, as the rules already say; `git restore --staged .beads/issues.jsonl` before a plain commit.
+    **Bead:** `beadloom-8rth` (filed by the coordinator on 2026-10-25 from the `i72n` hand-off; S5)
+    **measured_on:** 2026-10-25 bd 1.0.4 / beadloom 9.0.0 (tree at `cfcc4b3c`; one bisect of eight commands by the coordinator)
 
 445. [2026-10-25] [MEDIUM] a narrowed report says 'All documentation of steady is up to date' while it lists steady's own document as drifted
 
