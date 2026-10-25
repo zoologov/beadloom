@@ -563,6 +563,14 @@ git cannot answer narrows nothing, so its line and its `scope` are the project's
 The whole-project line is unchanged, byte for byte. Under `--since` the lead names the ref the
 same way and the line states no reach.
 
+**A narrowed run that matched no pair prints the same line over zero rows (BDL-UX #420).**
+`sync-check --ref NOPE` closes with
+`Sync check of NOPE: 0 row(s): 0 ok, …; untracked check read across the project: …`, after the
+reference rows and any `[warn]` line about the declared surface, whether or not the project
+declares reference documents. Before, over a project that declares none, it printed `No sync pairs found` and named
+neither the ref nor the staging. That sentence is now printed only over the project's rows: a
+whole-project run, or a `--staged` run git cannot answer, over a project with no pair.
+
 `--json` carries the same
 instrument as `instrument` (`{version, path, mismatch}`), in the `--since` mode too, and
 `--report` ends on a `Doc sync report; measured by …` line. `--porcelain` rows are unchanged.
@@ -651,6 +659,9 @@ reach, because the untracked-file check reads every source in one run whichever 
 counts; until BDL-UX #410 it read `untracked check read: …` beside the ref's count, so the
 project's reach read as the ref's. Before BDL-UX #394 a `missing`, `unverified` or `exempt` pair printed `[ok]`, and
 an `incomplete` document printed no row. `--check` exits 0 whatever the verdicts.
+A ref no pair names, and no reference document answers to, prints the closing line
+`sync-check --ref <ref>` prints, over zero rows: `Sync check of <ref>: 0 row(s): …`. Until
+BDL-UX #420 it printed `No sync pairs found for <ref>.`.
 
 ```
 $ beadloom sync-update thin --check

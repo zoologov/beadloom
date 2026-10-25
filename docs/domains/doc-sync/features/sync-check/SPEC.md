@@ -332,6 +332,32 @@ for byte, and a scenario holds it to the words it printed before the change. Und
 the lead names a narrowed population the same way, and the line states no reach because that
 mode runs no untracked-file check.
 
+A narrowed run that matched no pair prints the same line over zero rows (BDL-UX #420). The
+sentence `No sync pairs found` belongs to the project's population alone: it is printed only
+when the run is not narrowed and has no pair, no reference document and no unchecked node to
+print. Before, a narrowed run printed it on the same condition, so over a project that declares
+no reference document `--ref NOPE` named neither the ref nor the staging, while over a project
+that declares one the same flag printed the counted lead. Measured at `73564924` over a git
+copy of the every-verdict fixture, before:
+
+```
+No sync pairs found; measured by beadloom …
+```
+
+and after, for `sync-check --ref NOPE`:
+
+```
+  [warn] declared surface not recorded — run `beadloom sync-check --record-surface` to record it, so a future run can tell when the surface shrinks
+Sync check of NOPE: 0 row(s): 0 ok, 0 stale, 0 missing, 0 unverified, 0 exempt, 0 incomplete, 0 doc_changed; untracked check read across the project: 6 file(s) under 7 source(s), 20 extension(s), depth unlimited; measured by beadloom …
+```
+
+`--ref NOPE --staged`, `--ref gone --staged` and a `--staged` run with nothing staged are led
+`Sync check of the staged pairs of NOPE`, `… of gone` and `Sync check of the staged pairs`. The
+`[warn]` line about the declared surface is the one a narrowed run over pairs prints. The whole
+project's sentence over a project with no pair, and a `--staged` run git cannot answer, which
+narrows nothing, keep `No sync pairs found; measured by …` byte for byte. `--json` and
+`--report` were already counted over zero rows and are unchanged.
+
 The closing line is the `--json` `summary` in words; until then
 the output listed rows and printed no verdict line of its own, so it had nowhere to name its
 instrument. `--json` carries the same instrument under `instrument`, `{version, path,
@@ -686,6 +712,11 @@ check reads `incomplete` had no row, because `--check` passed the check no secti
 requirements. Now each of the seven verdicts prints the row `sync-check` prints for it, and
 a row whose status has no marker prints its own token in brackets rather than `[ok]`. The
 exit code of `--check` is unchanged: it exits 0 whatever the verdicts, as it did.
+
+A ref no pair names and no reference document answers to prints the line `sync-check --ref`
+prints for it, over zero rows and from the same `CheckPopulation`:
+`Sync check of NOPE: 0 row(s): 0 ok, …; untracked check read across the project: …; measured by beadloom …`.
+Before BDL-UX #420 it printed `No sync pairs found for NOPE.`, in words of its own.
 
 ### Every mode of `sync-update` names each row, and attests only what it can bring current
 

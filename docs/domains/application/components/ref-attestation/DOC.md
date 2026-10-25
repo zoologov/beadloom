@@ -75,9 +75,12 @@ used (`_read_pairs`, `_why_named`, `_population_line`, …). Its `--yes`, `--pai
 and the command name one row with one sentence and close with one line. `sync-update <ref>`
 in every mode and the tool pass `of_one_ref=True` to `closing_line`; `sync-update --all`
 passes `False`, because its line counts the project's rows. `sync-update <ref> --check` leads
-its line with `CheckPopulation(ref_id=<ref>).lead` and passes `narrowed=True`, and
-`sync-check` builds one `CheckPopulation` from `--ref` and a `--staged` narrowing that happened
-and takes its lead, its `narrowed` and its `summary.scope` from it. A test holds both
+its line with `CheckPopulation(ref_id=<ref>).lead` and passes its `narrowed`, over the ref's
+rows or over none when no pair names the ref, and `sync-check` builds one `CheckPopulation`
+from `--ref` and a `--staged` narrowing that happened and takes its lead, its `narrowed` and its
+`summary.scope` from it. A narrowed `sync-check` that matched no pair prints that lead over zero
+rows too: the bare `No sync pairs found` is printed only when the population is the project's,
+and both commands' empty runs print one line (BDL-UX #420). A test holds both
 surfaces to the same function objects:
 `tests/integration/application/ref_attestation/test_one_reader_and_one_attestation_for_every_surface.py`.
 

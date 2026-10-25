@@ -357,7 +357,11 @@ def sync_check(
     else:
         if commit_scope is not None:
             click.echo(commit_scope.describe())
-        if not results and not references and not unchecked:
+        # The bare sentence is the project's alone: a narrowed run that matched no pair counts its
+        # zero rows under the lead that names them, whatever else the project declares — it
+        # printed this sentence, naming neither the ref nor the staging, only when the project
+        # held no reference document either (BDL-UX #420).
+        if not population.narrowed and not results and not references and not unchecked:
             click.echo(instrument.measured("No sync pairs found."))
         else:
             for line in _row_lines(results, run):
@@ -1975,20 +1979,19 @@ def _check_only(conn: sqlite3.Connection, project_root: Path, ref_id: str | None
     instrument = announce_instrument(project_root)
     run = _read_pairs(conn, project_root)
     rows = [r for r in run.rows if r["ref_id"] == ref_id]
-    if rows:
-        for line in _row_lines(rows, run):
-            click.echo(line)
-        lead = CheckPopulation(ref_id=ref_id).lead
-        line = _population_line(rows, run.reach, lead=lead, narrowed=True)
-        click.echo(instrument.measured(line))
-        return
     # No row named the ref. The id may instead be a reference doc (BDL-057 Layer 2),
     # addressed by its doc_path, which is described without being re-baselined.
-    report = describe_reference_doc(conn, ref_id, project_root)
-    if report is None:
-        click.echo(f"No sync pairs found for {ref_id}.")
+    report = None if rows else describe_reference_doc(conn, ref_id, project_root)
+    if report is not None:
+        click.echo(_reference_line({**report, "watches": ",".join(report["watches"])}))
         return
-    click.echo(_reference_line({**report, "watches": ",".join(report["watches"])}))
+    # A ref no pair names counts its zero rows in the line `sync-check --ref` prints for it, from
+    # the same population: it printed words of its own, 'No sync pairs found for <ref>.' (#420).
+    for line in _row_lines(rows, run):
+        click.echo(line)
+    population = CheckPopulation(ref_id=ref_id)
+    line = _population_line(rows, run.reach, lead=population.lead, narrowed=population.narrowed)
+    click.echo(instrument.measured(line))
 
 
 @main.command("sync-update")

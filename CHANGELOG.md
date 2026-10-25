@@ -1250,6 +1250,26 @@ probes measured below (the owner's ruling of 2026-10-11).
   `tests/self_check/config/test_the_shipped_action_does_what_its_inputs_say.py`, which walks the
   action's steps with their `if:` expressions evaluated. It is not measured on a GitHub runner:
   this repository's own workflows do not use the action.
+- **A narrowed `sync-check` that matched no pair names the rows it counted
+  (`beadloom-tnyn`, BDL-UX #420).** The run printed `No sync pairs found` whenever it had no pair,
+  no reference document and no unchecked node to print, so the flag's population went unnamed
+  only over a project that declares no reference document. Measured on `73564924` over a git
+  copy of a project holding one node in each verdict: `sync-check --ref NOPE`,
+  `--ref NOPE --staged`, `--ref gone --staged` and a `--staged` run with nothing staged each
+  printed `No sync pairs found; measured by …`, while `--json` said `"scope": "ref:NOPE"`. Over
+  a project with two reference documents the same flags printed the reference rows and
+  `Sync check of NOPE: 0 row(s): …`. Each run now counts its zero rows under the #412 lead,
+  `Sync check of NOPE: 0 row(s): 0 ok, …; untracked check read across the project: 6 file(s) under 7 source(s), …`,
+  `Sync check of the staged pairs of NOPE`, `… of gone` and `Sync check of the staged pairs`,
+  after the `[warn] declared surface not recorded …` line the run prints over pairs. Whatever
+  the project declares, the empty run prints that one line shape. `sync-update NOPE --check`
+  printed `No sync pairs found for NOPE.` and now prints the closing line `sync-check --ref NOPE`
+  prints, from the same `CheckPopulation`. The whole-project sentence over a project with no
+  pair, `No sync pairs found; measured by …`, is unchanged, and so is a `--staged` run git
+  cannot answer. The `--json` output, the `--report` output and the exit codes are unchanged.
+  `sync-update NOPE` and `sync-update NOPE --yes` keep their own sentence, which names the ref.
+  Held by
+  `tests/acceptance/doc-sync/sync-check/a_narrowed_sync_check_that_matched_no_pair_names_its_rows.feature`.
 
 ### Known limitations
 

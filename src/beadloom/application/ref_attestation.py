@@ -249,7 +249,11 @@ class CheckPopulation:
 
     @property
     def narrowed(self) -> bool:
-        """True when the rows are fewer than the project's, so the reach is labelled."""
+        """True when the rows are fewer than the project's, so the reach is labelled.
+
+        A narrowed run over no row prints its lead over zero rows as well: the bare sentence
+        ``No sync pairs found`` is the project's alone (BDL-UX #420).
+        """
         return self.ref_id is not None or self.staged
 
     @property
