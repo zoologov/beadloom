@@ -83,6 +83,9 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 425 | 2026-10-25 | medium | `sync-check --report` never shows the reference-document rows (surface drift), so it can print 'All documentation is up to date.' beside a drifted reference document the plain run reports; the report counts and lists them in sync-check's words and 'up to date' needs them clean too; read from the code — the bead measures first; S4 | `beadloom-rrx9` |
+| 424 | 2026-10-25 | medium | the CI guide says `sync-check` exit 0 means 'all documentation is up to date' and exit 2 'stale documentation found', while 0 also covers unverified, incomplete, doc_changed, exempt and unchecked rows and 2 is also returned over a missing pair; the guide states what each code covers in sync-check's words; S4W4 tech-writer, docs only | `beadloom-p6d4` |
+| 423 | 2026-10-25 | medium | `sync-check --since <ref>` reads a pair whose code file is absent at the ref and in the tree as `ok`, so a missing pair is fresh to the since mode; the since mode reports the pair's own verdict or names the verdicts it does not read — the owner's word, beside #407 and #408; S5, re-rank to S4 open | `beadloom-i12i` |
 | 422 | 2026-10-25 | low | the doc-sync README's sync-check flag table has no `--staged` row, the flag the pre-commit hook runs; the table gains the row, read against the hook template; S5 tech-writer, docs only | `beadloom-te4y` |
 | 421 | 2026-10-25 | low | `sync-check --ref` and `--staged` narrow the pairs but not the reference rows, and `--staged` not the unchecked rows, so a narrowed summary counts the project's references, surface drift and unchecked documents beside a narrowed total; narrow them or label them as the project's — the owner's word; S5, re-rank to S4 open | `beadloom-zmty` |
 | 420 | 2026-10-25 | low | a narrowed sync-check run that matches no pair prints `No sync pairs found` without the ref or the staging, and only when the project declares no reference documents (a reference-bearing project prints `Sync check of <ref>: 0 row(s)`); the empty case prints its lead from the same `CheckPopulation`; S4 | `beadloom-tnyn` |
@@ -220,6 +223,39 @@
 
 ### Entries
 
+425. [2026-10-25] [MEDIUM] `sync-check --report` never shows the reference-document rows, so 'up to date' can print beside a drifted reference document
+
+    **Severity:** medium (a false green verdict in the report over the second population the plain run prints; read from the code by the reporting bead, not yet measured — the fixing bead measures it first)
+    **Command:** `beadloom sync-check --report` over a project whose reference document's watched surface drifted, beside the plain `beadloom sync-check`
+    **Context:** reported 2026-10-25 by `beadloom-qi3l` (S4) as finding F4 while making the report count every pair verdict (#419) at `a39a555b`.
+    **Issue:** the report reads the pair rows and not the rows `check_reference_drift` produces — the `[ok]`/drift rows the plain run prints first, `summary.surface_drift` and `references` in `--json`; so the report's 'up to date' sentence is decided over the pairs alone.
+    **Expected:** the report carries the reference rows — a count beside the pair table naming the population (reference documents; #421 decides their narrowing), and a section listing each drifted reference document in the plain run's words through the same formatter; 'up to date' prints only when the reference rows are clean too; the whole-project report over a project without reference documents is byte-identical to #419's; scenarios over a reference-bearing fixture (drifted and clean, plain beside report) and a guard over the every-verdict fixture.
+    **Workaround:** read the plain `beadloom sync-check`.
+    **Bead:** `beadloom-rrx9` (filed by the coordinator on 2026-10-25 from the `qi3l` hand-back; S4, a false verdict — measure first)
+    **measured_on:** — (read from the code at `a39a555b`; to be measured by the bead)
+
+424. [2026-10-25] [MEDIUM] the CI guide's exit-code bullets for `sync-check` say 0 is 'all documentation is up to date' and 2 is 'stale documentation found'
+
+    **Severity:** medium (two false sentences in a guide under the unreleased version: exit 0 also covers unverified, incomplete, doc_changed, exempt and unchecked rows, and exit 2 is also returned over a missing pair)
+    **Command:** read `docs/guides/ci-setup.md`, the `Exit codes:` list under the sync-check example (lines 502–505 at `a39a555b`)
+    **Context:** reported 2026-10-25 by `beadloom-qi3l` (S4) as finding F2 in its consumers audit; confirmed by the coordinator at `a39a555b`.
+    **Issue:** the bullets read `0 — all documentation is up to date`, `1 — error (database not found, etc.)`, `2 — stale documentation found`; measured on the every-verdict fixture (S4), 2 is returned for stale and missing pairs, and 0 over unverified, incomplete, doc_changed, exempt and unchecked rows.
+    **Expected:** the three bullets state what each code covers in sync-check's vocabulary (2: a stale or missing pair; 0: no stale or missing pair, the other verdicts counted and printed without moving the code; 1: the run could not judge), read against the sync-check SPEC and the CLI's exit-code table so the three agree; the example block re-read beside the #419 report shape; the exit-code policy itself is Q2 and is not changed here. Tech-writer, docs only.
+    **Workaround:** read `beadloom sync-check --help` and the sync-check SPEC.
+    **Bead:** `beadloom-p6d4` (filed by the coordinator on 2026-10-25 from the `qi3l` hand-back; S4W4 tech-writer)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `a39a555b`)
+
+423. [2026-10-25] [MEDIUM] `sync-check --since <ref>` reads a pair whose code file is gone as `ok`
+
+    **Severity:** medium (a false `ok` over a missing pair, the #407 family: the since mode derives ok/stale from a diff of two git trees, and a pair with no code on either side has no diff; rule-first)
+    **Command:** `beadloom sync-check --since HEAD` over a git copy of `tests/support/every_verdict_project.py` whose `gone` pair's code file is absent at HEAD and in the tree
+    **Context:** reported 2026-10-25 by `beadloom-qi3l` (S4) as finding F1 while measuring the report under `--since` at `a39a555b`.
+    **Issue:** `--since HEAD` reads all 7 pairs `ok`, the `gone` pair included; the whole-project run reads that pair `missing`.
+    **Expected:** the owner's word before code, beside #407 (the doc-baseline passes over a missing pair) and #408 (`--since` reads no shape) — (1) the since mode reports every pair's own verdict in sync-check's vocabulary and its summary counts them, so one pair reads the same under every mode; or (2) the since mode keeps ok/stale and its lead names the verdicts it did not read, so its `ok` reads as 'no diff' and not as 'fresh'. Whichever: a scenario over the git fixture holds the gone pair's row and the lead; the sync-check SPEC states the rule; the `--since` JSON contract `{total, ok, stale}` moves only under (1), with a CHANGELOG entry.
+    **Workaround:** read the whole-project run.
+    **Bead:** `beadloom-i12i` (filed by the coordinator on 2026-10-25 from the `qi3l` hand-back; S5, rule-first; re-rank to S4 flagged)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `a39a555b`)
+
 422. [2026-10-25] [LOW] the doc-sync README's sync-check flag table has no `--staged` row
 
     **Severity:** low (a documentation gap: the flag the pre-commit hook runs is absent from the table that lists the command's flags)
@@ -241,6 +277,7 @@
     **Workaround:** read the whole-project run.
     **Bead:** `beadloom-zmty` (filed by the coordinator on 2026-10-25 from the `vb4b` hand-back; S5, rule-first; re-rank to S4 flagged)
     **measured_on:** 2026-10-25 9.0.0 (the S4 code at `4c78afcc`)
+    **Also (2026-10-25):** the #419 report (`a39a555b`) prints an `unchecked` row counting the project's nodes under `--staged`, as the human output does; `beadloom-qi3l` (F5) names it as this entry's question — the ruling covers the report's row too.
 
 420. [2026-10-25] [LOW] a narrowed sync-check run that matches no pair prints `No sync pairs found` without the ref or the staging
 
@@ -407,6 +444,7 @@
     **Workaround:** grep the feature files for the duplicated scenario name.
     **Bead:** `beadloom-du14` (filed by the coordinator on 2026-10-24 from the `9xb1` hand-back; S5)
     **measured_on:** 2026-10-24 9.0.0 (the S4 code at `28a45c20`)
+    **Also (2026-10-25):** a fourth collision, reported by `beadloom-qi3l` (F3) at `a39a555b`: the scenario name "a node reached through code edges only counts zero test edges and has no such heading" appears in `tests/acceptance/context-oracle/why/a_test_edge_is_shown_apart_by_why.feature` (line 25) and in `tests/acceptance/services/tui/a_test_edge_is_shown_apart_by_the_tui.feature` (line 44); confirmed by the coordinator with grep.
 
 405. [2026-10-24] [MEDIUM] `mark_synced_by_ref` has no caller in `src/` and attests every pair of a ref, missing included, so any future caller brings the #399 crash back
 
