@@ -83,6 +83,7 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 418 | 2026-10-24 | low | the Gate's room line names the extra `all` in a worktree synced with six named extras and never with `all` (`extras all+dev+graphql+languages+mutation+tui+watch`); the line states how it derived the extras, or names only the ones it can tell apart; S5 | `beadloom-2o6m` |
 | 417 | 2026-10-24 | medium | the doctor, watcher and search SPECs are paired with no file: each node's declared source file carries `# beadloom:domain=<container>` and another file is annotated for the node, so `_code_files_of` gives the node's own file to the container and `sync-check` never reports the SPEC stale when that file changes; declared source or annotation — the owner's word; S5, re-rank to S4 open | `beadloom-enyd` |
 | 416 | 2026-10-24 | low | the CHANGELOG's #390 entry states the badge order without `unchecked` after #409 placed it, under the same unreleased version; the entry states the order as shipped and names the #409 entry; S4W3 tech-writer, CHANGELOG.md only | `beadloom-mtmh` |
 | 415 | 2026-10-24 | low | the scenario 'a leg installing different extras is not entered and says which' fails in any environment that installs the `search` extra (`uv sync --all-extras`) and reddens five simulated rooms; the scenario builds the extras it compares or skips by name; S5 | `beadloom-s39m` |
@@ -214,6 +215,17 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+418. [2026-10-24] [LOW] the Gate's room line names the extra `all` over an environment synced with six named extras
+
+    **Severity:** low (a word in the room line a reader did not install; if `all` is a meta-extra of the six the word is derivable and true, but the line does not say it derived it)
+    **Command:** `uv sync --frozen --extra dev --extra graphql --extra languages --extra mutation --extra tui --extra watch` then `beadloom ci`
+    **Context:** noted 2026-10-24 by `beadloom-mtmh` (S4W3) in its Gate worktree of `42cfdbcb`.
+    **Issue:** the room line read `Darwin arm64 · CPython 3.12.12 · 10 cores · extras all+dev+graphql+languages+mutation+tui+watch · locale utf-8 — 0 of 33 declared room(s) entered by this run`; `all` was not passed.
+    **Expected:** the room line names how it told the extras apart (installed packages probed; a meta-extra counted present when every member is), in words or in the CI-gate SPEC sentence the line links to, or it names only the extras it can distinguish; a test over a simulated environment with the six members and without `all` fixes the words; the room-dependent assertions (#415's family) read the same derivation.
+    **Workaround:** read `uv pip list` for what is installed.
+    **Bead:** `beadloom-2o6m` (filed by the coordinator on 2026-10-24 from the `mtmh` hand-back; S5)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `42cfdbcb`)
 
 417. [2026-10-24] [MEDIUM] three SPECs of this repository are paired with no file, so an edit to their node's declared source never turns them stale
 
