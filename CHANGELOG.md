@@ -506,6 +506,11 @@ probes measured below (the owner's ruling of 2026-10-11).
     pairs attested, not the pairs written, and read `named` for the rows the call left: a
     `missing`, `exempt`, `doc_changed` or `incomplete` row is named with its `remedy` and no
     longer attested. `counts` and `summary` state the ref after the call.
+19. **If a workflow uses `ci-templates/action.yml` with the default `fail-on-stale: false`**,
+    expect a stale or missing pair to leave the check green and to be posted in the report
+    comment. Before this release the step failed at exit 2 whatever the input said. Set
+    `fail-on-stale: true` to keep the check failing over such a pair. A run that could not
+    judge fails the check, as it did before.
 
 ### Added
 
@@ -1215,6 +1220,23 @@ probes measured below (the owner's ruling of 2026-10-11).
   section are unchanged. A consumer that matched the table's old labels (`| OK |`, `| Stale |`,
   `| Document changed after the index (...) |`) reads the tokens now. No exit code moves. Held by
   `tests/acceptance/doc-sync/sync-check/the_sync_check_report_names_every_verdict_and_its_population.feature`.
+- **The GitHub action records sync-check's exit code and does what its inputs say
+  (`beadloom-7sdl`, BDL-UX #426).** The `sync-check` step of `ci-templates/action.yml` ran
+  `beadloom sync-check --porcelain` and then `echo "exit_code=$?"` under `shell: bash`, which
+  GitHub runs as `bash --noprofile --norc -eo pipefail`. Measured on the step's own text with a
+  fake `beadloom` on the `PATH`: at exit 1 and exit 2 the step ended with that code before the
+  echo and recorded nothing. So a stale or missing pair failed the check whatever
+  `fail-on-stale` said, the report comment was skipped and the `fail-on-stale` step never ran.
+  The step now runs `sync-check --report` once, catches its code, writes `report=<path>` and
+  `exit_code=<n>` to `$GITHUB_OUTPUT` and ends 0 at exit 0, 1 and 2. The report is also printed
+  in the step's log. The comment step posts the report on every run that reached the check,
+  whatever it found, and is skipped on cancellation. `fail-on-stale: true` fails the check at
+  exit 2, a stale or missing pair. A run that could not judge (exit 1, or any code but 0 and 2)
+  fails the check whatever `fail-on-stale` says, with an `::error::` line. The report is
+  written under `$RUNNER_TEMP`, no longer `/tmp`. Held by
+  `tests/self_check/config/test_the_shipped_action_does_what_its_inputs_say.py`, which walks the
+  action's steps with their `if:` expressions evaluated. It is not measured on a GitHub runner:
+  this repository's own workflows do not use the action.
 
 ### Known limitations
 
