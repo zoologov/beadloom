@@ -83,6 +83,12 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 441 | 2026-10-25 | low | README.ru.md's 'отметка свежести' undersells the badge, which since S4 reads stale, incomplete, not checked, code missing; the Russian sentence names the badge's verdicts, README.md follows; the owner's ruling; S5 tech-writer, after #438 | `beadloom-ngt9` |
+| 440 | 2026-10-25 | low | `sync-check --report` over zero rows withholds 'up to date' (#419 call 6) and prints nothing in its place; an explicit 'No pair read … nothing judged' line from the closing-line object; the owner's ruling; S5 | `beadloom-ea6c` |
+| 439 | 2026-10-25 | low | `sync-check --json`'s `scope` is a string the consumer splits (`ref:<id>+staged`); while unreleased it becomes an object `{ref, staged}`; the owner's ruling on #412 calls 1–2; S5, before the next release | `beadloom-hux5` |
+| 438 | 2026-10-25 | medium | the site badge calls a document whose node declares no source path `reference` while `sync-check` prints 'not checked: the node declares no source path' — a false word (#409 call 5); the badge prints sync-check's sentence through one path; S4-ranked, placed first after `ze7s` by the owner | `beadloom-uoyf` |
+| 437 | 2026-10-25 | medium | `sync-update <ref> --check` exits 0 over a missing or stale pair where `sync-check` exits 2 (Q2); the check mode returns sync-check's codes; the owner's ruling; S5 | `beadloom-5x5o` |
+| 436 | 2026-10-25 | medium | a pair whose document and code both changed reads `[ok]` after a check and a reindex with no attestation (Q1, 597t call 3); the reindex keeps the code baseline when the code also moved, so the pair stays stale until attested; the owner's ruling; S5 | `beadloom-5umo` |
 | 435 | 2026-10-25 | low | `beadloom clean-room` builds and records a room but has no form that removes one, so rooms with their own `.venv` (32, about 10 GB) outlive their beads when an agent's `rm` is denied or skipped; `clean-room <bead> --remove` over its own record only, `clean-room prune` over closed beads with a counted line, the dev hand-off names the removal; the owner's ruling; S5 | `beadloom-iy7i` |
 | 434 | 2026-10-25 | low | `sync-update <reference document> --check` prints the reference row alone — no closing line, no population, no instrument clause — and exits 0; the check closes with a line naming what it read and the instrument; S5 | `beadloom-18hp` |
 | 433 | 2026-10-25 | low | `sync-update <ref> --yes` and the interactive mode over a ref with no pair print sentences of their own without the instrument, while `--check` now prints the counted lead (#420); the owner's rule: the counted closing line over zero rows, or the sentence kept and named as the exception; S5, rule-first | `beadloom-22i0` |
@@ -232,6 +238,72 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+441. [2026-10-25] [LOW] README.ru.md's freshness sentence undersells the badge
+
+    **Severity:** low (positioning: the sentence is true of 9.0.0 and short of what the badge prints since S4; no false word)
+    **Command:** read `README.ru.md` and `README.md` for the sentence that says a document is tagged with its freshness; `beadloom ci` leg `readme-pair`
+    **Context:** raised by `beadloom-0abo` (S4W2) as a judgement call on 2026-10-24; the coordinator proposed the sentence on 2026-10-25 and the owner agreed.
+    **Issue:** the badge reads 'устаревший', 'неполный', 'не проверен', 'код пропал' after #390/#409 (and 'not checked' for a node with no source after #438), and the README still promises a freshness tag.
+    **Expected:** README.ru.md first: «каждый документ несёт вердикт проверки: свежий, устаревший, неполный, не проверенный, без кода», the words read against the badge's labels before writing; README.md brought into line by shape; the `readme-pair` leg green and quoted; no other README sentence touched; lands after #438 so the list is final.
+    **Workaround:** none; a positioning gap.
+    **Bead:** `beadloom-ngt9` (filed by the coordinator on 2026-10-25 on the owner's ruling; S5 tech-writer)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `cd214c6d`; read, not run)
+
+440. [2026-10-25] [LOW] an empty `--report` withholds its verdict and says nothing in its place
+
+    **Severity:** low (nothing false is printed; a withheld verdict that is an absence rather than a statement)
+    **Command:** `beadloom sync-check --report --ref NOPE --project <every-verdict fixture>`
+    **Context:** #419 judgement call 6 (`qi3l`, 2026-10-25): 'up to date' needs at least one row and no unchecked node, so it is withheld over zero rows; the owner ruled on 2026-10-25 to keep it withheld and to say so.
+    **Issue:** the empty narrowed report ends with its zero-count table and the unchecked note; no line says that nothing was judged, so the report reads like silence.
+    **Expected:** one explicit line from the same closing-line object, naming the population (`CheckPopulation.of_clause`) and 'nothing judged', on every zero-row report (narrowed and whole-project); the every-verdict and reference whole-project reports byte-identical; `--json` and plain unchanged; SPEC, cli-commands DOC, CHANGELOG Fixed.
+    **Workaround:** read the zero counts.
+    **Bead:** `beadloom-ea6c` (filed by the coordinator on 2026-10-25 on the owner's ruling; S5)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `cd214c6d`)
+
+439. [2026-10-25] [LOW] `--json`'s `scope` is a string the consumer has to parse
+
+    **Severity:** low (an unreleased key; cheap now, Breaking after a release)
+    **Command:** `beadloom sync-check --json --ref steady --staged --project <fixture>` → `"scope": "ref:steady+staged"`
+    **Context:** #412 judgement calls 1–2 (`vb4b`, 2026-10-25): the coordinator proposed the string form and on 2026-10-25 called it a mistake — a mini-grammar (`:`, `+`) on the reader's side; the owner agreed.
+    **Issue:** four string shapes (`project`, `ref:<id>`, `staged`, `ref:<id>+staged`) encode two facts a consumer wants as fields.
+    **Expected:** `"scope": {"ref": "<id>" | null, "staged": true | false}` rendered by one `CheckPopulation` method; the #412 tests and scenarios move to the object; `--porcelain`'s `scope` record read and aligned or named as a different record; `--since` still carries none; public-api.md's key list, SPEC, ref-attestation DOC and the #412 CHANGELOG Added entry rewritten (nothing was released in between); lands before any release bead.
+    **Workaround:** split on `+` and `:`.
+    **Bead:** `beadloom-hux5` (filed by the coordinator on 2026-10-25 on the owner's ruling; S5, before the next release)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `cd214c6d`)
+
+438. [2026-10-25] [MEDIUM] the badge calls a document 'reference' where `sync-check` says 'not checked'
+
+    **Severity:** medium (a false user-visible word — S4 by the owner's rule; placed by the owner as the first bead after `ze7s` once S4 is merged, so the S4 PR is not held)
+    **Command:** `beadloom site build` (or the published-docs badge test) over a node that declares no `source:` beside `beadloom sync-check` over the same project
+    **Context:** #409 judgement call 5 (`ndzb`, 2026-10-24): under the #390 ruling a document whose node declares no source stays `reference` although `sync-check` prints '(not checked: the node declares no source path)' for it; the owner ruled on 2026-10-25.
+    **Issue:** two words for one state on two surfaces; the badge's 'reference' is not what the engine's `why_not_checked` says of the document.
+    **Expected:** the badge prints '⚠️ not checked — the node declares no source path' through `why_not_checked`, one code path; `STATUS_REFERENCE` only for a document that watches a surface; the badge table test holds every not-checked reason the engine knows; the whole-site golden over the every-verdict fixture changes in that one row only; site DOC, SPEC badge paragraph, CHANGELOG Fixed.
+    **Workaround:** read `sync-check`'s row.
+    **Bead:** `beadloom-uoyf` (filed by the coordinator on 2026-10-25 on the owner's ruling; S4-ranked, after `ze7s`)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `cd214c6d`; the rule read from #409's recorded call, to be measured first by the bead)
+
+437. [2026-10-25] [MEDIUM] `sync-update --check` exits 0 over a pair `sync-check` fails on
+
+    **Severity:** medium (a CI script built on `--check` is green over a missing or stale pair; the rows say so, the code does not)
+    **Command:** `beadloom sync-update gone --check --project <every-verdict fixture>; echo $?` → the `[missing]` row and 0; `beadloom sync-check --ref gone --project <the same>; echo $?` → 2
+    **Context:** Q2, #394 judgement call 4 (`9r6o`, 2026-10-24): exit-code parity named as the owner's option; the owner ruled for parity on 2026-10-25.
+    **Issue:** `--check` prints each pair's verdict since #394 and exits 0 whatever they say.
+    **Expected:** `--check` returns sync-check's codes by the rules ci-setup.md documents: 2 over stale or missing, 0 otherwise, 1 when it could not judge (an unknown ref prints the #420 lead with zero rows — whether that is 1 or 0 is stated in the SPEC); `--check --yes` (#397, rule-first) untouched; SPEC, ref-attestation DOC, cli.md, cli-commands DOC, ci-setup.md bullets, CHANGELOG Fixed with an Upgrading note.
+    **Workaround:** use `sync-check --ref <ref>` for the code.
+    **Bead:** `beadloom-5x5o` (filed by the coordinator on 2026-10-25 on the owner's ruling; S5)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `cd214c6d`; the call recorded by 9r6o at `f990f5f3`, to be re-measured first by the bead)
+
+436. [2026-10-25] [MEDIUM] a reindex re-baselines a pair whose code moved, so it reads `[ok]` unattested
+
+    **Severity:** medium (an `[ok]` nobody earned: the false-fresh family, the permissive side of #361's fix)
+    **Command:** over a git fixture: edit the document and the code, `beadloom sync-check`, `beadloom reindex`, `beadloom sync-check` — 9.0.0 read `[stale]` rc 2, `597t` and later read `[ok]` rc 0
+    **Context:** Q1, #361/597t judgement call 3 (2026-10-24): the answer no longer depends on whether a check ran, but is the permissive one; the owner ruled on 2026-10-25 for the strict side.
+    **Issue:** the reindex writes the current code hash as the pair's baseline even when the code moved since the last baseline, so the moved code is never compared with the document.
+    **Expected:** the reindex (full and incremental) keeps the old code baseline when the code also moved, so the pair stays `[stale]` until `sync-update` attests it; red first over the git fixture (both sides edited → stale after reindex; attest → ok; code unchanged → unchanged verdict); the SPEC and the doc-sync README state when a reindex may re-baseline a pair; CHANGELOG Fixed.
+    **Workaround:** attest explicitly after a reindex; do not trust `[ok]` right after one.
+    **Bead:** `beadloom-5umo` (filed by the coordinator on 2026-10-25 on the owner's ruling; S5)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `cd214c6d`; the before/after recorded by 597t at `1d83de6d`, to be re-measured first by the bead)
 
 435. [2026-10-25] [LOW] the tool that builds a clean room cannot remove one, so rooms outlive their beads
 
