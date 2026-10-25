@@ -401,8 +401,9 @@ The report follows the #395 ruling, as `sync-update` does:
   or `exempt`, and no `unchecked` node.** A report over no row has measured nothing, and a node
   that contributes no pair was not checked. Since BDL-UX #425 every reference row must read
   `ok` too; see the next section. That is the whole project's sentence: since BDL-UX #442 a
-  narrowed report's sentence names its rows and is judged over its own pair rows; see the
-  section on it below.
+  narrowed report's sentence names its rows and is judged over its own pair rows, and since
+  BDL-UX #445 over the reference documents that are documents of those rows; see the section
+  on it below.
 - **The heading names the rows the report counts**, with `CheckPopulation.of_clause`, the
   words the closing line's lead carries after `Sync check`:
   `## Beadloom Doc Sync Report of gone`, `## Beadloom Doc Sync Report of the staged pairs` and
@@ -445,7 +446,8 @@ The report follows #419's rule over the second population:
   through. An `ok` reference document is counted and not listed.
 - **`All documentation is up to date.` needs every reference row `ok`**, on top of #419's
   condition, which still requires at least one pair row. That sentence is the whole project's:
-  a narrowed report's sentence is judged over its own pair rows (BDL-UX #442).
+  a narrowed report's sentence is judged over its own pair rows (BDL-UX #442) and the
+  reference documents of those rows (BDL-UX #445).
 - **A project with no reference document gets #419's report byte for byte**, with no table and
   no line about reference documents. `--since` evaluates no reference document, so its report
   counts none, as its human output prints none.
@@ -472,14 +474,57 @@ the project's reference rows, and it named neither.
   `All documentation of the staged pairs is up to date.` and
   `All documentation of the staged pairs of <ref> is up to date.`. The whole project's
   sentence is `All documentation is up to date.`, as it was.
-- **A narrowed sentence is judged over the narrowed pair rows alone:** at least one row, every
-  one `ok` or `exempt`. The reference rows are the project's under every narrowing, and the
-  report counts them under the line that calls them the project's (#425; ruling 5 on #421).
-  Under `--staged` the `unchecked` nodes are the project's as well. Neither decides a sentence
-  about other rows. A ref's own `unchecked` node contributes no pair, so a ref that has one
-  has no pair row to call up to date.
+- **A narrowed sentence is judged over the narrowed pair rows:** at least one row, every one
+  `ok` or `exempt`. The reference table is the project's under every narrowing, and the
+  report counts it under the line that calls it the project's (#425; ruling 5 on #421).
+  Under `--staged` the `unchecked` nodes are the project's as well. A reference document that
+  is the document of none of the narrowed rows, and those `unchecked` nodes, do not decide a
+  sentence about other rows. Since BDL-UX #445 a reference document that is the document of
+  one of them does; see below. A ref's own `unchecked` node contributes no pair, so a ref that
+  has one has no pair row to call up to date.
 - **The whole project's sentence keeps its condition:** at least one pair row, every one `ok`
   or `exempt`, no `unchecked` node, and every reference row `ok`.
+
+**A reference document of the report's own rows belongs to them (BDL-UX #445).** A document
+the graph declares for a node can carry a `watches` line as well, and then it is a reference
+document too: `_discover_reference_docs` reads every `*.md` under the docs directory. Measured
+at `9b11e922` by the coordinator and at `73b85df4` by `beadloom-f4ij`, over a git copy of the
+reference-bearing fixture whose `docs/steady.md`, the document of node `steady`, was given the
+line `<!-- beadloom:watches=graph -->`, baselined, and then drifted by a node added to the
+graph: `--report --ref steady` named `[warn] docs/steady.md (surface drift: …)` under
+`` ### `surface_drift` rows `` and closed `All documentation of steady is up to date.`, exit
+code 0. With that document staged, `--staged` and `--ref steady --staged` closed with the same
+sentence of the staged pairs beside the same row.
+
+- **The rows a narrowed sentence speaks of include the reference documents of its own pair
+  rows.** `check_reference_drift` names, on every reference row, the node whose document it is
+  (`declared_by`, read from the `declared_docs` the reindex caches from the graph's `docs:`
+  lists) and the document as that node's pair rows spell it (`pair_doc_path`), both `None`
+  for a document no node declares. `CheckPopulation.references_of` is the one rule: the whole
+  project speaks of every reference row, and a narrowed population of a reference row whose
+  `(declared_by, pair_doc_path)` is the `(ref_id, doc_path)` of one of its pair rows. Under
+  `--ref` that is a document the ref declares; under `--staged` it is the document of a staged
+  pair, whichever side of the pair the commit stages.
+- **Such a row must read `ok` for the narrowed sentence**, as the project's reference rows must
+  for the whole project's.
+- **The report names those rows under the project's reference table**, each with its verdict,
+  in one line built from `CheckPopulation.of_clause`:
+  ``1 of the 3 is a document of steady: `docs/steady.md` (surface_drift).``, or
+  `2 of the 4 are documents of …` for more than one. The project's table and its count stay
+  as they were, and the drifted document is still named under `` ### `surface_drift` rows ``.
+- **A reference document of none of the narrowed rows still decides the whole project's
+  sentence only.** `docs/overview.md`, which no node declares, drifted beside
+  `docs/steady.md` baselined: `--report --ref steady` names `docs/steady.md (ok)` under the
+  table and closes `All documentation of steady is up to date.`.
+- **The whole project's report, the plain run, `--porcelain` and `--json` are unchanged**: the
+  `--json` reference rows carry the five keys they carried, and the plain run prints no
+  up-to-date sentence. No exit code moves.
+
+The same fixtures after the change: the four narrowed reports with `docs/steady.md` drifted —
+`--ref steady` over the committed and the staged copy, `--staged`, `--ref steady --staged` —
+gain the line under the reference table and lose the sentence; every other report measured,
+the every-verdict fixture's ten and the plain reference fixture's five included, is the one
+printed before, byte for byte.
 
 `sync-update <ref>`'s interactive run closes with a sentence of its own,
 `All docs for <ref> are up to date.`, printed only when every row of the ref reads `ok`
@@ -1316,7 +1361,9 @@ Module `src/beadloom/doc_sync/engine.py`:
   its current drift status, `None` when it is not a tracked reference doc.
   Writes nothing, commits nothing; this is what `--check` calls.
 - `check_reference_drift(conn, project_root) -> list[dict]` — recompute and
-  report reference surface drift (warning severity).
+  report reference surface drift (warning severity). Each row names the node the graph
+  declares the document for, `declared_by`, and the document as that node's pair rows spell
+  it, `pair_doc_path`; both `None` for a document no node declares (BDL-UX #445).
 - `STATUS_SURFACE_DRIFT` (`surface_drift`) and `REFERENCE_VERDICTS_WORST_FIRST`
   (`surface_drift`, `ok`) — a reference row's verdicts, worst first; the `--report` reference
   table counts them in that order (BDL-UX #425).

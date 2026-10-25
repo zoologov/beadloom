@@ -1538,6 +1538,12 @@ def check_reference_drift(
     ``status='surface_drift'`` with ``reason='surface_drift'`` and
     ``severity='warning'`` (never a hard failure); a match yields ``'ok'``. The
     new status is persisted. Returns one result dict per reference doc.
+
+    Each row also names the node whose document it is, when the graph declares it for one:
+    ``declared_by`` is that ref and ``pair_doc_path`` the document as the ref's pair rows spell
+    it, both ``None`` for a document no node declares. A node's own document that carries a
+    ``watches`` line is a reference document too, and what a narrowed ``sync-check`` says of
+    that ref's documentation depends on it (BDL-UX #445).
     """
     from beadloom.doc_sync.surface import aggregate_hash
 
@@ -1546,6 +1552,7 @@ def check_reference_drift(
     ).fetchall()
     if not rows:
         return []
+    declared = _declarations_by_path(conn)
 
     results: list[dict[str, Any]] = []
     for row in rows:
@@ -1561,6 +1568,7 @@ def check_reference_drift(
             "UPDATE reference_state SET status = ? WHERE doc_path = ?",
             (status, doc_path),
         )
+        declared_by, pair_doc_path = declared.get(doc_path, (None, None))
         results.append(
             {
                 "doc_path": doc_path,
@@ -1568,11 +1576,26 @@ def check_reference_drift(
                 "status": status,
                 "reason": "surface_drift" if drifted else "ok",
                 "severity": "warning",
+                "declared_by": declared_by,
+                "pair_doc_path": pair_doc_path,
             }
         )
 
     conn.commit()
     return results
+
+
+def _declarations_by_path(conn: sqlite3.Connection) -> dict[str, tuple[str, str]]:
+    """Each declared document's ref and docs-relative path, keyed by its project-relative path.
+
+    The key is the spelling a reference row carries: both are the document under the docs
+    directory, relative to the project root. The cache is written on reindex from the graph's
+    ``docs:`` lists, so this is the graph's declaration, not a guess from a file's location.
+    """
+    return {
+        str(row["declared_path"]): (str(row["ref_id"]), str(row["doc_path"]))
+        for row in conn.execute("SELECT declared_path, doc_path, ref_id FROM declared_docs")
+    }
 
 
 def describe_reference_doc(

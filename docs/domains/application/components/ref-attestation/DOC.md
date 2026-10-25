@@ -62,7 +62,13 @@ here, one layer below both surfaces, and each surface prints or returns what the
   populations (BDL-UX #412). Its `of_clause` is what the lead carries after `Sync check`:
   empty for the project's rows, ` of <ref>`, ` of the staged pairs` or
   ` of the staged pairs of <ref>`. The `sync-check --report` heading carries the same clause
-  after `## Beadloom Doc Sync Report` (BDL-UX #419).
+  after `## Beadloom Doc Sync Report` (BDL-UX #419). Its `references_of(rows, references)`
+  is the reference rows its words speak of: every one for the project's rows, and for narrowed
+  rows each reference row whose `declared_by` and `pair_doc_path` — the node the graph
+  declares the document for and the document as its pairs spell it, both named by
+  `check_reference_drift` — are the `ref_id` and `doc_path` of one of *rows*. A ref's own
+  declared document that watches a surface is that ref's, and a commit's that stages its
+  pair; a reference document no node declares is the project's alone (BDL-UX #445, #442).
 
 ## Where it is called
 

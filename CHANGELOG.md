@@ -1231,7 +1231,8 @@ probes measured below (the owner's ruling of 2026-10-11).
   second table under the pair table, `surface_drift` 1 and `ok` 1 over the same project, names
   each drifted one under `` ### `surface_drift` rows `` in the line the human output prints, and
   the whole project's report says 'up to date' only when every reference row is `ok` as well
-  (a narrowed report's sentence is judged over its own pair rows, BDL-UX #442). A project with
+  (a narrowed report's sentence is judged over its own pair rows, BDL-UX #442, and the
+  reference documents of those rows, BDL-UX #445). A project with
   no reference document gets the #419 report byte for byte. The human output and `--json` are unchanged, and
   no exit code moves. Held by
   `tests/acceptance/doc-sync/sync-check/the_sync_check_report_carries_the_reference_documents.feature`.
@@ -1285,12 +1286,33 @@ probes measured below (the owner's ruling of 2026-10-11).
   `All documentation of the staged pairs is up to date.` and
   `All documentation of the staged pairs of steady is up to date.`, and a narrowed sentence is
   judged over the narrowed pair rows alone: the reference documents the report counts are the
-  project's, under the line that says so, and so are the `unchecked` nodes under `--staged`.
+  project's, under the line that says so, and so are the `unchecked` nodes under `--staged`
+  (BDL-UX #445, below, makes a reference document of those rows theirs).
   The whole project's sentence and its condition are unchanged. One more line moved in every
   report with a stale pair: the re-attest instruction under `### Stale Pairs` was followed by
   two blank lines and is followed by one. The human output, `--porcelain`, `--json` and the exit
   codes are unchanged. Held by
   `tests/acceptance/doc-sync/sync-check/a_narrowed_sync_check_report_says_up_to_date_of_the_rows_it_counts.feature`.
+- **A narrowed `sync-check --report` counts the reference documents of its own rows
+  (`beadloom-f4ij`, BDL-UX #445).** A node's own declared document that carries a `watches`
+  line is a reference document too, and the narrowed sentence was judged over the pair rows
+  alone. Measured on `73b85df4` over a git copy of a project with one `ok` pair and two
+  reference documents, whose `docs/steady.md`, the document of node `steady`, was given
+  `<!-- beadloom:watches=graph -->`, baselined and then drifted by a node added to the graph:
+  `sync-check --report --ref steady` named `[warn] docs/steady.md (surface drift: …)` under
+  `` ### `surface_drift` rows `` and closed `All documentation of steady is up to date.` with
+  exit code 0, and with that document staged `--staged` and `--ref steady --staged` closed with
+  the same sentence of the staged pairs. A reference document that is the document of one of
+  the narrowed pair rows now belongs to them: the report names it under the project's
+  reference table with its verdict,
+  ``1 of the 3 is a document of steady: `docs/steady.md` (surface_drift).``, and its drift
+  withholds the narrowed sentence, as the project's reference rows withhold the project's.
+  `check_reference_drift` names the declaring node on each reference row (`declared_by`,
+  `pair_doc_path`), and `CheckPopulation.references_of` is the one rule. A reference document
+  no node declares still decides the whole project's sentence only. The whole project's
+  report, the human output, `--porcelain`, the `--json` reference rows and the exit codes are
+  unchanged. Held by
+  `tests/acceptance/doc-sync/sync-check/a_narrowed_sync_check_report_counts_the_reference_documents_of_its_own_rows.feature`.
 
 ### Known limitations
 

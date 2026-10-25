@@ -668,9 +668,10 @@ def _build_sync_report(
     The status table counts every verdict the run can give, worst first, zero included. Every
     row that needs attention is named under its verdict: a stale pair in the table of stale
     pairs, every other row in the words ``sync-check`` prints it in. A second table counts the
-    reference rows, and a drifted one is named after the pairs, as the plain run prints it.
-    'Up to date' is said of the rows *population* names, by :func:`_up_to_date`. With no
-    reference row the report carries no reference line.
+    reference rows, and a drifted one is named after the pairs, as the plain run prints it. A
+    narrowed report names, under that table, the reference documents that are documents of its
+    own rows (BDL-UX #445). 'Up to date' is said of the rows *population* names, by
+    :func:`_up_to_date`. With no reference row the report carries no reference line.
     """
     population = population or CheckPopulation()
     rows_of: dict[str, list[str]] = {}
@@ -696,7 +697,12 @@ def _build_sync_report(
                 f"no pair; the other verdicts count the {len(results)} row(s) the check judged.",
             ]
         )
+    # The reference rows the sentence speaks of: the project's, or the documents of the narrowed
+    # rows themselves (BDL-UX #445). The table stays the project's under every narrowing.
+    spoken_of = population.references_of(results, references)
     lines.extend(_reference_table(references))
+    if population.narrowed and spoken_of:
+        lines.extend(["", _own_references_line(spoken_of, len(references), population)])
     for verdict in verdicts:
         if verdict == STATUS_STALE:
             lines.extend(_stale_section(results, since_ref))
@@ -705,7 +711,7 @@ def _build_sync_report(
     drifted = [_reference_line(r) for r in references if r["status"] == STATUS_SURFACE_DRIFT]
     if drifted:
         lines.extend(_verdict_section(STATUS_SURFACE_DRIFT, drifted))
-    if _up_to_date(results, unchecked, references, narrowed=population.narrowed):
+    if _up_to_date(results, unchecked, spoken_of, narrowed=population.narrowed):
         lines.extend(["", _UP_TO_DATE.format(of_clause=population.of_clause)])
 
     return "\n".join(lines)
@@ -725,17 +731,20 @@ def _up_to_date(
     no pair was not checked, so its document is not known to be current, and a reference
     document whose watched surface drifted is one the plain run warns about.
 
-    A *narrowed* sentence names its rows (``of <ref>``, ``of the staged pairs``) and is judged
-    over those pair rows alone (BDL-UX #442). The reference rows are the project's under every
-    narrowing and the report counts them under a line that says so (#425, ruling 5 on #421),
-    and under ``--staged`` so are the unchecked nodes. A ref's own unchecked node contributes
-    no pair, so a ref that has one has no pair row to call up to date.
+    *references* are the reference rows the sentence speaks of, chosen by
+    :meth:`CheckPopulation.references_of`: every one the project holds, or under a narrowing
+    the documents of the narrowed pair rows (BDL-UX #445). A *narrowed* sentence names its rows
+    (``of <ref>``, ``of the staged pairs``) and is judged over those pair rows and their own
+    reference documents (BDL-UX #442); every other reference row is the project's, counted
+    under a line that says so (#425, ruling 5 on #421), and under ``--staged`` so are the
+    unchecked nodes. A ref's own unchecked node contributes no pair, so a ref that has one has
+    no pair row to call up to date.
     """
     if not results or any(r["status"] not in _NOTHING_TO_ATTEND for r in results):
         return False
-    if narrowed:
-        return True
-    return not unchecked and all(r["status"] == STATUS_OK for r in references)
+    if not narrowed and unchecked:
+        return False
+    return all(r["status"] == STATUS_OK for r in references)
 
 
 def _reference_table(references: Sequence[Mapping[str, Any]]) -> list[str]:
@@ -760,6 +769,21 @@ def _reference_table(references: Sequence[Mapping[str, Any]]) -> list[str]:
             for verdict in REFERENCE_VERDICTS_WORST_FIRST
         ),
     ]
+
+
+def _own_references_line(
+    own: Sequence[Mapping[str, Any]], total: int, population: CheckPopulation
+) -> str:
+    """The reference documents of a narrowed report's own rows, named under the project's table.
+
+    Each is named with its verdict, so a reader can see which of the project's rows the
+    report's up-to-date sentence speaks of and why a drifted one withholds it (BDL-UX #445).
+    """
+    names = ", ".join(
+        f"`{r['doc_path']}` ({r['status']})" for r in sorted(own, key=lambda r: r["doc_path"])
+    )
+    verb = "is a document" if len(own) == 1 else "are documents"
+    return f"{len(own)} of the {total} {verb}{population.of_clause}: {names}."
 
 
 def _report_verdicts(rows_of: Mapping[str, list[str]], *, since_ref: str | None) -> list[str]:

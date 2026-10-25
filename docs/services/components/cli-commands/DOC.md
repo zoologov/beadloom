@@ -467,10 +467,17 @@ other row that needs attention under `` ### `<verdict>` rows ``, as the lines `_
 `CheckPopulation.of_clause`, so it names the ref or the staging in the words of the closing
 line's lead, and so does the sentence: `_UP_TO_DATE` takes the clause, and a narrowed report
 closes `All documentation of <ref> is up to date.` or `... of the staged pairs ...`.
-`_up_to_date(..., narrowed=True)` judges that sentence over the narrowed pair rows alone,
-because the reference rows, and the `unchecked` nodes under `--staged`, are the project's
-(BDL-UX #442). `_stale_remedies` puts a blank line after the re-attest instruction only when a
-content remedy follows it, so no two blank lines stand together in the report.
+`_up_to_date(..., narrowed=True)` judges that sentence over the narrowed pair rows and the
+reference rows `CheckPopulation.references_of` picks for them: a reference document that is
+the document of one of those pair rows, which `check_reference_drift` names under
+`declared_by` and `pair_doc_path` (BDL-UX #445). Every other reference row, and the
+`unchecked` nodes under `--staged`, are the project's and decide only the whole project's
+sentence (BDL-UX #442). `_own_references_line` names the picked rows under the project's
+reference table, each with its verdict:
+``1 of the 3 is a document of steady: `docs/steady.md` (surface_drift).``. A whole-project
+report prints no such line. `_stale_remedies` puts a blank line after the re-attest
+instruction only when a content remedy follows it, so no two blank lines stand together in the
+report.
 `_reference_table` counts the reference rows `check_reference_drift` produced, the
 project's under every narrowing, by `REFERENCE_VERDICTS_WORST_FIRST` under a line naming their
 number, and prints nothing when the project declares no reference document, so that report

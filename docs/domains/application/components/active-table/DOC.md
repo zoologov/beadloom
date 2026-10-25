@@ -287,7 +287,8 @@ headings, the Progress Log, and non-Status columns are always left untouched.
   each drifted one in the line `_reference_line` prints (BDL-UX #425). Its
   closing sentence names the rows it counts in the words of its heading,
   `All documentation of <ref> is up to date.` on a narrowed report, judged over
-  those pair rows alone (BDL-UX #442). Every
+  those pair rows (BDL-UX #442) and the reference documents that are documents
+  of them, which the report names under its reference table (BDL-UX #445). Every
   human line that names a pair goes through
   `_pair_label`, so two code files of one document print two different lines
   (BDL-069).

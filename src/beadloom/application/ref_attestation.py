@@ -46,7 +46,7 @@ from beadloom.doc_sync.engine import (
 
 if TYPE_CHECKING:
     import sqlite3
-    from collections.abc import Collection
+    from collections.abc import Collection, Mapping, Sequence
     from pathlib import Path
 
     from beadloom.doc_sync.engine import Attestation
@@ -283,6 +283,28 @@ class CheckPopulation:
         if self.staged:
             tokens.append("staged")
         return "+".join(tokens) or "project"
+
+    def references_of(
+        self, rows: Collection[Mapping[str, Any]], references: Sequence[Mapping[str, Any]]
+    ) -> list[Mapping[str, Any]]:
+        """The reference rows of *references* this population's words speak of.
+
+        The project's rows speak of every reference document the project holds. Narrowed rows
+        speak of one only when it is the document of one of their own pair rows — the ref that
+        declares it and the document as its pairs spell it, which ``check_reference_drift``
+        names under ``declared_by`` and ``pair_doc_path``. A ref's own declared document that
+        watches a surface belongs to that ref and to a commit that stages its pair (BDL-UX
+        #445); a document no row of *rows* holds is the project's alone (#442).
+        """
+        if not self.narrowed:
+            return list(references)
+        documents = {(r.get("ref_id"), r.get("doc_path")) for r in rows}
+        return [
+            r
+            for r in references
+            if r.get("declared_by") is not None
+            and (r.get("declared_by"), r.get("pair_doc_path")) in documents
+        ]
 
 
 def population_line(
