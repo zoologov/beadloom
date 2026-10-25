@@ -512,9 +512,14 @@ beadloom sync-check [--porcelain] [--json] [--report] [--ref REF_ID] [--staged]
                     [--since GIT_REF] [--record-surface] [--project DIR]
 ```
 
-Exit codes: 0 = all OK, 1 = error, 2 = a pair is stale **or missing**. A pair whose document
-changed after the index was built, beside code that did not move, reads `doc_changed` and does
-not move the exit code (BDL-UX #392); before, a document edited alone exited 2.
+Exit codes: 0 = no row the run counted is `stale` or `missing`, 1 = the run could not judge
+(no index, an invalid `--since` ref, `--since` on a project root below the git root),
+2 = a row the run counted is `stale` **or missing**. The rows are the ones `--ref` and
+`--staged` leave, in every output mode. `unverified`, `incomplete`, `exempt` and `doc_changed`
+rows, an `unchecked` node and a reference document's surface drift are counted and printed and
+leave the code at 0, so 0 is not "every document is current" (BDL-UX #424). A pair whose
+document changed after the index was built, beside code that did not move, reads `doc_changed`
+and does not move the exit code (BDL-UX #392); before, a document edited alone exited 2.
 
 `--since` on a project root below the git root exits 1, in the JSON mode too (BDL-083 S2e,
 BDL-UX #325), with:

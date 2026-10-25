@@ -1096,9 +1096,12 @@ question rather than a hook one.
 - Symbol-pair `sync_state` logic and its reason-masking / fixpoint behaviour are
   untouched by Layer 2, which lives in its own `reference_state` table and is
   additive in output.
-- `sync-check` exits non-zero on symbol-pair staleness AND on `missing`;
-  `surface_drift`, `unverified`, `doc_changed` and the unchecked accounting are
-  warnings and never change the exit code.
+- `sync-check` exits 2 when a row it counted, after `--ref` and `--staged` narrowed
+  them, is `stale` or `missing` (`BLOCKING_STATUSES`), and 1 when it cannot
+  judge: no index, an invalid `--since` ref, `--since` on a project root below the
+  git root. `surface_drift`, `unverified`, `incomplete`, `exempt`, `doc_changed`
+  and the unchecked accounting are counted and printed and never change the exit
+  code (BDL-UX #424).
 - A document edit alone does not make a pair stale: the pair reads `doc_changed`
   until a reindex records the document, and `ok` after it (BDL-UX #392).
 - A pair reads `ok` only when a comparison happened. Nothing that was not

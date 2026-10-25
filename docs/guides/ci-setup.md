@@ -499,7 +499,18 @@ beadloom sync-check --report
 beadloom sync-check --porcelain
 ```
 
-Exit codes:
-- `0` — all documentation is up to date
-- `1` — error (database not found, etc.)
-- `2` — stale documentation found
+Exit codes are the same in every output mode. They are decided by the rows the run counted,
+which `--ref` and `--staged` narrow and the closing line's lead names (BDL-UX #424):
+- `0` — no counted row is `stale` or `missing`. Rows that read `unverified`, `incomplete`,
+  `exempt` or `doc_changed`, a node listed as `unchecked` and a reference document's surface
+  drift are counted and printed, and leave the code at 0. So 0 does not say every document is
+  current: `--report` closes `All documentation is up to date.` only over at least one row,
+  every one `ok` or `exempt`, with no `unchecked` node.
+- `1` — the run could not judge, and nothing is counted: no index (`database not found`), an
+  invalid `--since` ref, or `--since` on a project root below the git root.
+- `2` — at least one counted row is `stale` or `missing`. Under `--since` the rows read only
+  `stale` or `ok`.
+
+Measured on 2026-10-25 over a project holding one node in each verdict: the whole project
+exits 2, `--ref` of the `stale` or the `missing` node exits 2, and `--ref` of each other node
+exits 0. A project of one `ok` pair beside a node listed as `unchecked` exits 0.

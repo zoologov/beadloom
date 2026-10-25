@@ -449,6 +449,11 @@ and unverified pairs the run did not claim stay a count, printed whatever it is 
 `doc_changed` row as `[doc changed]` with the engine's details, counts it on the closing line
 and in `--json`'s summary as `doc_changed`, and in `--report` under its verdict; the row does
 not move the exit code.
+`sync-check` decides its exit code once, after it prints: 2 when a row `--ref` and `--staged`
+left holds a status in the engine's `BLOCKING_STATUSES` (`stale`, `missing`), 1 from the
+refusals before any row is read (no index, an invalid `--since` ref,
+`_refuse_since_below_the_git_root`), and 0 otherwise, whatever the other verdicts, the
+reference rows and the unchecked nodes read (BDL-UX #424).
 
 `_build_sync_report` builds the `sync-check --report` Markdown from the rows the human output
 prints (BDL-UX #419, the #395 ruling applied to the report). `_report_verdicts` gives the
