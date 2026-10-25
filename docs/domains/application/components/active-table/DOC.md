@@ -281,7 +281,9 @@ headings, the Progress Log, and non-Status columns are always left untouched.
   `sync-update` alike (BDL-UX #394, where `--check` printed `[ok]` for a
   missing or unverified pair, and #395, where the attesting modes printed no
   row), and the `--json` summary counts every verdict
-  so they sum to the total. Every human line that names a pair goes through
+  so they sum to the total. The `--report` Markdown counts every verdict too,
+  and names each row that needs attention in the line the same formatter prints
+  (BDL-UX #419). Every human line that names a pair goes through
   `_pair_label`, so two code files of one document print two different lines
   (BDL-069).
   The `--stage` flag (via `_restage_within_this_commit`) re-stages the corrected

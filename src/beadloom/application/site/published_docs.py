@@ -96,6 +96,7 @@ from beadloom.doc_sync.engine import (
     STATUS_STALE,
     STATUS_UNCHECKED,
     STATUS_UNVERIFIED,
+    VERDICTS_WORST_FIRST,
 )
 
 if TYPE_CHECKING:
@@ -114,22 +115,6 @@ _DOCS_DIR = PurePosixPath("docs")
 
 #: The badge status of a document no row of the check names: one tied to no code.
 STATUS_REFERENCE = "reference"
-
-#: The verdicts a document's badge can name, worst first: the owner's order of 2026-10-24
-#: (BDL-UX #390, amended after #392). ``exempt`` is a declaration rather than a finding, so it
-#: ranks above ``ok`` alone: any finding on the same document names the badge. ``unchecked``
-#: (BDL-UX #409) stands beside ``incomplete``, the other row ``sync-check`` marks ``[warn]``,
-#: and after it: a document lacking a section is a finding on the text the badge sits on.
-VERDICTS_WORST_FIRST: tuple[str, ...] = (
-    STATUS_MISSING,
-    STATUS_STALE,
-    STATUS_INCOMPLETE,
-    STATUS_UNCHECKED,
-    STATUS_UNVERIFIED,
-    STATUS_DOC_CHANGED,
-    STATUS_EXEMPT,
-    STATUS_OK,
-)
 
 #: The mark and the word each verdict's badge opens with. The word is the one ``sync-check``
 #: marks the row with, except ``ok``, which the portal has always called ``fresh``, and the two

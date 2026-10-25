@@ -40,3 +40,21 @@ def test_the_lead_of_one_ref_is_the_lead_sync_update_check_prints() -> None:
     # `sync-update <ref> --check` led its line `Sync check of <ref>` before this bead (#394); the
     # two commands share the words because they share the object.
     assert CheckPopulation(ref_id="steady").lead == "Sync check of steady"
+
+
+#: The clause each population adds after the words it is led by (BDL-UX #419): the
+#: ``sync-check --report`` heading carries it after the report's title.
+OF_CLAUSES = [
+    (CheckPopulation(), ""),
+    (CheckPopulation(ref_id="gone"), " of gone"),
+    (CheckPopulation(staged=True), " of the staged pairs"),
+    (CheckPopulation(ref_id="moved", staged=True), " of the staged pairs of moved"),
+]
+
+
+@pytest.mark.parametrize(("population", "of_clause"), OF_CLAUSES)
+def test_the_lead_is_the_check_lead_followed_by_the_populations_of_clause(
+    population: CheckPopulation, of_clause: str
+) -> None:
+    assert population.of_clause == of_clause
+    assert population.lead == f"Sync check{of_clause}"

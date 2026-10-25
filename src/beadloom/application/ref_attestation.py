@@ -253,14 +253,24 @@ class CheckPopulation:
         return self.ref_id is not None or self.staged
 
     @property
-    def lead(self) -> str:
-        """The lead of the line: ``Sync check``, ``Sync check of <ref>``, or the staged pairs."""
+    def of_clause(self) -> str:
+        """What names a narrowed population after a title: ``of <ref>``, or the staged pairs.
+
+        Empty for the project's rows. The lead carries it after ``Sync check``, and the
+        ``sync-check --report`` heading after the report's title (BDL-UX #419), so the line and
+        the report name one population in one set of words.
+        """
         if self.staged:
             of_ref = f" of {self.ref_id}" if self.ref_id is not None else ""
-            return f"{CHECK_LEAD} of the staged pairs{of_ref}"
+            return f" of the staged pairs{of_ref}"
         if self.ref_id is not None:
-            return f"{CHECK_LEAD} of {self.ref_id}"
-        return CHECK_LEAD
+            return f" of {self.ref_id}"
+        return ""
+
+    @property
+    def lead(self) -> str:
+        """The lead of the line: ``Sync check``, ``Sync check of <ref>``, or the staged pairs."""
+        return f"{CHECK_LEAD}{self.of_clause}"
 
     @property
     def scope(self) -> str:

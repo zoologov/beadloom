@@ -59,7 +59,10 @@ here, one layer below both surfaces, and each surface prints or returns what the
   or `Sync check of the staged pairs of <ref>`; its `narrowed` is the flag `population_line`
   labels the reach by; its `scope` is the `--json` token `project`, `ref:<ref>`, `staged` or
   `ref:<ref>+staged`. One object answers all three, so the lead and the field cannot name two
-  populations (BDL-UX #412).
+  populations (BDL-UX #412). Its `of_clause` is what the lead carries after `Sync check`:
+  empty for the project's rows, ` of <ref>`, ` of the staged pairs` or
+  ` of the staged pairs of <ref>`. The `sync-check --report` heading carries the same clause
+  after `## Beadloom Doc Sync Report` (BDL-UX #419).
 
 ## Where it is called
 

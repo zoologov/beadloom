@@ -1195,6 +1195,26 @@ probes measured below (the owner's ruling of 2026-10-11).
   narrows nothing and keeps the project's words. The whole-project line is unchanged, byte for
   byte, and no exit code moves. Held by
   `tests/acceptance/doc-sync/sync-check/a_narrowed_sync_check_line_names_the_rows_it_counted.feature`.
+- **`sync-check --report` counts every verdict and says 'up to date' only when it is
+  (`beadloom-qi3l`, BDL-UX #419).** The report's status table counted `ok` and `stale`, and
+  `doc_changed` when there was one, and closed `All documentation is up to date.` whenever no
+  row was stale. Measured on `4c78afcc` over a project holding one node in each verdict: the
+  whole project's eight rows printed a table of OK 2, Stale 1 and `Document changed after the
+  index` 1, so the missing, unverified, exempt and incomplete rows were invisible, and
+  `--report --ref gone`, one missing pair, printed OK 0 and Stale 0, closed
+  `All documentation is up to date.` and exited 2. The table now counts every verdict the run can
+  give, worst first and zero included, under the tokens the closing line counts:
+  `missing` 1, `stale` 1, `incomplete` 1, `unchecked` 0, `unverified` 1, `doc_changed` 1,
+  `exempt` 1, `ok` 2 over the same project, and `stale` and `ok` alone under `--since`. Every
+  `missing`, `incomplete`, `unchecked`, `unverified` and `doc_changed` row is named under a
+  heading of its verdict, in the line the human output prints for it. The sentence is printed
+  only over at least one row, every one `ok` or `exempt`, with no `unchecked` node. The heading
+  names a narrowed report's rows in the words of the closing line's lead:
+  `## Beadloom Doc Sync Report of gone`, `... of the staged pairs`,
+  `... of the staged pairs of <ref>`. The whole project's heading and its `### Stale Pairs`
+  section are unchanged. A consumer that matched the table's old labels (`| OK |`, `| Stale |`,
+  `| Document changed after the index (...) |`) reads the tokens now. No exit code moves. Held by
+  `tests/acceptance/doc-sync/sync-check/the_sync_check_report_names_every_verdict_and_its_population.feature`.
 
 ### Known limitations
 

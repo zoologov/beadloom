@@ -18,7 +18,7 @@ import click
 
 if TYPE_CHECKING:
     import sqlite3
-    from collections.abc import Collection, Mapping
+    from collections.abc import Collection, Mapping, Sequence
     from types import ModuleType
     from typing import Any
 
@@ -46,11 +46,15 @@ from beadloom.doc_sync.engine import (
     REASON_SIBLING_SYMBOLS_CHANGED,
     REASON_SYMBOLS_CHANGED,
     REASON_UNTRACKED_FILES,
+    SINCE_VERDICTS,
     STATUS_DOC_CHANGED,
     STATUS_EXEMPT,
     STATUS_MISSING,
+    STATUS_OK,
     STATUS_STALE,
+    STATUS_UNCHECKED,
     STATUS_UNVERIFIED,
+    VERDICTS_WORST_FIRST,
     attestation_clears,
     content_remedy,
 )
@@ -133,14 +137,11 @@ def sync_check(
     from beadloom.doc_sync.declared_docs import count_declared_docs
     from beadloom.doc_sync.engine import (
         BLOCKING_STATUSES,
-        STATUS_OK,
-        STATUS_UNCHECKED,
         _validate_git_ref,
         check_reference_drift,
         check_sync_since,
         find_unchecked_doc_nodes,
         run_sync_check,
-        why_not_checked,
     )
     from beadloom.doc_sync.git_baseline import staged_paths
     from beadloom.doc_sync.surface_ledger import compare_surface, read_ledger, write_ledger
@@ -324,7 +325,11 @@ def sync_check(
         data["instrument"] = instrument.payload()
         click.echo(json.dumps(data, ensure_ascii=False, indent=2))
     elif output_report:
-        click.echo(_build_sync_report(results, since_ref=since_ref))
+        click.echo(
+            _build_sync_report(
+                results, since_ref=since_ref, unchecked=unchecked, population=population
+            )
+        )
         click.echo("")
         click.echo(f"_{instrument.measured('Doc sync report')}_")
     elif porcelain:
@@ -356,9 +361,7 @@ def sync_check(
                 click.echo(_reference_line(r))
 
             for u in unchecked:
-                click.echo(
-                    f"  [warn] {u['ref_id']}: {u['doc_path']} (not checked: {why_not_checked(u)})"
-                )
+                click.echo(_unchecked_line(u))
 
             if surface.message:
                 click.echo(f"  [warn] {surface.message}")
@@ -401,6 +404,17 @@ def _row_line(row: dict[str, Any]) -> str:
     """
     status = str(row["status"])
     return f"  {_STATUS_MARKER.get(status, f'[{status}]')} {_row_text(row)}"
+
+
+def _unchecked_line(row: Mapping[str, str]) -> str:
+    """A node that declares a document and contributes no pair, as ``sync-check`` prints it.
+
+    One function, so the human output and the ``--report`` section name it in one set of words
+    (BDL-UX #419). Read from the engine when called, so the sentence is the engine's.
+    """
+    from beadloom.doc_sync.engine import why_not_checked
+
+    return f"  [warn] {row['ref_id']}: {row['doc_path']} (not checked: {why_not_checked(row)})"
 
 
 def _row_text(row: dict[str, Any]) -> str:
@@ -604,52 +618,129 @@ def _stale_remedies(stale_pairs: list[dict[str, str]], since_ref: str | None) ->
     return lines
 
 
-def _build_sync_report(results: list[dict[str, str]], *, since_ref: str | None = None) -> str:
+#: The verdicts a row may carry with nothing for its reader to do: the report counts them and
+#: lists no row of them, and says 'up to date' only when every row carries one (BDL-UX #419,
+#: the #395 ruling).
+_NOTHING_TO_ATTEND = frozenset({STATUS_OK, STATUS_EXEMPT})
+
+#: The sentence the report closes with when every row it judged needs nothing.
+_UP_TO_DATE = "All documentation is up to date."
+
+#: The shortest Markdown code fence: three backticks.
+_MIN_FENCE = 3
+
+
+def _build_sync_report(
+    results: list[dict[str, str]],
+    *,
+    since_ref: str | None = None,
+    unchecked: Sequence[Mapping[str, str]] = (),
+    population: CheckPopulation | None = None,
+) -> str:
     """Build a Markdown report from sync-check results.
 
     *since_ref* is the ``--since`` ref when the results came from that mode, whose
-    staleness no attestation clears.
-    """
-    ok_count = sum(1 for r in results if r["status"] == "ok")
-    stale_count = sum(1 for r in results if r["status"] == "stale")
-    stale_pairs = [r for r in results if r["status"] == "stale"]
-    doc_changed = sum(1 for r in results if r["status"] == STATUS_DOC_CHANGED)
+    staleness no attestation clears. *unchecked* are the nodes that declare a document and
+    contribute no pair, the rows the human output prints ``not checked``. *population* names the
+    rows the heading says the report counts, in the words of ``sync-check``'s own lead
+    (BDL-UX #412, #419); the project's when omitted.
 
-    lines: list[str] = [
-        "## Beadloom Doc Sync Report",
+    The status table counts every verdict the run can give, worst first, zero included. Every
+    row that needs attention is named under its verdict: a stale pair in the table of stale
+    pairs, every other row in the words ``sync-check`` prints it in. 'Up to date' is said only
+    over at least one row, every one ``ok`` or ``exempt``.
+    """
+    population = population or CheckPopulation()
+    rows_of: dict[str, list[str]] = {}
+    for row in results:
+        rows_of.setdefault(str(row["status"]), []).append(_row_line(row))
+    if since_ref is None:
+        rows_of[STATUS_UNCHECKED] = [_unchecked_line(u) for u in unchecked]
+    verdicts = _report_verdicts(rows_of, since_ref=since_ref)
+
+    lines = [
+        f"## Beadloom Doc Sync Report{population.of_clause}",
         "",
         "| Status | Count |",
         "|--------|-------|",
-        f"| OK | {ok_count} |",
-        f"| Stale | {stale_count} |",
+        *(f"| {verdict} | {len(rows_of.get(verdict, ()))} |" for verdict in verdicts),
     ]
-    # Counted where there is one, so a report over a tree without such a pair keeps its
-    # shape; the pairs are neither OK nor Stale, and `beadloom reindex` records them.
-    if doc_changed:
-        lines.append(f"| Document changed after the index (`beadloom reindex`) | {doc_changed} |")
-
-    if stale_pairs:
-        # One row per PAIR — the table's own columns are node, doc and the code
-        # file that moved, and this is the report every other surface restates
-        # (BDL-069 `beadloom-rqma.5`).
-        noun = StaleCount.of_pairs(stale_count, recorded=False).noun
+    if STATUS_UNCHECKED in verdicts:
+        # Two populations in one table, so the table says which is which (#181, #187).
         lines.extend(
             [
                 "",
-                f"### Stale {noun.capitalize()}s",
-                "",
-                "| Node | Doc | Changed Code |",
-                "|------|-----|-------------|",
+                f"`{STATUS_UNCHECKED}` counts the nodes that declare a document and contribute "
+                f"no pair; the other verdicts count the {len(results)} row(s) the check judged.",
             ]
         )
-        for r in stale_pairs:
-            lines.append(f"| {r['ref_id']} | `{r['doc_path']}` | `{r['code_path']}` |")
-        lines.append("")
-        lines.extend(_stale_remedies(stale_pairs, since_ref))
-    else:
-        lines.extend(["", "All documentation is up to date."])
+    for verdict in verdicts:
+        if verdict == STATUS_STALE:
+            lines.extend(_stale_section(results, since_ref))
+        elif verdict not in _NOTHING_TO_ATTEND and rows_of.get(verdict):
+            lines.extend(_verdict_section(verdict, rows_of[verdict]))
+    if _up_to_date(results, unchecked):
+        lines.extend(["", _UP_TO_DATE])
 
     return "\n".join(lines)
+
+
+def _up_to_date(results: list[dict[str, str]], unchecked: Sequence[Mapping[str, str]]) -> bool:
+    """True when the check judged a row and every row it judged needs nothing.
+
+    Zero rows judged is nothing measured, so a report over none does not call it up to date; a
+    node that contributes no pair was not checked, so its document is not known to be current.
+    """
+    return (
+        bool(results) and not unchecked and all(r["status"] in _NOTHING_TO_ATTEND for r in results)
+    )
+
+
+def _report_verdicts(rows_of: Mapping[str, list[str]], *, since_ref: str | None) -> list[str]:
+    """The verdicts the report's table counts, worst first: every one the run can give.
+
+    ``--since`` gives :data:`SINCE_VERDICTS` alone, so a ``missing 0`` there would claim a
+    check that mode never makes. A verdict a row carries is counted whatever the mode, so no
+    row is ever left out of the table.
+    """
+    can_give = set(VERDICTS_WORST_FIRST) if since_ref is None else set(SINCE_VERDICTS)
+    present = {verdict for verdict, rows in rows_of.items() if rows}
+    return [v for v in VERDICTS_WORST_FIRST if v in can_give or v in present]
+
+
+def _stale_section(results: list[dict[str, str]], since_ref: str | None) -> list[str]:
+    """The stale pairs, one table row per PAIR, and what clears each kind of cause.
+
+    The table's own columns are node, doc and the code file that moved, and this is the report
+    every other surface restates (BDL-069 `beadloom-rqma.5`).
+    """
+    stale_pairs = [r for r in results if r["status"] == STATUS_STALE]
+    if not stale_pairs:
+        return []
+    noun = StaleCount.of_pairs(len(stale_pairs), recorded=False).noun
+    lines = [
+        "",
+        f"### Stale {noun.capitalize()}s",
+        "",
+        "| Node | Doc | Changed Code |",
+        "|------|-----|-------------|",
+        *(f"| {r['ref_id']} | `{r['doc_path']}` | `{r['code_path']}` |" for r in stale_pairs),
+        "",
+    ]
+    lines.extend(_stale_remedies(stale_pairs, since_ref))
+    return lines
+
+
+def _verdict_section(verdict: str, rows: list[str]) -> list[str]:
+    """The rows of one verdict as ``sync-check`` prints them, in a fenced block.
+
+    A block rather than a table: the rows are ``sync-check``'s own lines, and a block needs no
+    escaping, so the report holds them byte for byte. The fence is longer than any run of
+    backticks inside, so a row that quotes a fence cannot close the block early.
+    """
+    longest = max((len(run) for row in rows for run in re.findall(r"`+", row)), default=0)
+    fence = "`" * max(_MIN_FENCE, longest + 1)
+    return ["", f"### `{verdict}` rows", "", f"{fence}text", *rows, fence]
 
 
 # beadloom:domain=doc-sync

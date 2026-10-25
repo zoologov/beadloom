@@ -1263,7 +1263,8 @@ Module `src/beadloom/application/site/published_docs.py`:
 - `PublishedDoc` — frozen dataclass: `doc_path`, `status`, `reason`, `synced_at`, `ref_id`,
   `coverage` (a `NodeCoverage`)
 - `STATUS_REFERENCE` — `"reference"`, the status of a doc no row of the check names
-- `VERDICTS_WORST_FIRST` — the verdicts a badge names, worst first (`missing` … `ok`)
+- `VERDICTS_WORST_FIRST` — the verdicts a badge names, worst first (`missing` … `ok`), imported
+  from `doc_sync.engine`, where the `sync-check --report` table reads the same order (BDL-UX #419)
 - `build_published_docs(conn, *, project_root)` -> `list[PublishedDoc]` — per-doc validation
   inputs from `check_sync` with the section requirements `sync-check` passes, and from
   `find_unchecked_doc_nodes` (one code path); a doc's status is the worst of its rows, and a

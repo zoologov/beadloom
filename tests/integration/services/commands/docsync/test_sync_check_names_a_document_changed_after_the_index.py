@@ -118,8 +118,12 @@ class TestTheDocumentEditedAlone:
         result = _cli(root, "sync-check", "--report")
 
         assert result.exit_code == 0
-        assert "| Stale | 0 |" in result.output
-        assert "| Document changed after the index (`beadloom reindex`) | 2 |" in result.output
+        # One row per verdict since BDL-UX #419, labelled with the token the closing line counts;
+        # the remedy is the row's own words, under the verdict's section.
+        assert "| stale | 0 |" in result.output
+        assert "| doc_changed | 2 |" in result.output
+        assert "### `doc_changed` rows" in result.output
+        assert "`beadloom reindex` records" in result.output
 
     def test_a_reindex_records_the_document_and_the_pairs_read_ok(self, tmp_path: Path) -> None:
         root = _checked_once(tmp_path)

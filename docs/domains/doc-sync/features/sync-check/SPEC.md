@@ -340,6 +340,55 @@ italic `Doc sync report; measured by …` line. When `.venv/bin/beadloom` beside
 root imports another copy than the running one, one `Instrument mismatch: …` line goes to
 stderr first. No exit code moves on either.
 
+### The Markdown report counts every verdict and names the rows it counts (BDL-UX #419)
+
+`sync-check --report` prints the same rows as the human output, as Markdown for a CI comment or
+a step summary. Its status table counted `ok` and `stale`, and `doc_changed` when there was one,
+and it closed `All documentation is up to date.` whenever no row was stale. Measured at
+`4c78afcc` over the every-verdict fixture: the whole project's eight rows (2 ok, 1 stale,
+1 missing, 1 unverified, 1 exempt, 1 incomplete, 1 doc_changed) printed a table of OK 2,
+Stale 1 and `Document changed after the index` 1, so four rows were invisible.
+`--report --ref gone`, one missing pair, printed OK 0 and Stale 0, closed
+`All documentation is up to date.` and exited 2. The heading
+`## Beadloom Doc Sync Report` named neither the ref nor the staging.
+
+The report follows the #395 ruling, as `sync-update` does:
+
+- **The table counts every verdict the run can give, worst first, zero included.** The order
+  is `VERDICTS_WORST_FIRST`, the one the portal's badge ranks a document's rows by: `missing`,
+  `stale`, `incomplete`, `unchecked`, `unverified`, `doc_changed`, `exempt`, `ok`. Each row is
+  labelled with the token the closing line and `--json` count it under. `unchecked` counts
+  nodes, the ones that declare a document and contribute no pair, and the line under the table
+  says so: `` `unchecked` counts the nodes that declare a document and contribute no pair; the other verdicts count the N row(s) the check judged. ``
+  Under `--since` the table counts `stale` and `ok` alone (`SINCE_VERDICTS`), because that
+  mode compares the code and the document at a git ref with the tree and judges no section, no
+  exemption, no baseline and no node without a pair.
+- **Every row that needs attention is named under its verdict.** A stale pair is a row of the
+  `### Stale Pairs` table, with the closing instructions it always had. A `missing`,
+  `incomplete`, `unchecked`, `unverified` or `doc_changed` row is named under a heading of its
+  verdict, `` ### `missing` rows ``, in a fenced block that holds the line the human output
+  prints for it. The lines come from `_row_line` and `_unchecked_line`, the functions the human
+  output prints them through, so the two shapes cannot word one row differently. The fence is
+  longer than any run of backticks inside it, so the block holds the line byte for byte. An
+  `ok` or `exempt` row is counted and not listed.
+- **`All documentation is up to date.` is printed only over at least one row, every one `ok`
+  or `exempt`, and no `unchecked` node.** A report over no row has measured nothing, and a node
+  that contributes no pair was not checked.
+- **The heading names the rows the report counts**, with `CheckPopulation.of_clause`, the
+  words the closing line's lead carries after `Sync check`:
+  `## Beadloom Doc Sync Report of gone`, `## Beadloom Doc Sync Report of the staged pairs` and
+  `## Beadloom Doc Sync Report of the staged pairs of moved`. The whole project's heading is
+  `## Beadloom Doc Sync Report`, as it was, and so is its `### Stale Pairs` section; a scenario
+  holds both to the words they printed before the change.
+
+The same fixture after the change: the whole project's table reads `missing` 1, `stale` 1,
+`incomplete` 1, `unchecked` 0, `unverified` 1, `doc_changed` 1, `exempt` 1, `ok` 2, with a
+section for each of the five rows that needs attention and no `up to date` sentence.
+`--report --ref gone` is headed `## Beadloom Doc Sync Report of gone`, counts `missing` 1 and
+every other verdict 0, names the pair under `` ### `missing` rows `` and prints no `up to date`
+sentence. No exit code moves. Under `--staged` the `unchecked` row counts the nodes the human
+output names, which are the project's; whether a narrowed run narrows them is BDL-UX #421.
+
 ### A document edited after the index is not stale (BDL-UX #392)
 
 A pair whose document differs from the hash the index recorded for it, while its code is the
@@ -1100,7 +1149,10 @@ Module `src/beadloom/doc_sync/engine.py`:
 - `check_sync(conn, project_root=None) -> list[dict]` — report per-pair
   verdicts, plus source/doc coverage findings.
 - `check_sync_since(conn, project_root, ref) -> list[dict]` — diff-based check
-  against a git ref.
+  against a git ref. Its rows carry the verdicts in `SINCE_VERDICTS`, `stale` and `ok`.
+- `VERDICTS_WORST_FIRST` — every verdict a `sync-check` row can carry, worst first: `missing`
+  … `ok`. The portal's badge ranks a document's rows by it and the `--report` table counts
+  the verdicts in it (BDL-UX #390, #419).
 - `find_unchecked_doc_nodes(conn) -> list[dict]` — nodes that declare a doc but
   contribute no pair, each with the reason. Advisory. Four reasons, all asked
   of `file_index` since BDL-061.50 so that each is TRUE of the index rather than

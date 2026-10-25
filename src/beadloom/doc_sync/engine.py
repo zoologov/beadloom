@@ -533,6 +533,24 @@ BASELINE_NONE = "none"
 #: pair reads ``ok`` after the reindex it names (BDL-UX #392).
 BLOCKING_STATUSES = frozenset({STATUS_STALE, STATUS_MISSING})
 
+#: Every verdict a ``sync-check`` row can carry, worst first: the owner's order of 2026-10-24
+#: (BDL-UX #390, amended after #392). ``exempt`` is a declaration rather than a finding, so it
+#: ranks above ``ok`` alone. ``unchecked`` (BDL-UX #409) stands beside ``incomplete``, the other
+#: row ``sync-check`` marks ``[warn]``, and after it: a document lacking a section is a finding on
+#: the text itself. The portal's badge names a document's worst row by this order, and the
+#: ``--report`` table counts the verdicts in it (BDL-UX #419), so the two cannot rank one row
+#: differently.
+VERDICTS_WORST_FIRST: tuple[str, ...] = (
+    STATUS_MISSING,
+    STATUS_STALE,
+    STATUS_INCOMPLETE,
+    STATUS_UNCHECKED,
+    STATUS_UNVERIFIED,
+    STATUS_DOC_CHANGED,
+    STATUS_EXEMPT,
+    STATUS_OK,
+)
+
 #: The verdicts a check that needs no baseline may overrule with its own stale reason
 #: (``untracked_files``, ``missing_modules``): a comparison that found nothing, or could
 #: not be made. ``doc_changed`` is one of them, since it is an ``ok`` the index has not
@@ -1100,6 +1118,12 @@ def _file_content_at_ref(project_root: Path, rel_path: str, ref: str) -> bytes |
     return result.stdout
 
 
+#: The verdicts :func:`check_sync_since` gives. It compares each pair's code and document at the
+#: ref with the tree now, so a pair moved or did not; it judges no section, no exemption and no
+#: baseline, so the report against a ref counts these two and no other (BDL-UX #419).
+SINCE_VERDICTS: frozenset[str] = frozenset({STATUS_STALE, STATUS_OK})
+
+
 def check_sync_since(
     conn: sqlite3.Connection,
     *,
@@ -1156,7 +1180,7 @@ def check_sync_since(
                 "doc_path": doc_path,
                 "code_path": code_path,
                 "ref_id": ref_id,
-                "status": "stale" if stale else "ok",
+                "status": STATUS_STALE if stale else STATUS_OK,
                 "reason": REASON_HASH_CHANGED if stale else "ok",
             }
         )

@@ -447,8 +447,19 @@ and turned the document's others ok, with nothing in its output to show it). The
 and unverified pairs the run did not claim stay a count, printed whatever it is by
 `_report_unclaimed` with how many of them the carry reached. `sync-check` prints a
 `doc_changed` row as `[doc changed]` with the engine's details, counts it on the closing line
-and in `--json`'s summary as `doc_changed`, and in `--report` as a table row present only when
-there is one; the row does not move the exit code.
+and in `--json`'s summary as `doc_changed`, and in `--report` under its verdict; the row does
+not move the exit code.
+
+`_build_sync_report` builds the `sync-check --report` Markdown from the rows the human output
+prints (BDL-UX #419, the #395 ruling applied to the report). `_report_verdicts` gives the
+table's verdicts: `VERDICTS_WORST_FIRST` from the doc-sync engine, or `SINCE_VERDICTS` under
+`--since`, plus any verdict a row carries, zero counts included. `_stale_section` prints the
+`### Stale Pairs` table and its closing instructions as before. `_verdict_section` prints every
+other row that needs attention under `` ### `<verdict>` rows ``, as the lines `_row_line` and
+`_unchecked_line` print for the human output, in a fence longer than any backtick run inside.
+`_up_to_date` allows `All documentation is up to date.` only over at least one row, every one
+`ok` or `exempt`, with no `unchecked` node. The heading carries `CheckPopulation.of_clause`, so
+it names the ref or the staging in the words of the closing line's lead.
 
 Every mode of `sync-update` reads a ref through `_read_pairs` — `sync-check`'s run, section
 requirements included — and prints its rows through `_row_lines` before it attests anything
