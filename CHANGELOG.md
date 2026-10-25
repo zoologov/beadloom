@@ -1073,11 +1073,15 @@ probes measured below (the owner's ruling of 2026-10-11).
   f990f5f3 over a project holding one node in each verdict, the document whose code file is
   gone read `📘 reference`. The badge now reads the check with the same section requirements
   and names the worst of a document's rows, in the order `missing` > `stale` > `incomplete` >
-  `unverified` > `doc_changed` > `exempt` > `ok`: that document reads
-  `❌ missing — code_missing`, a document edited after the index reads `📝 doc changed` with the
-  sentence its `sync-check` row prints, which names `beadloom reindex`, and the badges add
-  `❔ not verified`, `⏸️ exempt` and `⚠️ incomplete`. Only a document no row names, one tied to
-  no code, is badged `reference`. Two stale reasons on one document are both named, sorted.
+  `unchecked` > `unverified` > `doc_changed` > `exempt` > `ok`, where `unchecked`, the row of a
+  document `sync-check` did not check, is the addition of the #409 entry below. That document
+  reads `❌ missing — code_missing` until the `beadloom reindex` its remedy names, and after it
+  `⚠️ not checked`, as the #409 entry states. A document edited after the index reads
+  `📝 doc changed` with the sentence its `sync-check` row prints, which names
+  `beadloom reindex`, and the badges add `❔ not verified`, `⏸️ exempt` and `⚠️ incomplete`.
+  Only a document tied to no code — one no row of the check names, that no node declares or
+  whose node declares no source — is badged `reference`. Two stale reasons on one document are
+  both named, sorted.
   Held by
   `tests/acceptance/application/site-generation/the_badge_names_the_documents_own_verdict.feature`.
 - **Every mode of `sync-update` names each pair's own verdict, in `sync-check`'s words
@@ -1143,8 +1147,9 @@ probes measured below (the owner's ruling of 2026-10-11).
   `[warn] gone: gone.md (not checked: no indexed code under 'src/gone/')`, and the badge of
   `gone.md` read `📘 reference`. The badge now reads the same function, and the same document
   reads `⚠️ not checked — no indexed code under 'src/gone/'`, the sentence `sync-check`'s row
-  prints, from one function both surfaces call; it shows no coverage %, since no code is
-  indexed for the figure to count. The order a badge names a document's worst row by places
+  prints, from one function both surfaces call. It carries no coverage phrase at all, not even
+  the #413 entry's `coverage — no indexed files`, since its head already says that no code is
+  indexed for the node. The order a badge names a document's worst row by places
   `unchecked` after `incomplete`, the other row `sync-check` marks `[warn]`. A document whose
   node declares no source is tied to no code and stays a `reference`. No exit code moves. Held
   by
@@ -1161,7 +1166,8 @@ probes measured below (the owner's ruling of 2026-10-11).
   paired with, and the badge names that population: the same two nodes read
   ``coverage 100% — 2 of 2 indexed files documented (`<ref>`)``. A node the index holds no
   file for has no figure, and the badge reads ``coverage — no indexed files (`<ref>`)``, never
-  100%. Measured over this repository's own index, on the 145 nodes whose badge prints the
+  100%. A `not checked` badge (the #409 entry) and a `reference` badge carry no coverage phrase
+  at all. Measured over this repository's own index, on the 145 nodes whose badge prints the
   figure: 136 read the same percentage, among them 20 of the 23 whose code files all sit
   directly in a source directory. Six containers rose to 100%, because a file another node
   owns no longer counts against them. `doctor`, `watcher` and `search` fell from 100% to 50%,
