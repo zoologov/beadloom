@@ -2090,23 +2090,37 @@ notice adds is that the narrowing is visible.
 **Every plan is compared against the beads already in progress under its work
 item**, whether or not `--parent` was given. A bead in progress is not ready, so
 before BDL-UX #283 a running bead was compared against nothing and the plan
-printed `0 serialisation(s)` beside it. A conflict with running work is printed
-apart from the plan's own serialisations, because it does not order the plan's
-waves -- it holds a planned bead back until the running one lands:
+printed `0 serialisation(s)` beside it. A conflict with running work is counted
+apart from the plan's own serialisations, because it holds a planned bead back
+until work nobody is launching lands. It places the bead all the same (BDL-UX
+#453): the running work holds wave 1, a planned bead that conflicts with it starts
+in wave 2 or later, and its rows follow the plan's own in the same words:
 
 ```
-1 wave(s) for 1 bead(s), 0 serialisation(s), 1 against 1 running bead(s), 0 finding(s).
+2 wave(s) for 1 bead(s), 0 serialisation(s), 1 against 1 running bead(s), 0 finding(s).
 
-Wave 1: epic.2
+Wave 1: no bead of this plan
+  in progress, not in this plan: epic.1
+Wave 2: epic.2
   combined-tree gate: epic.2
   clean room: epic.2 -> room-epic.2
   waits for running work: epic.2 behind epic.1
+
+Serialised against running work:
+  epic.1 | epic.2 — shared_node: billing
 
 In progress under this plan's work item, and compared against it:
   1 in-progress bead(s) under epic and not in this plan: epic.1
   Serialised against running work:
     epic.2 waits for epic.1 — shared_node: billing
 ```
+
+Before #453 that plan printed `1 wave(s)` and `Wave 1: epic.2`, and the running
+rows only at its foot: measured by the coordinator at `2f99ca11`, the plan
+`beadloom waves beadloom-3x0f beadloom-tek4` placed `beadloom-3x0f` in wave 1 beside
+the running `beadloom-m0eg` it shares `axes-section` with, and the bead was launched
+there. The wave count counts wave 1 when the running work holds every planned bead
+back; a plan no running bead conflicts with is laid out and printed as before.
 
 A serialisation against running work is not a finding. An in-progress bead the
 tracker could not show is: the first line counts it as `(N not compared)` and the

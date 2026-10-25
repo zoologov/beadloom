@@ -926,6 +926,23 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **`waves` no longer places a bead in wave 1 beside a running bead it conflicts with (BDL-UX
+  #453, `beadloom-dgaq`).** Measured by the coordinator at `2f99ca11`, with `beadloom-m0eg` in
+  progress, `beadloom waves beadloom-3x0f beadloom-tek4` printed
+  `2 wave(s) for 2 bead(s), 1 serialisation(s), 2 against 1 running bead(s)` and
+  `Wave 1: beadloom-3x0f`, and `3x0f` was launched beside `m0eg`. The same pair named in one
+  plan serialised as `beadloom-3x0f | beadloom-m0eg — shared_node: axes-section`. The running
+  comparison had found that pair with the same derivation and the same four questions; the
+  planner gave it to no placement and printed it only at the foot of the plan. Now the running
+  work holds wave 1, and a planned bead that conflicts with it starts in wave 2 or later. Over a
+  fixture of those three beads the plan reads
+  `3 wave(s) for 2 bead(s), 1 serialisation(s), 2 against 1 running bead(s)`, then
+  `Wave 1: no bead of this plan` with `in progress, not in this plan: beadloom-m0eg`, then
+  `Wave 2: beadloom-3x0f` and `Wave 3: beadloom-tek4`. Its rows follow the plan's own under
+  `Serialised against running work:`, in the words the plan's own rows use. The wave count
+  includes wave 1 when the running work holds every planned bead back, and `--json` carries each
+  wave's own `index`, which then starts at 2. A plan no running bead conflicts with is laid out
+  and printed as before, and no exit code moved.
 - **A graph `docs:` entry outside the docs directory is refused by name (BDL-UX #449,
   `beadloom-3x0f`).** Measured at `e0ded298`: a node declaring `docs: [../NOTES.md, README.md]`
   got a `missing` row for `docs/README.md` and nothing for `../NOTES.md`, and `doctor` said

@@ -697,7 +697,8 @@ class WavePlan:
 
     #: The beads already in progress under the same work item, and every planned
     #: bead that waits for one of them. Kept apart from :attr:`conflicts`, which
-    #: orders this plan's own waves (BDL-UX #283).
+    #: holds this plan's own pairs (BDL-UX #283); a bead that waits for running
+    #: work is placed after the wave that work holds (BDL-UX #453).
     running: RunningWork = field(default_factory=RunningWork)
 
     @property
@@ -709,6 +710,16 @@ class WavePlan:
         and that is raised, not returned.
         """
         return 1 if self.findings else 0
+
+    @property
+    def wave_count(self) -> int:
+        """How many waves the shape holds, the first one counted when running work holds it.
+
+        The same as ``len(waves)`` unless running work holds every planned bead
+        back: wave 1 then holds only beads in progress outside the plan, and the
+        plan's own waves start at 2 (BDL-UX #453).
+        """
+        return max((wave.index for wave in self.waves), default=0)
 
     def wave_of(self, bead_id: str) -> int | None:
         """The 1-based wave a bead was placed in, or ``None`` if it was not."""

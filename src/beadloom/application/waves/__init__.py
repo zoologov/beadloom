@@ -186,6 +186,7 @@ from beadloom.application.waves.running import (
     FINDING_RUNNING_NOT_COMPARED,
     RUNNING_NO_WORK_ITEM,
     RUNNING_STATUS_UNOBSERVED,
+    RUNNING_WAVE,
     TRACKER_IN_PROGRESS,
     RunningConflict,
     RunningWork,
@@ -193,6 +194,7 @@ from beadloom.application.waves.running import (
     running_lines,
     running_population,
     running_summary,
+    running_wave_line,
 )
 from beadloom.application.waves.scope import (
     DECLARATION_FIELDS,
@@ -262,6 +264,7 @@ __all__ = [
     "ROOM_PREFIX",
     "RUNNING_NO_WORK_ITEM",
     "RUNNING_STATUS_UNOBSERVED",
+    "RUNNING_WAVE",
     "SHARED_MEDIA",
     "SOURCE_CALLER",
     "SOURCE_LEGS",
@@ -347,6 +350,7 @@ __all__ = [
     "running_lines",
     "running_population",
     "running_summary",
+    "running_wave_line",
     "site_packages",
     "title_id_mismatches",
     "title_references",

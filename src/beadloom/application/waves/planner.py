@@ -3,9 +3,10 @@
 The shape is decided, not suggested. Given the pairwise conflicts, beads are laid
 out greedily in sorted id order: each bead goes into the first wave that holds no
 bead it conflicts with, and never earlier than the wave after its tracker
-blockers. Greedy colouring is not optimal, and optimal is not what is wanted —
-the shape has to be the SAME shape every time it is computed, so that two agents
-reading the same plan act on the same decision.
+blockers or after the running work it conflicts with. Greedy colouring is not
+optimal, and optimal is not what is wanted — the shape has to be the SAME shape
+every time it is computed, so that two agents reading the same plan act on the
+same decision.
 
 A human may outrank the computation, and does so the way every other stand-down
 in this codebase is recorded: as an entry carrying a reason and an exit
@@ -50,7 +51,11 @@ from beadloom.application.waves.population import (
     derive_population,
     population_findings,
 )
-from beadloom.application.waves.running import running_findings, running_population
+from beadloom.application.waves.running import (
+    RUNNING_WAVE,
+    running_findings,
+    running_population,
+)
 from beadloom.application.waves.scope import resolve_scopes
 
 if TYPE_CHECKING:
@@ -174,8 +179,16 @@ def _assign(
     beads: Sequence[str],
     conflicts: Sequence[Conflict],
     blockers: Mapping[str, frozenset[str]],
+    held_back: frozenset[str] = frozenset(),
 ) -> tuple[Wave, ...]:
-    """Lay *beads* out into waves; deterministic, given the same inputs."""
+    """Lay *beads* out into waves; deterministic, given the same inputs.
+
+    *held_back* names the beads that conflict with running work. The running work
+    holds :data:`~beadloom.application.waves.running.RUNNING_WAVE`, so each of them
+    starts in the wave after it, exactly as a bead placed after a planned one it
+    conflicts with (BDL-UX #453). The wave indices are the placement's own, so when
+    running work holds every bead back the plan's first wave is 2 rather than 1.
+    """
     conflicting: dict[str, set[str]] = {bead: set() for bead in beads}
     for conflict in conflicts:
         conflicting.setdefault(conflict.left, set()).add(conflict.right)
@@ -185,6 +198,8 @@ def _assign(
     placement: dict[str, int] = {}
     for bead in _tracker_order(beads, blockers):
         index = _earliest_wave(bead, placement, blockers)
+        if bead in held_back:
+            index = max(index, RUNNING_WAVE + 1)
         while any(other in conflicting[bead] for other in members.get(index, ())):
             index += 1
         members.setdefault(index, []).append(bead)
@@ -192,11 +207,11 @@ def _assign(
 
     return tuple(
         Wave(
-            index=position,
+            index=key,
             beads=tuple(sorted(members[key])),
             gate_owner=sorted(members[key])[-1],
         )
-        for position, key in enumerate(sorted(members), start=1)
+        for key in sorted(members)
     )
 
 
@@ -249,13 +264,20 @@ def _outcomes(
     blockers: Mapping[str, frozenset[str]],
     planned: Sequence[Wave],
     today: date | None,
+    held_back: frozenset[str],
 ) -> tuple[OverrideOutcome, ...]:
-    """What each override did to the shape, measured against the shape without it."""
+    """What each override did to the shape, measured against the shape without it.
+
+    The counterfactual is laid out against the same running work as the shape, so
+    a bead running work holds back is held back in both.
+    """
     ids = tuple(sorted(present))
     outcomes: list[OverrideOutcome] = []
     for index, override in enumerate(overrides):
         others = [other for position, other in enumerate(overrides) if position != index]
-        without = _assign(ids, _conflict_set(computed, others, present), blockers)
+        without = _assign(
+            ids, _conflict_set(computed, others, present), blockers, held_back
+        )
         outcomes.append(
             OverrideOutcome(
                 override=override,
@@ -322,14 +344,17 @@ def plan_waves(
     the plan can be compared against work already running under the same work
     item (BDL-UX #283). A record for a bead outside that item is ignored, and a
     bead in progress under it with no record here is a finding: the plan was not
-    compared against it.
+    compared against it. A planned bead that conflicts with a running one is placed
+    after the wave the running work holds (BDL-UX #453).
     """
     scopes = resolve_scopes(conn, records)
     computed = conflicts_among(conn, scopes, records)
     present = frozenset(scope.bead_id for scope in scopes)
     blockers = {record.bead_id: frozenset(record.blocked_by) for record in records}
     conflicts = _conflict_set(computed, overrides, present)
-    waves = _assign(tuple(sorted(present)), conflicts, blockers)
+    population = derive_population(tuple(present), census, work_item=work_item)
+    beside = _running_work(conn, population, census, scopes, records, running)
+    waves = _assign(tuple(sorted(present)), conflicts, blockers, beside.held_back)
     outcomes = _outcomes(
         overrides,
         computed=computed,
@@ -337,6 +362,7 @@ def plan_waves(
         blockers=blockers,
         planned=waves,
         today=today,
+        held_back=beside.held_back,
     )
     checks = check_media(
         records,
@@ -344,8 +370,6 @@ def plan_waves(
         environment=environment,
     )
     recorded = axes if axes is not None else WorkItemAxes(reason=AXES_NOT_GATHERED)
-    population = derive_population(tuple(present), census, work_item=work_item)
-    beside = _running_work(conn, population, census, scopes, records, running)
     agreements = compare_declarations(scopes, recorded)
     gaps = unguarded_axes(waves, scopes, recorded)
     return WavePlan(

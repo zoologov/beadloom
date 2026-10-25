@@ -208,7 +208,11 @@ show is left out, and the plan reports it as `running_not_compared` rather than 
 decide a shape over beads it was not asked to plan. The first line carries the comparison
 beside the plan's own count — `0 serialisation(s), 1 against 1 running bead(s)` — each wave
 names the running beads a bead of it waits for, and `--json` carries the same facts under
-`running`.
+`running`. Since BDL-UX #453 the running work holds wave 1: `_render_waves` prints
+`Wave 1: no bead of this plan` and the `running_wave_line` when that work holds every planned
+bead back, and `_render_serialisations` prints the rows against running work directly after the
+plan's own, through the one `_serialisation_row` both blocks use, so a pair reads the same
+whether its second bead is planned or running. The first line counts `WavePlan.wave_count`.
 
 It also gathers the work item's `## Axes` at this edge, beside the three machine-observed
 media and for the same reason — the application layer keeps taking its input as data — and

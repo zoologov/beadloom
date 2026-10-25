@@ -84,9 +84,12 @@ plan's own.** A bead in progress is not ready, so before BDL-UX #283 a running b
 against nothing and the plan printed `0 serialisation(s)` beside it — which is how this
 project's own coordinator launched two agents into a pair that had to be serialised. The first
 line carries that comparison as its fourth field, `N against N running bead(s)`, and a conflict
-with running work is separate from a serialisation because it does not order the plan's waves:
-it holds a planned bead back until the running one lands. A running bead the tracker could not
-show is a finding, `running_not_compared`; a serialisation against running work is not.
+with running work is counted apart from a serialisation because it holds a planned bead back
+until work nobody is launching lands. It still places the bead (BDL-UX #453): the running work
+holds wave 1, a planned bead that conflicts with it starts in wave 2 or later, and its rows are
+printed under `Serialised against running work:` directly after the plan's own, in the same
+words. A running bead the tracker could not show is a finding, `running_not_compared`; a
+serialisation against running work is not.
 
 A run over three beads of this project's own BDL-068 S6, all three of which turned out to be
 dependent. Re-recorded on 2026-09-12 against the same three bead ids, now closed, so the shape

@@ -132,7 +132,10 @@ beadloom waves <bead-id> ... --json         # the same facts, for a script
 you read that count separately.** The beads a plan decides over are ready ones,
 and a bead in progress is not ready. The first line therefore carries two counts
 — `0 serialisation(s), 1 against 1 running bead(s)` — and the second one is a
-bead the plan places in a wave that cannot start until a running bead lands.
+bead that cannot start until a running bead lands. The running work holds wave 1,
+so such a bead is placed in wave 2 or later, and its rows follow the plan's own
+under `Serialised against running work:`. Launch only the beads of the plan that
+wave 1 holds.
 `0 serialisation(s)` alone is a claim about the plan's own pairs, never "nothing
 conflicts": before BDL-UX #283 it was printed while a bead of the same epic was
 running and conflicted with the one being launched. If the line reads

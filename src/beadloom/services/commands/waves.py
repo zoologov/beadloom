@@ -615,39 +615,20 @@ def _render(plan: WavePlan, instrument: Instrument) -> None:
     """
     from beadloom.application.waves import (
         population_lines,
-        room_for,
         running_lines,
         running_summary,
     )
 
     click.echo(
         instrument.measured(
-            f"{len(plan.waves)} wave(s) for {len(plan.scopes)} bead(s), "
+            f"{plan.wave_count} wave(s) for {len(plan.scopes)} bead(s), "
             f"{len(plan.conflicts)} serialisation(s), {running_summary(plan.running)}, "
             f"{len(plan.findings)} finding(s)."
         )
     )
     click.echo("")
-    for wave in plan.waves:
-        click.echo(f"Wave {wave.index}: {', '.join(wave.beads)}")
-        click.echo(f"  combined-tree gate: {wave.gate_owner}")
-        rooms = "; ".join(f"{bead} -> {room_for(bead)}" for bead in wave.beads)
-        click.echo(f"  clean room: {rooms}")
-        waiting = "; ".join(
-            f"{bead} behind {', '.join(plan.running.waits_for(bead))}"
-            for bead in wave.beads
-            if plan.running.waits_for(bead)
-        )
-        if waiting:
-            click.echo(f"  waits for running work: {waiting}")
-    if plan.conflicts:
-        click.echo("")
-        click.echo("Serialised because:")
-        for conflict in plan.conflicts:
-            click.echo(
-                f"  {conflict.left} | {conflict.right} — "
-                f"{conflict.reason}: {conflict.detail}"
-            )
+    _render_waves(plan)
+    _render_serialisations(plan)
     click.echo("")
     click.echo(f"{len(plan.overrides)} declared override(s).")
     for outcome in plan.overrides:
@@ -678,6 +659,68 @@ def _render(plan: WavePlan, instrument: Instrument) -> None:
         click.echo("")
         for finding in plan.findings:
             click.echo(f"FINDING: {finding}", err=True)
+
+
+def _render_waves(plan: WavePlan) -> None:
+    """Each wave with its gate owner, its rooms and the running work it holds or waits for.
+
+    Running work holds wave 1 (BDL-UX #453). When it holds a planned bead back,
+    wave 1 names it, and when every planned bead is held back wave 1 is printed
+    as holding none of them, so the numbering a reader acts on starts where the
+    plan's does.
+    """
+    from beadloom.application.waves import RUNNING_WAVE, room_for, running_wave_line
+
+    running_line = running_wave_line(plan.running)
+    holds_planned = any(wave.index == RUNNING_WAVE for wave in plan.waves)
+    if running_line is not None and not holds_planned:
+        click.echo(f"Wave {RUNNING_WAVE}: no bead of this plan")
+        click.echo(running_line)
+    for wave in plan.waves:
+        click.echo(f"Wave {wave.index}: {', '.join(wave.beads)}")
+        click.echo(f"  combined-tree gate: {wave.gate_owner}")
+        rooms = "; ".join(f"{bead} -> {room_for(bead)}" for bead in wave.beads)
+        click.echo(f"  clean room: {rooms}")
+        if running_line is not None and wave.index == RUNNING_WAVE:
+            click.echo(running_line)
+        waiting = "; ".join(
+            f"{bead} behind {', '.join(plan.running.waits_for(bead))}"
+            for bead in wave.beads
+            if plan.running.waits_for(bead)
+        )
+        if waiting:
+            click.echo(f"  waits for running work: {waiting}")
+
+
+def _serialisation_row(left: str, right: str, reason: str, detail: str) -> str:
+    """One serialised pair, in the one wording both blocks print it in (BDL-UX #453)."""
+    first, second = sorted((left, right))
+    return f"  {first} | {second} — {reason}: {detail}"
+
+
+def _render_serialisations(plan: WavePlan) -> None:
+    """The plan's own serialisations, then those against running work, in one wording.
+
+    The running rows used to be printed only at the foot of the plan, under the
+    running work's own block, where a reader deciding a launch from the shape
+    above did not reach them (BDL-UX #453). They stay apart from the plan's own
+    pairs, whose count the first line carries, and are worded like them, so one
+    pair reads the same whether its second bead is planned or running.
+    """
+    if plan.conflicts:
+        click.echo("")
+        click.echo("Serialised because:")
+        for conflict in plan.conflicts:
+            click.echo(
+                _serialisation_row(
+                    conflict.left, conflict.right, conflict.reason, conflict.detail
+                )
+            )
+    if plan.running.conflicts:
+        click.echo("")
+        click.echo("Serialised against running work:")
+        for c in sorted(plan.running.conflicts, key=lambda c: sorted((c.planned, c.running))):
+            click.echo(_serialisation_row(c.planned, c.running, c.reason, c.detail))
 
 
 def _render_axes(plan: WavePlan) -> None:

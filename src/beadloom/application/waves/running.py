@@ -16,9 +16,19 @@ population.
 
 **A conflict with running work is kept apart from a serialisation within the
 plan**, because the two are acted on differently. A serialisation within the plan
-orders the plan's own waves; a conflict with running work means a bead the plan
-places in a wave cannot start until a bead nobody is launching lands. Folding the
-second into the first would put a bead the plan does not contain into its waves.
+orders two beads somebody is about to launch; a conflict with running work holds a
+planned bead back until a bead nobody is launching lands. Folding the second into
+the first would put a bead the plan does not contain into its pairs.
+
+**But it places the bead, as the plan's own conflicts do (BDL-UX #453).** A running
+bead is in progress now, which is what wave 1 means, so the planner lays every
+running bead it compared out in :data:`RUNNING_WAVE` and a planned bead that
+conflicts with one never earlier than the wave after it. Until #453 the conflict
+was computed with the same derivation and the same four questions as a pair within
+the plan, and then printed at the foot of the plan and given to no placement:
+measured at ``2f99ca11``, ``beadloom waves beadloom-3x0f beadloom-tek4`` printed
+``2 against 1 running bead(s)`` and ``Wave 1: beadloom-3x0f`` beside the running
+``beadloom-m0eg`` it shares ``axes-section`` with, and the bead was launched there.
 
 **Neither is a finding.** A serialisation is a decision the shape makes, not a
 defect of it. What IS a finding is a bead known to be running that could not be
@@ -64,6 +74,10 @@ RUNNING_STATUS_UNOBSERVED = (
     "the tracker's answer carried no status for a bead under this work item, so "
     "which of its beads are in progress was not observed"
 )
+
+#: The wave running work occupies: it is in progress now, which is what wave 1
+#: means. A planned bead that conflicts with running work is placed after it.
+RUNNING_WAVE = 1
 
 #: How many ids a line spells out before it counts the rest, for the reason
 #: :data:`~beadloom.application.waves.population._NAMED_LIMIT` gives.
@@ -114,6 +128,11 @@ class RunningWork:
     def not_compared(self) -> tuple[str, ...]:
         """Running beads known to the tracker that no planned bead was held against."""
         return tuple(sorted(set(self.in_progress) - set(self.compared)))
+
+    @property
+    def held_back(self) -> frozenset[str]:
+        """The planned beads that conflict with running work, and so start after it."""
+        return frozenset(conflict.planned for conflict in self.conflicts)
 
     def waits_for(self, bead: str) -> tuple[str, ...]:
         """The running beads *bead* conflicts with, sorted."""
@@ -200,6 +219,19 @@ def running_lines(work: RunningWork) -> list[str]:
     elif work.compared:
         lines.append("  no bead of this plan conflicts with them")
     return lines
+
+
+def running_wave_line(work: RunningWork) -> str | None:
+    """The line wave 1 carries for the running work it holds, or ``None``.
+
+    Printed only when running work holds a planned bead back, because only then
+    did it decide a placement; a plan no running bead conflicts with is laid out
+    and printed as it was before BDL-UX #453. Every compared bead is named, since
+    every one of them is in progress in that wave.
+    """
+    if not work.conflicts:
+        return None
+    return f"  in progress, not in this plan: {_spelled(work.compared)}"
 
 
 def running_findings(work: RunningWork) -> tuple[str, ...]:
