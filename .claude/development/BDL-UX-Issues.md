@@ -83,6 +83,8 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 427 | 2026-10-25 | low | the CI guide's `fail-on-stale` row, its `allow_failure: false … when docs are stale` sentence and its step table say 'stale' where the action and the Gate also fail over a missing pair; the guide states what each step and input does over every blocking verdict; S5 tech-writer, after #426 | `beadloom-uxpr` |
+| 426 | 2026-10-25 | high | the shipped GitHub action's sync-check step echoes `exit_code=$?` after `beadloom sync-check --porcelain` under `shell: bash`, whose `-e` ends the step at exit 2 before the echo — measured: an empty `$GITHUB_OUTPUT` and step rc 2; `fail-on-stale: false` (the default) cannot keep a stale or missing pair green, the fail step never runs, the report comment is never posted; the step records the code on every exit and the action does what its inputs say; S4 | `beadloom-7sdl` |
 | 425 | 2026-10-25 | medium | `sync-check --report` never shows the reference-document rows (surface drift), so it can print 'All documentation is up to date.' beside a drifted reference document the plain run reports; the report counts and lists them in sync-check's words and 'up to date' needs them clean too; read from the code — the bead measures first; S4 | `beadloom-rrx9` |
 | 424 | 2026-10-25 | medium | the CI guide says `sync-check` exit 0 means 'all documentation is up to date' and exit 2 'stale documentation found', while 0 also covers unverified, incomplete, doc_changed, exempt and unchecked rows and 2 is also returned over a missing pair; the guide states what each code covers in sync-check's words; S4W4 tech-writer, docs only | `beadloom-p6d4` |
 | 423 | 2026-10-25 | medium | `sync-check --since <ref>` reads a pair whose code file is absent at the ref and in the tree as `ok`, so a missing pair is fresh to the since mode; the since mode reports the pair's own verdict or names the verdicts it does not read — the owner's word, beside #407 and #408; S5, re-rank to S4 open | `beadloom-i12i` |
@@ -222,6 +224,28 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+427. [2026-10-25] [LOW] the CI guide says 'stale' where the action and the Gate also fail over a missing pair
+
+    **Severity:** low (sentences in a guide that name one of the two blocking verdicts; #424 corrected the exit-code bullets of the same guide and left these, which depend on #426's mechanism)
+    **Command:** read `docs/guides/ci-setup.md` lines 21, 29, 59 and 174 at `28554b5b`
+    **Context:** reported 2026-10-25 by `beadloom-p6d4` (S4W4) as finding 2 and judgement call 3, left untouched because the sentences mirror `ci-templates/action.yml`'s own input description.
+    **Issue:** `| fail-on-stale | false | Fail the check if stale docs are found |`, the comment `Set to true to block merging on stale docs`, the GitLab sentence `Set allow_failure: false to block merging when docs are stale.` and the step table's `doc-code freshness (stale docs)` name 'stale' alone; #424 measured exit 2 over a stale or missing pair, and the Gate's sync-check leg blocks on both.
+    **Expected:** after #426 lands, the guide's sentences are read against the action's input descriptions, the GitLab template and the Gate leg so the four agree, in sync-check's vocabulary; the guide states what the action does with the report once it is posted on every run. Tech-writer, docs only.
+    **Workaround:** read the sync-check SPEC's verdict table.
+    **Bead:** `beadloom-uxpr` (filed by the coordinator on 2026-10-25 from the `p6d4` hand-back; S5, after #426)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `28554b5b`)
+
+426. [2026-10-25] [HIGH] the shipped GitHub action's sync-check step dies at exit 2 before it records the code, so `fail-on-stale: false` and the report comment are false words
+
+    **Severity:** high (the S1 gates-that-lie class on the shipped CI surface: the action's default `fail-on-stale: false` promises an advisory run and cannot deliver one; the `comment: true` report is never posted over the very pairs it exists to show; measured on the step's shape, not yet on GitHub)
+    **Command:** `bash --noprofile --norc -eo pipefail step.sh` where `step.sh` is the two lines of the `sync-check` step with an exit-2 command in place of `beadloom sync-check --porcelain`; GitHub runs `shell: bash` with exactly those flags
+    **Context:** reported 2026-10-25 by `beadloom-p6d4` (S4W4) as finding 1, read from `ci-templates/action.yml` lines 23–28; measured by the coordinator on 2026-10-25: step rc 2 and an empty `$GITHUB_OUTPUT`; the same script without `-e` exits 0 and writes `exit_code=2`.
+    **Issue:** the step runs `beadloom sync-check --porcelain > /dev/null 2>&1` and then `echo "exit_code=$?" >> "$GITHUB_OUTPUT"` under `shell: bash`; at exit 2 `-e` ends the step before the echo, so the step fails regardless of `fail-on-stale`, the comment step (no `always()`) is skipped and the report written one line earlier is never posted, and the `fail-on-stale == 'true' && exit_code == '2'` step never runs.
+    **Expected:** the step captures the exit code without ending and writes it on every exit; the comment step posts the report whether or not a pair is stale (still skipped on cancellation); the fail step reads the recorded code and the input's description says what it does over a missing pair (fails too — #424's words); a test runs the step's script text, extracted from the action file, under GitHub's bash flags with a fake `beadloom` exiting 0, 1 and 2, asserting the step's rc and the recorded line; the existing ci-templates tests audited; the action's input descriptions, the ci-templates documents and CHANGELOG Fixed state the mechanism; measured on GitHub if a PR of this slice can carry it (the repository's own workflows do not use the action — say so).
+    **Workaround:** `fail-on-stale: true` gives the behaviour the step actually has; there is no workaround for the missing comment.
+    **Bead:** `beadloom-7sdl` (filed by the coordinator on 2026-10-25 from the `p6d4` hand-back; S4, a false word on the shipped CI surface)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `28554b5b`; the step's shape under `bash -eo pipefail`, locally)
 
 425. [2026-10-25] [MEDIUM] `sync-check --report` never shows the reference-document rows, so 'up to date' can print beside a drifted reference document
 
