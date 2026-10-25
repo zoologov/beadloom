@@ -83,6 +83,7 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 417 | 2026-10-24 | medium | the doctor, watcher and search SPECs are paired with no file: each node's declared source file carries `# beadloom:domain=<container>` and another file is annotated for the node, so `_code_files_of` gives the node's own file to the container and `sync-check` never reports the SPEC stale when that file changes; declared source or annotation — the owner's word; S5, re-rank to S4 open | `beadloom-enyd` |
 | 416 | 2026-10-24 | low | the CHANGELOG's #390 entry states the badge order without `unchecked` after #409 placed it, under the same unreleased version; the entry states the order as shipped and names the #409 entry; S4W3 tech-writer, CHANGELOG.md only | `beadloom-mtmh` |
 | 415 | 2026-10-24 | low | the scenario 'a leg installing different extras is not entered and says which' fails in any environment that installs the `search` extra (`uv sync --all-extras`) and reddens five simulated rooms; the scenario builds the extras it compares or skips by name; S5 | `beadloom-s39m` |
 | 414 | 2026-10-24 | low | `doc_sync/engine.py` is about 1924 lines after #409 moved the not-checked sentence table beside `find_unchecked_doc_nodes`; the not-checked family becomes a module of its own, no output change; S5, after `ze7s` | `beadloom-03ba` |
@@ -213,6 +214,17 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+417. [2026-10-24] [MEDIUM] three SPECs of this repository are paired with no file, so an edit to their node's declared source never turns them stale
+
+    **Severity:** medium (a sync-check silence — the false-stale family's mirror: `doctor.py`, the watcher and the search module can change and their SPECs read nothing; found through the badge figure, where the three nodes read 50%)
+    **Command:** `beadloom sync-check --ref doctor` after editing the file the doctor node declares as its source; the same for `watcher` and `search`
+    **Context:** reported 2026-10-24 by `beadloom-ect0` (S4) while counting each node's indexed files for the badge (finding 1), at `c4695920`.
+    **Issue:** each of the three nodes declares a source file whose header carries `# beadloom:domain=<container>`, and another file is annotated for the node; `_code_files_of` (file-owner) gives a file to the node its annotation names, so the node's own declared file goes to the container and the SPEC is paired with no file.
+    **Expected:** the owner's word before code — (1) a node's declared `source:` wins over the file's own annotation for that file, so the SPEC is paired with the file the graph says it documents; or (2) the annotation wins and `lint`/`doctor` names every node whose declared source file another node owns through an annotation; or (3) the three annotations are corrected here and a self-check holds that every node's declared source file is owned by that node. Whichever: a scenario holds it, the file-owner DOC and sync-check SPEC state the rule, and the three SPECs read stale after an edit to their file, measured before and after.
+    **Workaround:** edit the annotation of the three files by hand to name their node.
+    **Bead:** `beadloom-enyd` (filed by the coordinator on 2026-10-24 from the `ect0` hand-back; S5, rule-first; re-rank to S4 flagged)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `c4695920`)
 
 416. [2026-10-24] [LOW] the CHANGELOG's #390 entry states the badge order without `unchecked` after #409 placed it
 
