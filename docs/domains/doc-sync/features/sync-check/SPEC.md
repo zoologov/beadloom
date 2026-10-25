@@ -302,10 +302,37 @@ wording rule of #181 and #187). Those lines are `sync-update <ref> --check`'s, t
 of every attesting mode of `sync-update <ref>`, and the MCP `mark_synced` tool's `summary`.
 Before, they read `untracked check read: …` beside one ref's count, and a reader took the
 project's reach as the ref's. `sync-update --all`'s closing line counts the project's rows and
-keeps `untracked check read: …`. `sync-check` keeps it in every mode, including `--ref` and
-`--staged`, which narrow the rows its line counts and not the reach the check read.
+keeps `untracked check read: …`.
 
-It is the `--json` `summary` in words; until then
+`sync-check --ref` and `--staged` narrow the rows its line counts and not the reach the check
+read, so since BDL-UX #412 a narrowed `sync-check` line names its rows in its lead and labels
+the reach the same way: `Sync check of <ref>`, the lead `sync-update <ref> --check` prints,
+`Sync check of the staged pairs` (the pairs this commit stages either side of), or
+`Sync check of the staged pairs of <ref>` for both flags. One object,
+`application.ref_attestation.CheckPopulation`, gives the lead, the `narrowed` flag
+`population_line` labels the clause by, and the `--json` token, so the words and the field
+cannot name two populations. Measured at `95552230` over the every-verdict fixture, before:
+
+```
+Sync check: 1 row(s): 0 ok, 0 stale, 1 missing, 0 unverified, 0 exempt, 0 incomplete, 0 doc_changed; untracked check read: 6 file(s) under 7 source(s), 20 extension(s), depth unlimited; measured by beadloom …
+```
+
+and after, for `sync-check --ref gone`:
+
+```
+Sync check of gone: 1 row(s): 0 ok, 0 stale, 1 missing, 0 unverified, 0 exempt, 0 incomplete, 0 doc_changed; untracked check read across the project: 6 file(s) under 7 source(s), 20 extension(s), depth unlimited; measured by beadloom …
+```
+
+The `--json` summary names the rows `total` counts as `scope` — `project`, `ref:<ref>`,
+`staged` or `ref:<ref>+staged` — beside the project's `untracked_check` and `declared_docs`,
+in the stored-baseline mode only, because the `--since` shape is a fixed contract. A `--staged`
+run git cannot answer narrows nothing (`commit_scope` reads `not_narrowed`), so its lead and
+its `scope` are the project's, or the ref's. The whole-project line is the line it was, byte
+for byte, and a scenario holds it to the words it printed before the change. Under `--since`
+the lead names a narrowed population the same way, and the line states no reach because that
+mode runs no untracked-file check.
+
+The closing line is the `--json` `summary` in words; until then
 the output listed rows and printed no verdict line of its own, so it had nowhere to name its
 instrument. `--json` carries the same instrument under `instrument`, `{version, path,
 mismatch}`, in both the stored-baseline and the `--since` mode, and `--report` ends on an
@@ -968,7 +995,9 @@ Three properties make it a narrowing rather than a weakening:
   `scope` record in `--porcelain`, and as `summary.not_checked_outside_commit`
   plus `summary.commit_scope` in `--json`. The two JSON keys are present only in
   this mode: without `--staged` nothing was left out, and a key reporting a
-  narrowing that did not happen is a fact about a run that never made it.
+  narrowing that did not happen is a fact about a run that never made it. The
+  closing line is led `Sync check of the staged pairs` and `summary.scope` reads
+  `staged`, a key every stored-baseline run carries (BDL-UX #412).
 - **An absent answer narrows nothing.** When git cannot say what is staged — no
   work tree, no `git`, no `HEAD` — every pair is kept and `commit_scope` reads
   `not_narrowed`. Narrowing on an absent answer would be inventing the scope,

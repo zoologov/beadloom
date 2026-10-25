@@ -41,7 +41,7 @@ def test_the_whole_projects_line_keeps_its_words() -> None:
 
 
 def test_a_line_of_one_ref_names_the_reach_as_the_projects() -> None:
-    line = population_line(ROWS, REACH, lead="Sync check of gone", of_one_ref=True)
+    line = population_line(ROWS, REACH, lead="Sync check of gone", narrowed=True)
 
     assert line == (
         f"Sync check of gone: 1 row(s): {COUNTS}; "
@@ -49,9 +49,9 @@ def test_a_line_of_one_ref_names_the_reach_as_the_projects() -> None:
     )
 
 
-@pytest.mark.parametrize("of_one_ref", [True, False])
-def test_a_line_with_no_reach_states_no_reach_clause(of_one_ref: bool) -> None:
-    line = population_line(ROWS, None, lead="Sync check of gone", of_one_ref=of_one_ref)
+@pytest.mark.parametrize("narrowed", [True, False])
+def test_a_line_with_no_reach_states_no_reach_clause(narrowed: bool) -> None:
+    line = population_line(ROWS, None, lead="Sync check of gone", narrowed=narrowed)
 
     assert line == f"Sync check of gone: 1 row(s): {COUNTS}"
 

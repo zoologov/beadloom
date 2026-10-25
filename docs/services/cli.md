@@ -536,6 +536,28 @@ Sync check: N row(s): a ok, b stale, c missing, d unverified, e exempt, f incomp
 `--json` carries that population as `summary.untracked_check`
 (`{files, sources, extensions, depth}`), in the stored-baseline mode only.
 
+**A line narrowed by `--ref` or `--staged` names the rows it counted (BDL-UX #412).** The two
+flags narrow the rows the line counts and not the reach the untracked-file check read, which is
+the project's in every mode. So a narrowed line names its rows in its lead:
+`Sync check of <ref>`, the lead `sync-update <ref> --check` prints, or
+`Sync check of the staged pairs` (a pair is staged when this commit stages either side of
+it), or `Sync check of the staged pairs of <ref>` for both flags. Its reach clause reads
+`untracked check read across the project: …`, the words `sync-update` uses for one ref's line
+(BDL-UX #410). `sync-check --ref gone`, measured over a project holding one node in each
+verdict, before and after the fix:
+
+```
+Sync check: 1 row(s): 0 ok, 0 stale, 1 missing, 0 unverified, 0 exempt, 0 incomplete, 0 doc_changed; untracked check read: 6 file(s) under 7 source(s), 20 extension(s), depth unlimited; measured by beadloom …
+Sync check of gone: 1 row(s): 0 ok, 0 stale, 1 missing, 0 unverified, 0 exempt, 0 incomplete, 0 doc_changed; untracked check read across the project: 6 file(s) under 7 source(s), 20 extension(s), depth unlimited; measured by beadloom …
+```
+
+`--json` names the same rows as `summary.scope`: `project`, `ref:<ref>`, `staged` or
+`ref:<ref>+staged`, so `total` reads beside the project's `untracked_check` and
+`declared_docs` (stored-baseline mode only; the `--since` shape is unchanged). A `--staged` run
+git cannot answer narrows nothing, so its line and its `scope` are the project's, or the ref's.
+The whole-project line is unchanged, byte for byte. Under `--since` the lead names the ref the
+same way and the line states no reach.
+
 `--json` carries the same
 instrument as `instrument` (`{version, path, mismatch}`), in the `--since` mode too, and
 `--report` ends on a `Doc sync report; measured by …` line. `--porcelain` rows are unchanged.
@@ -543,8 +565,8 @@ instrument as `instrument` (`{version, path, mismatch}`), in the `--since` mode 
 - `--porcelain` -- TAB-separated output for scripts. Format: `status\tref_id\tdoc_path\tcode_path\treason`.
 - `--json` -- structured JSON output with summary and pair details. Each pair includes `status`, `ref_id`, `doc_path`, `code_path`, `reason`, `baseline`, and optional `details`.
 - `--report` -- ready-to-post Markdown report for CI (GitHub/GitLab). Its closing instruction is chosen per reason: the `sync-update` line appears only when some stale pair is on a reason re-attesting clears, and every other stale pair is listed with what does clear it. Under `--since` no pair is told to re-attest, because that mode compares against the code at a git ref, which an attestation does not write — measured, attesting every pair left `sync-check --since HEAD` exactly as stale.
-- `--ref` -- filter results by ref_id.
-- `--staged` -- judge only the pairs this commit stages either side of, and state how many were left to the push gate. For a pre-commit hook in a **shared working tree**, where a whole-tree check fails one agent's commit on a neighbour's in-progress file (BDL-UX #118). The narrowing is counted, never silent: `summary.not_checked_outside_commit` and `summary.commit_scope` in `--json` (present in this mode only), a `scope` record in `--porcelain`, and a leading line in the human shape. When git cannot say what is staged, nothing is narrowed and `commit_scope` reads `not_narrowed` -- an absent answer is not "nothing staged". The content compared is the WORKING-TREE content of the staged paths, not the staged blobs.
+- `--ref` -- filter results by ref_id. The closing line is led `Sync check of <ref>` and `--json` names the rows as `summary.scope` `ref:<ref>` (BDL-UX #412).
+- `--staged` -- judge only the pairs this commit stages either side of, and state how many were left to the push gate. For a pre-commit hook in a **shared working tree**, where a whole-tree check fails one agent's commit on a neighbour's in-progress file (BDL-UX #118). The narrowing is counted, never silent: `summary.not_checked_outside_commit` and `summary.commit_scope` in `--json` (present in this mode only), a `scope` record in `--porcelain`, and a leading line in the human shape. The closing line is led `Sync check of the staged pairs` and `summary.scope` reads `staged` (BDL-UX #412). When git cannot say what is staged, nothing is narrowed and `commit_scope` reads `not_narrowed` -- an absent answer is not "nothing staged". The content compared is the WORKING-TREE content of the staged paths, not the staged blobs.
 - `--record-surface` -- record the declared documentation surface (pair + declared-doc counts, and the `(doc, file)` pair list, one pair per line) to the committed `.beadloom/sync-surface.json`. A later run compares against it and says so when the surface SHRANK, naming the recorded pairs it dropped; no ordinary run rewrites it, because a check that silently re-records the number it checks against re-attests without evidence.
 - `--since GIT_REF` -- compute drift against the code state at a **git ref** (e.g. the push's parent commit) instead of the stored `sync_state` baseline. Reports pairs whose code drifted since the ref while the doc was not correspondingly updated. This makes drift detection work on a **fresh CI checkout**: a clean clone reindexes from scratch and re-baselines `sync_state` to the just-pushed code, so without a ref baseline `sync-check` sees 0 stale even when the push left a doc behind. Mirrors `beadloom diff --since`. Used by the AI tech-writer harness (it passes the push parent — `github.event.before` / `$CI_COMMIT_BEFORE_SHA`, falling back to `HEAD~1`).
 

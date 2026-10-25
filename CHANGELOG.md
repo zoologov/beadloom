@@ -661,6 +661,12 @@ probes measured below (the owner's ruling of 2026-10-11).
   fact is the edge's `extra`: `{"derived": "imports", "via": "@x"}`, or `{"derived": "imports",
   "partly_via": "@x", "not_via": "<file>:<line>"}` when only some imports go through `@x`. The
   second form is not exported.
+- **`summary.scope` in `sync-check --json` (`beadloom-vb4b`, BDL-UX #412).** It names the rows
+  `total` counts: `project`, `ref:<ref>` under `--ref`, `staged` under a `--staged` run that
+  narrowed, and `ref:<ref>+staged` under both. The summary put `total` 1 beside the project's
+  `untracked_check.files` 6 and `declared_docs` 7 under `--ref gone`, with no key saying the
+  rows were narrowed. The key is in every stored-baseline run, and the `--since` shape is
+  unchanged.
 
 ### Changed
 
@@ -1134,8 +1140,9 @@ probes measured below (the owner's ruling of 2026-10-11).
   `Sync check of gone: 1 row(s): …; untracked check read: 6 file(s) under 7 source(s), …`, so the
   project's reach read as the ref's. The same line now reads
   `Sync check of gone: 1 row(s): …; untracked check read across the project: 6 file(s) under 7 source(s), …`.
-  `sync-check`'s closing line and `sync-update --all --yes`'s keep `untracked check read: …`,
-  and no exit code moves. Held by
+  `sync-check`'s whole-project closing line and `sync-update --all --yes`'s keep
+  `untracked check read: …`, and no exit code moves. `sync-check --ref` and `--staged` follow
+  in the #412 entry. Held by
   `tests/acceptance/doc-sync/sync-check/a_per_ref_closing_line_names_the_reach_as_the_projects.feature`.
 - **The portal badges a document `sync-check` did not check in `sync-check`'s words
   (`beadloom-ndzb`, BDL-UX #409, under the owner's #390 ruling).** A document whose node declares
@@ -1174,6 +1181,20 @@ probes measured below (the owner's ruling of 2026-10-11).
   because the one file each declares as its source is not paired with its document. No portal
   data file carries the figure, and no exit code moves. Held by
   `tests/acceptance/application/site-generation/the_badge_coverage_counts_the_indexed_files.feature`.
+- **A `sync-check` line narrowed by `--ref` or `--staged` names the rows it counted
+  (`beadloom-vb4b`, BDL-UX #412).** The two flags narrow the rows the closing line counts and
+  not the reach the untracked-file check read, and the line kept the lead `Sync check:` and the
+  unlabelled reach. Measured on `95552230` over a project holding one node in each verdict,
+  `sync-check --ref gone` closed with
+  `Sync check: 1 row(s): …; untracked check read: 6 file(s) under 7 source(s), …`, one ref's
+  row and the project's reach in one sentence. The same run now closes with
+  `Sync check of gone: 1 row(s): …; untracked check read across the project: 6 file(s) under 7 source(s), …`,
+  the lead `sync-update <ref> --check` prints and the words of the #410 entry, from the same
+  function. A `--staged` run that narrowed is led `Sync check of the staged pairs`, and both
+  flags together `Sync check of the staged pairs of <ref>`. A `--staged` run git cannot answer
+  narrows nothing and keeps the project's words. The whole-project line is unchanged, byte for
+  byte, and no exit code moves. Held by
+  `tests/acceptance/doc-sync/sync-check/a_narrowed_sync_check_line_names_the_rows_it_counted.feature`.
 
 ### Known limitations
 

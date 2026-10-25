@@ -45,13 +45,21 @@ here, one layer below both surfaces, and each surface prints or returns what the
   line an attesting run closes with: what it attested, named and left unclaimed, then every
   row by verdict after the run. `of_one_ref` has no default, so every caller states whether
   `rows` are one ref's or the project's.
-- `population_line(results, reach, *, lead, of_one_ref=False)`, `count_by_verdict(results)`
+- `population_line(results, reach, *, lead, narrowed=False)`, `count_by_verdict(results)`
   and `POPULATION_STATUSES` — the count by verdict, zero included, that `sync-check`'s closing
-  line, `sync-update --check` and `closing_line` are built on.
+  line, `sync-update --check` and `closing_line` are built on. `closing_line` passes its
+  `of_one_ref` as `narrowed`.
 - `REACH_CLAUSE` and `PROJECT_REACH_CLAUSE` — the words the reach is stated under. The
   untracked-file check reads every source of the project in one run, so a line whose rows are
-  one ref's (`of_one_ref=True`) states it as `untracked check read across the project: …`,
-  and a line of the project's rows as `untracked check read: …` (BDL-UX #410).
+  fewer than the project's (`narrowed=True`: one ref's, or the pairs a commit stages) states it
+  as `untracked check read across the project: …`, and a line of the project's rows as
+  `untracked check read: …` (BDL-UX #410, #412).
+- `CheckPopulation(ref_id=None, staged=False)` and `CHECK_LEAD` — the rows a `sync-check` line
+  counts. Its `lead` is `Sync check`, `Sync check of <ref>`, `Sync check of the staged pairs`
+  or `Sync check of the staged pairs of <ref>`; its `narrowed` is the flag `population_line`
+  labels the reach by; its `scope` is the `--json` token `project`, `ref:<ref>`, `staged` or
+  `ref:<ref>+staged`. One object answers all three, so the lead and the field cannot name two
+  populations (BDL-UX #412).
 
 ## Where it is called
 
@@ -62,8 +70,11 @@ used (`_read_pairs`, `_why_named`, `_population_line`, …). Its `--yes`, `--pai
 `read_pairs`, claims through `attest_ref_rows` with the default scope, the claim of
 `sync-update <ref> --yes`, and returns `why_named` and `closing_line` in its result, so the tool
 and the command name one row with one sentence and close with one line. `sync-update <ref>`
-in every mode, `--check` included, and the tool pass `of_one_ref=True`; `sync-update --all`
-passes `False`, because its line counts the project's rows. A test holds both
+in every mode and the tool pass `of_one_ref=True` to `closing_line`; `sync-update --all`
+passes `False`, because its line counts the project's rows. `sync-update <ref> --check` leads
+its line with `CheckPopulation(ref_id=<ref>).lead` and passes `narrowed=True`, and
+`sync-check` builds one `CheckPopulation` from `--ref` and a `--staged` narrowing that happened
+and takes its lead, its `narrowed` and its `summary.scope` from it. A test holds both
 surfaces to the same function objects:
 `tests/integration/application/ref_attestation/test_one_reader_and_one_attestation_for_every_surface.py`.
 

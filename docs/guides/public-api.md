@@ -148,8 +148,9 @@ makes it.
    The other JSON outputs keep no promise, and that includes the keys S4 added to them:
    `instrument`, the beadloom that measured a run, in `ci`, `sync-check`, `lint`,
    `scope-check`, `docs quality` and `waves` (BDL-UX #374); `axes_read` in `scope-check --json`
-   (#316); `axes.blocks[]` in `waves --json` (#368); `summary.untracked_check` and the
-   unchecked reason `only_test_files` in `sync-check --json` (#375, #366); and
+   (#316); `axes.blocks[]` in `waves --json` (#368); `summary.untracked_check`,
+   `summary.scope` and the unchecked reason `only_test_files` in `sync-check --json` (#375,
+   #412, #366); and
    `layer_populations[].from_tests` and `excluded_tests` in `lint --format json` (#338).
 4. **The MCP tools** the server lists, with their arguments and the keys of what they return. The
    reference is [`docs/services/mcp.md`](../services/mcp.md).

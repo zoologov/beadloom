@@ -1,0 +1,42 @@
+"""The rows a ``sync-check`` line counts are named in its lead and in its ``--json`` scope.
+
+BDL-083 S4, BDL-UX #412, ``beadloom-vb4b``, the standing wording rule (#181, #187) as #410
+applied it: a line states the population it ran over. ``sync-check --ref`` and ``--staged``
+narrow the rows the closing line counts and not the reach the untracked check read, so a
+narrowed line names its rows in its lead and the reach as the project's. One object answers both
+the lead and the JSON token, so the two cannot name different populations.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from beadloom.application.ref_attestation import CheckPopulation
+
+#: Every population a run can count, with the lead and the scope token it is named by.
+POPULATIONS = [
+    (CheckPopulation(), "Sync check", "project", False),
+    (CheckPopulation(ref_id="gone"), "Sync check of gone", "ref:gone", True),
+    (CheckPopulation(staged=True), "Sync check of the staged pairs", "staged", True),
+    (
+        CheckPopulation(ref_id="moved", staged=True),
+        "Sync check of the staged pairs of moved",
+        "ref:moved+staged",
+        True,
+    ),
+]
+
+
+@pytest.mark.parametrize(("population", "lead", "scope", "narrowed"), POPULATIONS)
+def test_a_population_names_its_rows_by_one_lead_and_one_scope(
+    population: CheckPopulation, lead: str, scope: str, narrowed: bool
+) -> None:
+    assert population.lead == lead
+    assert population.scope == scope
+    assert population.narrowed is narrowed
+
+
+def test_the_lead_of_one_ref_is_the_lead_sync_update_check_prints() -> None:
+    # `sync-update <ref> --check` led its line `Sync check of <ref>` before this bead (#394); the
+    # two commands share the words because they share the object.
+    assert CheckPopulation(ref_id="steady").lead == "Sync check of steady"

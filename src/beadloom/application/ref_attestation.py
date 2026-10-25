@@ -18,7 +18,8 @@ the sentences that report them live here, and ``sync-update`` and the MCP tool b
 - :func:`attest_ref_rows` decides which of the ref's pairs a run claims and attests exactly
   those through :func:`~beadloom.doc_sync.engine.attest_ref`;
 - :func:`why_named` is the sentence a row left is named with, and :func:`closing_line` is the
-  line a run closes with, over :func:`population_line`, ``sync-check``'s count by verdict.
+  line a run closes with, over :func:`population_line`, ``sync-check``'s count by verdict;
+  :class:`CheckPopulation` names the rows such a line counts (BDL-UX #412).
 
 Printing stays with each surface: the CLI echoes, the tool returns JSON.
 """
@@ -221,34 +222,79 @@ def attest_ref_rows(
 #: The words the closing line states the untracked check's reach under, over the project's rows.
 REACH_CLAUSE = "untracked check read"
 
-#: The same words on a line that counts one ref's rows. The check reads every source of the
-#: project in one run, whichever ref the line counts, so the clause names its population, or a
-#: reader takes the project's reach as the ref's (BDL-UX #410, the wording rule of #181/#187).
+#: The same words on a line that counts fewer rows than the project's: one ref's, or the pairs a
+#: commit stages. The check reads every source of the project in one run, whichever rows the
+#: line counts, so the clause names its population, or a reader takes the project's reach as the
+#: ref's (BDL-UX #410 and #412, the wording rule of #181/#187).
 PROJECT_REACH_CLAUSE = "untracked check read across the project"
+
+#: The lead of a closing line over the project's rows.
+CHECK_LEAD = "Sync check"
+
+
+@dataclass(frozen=True)
+class CheckPopulation:
+    """The rows a ``sync-check`` line counts: the project's, one ref's, a commit's, or both.
+
+    BDL-UX #412. ``--ref`` and ``--staged`` narrow the rows the closing line counts and not the
+    reach the untracked check read, so a narrowed line names its rows in its lead and the reach
+    as the project's, and ``--json`` names them under ``summary.scope``. One object answers the
+    lead and the token, so the words and the field cannot name two populations.
+    *staged* is a narrowing that happened: a ``--staged`` run git could not answer kept every
+    row, and its population is the project's (or the ref's).
+    """
+
+    ref_id: str | None = None
+    staged: bool = False
+
+    @property
+    def narrowed(self) -> bool:
+        """True when the rows are fewer than the project's, so the reach is labelled."""
+        return self.ref_id is not None or self.staged
+
+    @property
+    def lead(self) -> str:
+        """The lead of the line: ``Sync check``, ``Sync check of <ref>``, or the staged pairs."""
+        if self.staged:
+            of_ref = f" of {self.ref_id}" if self.ref_id is not None else ""
+            return f"{CHECK_LEAD} of the staged pairs{of_ref}"
+        if self.ref_id is not None:
+            return f"{CHECK_LEAD} of {self.ref_id}"
+        return CHECK_LEAD
+
+    @property
+    def scope(self) -> str:
+        """The ``--json`` token: ``project``, ``ref:<id>``, ``staged`` or ``ref:<id>+staged``."""
+        tokens = [f"ref:{self.ref_id}"] if self.ref_id is not None else []
+        if self.staged:
+            tokens.append("staged")
+        return "+".join(tokens) or "project"
 
 
 def population_line(
     results: list[dict[str, Any]],
     reach: UntrackedReach | None,
     *,
-    lead: str = "Sync check",
-    of_one_ref: bool = False,
+    lead: str = CHECK_LEAD,
+    narrowed: bool = False,
 ) -> str:
     """The closing line: every row the check judged, by verdict, zero included.
 
     BDL-UX #374. The human output listed rows and stated no verdict of its own, so it had
     no line to name its instrument in; this is the ``--json`` summary in words. *reach* is
     what the untracked-file check read (BDL-UX #375), ``None`` where it did not run. *lead*
-    names the population: ``sync-update <ref> --check`` counts one ref's rows (BDL-UX #394).
-    *of_one_ref* says *results* are one ref's rows, so the reach, which is the project's, is
-    named as the project's (BDL-UX #410).
+    names the population: ``sync-update <ref> --check`` counts one ref's rows (BDL-UX #394),
+    and :attr:`CheckPopulation.lead` names a narrowed ``sync-check``'s (BDL-UX #412).
+    *narrowed* says *results* are fewer than the project's rows — one ref's, or the pairs a
+    commit stages — so the reach, which is the project's, is named as the project's
+    (BDL-UX #410, #412).
     """
     counts = count_by_verdict(results)
     by_status = ", ".join(f"{count} {status}" for status, count in counts.items())
     line = f"{lead}: {len(results)} row(s): {by_status}"
     if reach is None:
         return line
-    clause = PROJECT_REACH_CLAUSE if of_one_ref else REACH_CLAUSE
+    clause = PROJECT_REACH_CLAUSE if narrowed else REACH_CLAUSE
     return f"{line}; {clause}: {reach.sentence()}"
 
 
@@ -281,4 +327,4 @@ def closing_line(
         f"{named} row(s) named and left, {unclaimed} attestable pair(s) "
         f"left unclaimed; after the run"
     )
-    return population_line(rows, reach, lead=lead, of_one_ref=of_one_ref)
+    return population_line(rows, reach, lead=lead, narrowed=of_one_ref)

@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 # The reader, the claim and the words an attesting run closes in are shared with the MCP
 # `mark_synced` tool, a peer service, so they live in the application layer (BDL-UX #403);
 # the names this module has always used are kept for its call sites.
-from beadloom.application.ref_attestation import attest_ref_rows, closing_line
+from beadloom.application.ref_attestation import CheckPopulation, attest_ref_rows, closing_line
 from beadloom.application.ref_attestation import claimed_by_default as _claimed_by_default
 from beadloom.application.ref_attestation import is_attestable as _is_attestable
 from beadloom.application.ref_attestation import pair_of as _pair
@@ -214,6 +214,13 @@ def sync_check(
             results, staged_paths(project_root), docs_dir=resolve_docs_dir(project_root)
         )
         results = list(commit_scope.pairs)
+    # The rows the closing line counts and `--json` names under `summary.scope`: the reach
+    # stays the project's whichever rows are counted (BDL-UX #412). A `--staged` run git could
+    # not answer narrowed nothing, so it counts the project's rows (or the ref's).
+    population = CheckPopulation(
+        ref_id=ref_filter or None,
+        staged=commit_scope is not None and commit_scope.narrowed,
+    )
 
     # ``missing`` blocks exactly like ``stale``: the gate is not satisfied by
     # having less to check (BDL-UX #174).
@@ -273,6 +280,9 @@ def sync_check(
         if since_ref is None:
             # Both additions belong to the stored-baseline mode only: `--since`
             # is a ref-relative pair view whose JSON shape is a fixed contract.
+            # `scope` names the rows `total` counts, beside the project's
+            # `untracked_check` and `declared_docs` (BDL-UX #412).
+            summary["scope"] = population.scope
             summary["missing"] = sum(1 for r in results if r["status"] == "missing")
             summary["unverified"] = len(unverified)
             # Every verdict has a key, so `ok + stale + missing + unverified +
@@ -352,7 +362,10 @@ def sync_check(
 
             if surface.message:
                 click.echo(f"  [warn] {surface.message}")
-            click.echo(instrument.measured(_population_line(results, reach)))
+            line = _population_line(
+                results, reach, lead=population.lead, narrowed=population.narrowed
+            )
+            click.echo(instrument.measured(line))
 
     if has_blocking:
         sys.exit(2)
@@ -1828,7 +1841,8 @@ def _check_only(conn: sqlite3.Connection, project_root: Path, ref_id: str | None
     if rows:
         for line in _row_lines(rows, run):
             click.echo(line)
-        line = _population_line(rows, run.reach, lead=f"Sync check of {ref_id}", of_one_ref=True)
+        lead = CheckPopulation(ref_id=ref_id).lead
+        line = _population_line(rows, run.reach, lead=lead, narrowed=True)
         click.echo(instrument.measured(line))
         return
     # No row named the ref. The id may instead be a reference doc (BDL-057 Layer 2),
