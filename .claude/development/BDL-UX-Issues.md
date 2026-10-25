@@ -83,6 +83,10 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 422 | 2026-10-25 | low | the doc-sync README's sync-check flag table has no `--staged` row, the flag the pre-commit hook runs; the table gains the row, read against the hook template; S5 tech-writer, docs only | `beadloom-te4y` |
+| 421 | 2026-10-25 | low | `sync-check --ref` and `--staged` narrow the pairs but not the reference rows, and `--staged` not the unchecked rows, so a narrowed summary counts the project's references, surface drift and unchecked documents beside a narrowed total; narrow them or label them as the project's — the owner's word; S5, re-rank to S4 open | `beadloom-zmty` |
+| 420 | 2026-10-25 | low | a narrowed sync-check run that matches no pair prints `No sync pairs found` without the ref or the staging, and only when the project declares no reference documents (a reference-bearing project prints `Sync check of <ref>: 0 row(s)`); the empty case prints its lead from the same `CheckPopulation`; S4 | `beadloom-tnyn` |
+| 419 | 2026-10-25 | medium | `sync-check --report` prints 'All documentation is up to date.' over a missing pair and its status table counts only ok, stale and doc_changed under a heading that names no population; one row per verdict in sync-check's order, 'up to date' only when every row is ok or exempt, the heading names the population; S4 | `beadloom-qi3l` |
 | 418 | 2026-10-24 | low | the Gate's room line names the extra `all` in a worktree synced with six named extras and never with `all` (`extras all+dev+graphql+languages+mutation+tui+watch`); the line states how it derived the extras, or names only the ones it can tell apart; S5 | `beadloom-2o6m` |
 | 417 | 2026-10-24 | medium | the doctor, watcher and search SPECs are paired with no file: each node's declared source file carries `# beadloom:domain=<container>` and another file is annotated for the node, so `_code_files_of` gives the node's own file to the container and `sync-check` never reports the SPEC stale when that file changes; declared source or annotation — the owner's word; S5, re-rank to S4 open | `beadloom-enyd` |
 | 416 | 2026-10-24 | low | the CHANGELOG's #390 entry states the badge order without `unchecked` after #409 placed it, under the same unreleased version; the entry states the order as shipped and names the #409 entry; S4W3 tech-writer, CHANGELOG.md only | `beadloom-mtmh` |
@@ -215,6 +219,50 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+422. [2026-10-25] [LOW] the doc-sync README's sync-check flag table has no `--staged` row
+
+    **Severity:** low (a documentation gap: the flag the pre-commit hook runs is absent from the table that lists the command's flags)
+    **Command:** read the sync-check flag table in the doc-sync README beside `beadloom sync-check --help`
+    **Context:** reported 2026-10-24 by `beadloom-vb4b` (S4) as finding F4; the bead edited the table's `--ref` row and the JSON key list for #412 and left the missing row as a finding, since it predates the bead.
+    **Issue:** the table names the other flags and not `--staged`, which narrows the run to the pairs whose document or code is staged and prints the `Scoped to the commit:` line; the pre-commit hook runs `sync-check --staged --porcelain`.
+    **Expected:** the table gains a `--staged` row stating what it narrows (pairs, not documents: a staged code file keeps its pair), what happens when git cannot answer (nothing narrowed), and the `scope` the JSON carries (#412); the row is read against the hook template so the two agree; `docs audit` and the readme-pair leg green. Tech-writer, docs only.
+    **Workaround:** `beadloom sync-check --help`.
+    **Bead:** `beadloom-te4y` (filed by the coordinator on 2026-10-25 from the `vb4b` hand-back; S5)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `4c78afcc`)
+
+421. [2026-10-25] [LOW] a narrowed sync-check run keeps the project's reference and unchecked rows beside its narrowed total
+
+    **Severity:** low (every row is true and labelled; the summary's `references`, `surface_drift` and, under `--staged`, `unchecked` count the project's beside a narrowed `total` — two populations in one summary, the #412 class on the blocks #412 did not touch; rule-first)
+    **Command:** `beadloom sync-check --ref NOPE` over this repository; `beadloom sync-check --staged --json` over a git copy of `tests/support/every_verdict_project.py`
+    **Context:** reported 2026-10-24 by `beadloom-vb4b` (S4) as finding F2; measured by the coordinator on 2026-10-25 at `4c78afcc`: `--ref NOPE` prints eleven `[ok]` reference rows and `declared_docs: 147` beside `total: 0`.
+    **Issue:** `check_reference_drift` runs over the project under every narrowing; `--ref` narrows the unchecked rows and `--staged` does not, so `summary.unchecked` counts the project's under `--staged`.
+    **Expected:** the owner's word before code — (1) a narrowed run narrows the reference and unchecked rows to the ref's or the staged files' (a reference document narrowed by its watched refs or by being staged); or (2) the narrowed run keeps the project's reference and unchecked rows and labels them as the project's in the human output and in `--json` (a scope on each block, the #412 words). Whichever: `--staged` and `--ref` agree on the unchecked rows, the human output and `--json` say the same, a scenario over a reference-bearing fixture holds it, and the sync-check SPEC states the rule.
+    **Workaround:** read the whole-project run.
+    **Bead:** `beadloom-zmty` (filed by the coordinator on 2026-10-25 from the `vb4b` hand-back; S5, rule-first; re-rank to S4 flagged)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `4c78afcc`)
+
+420. [2026-10-25] [LOW] a narrowed sync-check run that matches no pair prints `No sync pairs found` without the ref or the staging
+
+    **Severity:** low (an unnamed population in the one sentence a narrowed run prints when it matched nothing; the same flag prints a sentence or a counted lead depending on whether the project declares reference documents)
+    **Command:** `beadloom sync-check --ref gone --staged` over a git copy of `tests/support/every_verdict_project.py`; `beadloom sync-check --ref NOPE` over the fixture and over this repository
+    **Context:** reported 2026-10-24 by `beadloom-vb4b` (S4) as finding F1; measured by the coordinator on 2026-10-25 at `4c78afcc`.
+    **Issue:** over the fixture, which declares no reference documents, `--ref gone --staged` prints `No sync pairs found; measured by beadloom 9.0.0 from …` — no ref, no staging — while `--json` carries `"scope": "ref:gone+staged"`; over this repository, which declares reference documents, `--ref NOPE` prints the eleven reference rows and then `Sync check of NOPE: 0 row(s): …`; `sync-update NOPE --check` prints `No sync pairs found for NOPE.`.
+    **Expected:** a narrowed run that matched no pair prints its lead from the same `CheckPopulation` #412 introduced (`Sync check of <ref>: 0 row(s): …` with the project's reach clause), whether or not the project declares reference documents; `sync-update`'s empty sentence takes its words from the same object; the whole-project sentence over a project with no pairs keeps its words; `--json` unchanged; scenarios over the fixture and over a reference-bearing fixture hold it, plus a guard that the whole-project empty sentence is byte-identical.
+    **Workaround:** read `--json`'s `scope`.
+    **Bead:** `beadloom-tnyn` (filed by the coordinator on 2026-10-25 from the `vb4b` hand-back; S4, the #412 class)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `4c78afcc`)
+
+419. [2026-10-25] [MEDIUM] `sync-check --report` says 'All documentation is up to date.' over a missing pair and counts only ok, stale and doc_changed
+
+    **Severity:** medium (a false green verdict in the Markdown report, the #395 class: a missing, unverified, exempt or incomplete pair is absent from the status table, and the report closes 'All documentation is up to date.' whenever no row is stale)
+    **Command:** `beadloom sync-check --report --ref gone` and `beadloom sync-check --report` over `tests/support/every_verdict_project.py`
+    **Context:** reported 2026-10-24 by `beadloom-vb4b` (S4) as finding F3 (the heading names no population; the table counts only OK and Stale); the coordinator measured the verdict on 2026-10-25 at `4c78afcc`.
+    **Issue:** the whole-project report over 8 rows (2 ok, 1 stale, 1 missing, 1 unverified, 1 exempt, 1 incomplete, 1 doc_changed) prints a status table of OK 2, Stale 1, Document changed 1 — four rows invisible; `--report --ref gone` over one missing pair prints OK 0, Stale 0 and 'All documentation is up to date.'; the heading `## Beadloom Doc Sync Report` names neither the ref nor the staging.
+    **Expected:** the status table carries one row per verdict in sync-check's vocabulary and order; the 'up to date' sentence prints only when every row is ok or exempt; a missing, unverified, incomplete or doc_changed pair gets a section as the stale pairs do, or one table of the pairs that need attention, each with its verdict and reason; the heading names the population through #412's `CheckPopulation`, the same words as the human lead; a scenario over the every-verdict fixture holds the table, the sentence and the narrowed heading; the report's consumers are audited for the new rows; sync-check SPEC, cli.md, CHANGELOG Fixed.
+    **Workaround:** read `beadloom sync-check` without `--report`.
+    **Bead:** `beadloom-qi3l` (filed by the coordinator on 2026-10-25 from the `vb4b` hand-back; S4, a false verdict)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `4c78afcc`)
 
 418. [2026-10-24] [LOW] the Gate's room line names the extra `all` over an environment synced with six named extras
 
