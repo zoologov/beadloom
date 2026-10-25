@@ -1313,6 +1313,23 @@ probes measured below (the owner's ruling of 2026-10-11).
   report, the human output, `--porcelain`, the `--json` reference rows and the exit codes are
   unchanged. Held by
   `tests/acceptance/doc-sync/sync-check/a_narrowed_sync_check_report_counts_the_reference_documents_of_its_own_rows.feature`.
+- **`sync-update <ref>` prints the reference documents of the ref's own rows and judges its
+  sentences by them (`beadloom-m0eg`, BDL-UX #447).** #445's rule reached `sync-check --report`
+  and not `sync-update`. Measured on `2f99ca11` over the same git copy with `docs/steady.md`
+  drifted: `sync-check --ref steady` printed `[warn] docs/steady.md (surface drift: …)`, while
+  `sync-update steady` with its standard input closed printed the `[ok]` pair row and
+  `All docs for steady are up to date.`, exit code 0, and no row for that document;
+  `--check`, `--yes`, `--pair` and `--all-pairs` printed no row for it either; and with
+  steady's code given a new symbol, `sync-update steady --yes` attested the stale pair and
+  closed its re-check `Re-checked after attesting: every row of steady reads ok.`. Every
+  single-ref mode now prints, after the pair rows, the rows `CheckPopulation.references_of`
+  picks for the ref, in the line `sync-check --ref` prints for them, and both sentences need
+  each of them `ok` beside every pair row (#395's ok-only rule kept). When a sentence is
+  withheld, the drifted row names the command that clears it,
+  `beadloom sync-update docs/steady.md`. A reference document the ref does not declare is
+  printed by none of these runs and withholds nothing. `sync-update --all --yes`,
+  `sync-update <document>`, every `sync-check` form and the exit codes are unchanged. Held by
+  `tests/acceptance/doc-sync/sync-check/sync_update_over_a_ref_prints_and_judges_the_reference_documents_of_its_own_rows.feature`.
 
 ### Known limitations
 

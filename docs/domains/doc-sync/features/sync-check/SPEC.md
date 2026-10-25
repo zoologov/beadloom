@@ -531,6 +531,39 @@ printed before, byte for byte.
 (#395). The two rules differ on an `exempt` row, which the report counts as needing nothing
 (#419) and the interactive run does not.
 
+**`sync-update <ref>` prints and judges the same reference rows (BDL-UX #447).** Measured at
+`e0ded298` by the coordinator and at `2f99ca11` by `beadloom-m0eg`, over the same git copy
+with `docs/steady.md` drifted: `sync-check --ref steady` printed
+`[warn] docs/steady.md (surface drift: …)`, while `sync-update steady` with its standard input
+closed printed the `[ok]` pair row, `All docs for steady are up to date.` and its closing
+line, exit code 0, and no row for that document. `sync-update steady --check`, `--yes`,
+`--pair` and `--all-pairs` printed no row for it either.
+
+- **Every single-ref mode prints the ref's reference rows after its pair rows**, the ones
+  `CheckPopulation.references_of` picks for the ref, read by `check_reference_drift` and
+  printed through `_reference_line`, the line `sync-check --ref` prints for them. The
+  reference documents of no row of the ref are the project's, and `sync-update <ref>` neither
+  prints nor reads them. `sync-update --all --yes` prints the project's drifted ones once,
+  after every ref, as it did.
+- **`All docs for <ref> are up to date.` needs each of those rows `ok`**, on top of #395's
+  every pair row `ok`; an `exempt` pair row still withholds it. So does
+  `Re-checked after attesting: every row of <ref> reads ok.`: measured at `2f99ca11` over the
+  same copy with steady's code given a new symbol, `sync-update steady --yes` attested the
+  stale pair and printed that sentence over the drifted document. When a sentence is
+  withheld, the drifted row names the command that clears it,
+  `beadloom sync-update docs/steady.md`; no sentence is added. Attesting a pair does not
+  re-baseline the document, as before.
+
+The same copies after the change: over the drifted document the five single-ref runs —
+interactive, `--check`, `--yes`, `--yes --pair steady.md`, `--yes --all-pairs` — gain the
+`[warn]` row after the pair row, and the interactive run loses the sentence. After
+`sync-update docs/steady.md --yes` the same five gain `[ok] docs/steady.md (watches=graph)`,
+the interactive run closes `All docs for steady are up to date.`, and `docs/overview.md`,
+which no node declares, prints in none of them. Every `sync-check` form,
+`sync-update --all --yes`, `sync-update <document> --check`, and every run over the
+every-verdict and the plain reference fixture are the ones printed before, byte for byte. No
+exit code moves.
+
 The same fixtures after the change: `--report --ref steady` over the every-verdict fixture
 closes `All documentation of steady is up to date.`, exit code 0, and the whole project still
 exits 2. Over the reference-bearing fixture it closes with the same sentence, after the
@@ -849,7 +882,8 @@ function `sync-check`'s closing line is built by: one ref's rows, or every row u
 watched surface moved; a reference document whose surface did not move is not re-baselined
 and not counted. `All docs for <ref> are up to date.` is printed only when every row of the
 ref reads ok, and `Re-checked after attesting: every row … reads ok.` only when the re-check
-reads every row ok.
+reads every row ok; for one ref, each reference row of its own documents counts as one of
+its rows in both (BDL-UX #447).
 
 Measured on f990f5f3 over `tests/support/every_verdict_project.py`, one fresh build per run:
 the interactive run printed `All docs for <ref> are up to date.` over the missing, unverified,

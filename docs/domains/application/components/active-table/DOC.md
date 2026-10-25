@@ -288,7 +288,10 @@ headings, the Progress Log, and non-Status columns are always left untouched.
   closing sentence names the rows it counts in the words of its heading,
   `All documentation of <ref> is up to date.` on a narrowed report, judged over
   those pair rows (BDL-UX #442) and the reference documents that are documents
-  of them, which the report names under its reference table (BDL-UX #445). Every
+  of them, which the report names under its reference table (BDL-UX #445).
+  `sync-update <ref>` prints those reference documents of the ref's own rows
+  through `_reference_line` after its pair rows, in every single-ref mode, and
+  holds its own up-to-date sentences to them (BDL-UX #447). Every
   human line that names a pair goes through
   `_pair_label`, so two code files of one document print two different lines
   (BDL-069).

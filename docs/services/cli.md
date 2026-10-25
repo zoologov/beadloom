@@ -653,6 +653,10 @@ beadloom sync-update --all --yes [--project DIR]
 `sync-check` takes, section requirements included, through the same row formatter, so each
 pair is marked with its own verdict: `[ok]`, `[stale]`, `[missing]`, `[not verified]`,
 `[exempt]`, `[doc changed]`, and `[warn]` for a document missing a section its peers carry.
+After them come the rows of the ref's own reference documents — a document the graph declares
+for the ref that carries a `watches` line — as `sync-check --ref` prints them; until
+BDL-UX #447 `--check` printed none. A reference document the ref does not declare is the
+project's, and `--check` does not print it.
 The closing line counts the ref's rows by verdict, zero included, and names the beadloom that
 measured it. Its last clause, `untracked check read across the project: …`, is the project's
 reach, because the untracked-file check reads every source in one run whichever ref the line
@@ -674,7 +678,9 @@ Sync check of thin: 2 row(s): 1 ok, 0 stale, 0 missing, 0 unverified, 0 exempt, 
 attestation can bring current** (BDL-UX #395). The interactive mode, `--yes`, `--all --yes`,
 `--pair`, `--code` and `--all-pairs` read the ref through the run `sync-check` takes, section
 requirements included, and print its rows through the same formatter before they attest
-anything. A `stale` pair is attested, and so is an `unverified` one, whose baseline the person
+anything; a run over one ref prints the rows of its own reference documents after them
+(BDL-UX #447).
+A `stale` pair is attested, and so is an `unverified` one, whose baseline the person
 records. Every other row is named with what clears it and left as it was: a `missing` pair
 names the gone file and the `beadloom reindex` that retires the pair of a gone code file, or
 the node's `docs:` entry for a gone document, and no baseline is written for it; an `exempt`
@@ -701,7 +707,11 @@ and doc_changed nodes; `--yes`, `--pair`, `--code` and `--all-pairs` over the mi
 crashed with `sqlite3.IntegrityError`, exit code 1 and nothing on stdout (BDL-UX #399);
 `--pair` and `--code` turned the doc_changed pair ok without the reindex; and `--all --yes`
 reached only the stale node. `All docs for <ref> are up to date.` is now printed only when every
-row of the ref reads ok.
+row of the ref reads ok, each of its own reference documents included, and so is
+`Re-checked after attesting: every row of <ref> reads ok.`. Until BDL-UX #447 both were
+printed over the ref's own document drifted from the surface it watches, and no mode of
+`sync-update <ref>` printed that document's row. The row names the command that clears the
+drift, `beadloom sync-update <document>`; attesting the ref's pairs does not.
 
 `--yes` (`-y`) records that the doc(s) for the ref match the code now (recomputes
 file hashes + symbols hash, sets `status='ok'`) for the pairs it attests, and
@@ -793,6 +803,9 @@ for a report, and the next `sync-check` read clean for a reason nobody recorded.
 That is BDL-UX #147 (`lint` mutating its index) in another command, and #163
 (re-attesting without evidence) reached by accident rather than by choice
 (BDL-UX #189).
+
+Over a ref, `--check` reads the rows the way `sync-check` reads them: it records each verdict
+in the index's `status` columns and moves no baseline.
 
 For automated doc updates, use your AI agent (Claude Code, Cursor, etc.) with Beadloom's MCP tools. See `.beadloom/AGENTS.md` for agent instructions.
 

@@ -506,7 +506,15 @@ each stale or unverified pair the verdict did not move for, choosing between fou
 clear, the pair was outside what the run claimed, or it was attested and the re-check still
 found the reason. Every mode exits 0 whatever the verdicts. A reference doc's row is printed by
 `_reference_line`, the one wording of `sync-check` and every `sync-update` mode, and
-`_update_reference_doc` re-baselines the doc only when its surface moved. `_pair_label`
+`_update_reference_doc` re-baselines the doc only when its surface moved. A run over one ref
+also prints the rows of the ref's own reference documents after its pair rows:
+`_references_spoken_of` reads them with `check_reference_drift` and picks them with
+`CheckPopulation.references_of`, the rule `--report` uses (BDL-UX #445). `_update_ref` passes
+them to `_attest_interactively`, to `_attest_rows` and to `_report_left`, and `_check_only`
+prints them before its closing line; `_update_all` passes none, because it prints the
+project's drifted ones once, after every ref. `All docs for <ref> are up to date.` and
+`Re-checked after attesting: every row of <ref> reads ok.` need each of them `ok` beside every
+pair row; the drifted row names the command that clears it (BDL-UX #447). `_pair_label`
 is the one rendering of a pair — `doc_path <-> code_path`, or the document alone for a row with
 no code file — and every `sync-check` line that names a pair goes through it, so two pairs over
 one document never print one line.

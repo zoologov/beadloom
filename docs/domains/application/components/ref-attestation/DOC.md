@@ -84,7 +84,10 @@ passes `False`, because its line counts the project's rows. `sync-update <ref> -
 its line with `CheckPopulation(ref_id=<ref>).lead` and passes its `narrowed`, over the ref's
 rows or over none when no pair names the ref, and `sync-check` builds one `CheckPopulation`
 from `--ref` and a `--staged` narrowing that happened and takes its lead, its `narrowed` and its
-`summary.scope` from it. A narrowed `sync-check` that matched no pair prints that lead over zero
+`summary.scope` from it. `sync-update <ref>` asks the same `CheckPopulation(ref_id=<ref>)` for
+`references_of` over the ref's pair rows in every single-ref mode, prints those rows and holds
+its `All docs for <ref> are up to date.` to them, as `sync-check --report --ref` holds its
+sentence (BDL-UX #447). A narrowed `sync-check` that matched no pair prints that lead over zero
 rows too: the bare `No sync pairs found` is printed only when the population is the project's,
 and both commands' empty runs print one line (BDL-UX #420). A test holds both
 surfaces to the same function objects:

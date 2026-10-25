@@ -1650,10 +1650,13 @@ def _attest_rows(
     pair_docs: tuple[str, ...] = (),
     pair_codes: tuple[str, ...] = (),
     all_pairs: bool = False,
+    references: Sequence[Mapping[str, Any]] = (),
 ) -> _Outcome:
     """``sync-update <ref> --yes``, and each ref of ``--all``: print, attest, name.
 
-    The ref's rows print as ``sync-check`` prints them. The pairs claimed are the
+    The ref's rows print as ``sync-check`` prints them, and after them *references*, the
+    reference rows of the ref's own documents (BDL-UX #447); ``--all`` passes none, because it
+    prints the project's drifted ones once, after every ref. The pairs claimed are the
     attestable ones in the scope — every one ``--all-pairs`` names, the ones ``--pair`` and
     ``--code`` name, or by default the ones whose own file stands behind the verdict — and
     only those are written, so a ``missing`` pair writes no row and cannot fail the
@@ -1674,6 +1677,8 @@ def _attest_rows(
 
     for line in _row_lines(rows, run):
         click.echo(line)
+    for reference in references:
+        click.echo(_reference_line(reference))
     nothing = None
     if named_pairs is not None and not named_pairs:
         nothing = "no pair it owns is both on --pair and on --code."
@@ -1692,15 +1697,23 @@ def _attest_rows(
 
 
 def _attest_interactively(
-    conn: sqlite3.Connection, project_root: Path, run: SyncRun, ref_id: str
+    conn: sqlite3.Connection,
+    project_root: Path,
+    run: SyncRun,
+    ref_id: str,
+    *,
+    references: Sequence[Mapping[str, Any]] = (),
 ) -> _Outcome:
     """``sync-update <ref>``: print the rows, open each document a claim needs, name the rest.
 
     The documents opened are the ones a run that names no pair claims: their stale and
     unverified pairs, grouped by document. A document the person read is attested pair by
-    pair through the one attestation ``--yes`` writes with. 'All docs for <ref> are up to
-    date.' is printed only when every row of the ref reads ok: it was printed whenever no
-    row read ``stale``, a missing pair included (BDL-UX #395).
+    pair through the one attestation ``--yes`` writes with. *references* are the reference
+    rows of the ref's own documents, printed after its pair rows. 'All docs for <ref> are up
+    to date.' is printed only when every row of the ref reads ok, each of those included: it
+    was printed whenever no row read ``stale``, a missing pair included (BDL-UX #395), and over
+    the ref's own document drifted from the surface it watches, whose row was not printed
+    (BDL-UX #447). That row names the command that clears the drift.
     """
     from beadloom.doc_sync.engine import attest_ref
     from beadloom.infrastructure.doc_roots import resolve_docs_dir
@@ -1708,6 +1721,8 @@ def _attest_interactively(
     rows = [r for r in run.rows if r["ref_id"] == ref_id]
     for line in _row_lines(rows, run):
         click.echo(line)
+    for reference in references:
+        click.echo(_reference_line(reference))
     attestable = [r for r in rows if _is_attestable(r)]
     by_document: dict[str, list[dict[str, Any]]] = {}
     for row in attestable:
@@ -1736,7 +1751,7 @@ def _attest_interactively(
         attested.extend(attestation.attested)
 
     named = _report_named(rows)
-    if all(r["status"] == "ok" for r in rows):
+    if all(r["status"] == STATUS_OK for r in (*rows, *references)):
         click.echo(f"All docs for {ref_id} are up to date.")
     return _Outcome(
         attested=tuple(attested),
@@ -1747,7 +1762,11 @@ def _attest_interactively(
 
 
 def _report_left(
-    rows: list[dict[str, Any]], attested: Collection[tuple[str, str]], *, scope: str
+    rows: list[dict[str, Any]],
+    attested: Collection[tuple[str, str]],
+    *,
+    scope: str,
+    references: Sequence[Mapping[str, Any]] = (),
 ) -> None:
     """Re-checked after attesting: name every pair the attestation could reach and did not move.
 
@@ -1756,11 +1775,14 @@ def _report_left(
     defect fixed. The rows that are neither stale nor unverified were named before the
     attestation; the closing line counts every row, so no sentence here can call the run
     clean beside a pair that blocks the Gate (BDL-UX #395). *scope* is ``"of <ref> "``, or
-    empty for ``--all``.
+    empty for ``--all``. *references* are the reference rows of one ref's own documents, which
+    the run printed after its pair rows: 'every row reads ok' needs each of them ok too, or it
+    stood beside a drifted one (BDL-UX #447). An attestation does not move them, and the row
+    names the command that does.
     """
     stale = [r for r in rows if r["status"] == STATUS_STALE and r.get("code_path")]
     unverified = [r for r in rows if r["status"] == STATUS_UNVERIFIED]
-    if all(r["status"] == "ok" for r in rows):
+    if all(r["status"] == STATUS_OK for r in (*rows, *references)):
         click.echo(f"Re-checked after attesting: every row {scope}reads ok.")
         return
     if stale:
@@ -1841,8 +1863,14 @@ def _update_ref(
     if not any(r["ref_id"] == ref_id for r in run.rows):
         _update_reference_doc(conn, project_root, ref_id, interactive=interactive)
         return
+    references = _references_spoken_of(
+        conn,
+        project_root,
+        CheckPopulation(ref_id=ref_id),
+        [r for r in run.rows if r["ref_id"] == ref_id],
+    )
     if interactive:
-        outcome = _attest_interactively(conn, project_root, run, ref_id)
+        outcome = _attest_interactively(conn, project_root, run, ref_id, references=references)
     else:
         outcome = _attest_rows(
             conn,
@@ -1852,12 +1880,32 @@ def _update_ref(
             pair_docs=pair_docs,
             pair_codes=pair_codes,
             all_pairs=all_pairs,
+            references=references,
         )
     after = _read_pairs(conn, project_root) if outcome.wrote else run
     rows = [r for r in after.rows if r["ref_id"] == ref_id]
     if outcome.attested:
-        _report_left(rows, outcome.attested, scope=f"of {ref_id} ")
+        _report_left(rows, outcome.attested, scope=f"of {ref_id} ", references=references)
     click.echo(instrument.measured(_closing_line(ref_id, outcome, rows, after, of_one_ref=True)))
+
+
+def _references_spoken_of(
+    conn: sqlite3.Connection,
+    project_root: Path,
+    population: CheckPopulation,
+    rows: Collection[Mapping[str, Any]],
+) -> list[Mapping[str, Any]]:
+    """The reference rows *population*'s *rows* speak of, read as ``sync-check`` reads them.
+
+    One ref's rows speak of the reference documents that are documents of their own pair rows,
+    by :meth:`CheckPopulation.references_of` (BDL-UX #445). ``sync-update <ref>`` printed none
+    of them and called the ref's docs up to date over a drifted one (BDL-UX #447). The reader is
+    :func:`~beadloom.doc_sync.engine.check_reference_drift`, the one ``sync-check`` reads them
+    with, which records each verdict and re-baselines nothing.
+    """
+    from beadloom.doc_sync.engine import check_reference_drift
+
+    return population.references_of(rows, check_reference_drift(conn, project_root))
 
 
 def _update_all(conn: sqlite3.Connection, project_root: Path) -> None:
@@ -2007,8 +2055,10 @@ def _check_only(conn: sqlite3.Connection, project_root: Path, ref_id: str | None
 
     The rows come from the run ``sync-check`` takes, section requirements included, and are
     printed through its formatter, so ``--check`` names each pair's own verdict and the ref's
-    ``incomplete`` document has its row (BDL-UX #394). The closing line counts them by verdict
-    and names the instrument, as ``sync-check``'s does.
+    ``incomplete`` document has its row (BDL-UX #394). The reference rows of the ref's own
+    documents follow them, as ``sync-check --ref`` prints them: ``--check`` printed none
+    (BDL-UX #447). The closing line counts the pair rows by verdict and names the instrument, as
+    ``sync-check``'s does.
 
     Answered before anything that re-baselines: the reference-doc branch used to be reached
     first, so the flag whose whole contract is "tell me, do not change anything" cleared the
@@ -2030,6 +2080,9 @@ def _check_only(conn: sqlite3.Connection, project_root: Path, ref_id: str | None
     for line in _row_lines(rows, run):
         click.echo(line)
     population = CheckPopulation(ref_id=ref_id)
+    # The ref's own reference documents, as `sync-check --ref` prints them (BDL-UX #447).
+    for reference in _references_spoken_of(conn, project_root, population, rows):
+        click.echo(_reference_line(reference))
     line = _population_line(rows, run.reach, lead=population.lead, narrowed=population.narrowed)
     click.echo(instrument.measured(line))
 
