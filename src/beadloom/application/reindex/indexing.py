@@ -12,14 +12,22 @@ self-edges for annotated symbols.
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from beadloom.context_oracle.code_indexer import extract_symbols
 from beadloom.doc_sync.doc_indexer import DocIndexResult
+from beadloom.infrastructure.declared_doc_path import (
+    RefusedDoc,
+    display_docs_dir,
+    docs_relative,
+    store_refused_docs,
+)
 from beadloom.infrastructure.scan_paths import scan_code_files
 
 if TYPE_CHECKING:
     import sqlite3
+    from collections.abc import Iterable
     from pathlib import Path
 
 
@@ -36,19 +44,34 @@ def _resolve_docs_dir(project_root: Path) -> Path:
     return project_root / resolve_docs_dir(project_root)
 
 
+@dataclass(frozen=True)
+class DocDeclarations:
+    """What the graph's ``docs:`` entries declare: the documents, and the entries refused.
+
+    *accepted* holds the ``(declared_path, doc_path, ref_id)`` triples of
+    :func:`read_declared_docs`; *refused* the entries that resolve outside the docs
+    directory, each named with its node (BDL-UX #449).
+    """
+
+    accepted: list[tuple[str, str, str]]
+    refused: list[RefusedDoc]
+
+
 def read_declared_docs(
     graph_dir: Path,
     project_root: Path,
     docs_dir: Path,
 ) -> list[tuple[str, str, str]]:
-    """Every doc a graph node DECLARES, in declaration order.
+    """Every doc a graph node DECLARES inside the docs directory, in declaration order.
 
     Returns ``(declared_path, doc_path, ref_id)`` triples where *doc_path* is
     the docs-dir-relative form used as the key of the ``docs`` table, and
     *declared_path* is the same doc RESOLVED to a project-relative path, so a
     later existence check needs neither the YAML nor the configured docs
     directory. Both spellings a node may use — ``docs/domains/x/README.md`` and
-    ``domains/x/README.md`` — resolve to the same file.
+    ``domains/x/README.md`` — resolve to the same file, by the rule
+    :func:`~beadloom.infrastructure.declared_doc_path.docs_relative` states; an entry it
+    refuses is not here but in :func:`read_doc_declarations`'s ``refused``.
 
     Declaration is a fact of the committed graph, independent of what is on
     disk: a declared doc that was deleted still appears here, which is what lets
@@ -65,25 +88,67 @@ def read_declared_docs(
     """
     from beadloom.onboarding.graph_files import each_graph_file
 
-    declared: list[tuple[str, str, str]] = []
-    for _yml_path, data in each_graph_file(graph_dir):
+    return _judged(each_graph_file(graph_dir), project_root, docs_dir).accepted
+
+
+def read_doc_declarations(graph_dir: Path, project_root: Path, docs_dir: Path) -> DocDeclarations:
+    """Every ``docs:`` entry of the graph, judged against the docs directory.
+
+    Read through :func:`~beadloom.onboarding.graph_files.each_graph_file`, under the skip
+    policy :func:`read_declared_docs` states.
+    """
+    from beadloom.onboarding.graph_files import each_graph_file
+
+    return _judged(each_graph_file(graph_dir), project_root, docs_dir)
+
+
+def _judged(
+    graph_files: Iterable[tuple[Path, dict[str, Any]]], project_root: Path, docs_dir: Path
+) -> DocDeclarations:
+    """The ``docs:`` entries of *graph_files*, each a document or a refusal, in order."""
+    shown_docs_dir = display_docs_dir(project_root, docs_dir)
+    declared = DocDeclarations(accepted=[], refused=[])
+    for yml_path, data in graph_files:
         for node in data.get("nodes") or []:
-            ref_id = node.get("ref_id", "")
-            for doc_path_str in node.get("docs") or []:
-                # Normalize: if path starts with docs dir prefix, strip to make it relative.
-                abs_path = project_root / doc_path_str
-                if abs_path.is_relative_to(docs_dir):
-                    rel = abs_path.relative_to(docs_dir).as_posix()
-                else:
-                    rel = doc_path_str
-                declared.append(
-                    (
-                        _project_relative_doc(docs_dir, project_root, rel),
-                        rel,
-                        str(ref_id),
+            ref_id = str(node.get("ref_id", ""))
+            for entry in node.get("docs") or []:
+                rel = docs_relative(str(entry), project_root, docs_dir)
+                if rel is None:
+                    declared.refused.append(
+                        RefusedDoc(
+                            ref_id=ref_id,
+                            entry=str(entry),
+                            docs_dir=shown_docs_dir,
+                            graph_file=_project_relative(yml_path, project_root),
+                        )
                     )
+                    continue
+                declared.accepted.append(
+                    (_project_relative_doc(docs_dir, project_root, rel), rel, ref_id)
                 )
     return declared
+
+
+def record_declared_docs(
+    conn: sqlite3.Connection, graph_dir: Path, project_root: Path, docs_dir: Path
+) -> list[str]:
+    """Cache the graph's ``docs:`` declarations and return the refusals as error lines.
+
+    The documents go to ``declared_docs``, the refused entries to ``refused_docs``, which
+    ``doctor`` and ``lint`` read. The returned sentences are the reindex's own errors, the
+    channel a graph load reports a declaration it cannot honour through (BDL-UX #449).
+    """
+    declared = read_doc_declarations(graph_dir, project_root, docs_dir)
+    store_declared_docs(conn, declared.accepted)
+    store_refused_docs(conn, declared.refused)
+    return [refusal.sentence() for refusal in declared.refused]
+
+
+def _project_relative(path: Path, project_root: Path) -> str:
+    """*path* relative to *project_root* in POSIX form, or as it is when outside it."""
+    if path.is_relative_to(project_root):
+        return path.relative_to(project_root).as_posix()
+    return path.as_posix()
 
 
 def _project_relative_doc(docs_dir: Path, project_root: Path, rel: str) -> str:

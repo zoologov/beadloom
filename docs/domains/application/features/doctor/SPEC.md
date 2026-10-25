@@ -59,10 +59,33 @@ Detects documents in the `docs` table that have no `ref_id` linking them to a gr
 Detects graph nodes that have no associated documentation via a `LEFT JOIN` on the `docs` table.
 
 - **Query**: `SELECT n.ref_id FROM nodes n LEFT JOIN docs d ON d.ref_id = n.ref_id WHERE d.id IS NULL`
+- **Declarations**: a node's `docs:` entries are read from `declared_docs` (the documents inside the docs directory) and `refused_docs` (the entries refused), which the reindex writes.
 - **On no issues**: Returns `[Check("nodes_without_docs", Severity.OK, "All nodes have documentation.")]`
-- **On issues**: Returns one `Check` per affected node with `Severity.WARNING` and message `"Node '<ref_id>' has no doc linked."`
+- **On issues**: Returns one `Check` per affected node with `Severity.WARNING`. A node that
+  declares no document reads `"Node '<ref_id>' has no doc linked."`; that word is said of no
+  other node (BDL-UX #449). A node whose `docs:` entries the index holds no document of reads
+  `"Node '<ref_id>' declares <N> doc(s) and none of them is indexed: <entries>."`, where each
+  document is its project-relative path (`docs/README.md`) and each refused entry is written
+  as the graph wrote it, with `(refused: outside <docs_dir>/)` after it. A node with a
+  `docs_absent` reason and no indexed document reads `INFO`, as before.
 
-#### 4. `_check_isolated_nodes`
+#### 4. `_check_docs_inside_docs_dir`
+
+Names every `docs:` entry the reindex refused because it resolves outside the docs directory
+(`docs_dir`, default `docs/`), the owner's rule of 2026-10-25 (BDL-UX #449). The rule lives in
+`beadloom.infrastructure.declared_doc_path`, the reindex applies it and records each refusal
+in the `refused_docs` table, and this check reads that table, so its row is the sentence the
+reindex printed.
+
+- **Query**: `SELECT ref_id, entry, docs_dir, graph_file FROM refused_docs ORDER BY ref_id, entry`
+- **On no issues**: Returns `[Check("docs_inside_docs_dir", Severity.OK, "Every docs: entry resolves inside the docs directory.")]`
+- **On issues**: Returns one `Check` per refused entry with `Severity.ERROR` and message
+  `"Node '<ref_id>' declares docs: <entry>, which resolves outside <docs_dir>/ (docs_dir); refused: move the document under <docs_dir>/ and declare it there."`
+- An index written before the table reads as no refusal (`read_refused_docs` asks
+  `is_missing_table_error`); any other database error raises out of the check, as it does out
+  of the three checks before it.
+
+#### 5. `_check_isolated_nodes`
 
 Detects nodes with no incoming or outgoing edges (completely disconnected from the graph).
 
@@ -70,7 +93,7 @@ Detects nodes with no incoming or outgoing edges (completely disconnected from t
 - **On no issues**: Returns `[Check("isolated_nodes", Severity.OK, "No isolated nodes.")]`
 - **On issues**: Returns one `Check` per affected node with `Severity.INFO` and message `"Node '<ref_id>' has no edges (isolated)."`
 
-#### 5. `_check_symbol_drift`
+#### 6. `_check_symbol_drift`
 
 Detects nodes where code symbols have changed since the last documentation sync. Uses the `symbols_hash` column in `sync_state` (added in BEAD-08) to compare the stored hash against the current computed hash via `_compute_symbols_hash()`.
 
@@ -81,7 +104,7 @@ Detects nodes where code symbols have changed since the last documentation sync.
 - **On no drift**: Returns `[Check("symbol_drift", Severity.OK, "No symbol drift detected.")]`
 - **On drift**: Returns one `Check` per drifted node with `Severity.WARNING` and message `"Node '<ref_id>' has code changes since last doc update (<doc_path>)"`
 
-#### 6. `_check_stale_sync`
+#### 7. `_check_stale_sync`
 
 Reports the pairs the index RECORDS as not fresh, stale or missing. The status is the one the
 last `sync-check` wrote into `sync_state`, and a full reindex resets it, so `doctor` does not
@@ -97,7 +120,7 @@ says `recorded`, and the check names the command that computes the current verdi
 - **On no recorded pair**: Returns one `OK` check, `"No pair is recorded stale or missing in the index; `beadloom sync-check` computes the current verdict."`
 - **On recorded pairs**: Returns one `WARNING` per pair, `"Pair recorded <status> for '<ref_id>': doc=<doc_path>, code=<code_path>"`, then one `INFO` check, `"These are the verdicts the index holds; `beadloom sync-check` computes the current verdict."` The `INFO` line does not change the exit code.
 
-#### 7. `_check_index_separator`
+#### 8. `_check_index_separator`
 
 Names an index whose paths carry a backslash as one to rebuild (BDL-083 S2f, RFC D11, BDL-UX
 #353). The index is written with forward slashes on every platform; an index an older version
@@ -110,7 +133,7 @@ node reads "no indexed code" and the declared surface shrinks with nothing that 
 - **On backslash paths**: Returns one `Check` per table with `Severity.WARNING`, the count, and the command that rebuilds the index: `beadloom reindex --full`. The `OK` row of the tables read clean and the `NOT_RUN` rows of the tables not read follow them. Over an index whose `file_index` holds a backslash path and whose `code_imports` is older than its path column, the monorepo fixture's closing line reads `10 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) partly run (index_separator)`: the check found something, so it is one of the checks that ran (BDL-UX #387, `beadloom-2hd2`). Before `beadloom-2hd2` it read `9 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) not run (index_separator)`, and before `beadloom-zw6d` `9 check(s) clean; 1 check(s) not run (index_separator)`
 - **Beside a table not read**: the tables read clean are named in one row before the `NOT_RUN` rows, `Check("index_separator", Severity.OK, "Index separator check read tables '<table>', …: every indexed path in them is POSIX.")` (`table '<table>'` and `in it` for one), so the rows say what the check read (BDL-UX #393, `beadloom-2w8u`, the rule derived from the owner's #387 ruling: a check that read something states what it read). Over the monorepo fixture with `code_imports` older than its path column the rows are `[ok] Index separator check read tables 'file_index', 'code_symbols', 'docs': every indexed path in them is POSIX.` and the `NOT_RUN` row of `code_imports`, and the closing line reads `10 check(s) clean; 1 check(s) partly run (index_separator)`. Before `beadloom-2w8u` a table read clean left no row, so the check answered with the `NOT_RUN` row alone and the line read `9 check(s) clean; 1 check(s) not run (index_separator)` for a check that had read three of its four tables. A table the schema does not hold was not read and is not named. A check that read no table, a locked index among them, answers with `NOT_RUN` rows only and is named not run
 
-#### 8. `_check_file_owner`
+#### 9. `_check_file_owner`
 
 Names each file two nodes claim (BDL-083 S4, BDL-UX #342, `beadloom-kela`). A module
 annotated to one node inside another node's source directory belongs to the annotated node,
@@ -133,7 +156,7 @@ warnings about them, with no remedy, on `60f5408d`.
 - A file only its annotation places, with no source holding it, is not named: one node claims it
 - A part is a direct `part_of` child, the relation #347's scope reads; a grandchild's claim is still a row
 
-#### 9. `_check_source_coverage`
+#### 10. `_check_source_coverage`
 
 Checks for nodes with untracked source files. Uses `check_source_coverage()` from `doc_sync.engine` to detect files under a node's source directory that are not tracked in `sync_state` or `code_symbols`: every file the index would read there, in every extension it reads and at any depth (BDL-UX #375). Handed the reads of a sync-check of the same run, it judges those and walks nothing (`beadloom-j93v`). Derives `project_root` from the database file path via `PRAGMA database_list`: the directory above the index's `.beadloom/`.
 
@@ -145,7 +168,7 @@ Until BDL-UX #380 (`beadloom-vvxy`) two `except Exception` handlers answered `OK
 - **On no gaps**: Returns `[Check("source_coverage", Severity.OK, "All source files are tracked.")]`
 - **On gaps**: Returns one `Check` per node with untracked files, `Severity.WARNING` and message `"Node '<ref_id>' has untracked source files: <file_names>"`
 
-#### 10. `_check_git_root`
+#### 11. `_check_git_root`
 
 Names a git root above the project root as an error (BDL-083 S2e, BDL-UX #325, the owner's
 ruling of 2026-10-12). Git answers in paths relative to its own root and Beadloom asks in the
@@ -159,7 +182,7 @@ pair reads fresh. The layout is refused by name rather than supported. Reads
 This is the only built-in check that emits `Severity.ERROR`. An `ERROR` row fails the Gate's
 `doctor` step and makes `beadloom doctor` exit 1.
 
-#### 11. `_check_agent_instructions`
+#### 12. `_check_agent_instructions`
 
 Validates agent instruction files (`.claude/CLAUDE.md` and `.beadloom/AGENTS.md`) for factual drift against actual runtime state. Accepts a `pathlib.Path` project root (not a database connection). Reads both instruction files, extracts factual claims via regex, and compares them with live introspection of the codebase.
 
@@ -203,19 +226,20 @@ Regex patterns used for extraction:
 
 ### Execution Order
 
-`run_checks` executes the nine database checks in a fixed order, then conditionally runs the agent instructions check:
+`run_checks` executes the ten database checks in a fixed order, then conditionally runs the agent instructions check:
 
 1. `_check_empty_summaries`
 2. `_check_unlinked_docs`
 3. `_check_nodes_without_docs`
-4. `_check_isolated_nodes`
-5. `_check_symbol_drift`
-6. `_check_stale_sync`
-7. `_check_index_separator`
-8. `_check_file_owner`
-9. `_check_source_coverage`
-10. `_check_git_root` (only when `project_root is not None`)
-11. `_check_agent_instructions` (only when `project_root is not None`)
+4. `_check_docs_inside_docs_dir`
+5. `_check_isolated_nodes`
+6. `_check_symbol_drift`
+7. `_check_stale_sync`
+8. `_check_index_separator`
+9. `_check_file_owner`
+10. `_check_source_coverage`
+11. `_check_git_root` (only when `project_root is not None`)
+12. `_check_agent_instructions` (only when `project_root is not None`)
 
 ### CLI Interface
 
@@ -225,10 +249,10 @@ beadloom doctor [--project DIR]
 
 - **Command source**: `src/beadloom/services/commands/index_ops.py` (registered on the shared `main` Click group from `beadloom.services.commands._root`; BDL-059 S4 split from the former monolithic `services/cli.py`).
 - `--project DIR`: Path to the project root (defaults to current directory).
-- The CLI opens the database via `open_db` from `beadloom.infrastructure.db` and passes `project_root` to `run_checks`, enabling the git-root check (check 10) and the agent instructions check (check 11).
+- The CLI opens the database via `open_db` from `beadloom.infrastructure.db` and passes `project_root` to `run_checks`, enabling the git-root check (check 11) and the agent instructions check (check 12).
 - Output: Formatted list of checks with severity markers (`[ok]`, `[info]`, `[warn]`, `[ERR]`, `[not run]`) via `click.echo`, then one closing line, `Doctor: <doctor_summary(checks)>; measured by beadloom <version> from <import path>` (BDL-UX #374): the sentence the Gate's `doctor` step prints, naming the beadloom that measured it. When the project's `.venv/bin/beadloom` imports another copy, one `Instrument mismatch: …` line goes to stderr first; the exit code is unchanged by it.
 - Exits with error if the database file is not found at `<project>/.beadloom/beadloom.db`.
-- Exit codes: 0 when no check reads `ERROR`; 1 when one does (since BDL-083 S2e the git root above the project root, `_check_git_root`) or when the database is missing. A `NOT_RUN` row does not change it: the closing line names it. The rule is the one the Gate's `doctor` step applies to the same rows.
+- Exit codes: 0 when no check reads `ERROR`; 1 when one does (since BDL-083 S2e the git root above the project root, `_check_git_root`, and since BDL-UX #449 a `docs:` entry outside the docs directory, `_check_docs_inside_docs_dir`) or when the database is missing. A `NOT_RUN` row does not change it: the closing line names it. The rule is the one the Gate's `doctor` step applies to the same rows.
 
 ## API
 
@@ -243,7 +267,7 @@ def run_checks(
 ) -> list[Check]
 ```
 
-Run all validation checks against the database and return the combined list of `Check` results. The connection must point to a populated beadloom database (i.e., after `beadloom reindex` has been run). When `project_root` is provided, the git-root check and the agent instructions freshness check (checks 10 and 11) are also executed. `source_reads` are what a sync-check of the same run read (`doc_sync.sync_rows.SyncRun.reads`), which `_check_source_coverage` judges instead of walking the scan paths again; the Gate's doctor step passes its sync-check step's, and `beadloom doctor` passes none and walks once (`beadloom-j93v`).
+Run all validation checks against the database and return the combined list of `Check` results. The connection must point to a populated beadloom database (i.e., after `beadloom reindex` has been run). When `project_root` is provided, the git-root check and the agent instructions freshness check (checks 11 and 12) are also executed. `source_reads` are what a sync-check of the same run read (`doc_sync.sync_rows.SyncRun.reads`), which `_check_source_coverage` judges instead of walking the scan paths again; the Gate's doctor step passes its sync-check step's, and `beadloom doctor` passes none and walks once (`beadloom-j93v`).
 
 ```python
 def doctor_summary(checks: list[Check]) -> str
@@ -294,14 +318,14 @@ class Check:
 
 ## Invariants
 
-- The nine database checks always execute; there is no mechanism to skip individual checks.
+- The ten database checks always execute; there is no mechanism to skip individual checks.
 - `_check_git_root` and `_check_agent_instructions` run only when `project_root` is provided to `run_checks`.
 - Each check independently returns its own result list. A failure in one check does not affect others.
 - When a check finds no issues, it returns exactly one `Check` with `Severity.OK`.
 - When a check finds N issues, it returns exactly N `Check` objects (one per affected entity).
 - `run_checks` never modifies the database. All operations are `SELECT` queries (plus the `check_source_coverage` call which is also read-only).
 - `_check_agent_instructions` never modifies any files. It only reads `.claude/CLAUDE.md` and `.beadloom/AGENTS.md`.
-- `_check_symbol_drift`, `_check_stale_sync`, `_check_index_separator` and `_check_source_coverage` read a table the index does not hold as the empty index, and every other `sqlite3.OperationalError`, a locked index or a missing column among them, as a `NOT_RUN` row naming the error (`beadloom-mgux`, `beadloom-vvxy`). None of them answers an unread index with `OK`. A check that read part of what it judges states that part in a row of its own beside the `NOT_RUN` row, so its rows make it partly run: the separator check names the tables it read clean (`beadloom-2w8u`). The other three answer `NOT_RUN` only from a read made before they judge anything, so that row is the whole of their outcome: `_check_stale_sync` issues one query, `_check_symbol_drift`'s row comes from its `sync_state` query, and `_check_source_coverage` reads every table it needs before it judges any node. Five checks guard no read: the four before them in the execution order and `_check_file_owner`. A locked index raises out of the first of them, and an index whose `code_symbols` lacks its `annotations` column raises out of `_check_file_owner`, so `beadloom doctor` exits 1. The read of `code_symbols` that `_check_symbol_drift` makes for each pair, after its guarded `sync_state` query, is guarded by no handler either.
+- `_check_symbol_drift`, `_check_stale_sync`, `_check_index_separator` and `_check_source_coverage` read a table the index does not hold as the empty index, and every other `sqlite3.OperationalError`, a locked index or a missing column among them, as a `NOT_RUN` row naming the error (`beadloom-mgux`, `beadloom-vvxy`). None of them answers an unread index with `OK`. A check that read part of what it judges states that part in a row of its own beside the `NOT_RUN` row, so its rows make it partly run: the separator check names the tables it read clean (`beadloom-2w8u`). The other three answer `NOT_RUN` only from a read made before they judge anything, so that row is the whole of their outcome: `_check_stale_sync` issues one query, `_check_symbol_drift`'s row comes from its `sync_state` query, and `_check_source_coverage` reads every table it needs before it judges any node. Six checks guard no read beyond the missing table: `_check_empty_summaries`, `_check_unlinked_docs`, `_check_nodes_without_docs`, `_check_docs_inside_docs_dir`, `_check_isolated_nodes` and `_check_file_owner`. The two that read `declared_docs` or `refused_docs` answer an index without those tables as holding none (BDL-UX #449). A locked index raises out of the first of them, and an index whose `code_symbols` lacks its `annotations` column raises out of `_check_file_owner`, so `beadloom doctor` exits 1. The read of `code_symbols` that `_check_symbol_drift` makes for each pair, after its guarded `sync_state` query, is guarded by no handler either.
 - `_check_source_coverage` reads an index held in no file as a `NOT_RUN` row, since no project root holds the sources it judges.
 - `_check_agent_instructions` returns an empty list (not an OK check) when neither instruction file exists.
 
@@ -310,7 +334,7 @@ class Check:
 - Requires a populated SQLite database. Running doctor before `beadloom reindex` will produce misleading results (e.g., all checks return OK on empty tables).
 - No auto-fix capability. Doctor is strictly read-only and diagnostic.
 - No check prioritization or filtering. The caller receives all results and must decide how to present or act on them.
-- `ERROR` is emitted by one built-in check, `_check_git_root`, for a project root below the git root (BDL-083 S2e).
+- `ERROR` is emitted by two built-in checks: `_check_git_root`, for a project root below the git root (BDL-083 S2e), and `_check_docs_inside_docs_dir`, for a `docs:` entry outside the docs directory (BDL-UX #449).
 - `_check_symbol_drift` depends on `doc_sync.engine._compute_symbols_hash` being available; it imports the function at call time.
 - `_check_source_coverage` depends on `doc_sync.engine.check_source_coverage` and derives `project_root` from the database path via `PRAGMA database_list`; it does not read the `project_root` handed to `run_checks`.
 - `_check_agent_instructions` depends on `beadloom.__version__` being defined in the package `__init__.py`, and on `beadloom.services.cli.main` being a Click group with a `.commands` dict.
@@ -331,6 +355,7 @@ Tests should cover the following scenarios:
 - **Empty summaries**: Insert nodes with `NULL` and `""` summaries; verify `WARNING` checks are returned with correct `ref_id` in the description.
 - **Unlinked docs**: Insert docs with `ref_id IS NULL`; verify `WARNING` checks with correct `path`.
 - **Nodes without docs**: Insert nodes with no corresponding `docs` rows; verify `WARNING` checks.
+- **A docs: entry outside the docs directory**: A node declaring `../NOTES.md` and `README.md` reads one `ERROR` row carrying the reindex's sentence, and its `nodes_without_docs` row names both entries instead of `no doc linked`; an index without `refused_docs` reads `OK` (`tests/integration/application/doctor/test_doctor_refuses_a_docs_entry_outside_the_docs_directory.py`, BDL-UX #449).
 - **Isolated nodes**: Insert nodes with no edges; verify `INFO` checks.
 - **Symbol drift**: Modify code symbols after establishing a baseline `symbols_hash`; verify `WARNING` checks are returned for drifted nodes.
 - **Symbol drift graceful degradation**: Verify that missing `symbols_hash` column returns OK with skip message.

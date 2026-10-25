@@ -42,7 +42,7 @@ Feature: doctor names a check it could not run
     Given its pair table rewritten without the code_path column
     When doctor runs
     Then the source-coverage row is marked not run and names "no such column: code_path"
-    And the closing line reads "8 check(s) clean; 2 check(s) not run (source_coverage, stale_sync)"
+    And the closing line reads "9 check(s) clean; 2 check(s) not run (source_coverage, stale_sync)"
     And doctor exits 0
 
   # BDL-UX #393, `beadloom-2w8u`. Measured on 2026-10-24 at db7fbe54: the scenario below closed
@@ -57,7 +57,7 @@ Feature: doctor names a check it could not run
     When doctor runs
     Then the separator rows are an ok row for tables "'file_index', 'code_symbols', 'docs'" and a row not run for table "code_imports"
     And the not-run separator row names "no such column: file_path"
-    And the closing line reads "10 check(s) clean; 1 check(s) partly run (index_separator)"
+    And the closing line reads "11 check(s) clean; 1 check(s) partly run (index_separator)"
     And doctor exits 0
 
   # BDL-UX #384, `beadloom-zw6d`. Measured on 2026-10-24 at 5129ab73: when a later table could
@@ -71,7 +71,7 @@ Feature: doctor names a check it could not run
     And its code-import table rewritten without the file_path column
     When doctor runs
     Then the separator rows are a warning for table "file_index", an ok row for tables "'code_symbols', 'docs'" and a row not run for table "code_imports"
-    And the closing line reads "10 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) partly run (index_separator)"
+    And the closing line reads "11 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) partly run (index_separator)"
     And doctor exits 0
 
   # BDL-UX #387, `beadloom-2hd2`. Measured on 2026-10-24 at 50de4970: the scenario above closed
@@ -87,5 +87,5 @@ Feature: doctor names a check it could not run
     And its pair table rewritten without the code_path column
     When doctor runs
     Then the separator rows are a warning for table "file_index", an ok row for tables "'code_symbols', 'docs'" and a row not run for table "code_imports"
-    And the closing line reads "8 check(s): 0 error(s), 1 warning(s), 0 info; 2 check(s) not run (source_coverage, stale_sync); 1 check(s) partly run (index_separator)"
+    And the closing line reads "9 check(s): 0 error(s), 1 warning(s), 0 info; 2 check(s) not run (source_coverage, stale_sync); 1 check(s) partly run (index_separator)"
     And doctor exits 0

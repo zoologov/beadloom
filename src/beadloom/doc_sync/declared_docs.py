@@ -22,15 +22,24 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from beadloom.infrastructure.declared_doc_path import read_refused_docs
+
 if TYPE_CHECKING:
     import sqlite3
     from pathlib import Path
 
 
 def count_declared_docs(conn: sqlite3.Connection) -> int:
-    """How many docs the graph declares (existing or not)."""
+    """How many docs the graph declares (existing or not), the refused entries among them.
+
+    A ``docs:`` entry that resolves outside the docs directory is refused by name at
+    reindex, doctor and lint, and it is still a declaration of the graph: the count is the
+    documents in ``declared_docs`` plus the refusals in ``refused_docs`` (BDL-UX #449), so
+    it adds up to what those three name and does not move when a refused entry is fixed.
+    """
     row = conn.execute("SELECT COUNT(*) FROM declared_docs").fetchone()
-    return int(row[0]) if row else 0
+    documents = int(row[0]) if row else 0
+    return documents + len(read_refused_docs(conn))
 
 
 def find_missing_declared_docs(

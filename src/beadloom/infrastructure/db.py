@@ -189,6 +189,18 @@ CREATE TABLE IF NOT EXISTS declared_docs (
     ref_id        TEXT NOT NULL
 );
 
+-- The ``docs:`` entries the reindex REFUSED: each resolves outside the docs
+-- directory, which is where a declared document lives (BDL-UX #449). Kept apart
+-- from ``declared_docs`` so every reader of that table keeps reading documents
+-- inside the docs directory; ``doctor`` and ``lint`` read the refusals here.
+CREATE TABLE IF NOT EXISTS refused_docs (
+    ref_id     TEXT NOT NULL,
+    entry      TEXT NOT NULL,
+    docs_dir   TEXT NOT NULL,
+    graph_file TEXT NOT NULL,
+    PRIMARY KEY (ref_id, entry)
+);
+
 -- Reference doc surface-drift state (BDL-057 Layer 2) — see ``_REFERENCE_STATE_SQL``
 -- (appended to this schema below; single source of truth for the DDL).
 
@@ -468,6 +480,7 @@ def ensure_schema_migrations(conn: sqlite3.Connection) -> None:
     _ensure_foreign_edges_table(conn)
     _ensure_reference_state_table(conn)
     _ensure_declared_docs_table(conn)
+    _ensure_refused_docs_table(conn)
     _migrate_sync_status_verdicts(conn)
     _migrate_drop_kind_checks(conn)
     _migrate_lifecycle_external(conn)
@@ -545,6 +558,15 @@ def _ensure_declared_docs_table(conn: sqlite3.Connection) -> None:
     conn.execute(
         "CREATE TABLE IF NOT EXISTS declared_docs ("
         "declared_path TEXT PRIMARY KEY, doc_path TEXT NOT NULL, ref_id TEXT NOT NULL)"
+    )
+    conn.commit()
+
+
+def _ensure_refused_docs_table(conn: sqlite3.Connection) -> None:
+    """Create the ``refused_docs`` table on an index written before BDL-UX #449 (idempotent)."""
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS refused_docs (ref_id TEXT NOT NULL, entry TEXT NOT NULL, "
+        "docs_dir TEXT NOT NULL, graph_file TEXT NOT NULL, PRIMARY KEY (ref_id, entry))"
     )
     conn.commit()
 

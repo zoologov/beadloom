@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from beadloom.doc_sync.source_reach import SourceRead
 
 from beadloom.infrastructure.db import is_missing_table_error
+from beadloom.infrastructure.declared_doc_path import read_refused_docs
 from beadloom.infrastructure.file_owner import FileClaim, FileOwnership
 from beadloom.infrastructure.git_root import nested_root
 from beadloom.infrastructure.mcp_tools import MCP_TOOL_CATALOG
@@ -151,6 +152,7 @@ def _check_nodes_without_docs(conn: sqlite3.Connection) -> list[Check]:
         if row["path"] is not None and ref_id not in documented:
             documented[ref_id] = str(row["path"])
 
+    declared = _declarations_by_node(conn)
     checks: list[Check] = []
     for ref_id, reason in reasons.items():
         doc_path = documented.get(ref_id)
@@ -173,6 +175,19 @@ def _check_nodes_without_docs(conn: sqlite3.Connection) -> list[Check]:
                     f"Node '{ref_id}' has no doc by decision: {reason}",
                 )
             )
+        elif ref_id in declared:
+            # A node that declares documents has a doc LINKED by its graph; what it lacks is
+            # one the index holds. Saying "no doc linked" of it was false of the graph (BDL-UX
+            # #449): the sentence names what it declares instead.
+            entries = declared[ref_id]
+            checks.append(
+                Check(
+                    "nodes_without_docs",
+                    Severity.WARNING,
+                    f"Node '{ref_id}' declares {len(entries)} doc(s) and none of them is "
+                    f"indexed: {', '.join(entries)}.",
+                )
+            )
         else:
             checks.append(
                 Check(
@@ -185,6 +200,50 @@ def _check_nodes_without_docs(conn: sqlite3.Connection) -> list[Check]:
     if not checks:
         return [Check("nodes_without_docs", Severity.OK, "All nodes have documentation.")]
     return checks
+
+
+def _declarations_by_node(conn: sqlite3.Connection) -> dict[str, list[str]]:
+    """Each node's ``docs:`` entries as the index recorded them, documents then refusals.
+
+    A document reads as its project-relative path; a refused entry as the graph wrote it,
+    with its refusal in brackets. An index written before either table holds none.
+    """
+    by_node: dict[str, list[str]] = {}
+    try:
+        rows = conn.execute(
+            "SELECT ref_id, declared_path FROM declared_docs ORDER BY ref_id, declared_path"
+        ).fetchall()
+    except sqlite3.OperationalError as exc:
+        if not is_missing_table_error(exc):
+            raise
+        rows = []
+    for row in rows:
+        by_node.setdefault(str(row[0]), []).append(str(row[1]))
+    for refusal in read_refused_docs(conn):
+        by_node.setdefault(refusal.ref_id, []).append(refusal.bracket())
+    return by_node
+
+
+def _check_docs_inside_docs_dir(conn: sqlite3.Connection) -> list[Check]:
+    """Every ``docs:`` entry the reindex refused, one ERROR row each (BDL-UX #449).
+
+    The rule is :mod:`beadloom.infrastructure.declared_doc_path`'s and the reindex applies
+    it; this check reads what the reindex recorded, so its row is the sentence the reindex
+    printed. :func:`read_refused_docs` answers an index without the table with no refusal and
+    raises every other database error, as the checks before this one do.
+    """
+    refused = read_refused_docs(conn)
+    if not refused:
+        return [
+            Check(
+                "docs_inside_docs_dir",
+                Severity.OK,
+                "Every docs: entry resolves inside the docs directory.",
+            )
+        ]
+    return [
+        Check("docs_inside_docs_dir", Severity.ERROR, refusal.sentence()) for refusal in refused
+    ]
 
 
 def _check_isolated_nodes(conn: sqlite3.Connection) -> list[Check]:
@@ -984,6 +1043,7 @@ def run_checks(
     results.extend(_check_empty_summaries(conn))
     results.extend(_check_unlinked_docs(conn))
     results.extend(_check_nodes_without_docs(conn))
+    results.extend(_check_docs_inside_docs_dir(conn))
     results.extend(_check_isolated_nodes(conn))
     results.extend(_check_symbol_drift(conn))
     results.extend(_check_stale_sync(conn))

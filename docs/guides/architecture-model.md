@@ -101,6 +101,32 @@ under a node's `source`" the same way it treats "the module's path *is* a
 node's `source`". This keeps a cohesive leaf package (like `tui/`) modeled as
 one node without forcing a node per file.
 
+### A node's `docs:` entries live in the docs directory
+
+Documentation has one place: the docs directory, `docs_dir` in `.beadloom/config.yml`, which
+defaults to `docs/`. Every entry of a node's `docs:` list names a document inside it, in one of
+two spellings:
+
+- an entry that begins with the docs directory is read from the project root
+  (`docs/domains/billing/README.md`);
+- any other entry is read from the docs directory (`domains/billing/README.md`). So
+  `README.md` is `docs/README.md`, not the README at the project root.
+
+`./` and `..` are applied to that reading before it is judged, and no link is followed. An entry
+that lands outside the docs directory is refused by name: `../NOTES.md`, `docs/../NOTES.md`,
+or an absolute path elsewhere. `beadloom reindex` prints it as an `[ERR]` line, and
+`beadloom doctor` as an `ERROR` row that exits 1. `beadloom lint` reports it as an `error`
+finding under the name `docs-inside-docs-dir`. All three print one sentence:
+
+```
+Node 'added' declares docs: ../NOTES.md, which resolves outside docs/ (docs_dir); refused: move the document under docs/ and declare it there.
+```
+
+A refused entry is still a declaration, so `sync-check --json` counts it in `declared_docs`
+beside the documents inside the docs directory. It is never paired with code and never judged
+for freshness. This is the owner's ruling of 2026-10-25 (BDL-UX #449): before it, such an entry
+produced no row and no word, and `doctor` said the node had no document linked.
+
 After editing annotations or a graph file, run `beadloom reindex` (then
 `beadloom sync-check`) so the index reflects reality.
 

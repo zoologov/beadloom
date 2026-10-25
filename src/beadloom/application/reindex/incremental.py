@@ -34,8 +34,7 @@ from beadloom.application.reindex.indexing import (
     _index_single_doc,
     _resolve_docs_dir,
     index_to_be_space,
-    read_declared_docs,
-    store_declared_docs,
+    record_declared_docs,
 )
 from beadloom.application.reindex.models import (
     _IMPORT_PROVENANCE_KEY,
@@ -178,7 +177,7 @@ def incremental_reindex(
             docs_dir,
         )
         result.warnings.extend(doc_ref_warns)
-        store_declared_docs(conn, read_declared_docs(graph_dir, project_root, docs_dir))
+        result.errors.extend(record_declared_docs(conn, graph_dir, project_root, docs_dir))
     else:
         ref_map = {}
 

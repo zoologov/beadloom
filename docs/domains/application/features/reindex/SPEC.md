@@ -26,7 +26,7 @@ The reindex module orchestrates the complete data pipeline that transforms YAML 
 | `test_files_indexed` | `int` | `0` | Test files recorded in `test_files` (BDL-074 C1) |
 | `test_files_unplaced` | `int` | `0` | Of those, the files not under a kind folder, which bind to no node |
 | `nothing_changed` | `bool` | `False` | `True` when incremental reindex detects no file changes |
-| `errors` | `list[str]` | `[]` | Fatal errors encountered during reindex |
+| `errors` | `list[str]` | `[]` | Errors encountered during reindex: a graph declaration the load cannot honour, and since BDL-UX #449 each `docs:` entry refused for resolving outside the docs directory. The CLI prints each as an `[ERR]` line and still exits 0 |
 | `warnings` | `list[str]` | `[]` | Non-fatal warnings (e.g., duplicate doc references) |
 | `infos` | `list[str]` | `[]` | What the graph load read differently from how a file wrote it, with nothing to fix: a kind read through its alias (BDL-080 S1a, from `GraphLoadResult.infos`; filled by the full path, which is the one that loads the graph) |
 | `activity_history` | `GitHistory \| None` | `None` | The history a full reindex measured activity on (BDL-078 `beadloom-btkd.9`); `None` on an incremental run, outside git, or when no node has a source |
@@ -41,7 +41,7 @@ Ordered list of tables dropped during full reindex. Order matters for foreign ke
 _TABLES_TO_DROP = [
     "search_index", "test_imports", "test_files", "test_overrides",
     "sync_state", "code_imports", "rules", "code_symbols", "chunks",
-    "docs", "declared_docs", "edges", "nodes", "meta",
+    "docs", "refused_docs", "declared_docs", "edges", "nodes", "meta",
 ]
 ```
 
@@ -102,7 +102,7 @@ _DEFAULT_SCAN_DIRS = ("src", "lib", "app")
 | 3a | Copy each node's `tests:` declaration into `test_overrides`; a declaration that is not a list of path strings becomes a warning and binds nothing | `test_index.record_declared_test_overrides` |
 | 3b | Store deep config in root node's `extra` | `onboarding.config_reader.read_deep_config` |
 | 4 | Index Markdown documents from docs directory | `doc_sync.doc_indexer.index_docs` |
-| 4b | Cache the DECLARED doc surface (every `docs:` entry, existing or not) | `read_declared_docs` / `store_declared_docs` |
+| 4b | Cache the DECLARED doc surface (every `docs:` entry, existing or not): the documents inside the docs directory in `declared_docs`, the refused entries in `refused_docs` and in `errors` | `record_declared_docs` |
 | 4c | Index the TO-BE space in place, from the configured `doc_roots` | `index_to_be_space` → `doc_sync.doc_indexer.index_space_documents` |
 
 Step 4c runs on BOTH paths. The incremental path rebuilds the TO-BE space
@@ -394,6 +394,19 @@ def read_declared_docs(
     docs_dir: Path,
 ) -> list[tuple[str, str, str]]
 
+def read_doc_declarations(
+    graph_dir: Path,
+    project_root: Path,
+    docs_dir: Path,
+) -> DocDeclarations  # accepted: the triples above; refused: list[RefusedDoc]
+
+def record_declared_docs(
+    conn: sqlite3.Connection,
+    graph_dir: Path,
+    project_root: Path,
+    docs_dir: Path,
+) -> list[str]
+
 def store_declared_docs(
     conn: sqlite3.Connection,
     declared: list[tuple[str, str, str]],
@@ -401,6 +414,26 @@ def store_declared_docs(
 ```
 
 Read every doc a node DECLARES in its `docs:` list as `(declared_path, doc_path, ref_id)` — *declared_path* resolved project-relative (both spellings, `docs/domains/x/README.md` and `domains/x/README.md`, land on the same file) and *doc_path* docs-dir-relative, the key of the `docs` table — and cache them in `declared_docs`. The `docs` table only holds files found on disk, so without this a deleted doc simply stopped being indexed and the gate had nothing to miss (BDL-UX #174). Both reindex paths write it; a graph-YAML change already forces a full reindex. The graph directory is read through `onboarding.graph_files.each_graph_file`, which is where the skip policy is stated: BDL-069 measured that this body reads the directory for NODES, and it was the frame BDL-UX #220 measured `init` tracebacking in, twice — a hand-edited graph file that does not parse raised `yaml.parser.ParserError` here, and one holding a top-level list raised `AttributeError` on `data.get`, which no `except yaml.YAMLError` catches.
+
+Each entry is judged by `infrastructure.declared_doc_path.docs_relative`, the one rule a
+`docs:` entry is read by (BDL-UX #449, the owner's ruling of 2026-10-25). An entry that begins
+with the docs directory is project-relative, any other entry is docs-relative, so `README.md` is
+`docs/README.md` and not the project's root README. The reading is normalised lexically, which
+applies `..` and drops `./` without following a link. Inside the docs directory the entry is the
+docs-relative key above. Outside it, `../NOTES.md`, `docs/../NOTES.md` or an absolute path
+elsewhere, the entry is refused: `read_doc_declarations` returns it in `refused`, never in the
+triples. `record_declared_docs`, which both reindex paths call, stores the documents in
+`declared_docs` and the refusals in `refused_docs`, and returns one sentence per refusal for
+`ReindexResult.errors`:
+
+```
+Node 'added' declares docs: ../NOTES.md, which resolves outside docs/ (docs_dir); refused: move the document under docs/ and declare it there.
+```
+
+`doctor` and `lint` read `refused_docs` and print the same sentence, so the reindex owns the
+rule and the other two read its record. Before the ruling the entry became `docs/../NOTES.md`,
+matched no indexed document and left no row and no word, and `./README.md` stayed
+`./README.md`, a key no indexed document has.
 
 ```python
 def _index_code_files(

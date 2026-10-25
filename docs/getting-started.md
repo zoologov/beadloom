@@ -203,7 +203,7 @@ Everything lives under `.beadloom/` in your repo.
 |-----|---------|-------------|
 | `scan_paths` | `["src", "lib", "app"]` | Source directories to scan |
 | `languages` | all supported | File extensions to parse (e.g. `[".py", ".ts"]`) |
-| `docs_dir` | `docs/` | Documentation root directory |
+| `docs_dir` | `docs/` | Documentation root directory: every graph `docs:` entry names a document inside it, and one outside it is refused by name (the `docs:` contract in the [architecture model](guides/architecture-model.md)) |
 | `sync.hook_mode` | `warn` | Pre-commit hook mode: `warn` or `block` |
 | `tests` | see below | Where your tests are and which files are tests |
 | `site` | the directory name, base `/`, no repository | The portal's identity: `title`, `description`, `base`, `repo_url`, `forges`; see the [`site:` reference](guides/vitepress-site.md#configuration-reference-site) |

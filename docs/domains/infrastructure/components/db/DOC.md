@@ -37,7 +37,8 @@ definitions the rest of Beadloom depends on.
   `edges.from_tests` (`INTEGER NOT NULL DEFAULT 0`, added after the `edges`
   rebuilds for the same reason; an existing edge reads from code until the next
   reindex marks it),
-  the four-verdict `sync_state.status` rebuild, `declared_docs`, the
+  the four-verdict `sync_state.status` rebuild, `declared_docs`, since BDL-UX #449
+  `refused_docs` (the `docs:` entries outside the docs directory), the
   `docs.space` column, …). `docs.space` records which documentation space a
   file belongs to — `to_be`, `as_is` or `working` — and defaults to `as_is`,
   which is what every row in a pre-BDL-061 index already was.
@@ -84,7 +85,7 @@ definitions the rest of Beadloom depends on.
 ## Collaborators
 
 The lowest layer: every domain reads and writes through it. The full table
-inventory (nodes/edges/foreign_edges, docs/chunks, declared_docs, code_symbols, sync_state,
+inventory (nodes/edges/foreign_edges, docs/chunks, declared_docs/refused_docs, code_symbols, sync_state,
 test_files/test_imports/test_overrides,
 health/graph snapshots, FTS5 search, rules, …) and the migration detail live in
 the [infrastructure README](../../README.md).

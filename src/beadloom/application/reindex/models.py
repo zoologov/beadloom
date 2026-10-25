@@ -39,6 +39,7 @@ _TABLES_TO_DROP = [
     "code_symbols",
     "chunks",
     "docs",
+    "refused_docs",
     "declared_docs",
     "edges",
     "nodes",

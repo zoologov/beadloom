@@ -63,7 +63,7 @@ def test_the_reviews_shape_is_counted_named_and_on_the_card(tmp_path: Path) -> N
     # The separator check read three tables clean and states them in an ``OK`` row, so it ran
     # in part (BDL-UX #393, ``beadloom-2w8u``). Before it the summary read ``9 check(s) clean;
     # 1 check(s) not run (index_separator)`` and the card ``PASS, 1 not run``.
-    assert summary == "10 check(s) clean; 1 check(s) partly run (index_separator)"
+    assert summary == "11 check(s) clean; 1 check(s) partly run (index_separator)"
     assert (card["status"], card["value"], card["detail"]) == (
         "warn",
         "PASS, 1 partly run",
@@ -74,7 +74,7 @@ def test_the_reviews_shape_is_counted_named_and_on_the_card(tmp_path: Path) -> N
         1,
         ["index_separator"],
     )
-    assert figures["by_severity"] == {"not_run": 1, "ok": 10}
+    assert figures["by_severity"] == {"not_run": 1, "ok": 11}
     assert figures["passed"] is True  # a check not run fails nothing, as in the Gate
 
 

@@ -1782,6 +1782,25 @@ def evaluate_all(conn: sqlite3.Connection, rules: list[Rule], *, project_root: P
 
 Owned by `rules/__init__.py`. Partitions rules by type into `DenyRule`, `RequireRule`, `CycleRule`, `ImportBoundaryRule`, `ForbidEdgeRule`, `LayerRule`, `CardinalityRule`, `UnregisteredFeatureCandidateRule`, `ModuleCoverageRule`, `ScenarioCoverageRule`, `DocAreaCoherenceRule`, `SummaryFactsRule`, `TestBindingRule`, `TestImportBoundaryRule` and `ScenarioBindingRule` lists. Calls the corresponding `evaluate_*` function for each type. Enriches each `Violation` with a deterministic `remediation` hint (via `_remediation_for`, a post-pass), then concatenates and sorts by `(rule_name, file_path or "")`. `project_root` (default: cwd) roots the on-disk module enumeration the `module-coverage` rule uses, and the feature glob `scenario_binding` reads.
 
+#### A `docs:` entry outside the docs directory (BDL-UX #449)
+
+```python
+def docs_dir_findings(conn: sqlite3.Connection) -> list[Violation]
+```
+
+Owned by `graph/linter.py`. No rule in `rules.yml` declares it: the owner ruled on 2026-10-25
+that a document a node declares lives inside `docs_dir`, so the finding is the graph's contract
+and `lint` states it on every project it reads an index of, a project with no `rules.yml`
+included. The rule is `infrastructure.declared_doc_path.docs_relative` and the reindex applies
+it, recording each refused entry in the `refused_docs` table. This function reads that table
+and returns one finding per entry: rule `docs-inside-docs-dir`, kind
+`declared_doc_outside_docs_dir`, severity `error`, located at the graph file that declares the
+node. Its message is the sentence the reindex printed and `doctor` prints, and its remediation
+reads `move the document under <docs_dir>/ and declare it there`. `linter._evaluate` merges it
+into `evaluate_all`'s list under the same sort, so `lint --strict` exits 1 on it. `evaluate_all`
+itself does not read it, so the TUI rule panel and the debt report, which call `evaluate_all`
+directly, do not show it; `doctor` does.
+
 ### Internal Helpers
 
 | Function              | Description                                                                                    |
@@ -2063,7 +2082,7 @@ beadloom lint [--format {rich,json,porcelain}] [--strict] [--no-reindex] [--stag
 - `rules.yml` must declare a version in `SUPPORTED_SCHEMA_VERSIONS` ({1, 2, 3}). Unsupported versions are rejected with `ValueError`.
 - `NodeMatcher` must have at least one of `ref_id`, `kind`, `tag`, or `tag_prefix` in deny rules; providing none raises `ValueError`, and so does an empty or non-string `tag_prefix`. In require rules, `has_edge_to` accepts empty `{}` for "any node" matching.
 - Deny rules depend on the `code_imports` table being populated (typically via a prior `reindex` step).
-- Without a reindex callback `lint()` opens the index **read-only** and leaves `beadloom.db` byte-identical; a missing index raises `LintError` (exit 2) instead of reporting `0 violations` against a database it had just created (BDL-UX #147). An index that cannot be read raises `LintError` naming the SQLite error, and only a missing table adds that the index predates the current schema and names `beadloom reindex`; a locked database is not sent to be rebuilt (S4R Minor 6, `beadloom-vc0c`). "No rules file" still returns an empty result without touching the index at all.
+- Without a reindex callback `lint()` opens the index **read-only** and leaves `beadloom.db` byte-identical; a missing index raises `LintError` (exit 2) instead of reporting `0 violations` against a database it had just created (BDL-UX #147). An index that cannot be read raises `LintError` naming the SQLite error, and only a missing table adds that the index predates the current schema and names `beadloom reindex`; a locked database is not sent to be rebuilt (S4R Minor 6, `beadloom-vc0c`). "No rules file" evaluates no rule and needs no index: it reads an index only when one exists, for the `docs-inside-docs-dir` findings (BDL-UX #449), read-only, and returns an empty result when none does.
 - Plain `lint` keeps exit 0 when error-severity violations are found without `--strict` — the exit code is unchanged so an adopter's pipeline does not turn red on upgrade — but the omission is now named on stderr.
 - Require rules depend on the `nodes` and `edges` tables.
 - `validate_rules` is advisory: it returns warnings but does not raise exceptions. A caller that ignores its return value has silently disabled it (BDL-UX #172).
