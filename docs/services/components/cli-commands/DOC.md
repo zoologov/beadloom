@@ -465,10 +465,16 @@ other row that needs attention under `` ### `<verdict>` rows ``, as the lines `_
 `_up_to_date` allows `All documentation is up to date.` only over at least one row, every one
 `ok` or `exempt`, with no `unchecked` node and every reference row `ok`. The heading carries
 `CheckPopulation.of_clause`, so it names the ref or the staging in the words of the closing
-line's lead. `_reference_table` counts the reference rows `check_reference_drift` produced, the
+line's lead, and so does the sentence: `_UP_TO_DATE` takes the clause, and a narrowed report
+closes `All documentation of <ref> is up to date.` or `... of the staged pairs ...`.
+`_up_to_date(..., narrowed=True)` judges that sentence over the narrowed pair rows alone,
+because the reference rows, and the `unchecked` nodes under `--staged`, are the project's
+(BDL-UX #442). `_stale_remedies` puts a blank line after the re-attest instruction only when a
+content remedy follows it, so no two blank lines stand together in the report.
+`_reference_table` counts the reference rows `check_reference_drift` produced, the
 project's under every narrowing, by `REFERENCE_VERDICTS_WORST_FIRST` under a line naming their
-number, and prints nothing when the project declares no reference document, so that report is
-#419's byte for byte; each drifted one is named after the pair sections under
+number, and prints nothing when the project declares no reference document, so that report
+carries no reference line; each drifted one is named after the pair sections under
 `` ### `surface_drift` rows ``, as `_reference_line` prints it for the human output
 (BDL-UX #425).
 

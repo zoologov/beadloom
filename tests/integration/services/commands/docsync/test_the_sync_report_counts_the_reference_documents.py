@@ -32,6 +32,8 @@ REFERENCE_LEAD = "reference document(s), each compared with the surface it watch
 
 #: The whole-project report over the every-verdict project, which holds no reference document,
 #: as the tree at ``35ad654d`` printed it (measured before this bead), up to the instrument line.
+#: One line moved since (BDL-UX #442, the review's Nitpick 4): the re-attest remedy was followed
+#: by two blank lines and is followed by one, the next section's own.
 EVERY_VERDICT_REPORT_419 = (
     "## Beadloom Doc Sync Report\n"
     "\n"
@@ -63,7 +65,6 @@ EVERY_VERDICT_REPORT_419 = (
     "\n"
     "> Run `beadloom sync-update <ref_id>` to review and re-attest a pair stale on "
     "hash_changed, hash_changed_since_head, symbols_changed\n"
-    "\n"
     "\n"
     "### `incomplete` rows\n"
     "\n"

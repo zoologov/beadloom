@@ -12,6 +12,10 @@
 # the project's reference documents beside its pair table, names each drifted one in the line
 # `sync-check` prints for it, and says 'up to date' only when every reference row is ok too.
 # The reference rows are the project's under every narrowing; #421 decides whether they narrow.
+#
+# Since BDL-UX #442 (`beadloom-i72n`) the reference rows decide the whole-project sentence only:
+# the narrowed report kept the project's drift in its labelled table and withheld its own
+# sentence over it, although steady's one row was ok.
 
 @bead:beadloom-rrx9 @node:sync-check
 Feature: the sync-check report carries the reference documents the plain run prints
@@ -51,4 +55,4 @@ Feature: the sync-check report carries the reference documents the plain run pri
       | verdict       | count |
       | surface_drift | 1     |
       | ok            | 1     |
-    And the report does not say that all documentation is up to date
+    And the report says "All documentation of steady is up to date."

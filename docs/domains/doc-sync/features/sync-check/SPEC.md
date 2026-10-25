@@ -400,7 +400,9 @@ The report follows the #395 ruling, as `sync-update` does:
 - **`All documentation is up to date.` is printed only over at least one row, every one `ok`
   or `exempt`, and no `unchecked` node.** A report over no row has measured nothing, and a node
   that contributes no pair was not checked. Since BDL-UX #425 every reference row must read
-  `ok` too; see the next section.
+  `ok` too; see the next section. That is the whole project's sentence: since BDL-UX #442 a
+  narrowed report's sentence names its rows and is judged over its own pair rows; see the
+  section on it below.
 - **The heading names the rows the report counts**, with `CheckPopulation.of_clause`, the
   words the closing line's lead carries after `Sync check`:
   `## Beadloom Doc Sync Report of gone`, `## Beadloom Doc Sync Report of the staged pairs` and
@@ -442,7 +444,8 @@ The report follows #419's rule over the second population:
   comes from `_reference_line`, the function `sync-check` and `sync-update` print the row
   through. An `ok` reference document is counted and not listed.
 - **`All documentation is up to date.` needs every reference row `ok`**, on top of #419's
-  condition, which still requires at least one pair row.
+  condition, which still requires at least one pair row. That sentence is the whole project's:
+  a narrowed report's sentence is judged over its own pair rows (BDL-UX #442).
 - **A project with no reference document gets #419's report byte for byte**, with no table and
   no line about reference documents. `--since` evaluates no reference document, so its report
   counts none, as its human output prints none.
@@ -451,6 +454,46 @@ The same fixture after the change: the reference table reads `surface_drift` 1 a
 drifted document is named under `` ### `surface_drift` rows ``, and no `up to date` sentence is
 printed. The human output and `--json` are unchanged, and no exit code moves: surface drift is
 a warning.
+
+### A narrowed report says up to date of the rows it counts (BDL-UX #442)
+
+A narrowed report names its rows in its heading, and its closing sentence named none. Measured
+at `cd214c6d` over a git copy of the every-verdict fixture: `--report --ref steady` was headed
+`## Beadloom Doc Sync Report of steady`, counted `ok` 1 and closed
+`All documentation is up to date.` with exit code 0, while `sync-check` over the whole project
+exited 2 over a missing and a stale pair. With the steady node's document staged, `--staged`
+and `--ref steady --staged` closed with the same sentence. Over the reference-bearing fixture,
+`--report --ref steady` withheld the sentence although steady's one row was ok, because the
+project's `docs/overview.md` had drifted. One sentence was decided by the ref's pair rows and
+the project's reference rows, and it named neither.
+
+- **The sentence names its rows with `CheckPopulation.of_clause`**, the words the heading
+  carries after the report's title: `All documentation of <ref> is up to date.`,
+  `All documentation of the staged pairs is up to date.` and
+  `All documentation of the staged pairs of <ref> is up to date.`. The whole project's
+  sentence is `All documentation is up to date.`, as it was.
+- **A narrowed sentence is judged over the narrowed pair rows alone:** at least one row, every
+  one `ok` or `exempt`. The reference rows are the project's under every narrowing, and the
+  report counts them under the line that calls them the project's (#425; ruling 5 on #421).
+  Under `--staged` the `unchecked` nodes are the project's as well. Neither decides a sentence
+  about other rows. A ref's own `unchecked` node contributes no pair, so a ref that has one
+  has no pair row to call up to date.
+- **The whole project's sentence keeps its condition:** at least one pair row, every one `ok`
+  or `exempt`, no `unchecked` node, and every reference row `ok`.
+
+`sync-update <ref>`'s interactive run closes with a sentence of its own,
+`All docs for <ref> are up to date.`, printed only when every row of the ref reads `ok`
+(#395). The two rules differ on an `exempt` row, which the report counts as needing nothing
+(#419) and the interactive run does not.
+
+The same fixtures after the change: `--report --ref steady` over the every-verdict fixture
+closes `All documentation of steady is up to date.`, exit code 0, and the whole project still
+exits 2. Over the reference-bearing fixture it closes with the same sentence, after the
+project's reference table and the drifted document under `` ### `surface_drift` rows ``. The
+whole project's report over the reference-bearing fixture is unchanged byte for byte. Over the
+every-verdict fixture one line moved, in every report with a stale pair: the re-attest
+instruction under `### Stale Pairs` is followed by one blank line, not two. The human output,
+`--porcelain` and `--json` are unchanged, and no exit code moves.
 
 ### A document edited after the index is not stale (BDL-UX #392)
 

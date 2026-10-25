@@ -618,13 +618,18 @@ def _stale_remedies(stale_pairs: list[dict[str, str]], since_ref: str | None) ->
     # Chosen per reason, as the gate chooses it: a pair stale on a reason
     # re-attesting cannot clear is told what does, and the re-attest line is
     # printed only when some pair can be cleared by it.
-    if any(attestation_clears(str(r.get("reason", ""))) for r in stale_pairs):
-        lines.extend([f"> {REATTEST_INSTRUCTION.format(ref_id='<ref_id>')}", ""])
-    lines.extend(
+    content = [
         f"- `{r['ref_id']}` `{_pair_label(r)}`: {content_remedy(r)}"
         for r in stale_pairs
         if not attestation_clears(str(r.get("reason", "")))
-    )
+    ]
+    if any(attestation_clears(str(r.get("reason", ""))) for r in stale_pairs):
+        lines.append(f"> {REATTEST_INSTRUCTION.format(ref_id='<ref_id>')}")
+        # The blank line separates the quote from a list after it, and only from one: the next
+        # section opens with its own, so a second stood after a quote with nothing below it.
+        if content:
+            lines.append("")
+    lines.extend(content)
     return lines
 
 
@@ -633,8 +638,11 @@ def _stale_remedies(stale_pairs: list[dict[str, str]], since_ref: str | None) ->
 #: the #395 ruling).
 _NOTHING_TO_ATTEND = frozenset({STATUS_OK, STATUS_EXEMPT})
 
-#: The sentence the report closes with when every row it judged needs nothing.
-_UP_TO_DATE = "All documentation is up to date."
+#: The sentence the report closes with when every row it judged needs nothing. It names the rows
+#: with :attr:`CheckPopulation.of_clause`, the words the heading carries, so a narrowed report
+#: says it of its own rows and the whole project's reads ``All documentation is up to date.``
+#: (BDL-UX #442).
+_UP_TO_DATE = "All documentation{of_clause} is up to date."
 
 #: The shortest Markdown code fence: three backticks.
 _MIN_FENCE = 3
@@ -661,8 +669,8 @@ def _build_sync_report(
     row that needs attention is named under its verdict: a stale pair in the table of stale
     pairs, every other row in the words ``sync-check`` prints it in. A second table counts the
     reference rows, and a drifted one is named after the pairs, as the plain run prints it.
-    'Up to date' is said only over at least one row, every one ``ok`` or ``exempt``, and every
-    reference row ``ok``. With no reference row the report is #419's, byte for byte.
+    'Up to date' is said of the rows *population* names, by :func:`_up_to_date`. With no
+    reference row the report carries no reference line.
     """
     population = population or CheckPopulation()
     rows_of: dict[str, list[str]] = {}
@@ -697,8 +705,8 @@ def _build_sync_report(
     drifted = [_reference_line(r) for r in references if r["status"] == STATUS_SURFACE_DRIFT]
     if drifted:
         lines.extend(_verdict_section(STATUS_SURFACE_DRIFT, drifted))
-    if _up_to_date(results, unchecked, references):
-        lines.extend(["", _UP_TO_DATE])
+    if _up_to_date(results, unchecked, references, narrowed=population.narrowed):
+        lines.extend(["", _UP_TO_DATE.format(of_clause=population.of_clause)])
 
     return "\n".join(lines)
 
@@ -707,19 +715,27 @@ def _up_to_date(
     results: list[dict[str, str]],
     unchecked: Sequence[Mapping[str, str]],
     references: Sequence[Mapping[str, Any]],
+    *,
+    narrowed: bool = False,
 ) -> bool:
-    """True when the check judged a row and every row it judged needs nothing.
+    """True when the check judged a row and every row the sentence speaks of needs nothing.
 
-    Zero rows judged is nothing measured, so a report over none does not call it up to date; a
-    node that contributes no pair was not checked, so its document is not known to be current;
-    a reference document whose watched surface drifted is one the plain run warns about.
+    Zero rows judged is nothing measured, so a report over none does not call it up to date.
+    The whole project's sentence speaks of every row the project holds: a node that contributes
+    no pair was not checked, so its document is not known to be current, and a reference
+    document whose watched surface drifted is one the plain run warns about.
+
+    A *narrowed* sentence names its rows (``of <ref>``, ``of the staged pairs``) and is judged
+    over those pair rows alone (BDL-UX #442). The reference rows are the project's under every
+    narrowing and the report counts them under a line that says so (#425, ruling 5 on #421),
+    and under ``--staged`` so are the unchecked nodes. A ref's own unchecked node contributes
+    no pair, so a ref that has one has no pair row to call up to date.
     """
-    return (
-        bool(results)
-        and not unchecked
-        and all(r["status"] in _NOTHING_TO_ATTEND for r in results)
-        and all(r["status"] == STATUS_OK for r in references)
-    )
+    if not results or any(r["status"] not in _NOTHING_TO_ATTEND for r in results):
+        return False
+    if narrowed:
+        return True
+    return not unchecked and all(r["status"] == STATUS_OK for r in references)
 
 
 def _reference_table(references: Sequence[Mapping[str, Any]]) -> list[str]:
@@ -728,7 +744,7 @@ def _reference_table(references: Sequence[Mapping[str, Any]]) -> list[str]:
     A table of its own beside the pairs' rather than rows in it: a reference document is not a
     pair, and one table counting both would be two populations under one total (#181, #187).
     The rows are the project's whichever pairs the run narrowed to, so the line says so. Empty
-    when the project declares no reference document, which keeps #419's report byte for byte.
+    when the project declares no reference document, so that report carries no reference line.
     """
     if not references:
         return []

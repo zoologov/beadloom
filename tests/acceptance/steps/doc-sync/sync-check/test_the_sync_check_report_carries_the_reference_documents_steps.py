@@ -26,8 +26,12 @@ scenarios(
     "../../../doc-sync/sync-check/the_sync_check_report_carries_the_reference_documents.feature"
 )
 
-#: The sentence the report closes with when it finds nothing to attend to.
+#: The sentence the whole-project report closes with when it finds nothing to attend to.
 UP_TO_DATE = "All documentation is up to date."
+
+#: Any up-to-date sentence the report can close with: the whole project's, or a narrowed
+#: report's, which names its rows (BDL-UX #442), so a 'does not say' rules out both.
+ANY_UP_TO_DATE = re.compile(r"^All documentation( of .+)? is up to date\.$", re.M)
 
 #: The line that names the reference rows' population, above their table.
 REFERENCE_LEAD = (
@@ -138,4 +142,10 @@ def _up_to_date(world: dict[str, Any], says: str) -> None:
         assert UP_TO_DATE in report.splitlines(), report
     else:
         assert says == "does not say", says
-        assert UP_TO_DATE not in report, report
+        assert ANY_UP_TO_DATE.search(report) is None, report
+
+
+@then(parsers.parse('the report says "{sentence}"'))
+def _says_sentence(world: dict[str, Any], sentence: str) -> None:
+    said = [match.group(0) for match in ANY_UP_TO_DATE.finditer(world["report"])]
+    assert said == [sentence], world["report"]

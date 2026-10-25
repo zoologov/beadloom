@@ -1212,8 +1212,9 @@ probes measured below (the owner's ruling of 2026-10-11).
   `missing` 1, `stale` 1, `incomplete` 1, `unchecked` 0, `unverified` 1, `doc_changed` 1,
   `exempt` 1, `ok` 2 over the same project, and `stale` and `ok` alone under `--since`. Every
   `missing`, `incomplete`, `unchecked`, `unverified` and `doc_changed` row is named under a
-  heading of its verdict, in the line the human output prints for it. The sentence is printed
-  only over at least one row, every one `ok` or `exempt`, with no `unchecked` node. The heading
+  heading of its verdict, in the line the human output prints for it. The whole project's
+  sentence is printed only over at least one row, every one `ok` or `exempt`, with no
+  `unchecked` node; a narrowed report's sentence names its rows (BDL-UX #442, below). The heading
   names a narrowed report's rows in the words of the closing line's lead:
   `## Beadloom Doc Sync Report of gone`, `... of the staged pairs`,
   `... of the staged pairs of <ref>`. The whole project's heading and its `### Stale Pairs`
@@ -1229,8 +1230,9 @@ probes measured below (the owner's ruling of 2026-10-11).
   reference row anywhere in it. The report now counts the project's reference documents in a
   second table under the pair table, `surface_drift` 1 and `ok` 1 over the same project, names
   each drifted one under `` ### `surface_drift` rows `` in the line the human output prints, and
-  says 'up to date' only when every reference row is `ok` as well. A project with no reference
-  document gets the #419 report byte for byte. The human output and `--json` are unchanged, and
+  the whole project's report says 'up to date' only when every reference row is `ok` as well
+  (a narrowed report's sentence is judged over its own pair rows, BDL-UX #442). A project with
+  no reference document gets the #419 report byte for byte. The human output and `--json` are unchanged, and
   no exit code moves. Held by
   `tests/acceptance/doc-sync/sync-check/the_sync_check_report_carries_the_reference_documents.feature`.
 - **The GitHub action records sync-check's exit code and does what its inputs say
@@ -1270,6 +1272,25 @@ probes measured below (the owner's ruling of 2026-10-11).
   `sync-update NOPE` and `sync-update NOPE --yes` keep their own sentence, which names the ref.
   Held by
   `tests/acceptance/doc-sync/sync-check/a_narrowed_sync_check_that_matched_no_pair_names_its_rows.feature`.
+- **A narrowed `sync-check --report` says up to date of the rows it counts
+  (`beadloom-i72n`, BDL-UX #442).** The report's heading named a narrowed population and its
+  closing sentence did not. Measured on `cd214c6d` over a git copy of a project holding one node
+  in each verdict: `sync-check --report --ref steady` was headed
+  `## Beadloom Doc Sync Report of steady`, counted `ok` 1 and closed
+  `All documentation is up to date.` with exit code 0, while `sync-check` over the whole
+  project exited 2 over a missing and a stale pair. `--staged` and `--ref steady --staged` over
+  the staged steady pair closed the same way. Over a project whose reference document drifted,
+  `--report --ref steady` withheld the sentence although steady's one row was ok. The sentence
+  now names its rows in the words of the heading, `All documentation of steady is up to date.`,
+  `All documentation of the staged pairs is up to date.` and
+  `All documentation of the staged pairs of steady is up to date.`, and a narrowed sentence is
+  judged over the narrowed pair rows alone: the reference documents the report counts are the
+  project's, under the line that says so, and so are the `unchecked` nodes under `--staged`.
+  The whole project's sentence and its condition are unchanged. One more line moved in every
+  report with a stale pair: the re-attest instruction under `### Stale Pairs` was followed by
+  two blank lines and is followed by one. The human output, `--porcelain`, `--json` and the exit
+  codes are unchanged. Held by
+  `tests/acceptance/doc-sync/sync-check/a_narrowed_sync_check_report_says_up_to_date_of_the_rows_it_counts.feature`.
 
 ### Known limitations
 

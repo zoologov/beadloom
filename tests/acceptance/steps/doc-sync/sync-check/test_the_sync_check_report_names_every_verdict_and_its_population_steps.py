@@ -29,8 +29,11 @@ scenarios(
     "the_sync_check_report_names_every_verdict_and_its_population.feature"
 )
 
-#: The sentence the report closes with when it finds nothing to attend to.
-UP_TO_DATE = "All documentation is up to date."
+#: Any up-to-date sentence the report can close with, whichever population it names: the
+#: whole project's ``All documentation is up to date.``, or a narrowed report's, which names its
+#: rows (BDL-UX #442). The bare sentence alone no longer stands for every form a 'does not say'
+#: must rule out.
+ANY_UP_TO_DATE = re.compile(r"^All documentation( of .+)? is up to date\.$", re.M)
 
 #: The heading of the whole-project report, as the tree at ``fd8a9b0b`` printed it (measured
 #: before this bead).
@@ -144,14 +147,16 @@ def _counts_in_order(world: dict[str, Any], datatable: list[list[str]]) -> None:
     assert _status_table(world["report"]) == expected, world["report"]
 
 
-@then(parsers.parse("it {says} that all documentation is up to date"))
-def _up_to_date(world: dict[str, Any], says: str) -> None:
-    report = world["report"]
-    if says == "says":
-        assert UP_TO_DATE in report.splitlines(), report
-    else:
-        assert says == "does not say", says
-        assert UP_TO_DATE not in report, report
+@then("it does not say that all documentation is up to date")
+def _not_up_to_date(world: dict[str, Any]) -> None:
+    assert ANY_UP_TO_DATE.search(world["report"]) is None, world["report"]
+
+
+@then(parsers.parse("its up-to-date sentence is {sentence}"))
+def _the_sentence(world: dict[str, Any], sentence: str) -> None:
+    said = [match.group(0) for match in ANY_UP_TO_DATE.finditer(world["report"])]
+    expected = [] if sentence == "none" else [sentence.strip('"')]
+    assert said == expected, world["report"]
 
 
 @then(
