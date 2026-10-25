@@ -83,6 +83,10 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 431 | 2026-10-25 | low | `test_a_step_the_suite_no_longer_implements_reddens_the_run` failed once in a suite part on the shared tree with a truncated collateral list and passed alone, on the re-run and in two other rooms; the shared state is found and removed, the list untruncated; S5 | `beadloom-rzpw` |
+| 430 | 2026-10-25 | low | the shipped GitLab template's `allow_failure: true` turns sync-check's exit 1 (could not judge) into the same warning as exit 2 (stale or missing), while #426's action fails the check on exit 1 whatever `fail-on-stale` says; `allow_failure: exit_codes: [2]` or advisory-both — the owner's word; S5 | `beadloom-uiwv` |
+| 429 | 2026-10-25 | low | the shipped GitLab template's comment line runs `curl` and `jq` before the check, so with `BEADLOOM_COMMENT=true` on an image without them the job ends 127 at the comment and the check never runs (measured with a fake PATH; the image itself not measured); the comment names a missing tool and the check runs regardless; S5 | `beadloom-y0yb` |
+| 428 | 2026-10-25 | low | no graph node owns `ci-templates/`, so the shipped action and GitLab template have no document pair, no scenario binds to them and #426's test is a self-check; a node declares them with a document stating what each step and input does; S5 | `beadloom-229x` |
 | 427 | 2026-10-25 | low | the CI guide's `fail-on-stale` row, its `allow_failure: false … when docs are stale` sentence and its step table say 'stale' where the action and the Gate also fail over a missing pair; the guide states what each step and input does over every blocking verdict; S5 tech-writer, after #426 | `beadloom-uxpr` |
 | 426 | 2026-10-25 | high | the shipped GitHub action's sync-check step echoes `exit_code=$?` after `beadloom sync-check --porcelain` under `shell: bash`, whose `-e` ends the step at exit 2 before the echo — measured: an empty `$GITHUB_OUTPUT` and step rc 2; `fail-on-stale: false` (the default) cannot keep a stale or missing pair green, the fail step never runs, the report comment is never posted; the step records the code on every exit and the action does what its inputs say; S4 | `beadloom-7sdl` |
 | 425 | 2026-10-25 | medium | `sync-check --report` never shows the reference-document rows (surface drift), so it can print 'All documentation is up to date.' beside a drifted reference document the plain run reports; the report counts and lists them in sync-check's words and 'up to date' needs them clean too; read from the code — the bead measures first; S4 | `beadloom-rrx9` |
@@ -224,6 +228,50 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+431. [2026-10-25] [LOW] a scenario-binding test failed once beside its neighbours and passed alone, with its collateral list truncated
+
+    **Severity:** low (a test red once in one part of a 26-part run and green in three other places; a flake is a defect of the test, and its truncated list hid what else failed)
+    **Command:** the shared-tree suite part p07 of `beadloom-7sdl` (the file list under the coordinator's scratchpad, `7sdl/`), `-p no:cacheprovider`
+    **Context:** reported 2026-10-25 by `beadloom-7sdl` (S4) as finding 4 at `775441b4`.
+    **Issue:** `tests/integration/graph/scenarios/test_bead14_s4_binding.py::TestTheScenariosExecute::test_a_step_the_suite_no_longer_implements_reddens_the_run` failed in p07 on the shared tree; the collateral failure list it printed was truncated; it passed alone, on p07's re-run, in the clean room and in the Gate worktree.
+    **Expected:** the red is reproduced (p07's list in order, then the neighbours bisected), the shared state named (tmp path, cwd, environment, pytest-bdd registry, ordering) and removed by isolating it per test, not by a retry; the assertion prints its whole collateral list.
+    **Workaround:** re-run the part.
+    **Bead:** `beadloom-rzpw` (filed by the coordinator on 2026-10-25 from the `7sdl` hand-back; S5)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `775441b4`)
+
+430. [2026-10-25] [LOW] the GitLab template's `allow_failure: true` makes a run that could not judge the same warning as a stale pair
+
+    **Severity:** low (a policy the two shipped templates now state differently: the action fails the check on exit 1 whatever `fail-on-stale` says since #426, the GitLab job warns; rule-first)
+    **Command:** read `ci-templates/` GitLab template's `allow_failure:` beside its last `script:` line; run the script under `bash -eo pipefail` with a fake `beadloom` exiting 1 and 2
+    **Context:** reported 2026-10-25 by `beadloom-7sdl` (S4) as finding 3 at `775441b4`, measured with a fake beadloom: the job's code is sync-check's (0, 1 or 2).
+    **Issue:** `allow_failure: true` turns every non-zero code into a warning, so exit 1 (no index, an invalid ref — the run counted nothing) reads like exit 2 (a stale or missing pair).
+    **Expected:** the owner's word before code — (1) `allow_failure: exit_codes: [2]`, so a check that could not run stays red and only the verdict is advisory, matching the action; or (2) both stay advisory and the template's comment and the guide say so. Whichever: the two templates state one policy in the same words, a test reads the template's `allow_failure` shape, and the guide's GitLab section follows (serialised with #427 on the guide).
+    **Workaround:** set `allow_failure: exit_codes: [2]` in the adopter's copy.
+    **Bead:** `beadloom-uiwv` (filed by the coordinator on 2026-10-25 from the `7sdl` hand-back; S5, rule-first)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `775441b4`; the script's shape under `bash -eo pipefail`, locally)
+
+429. [2026-10-25] [LOW] the GitLab template's comment line needs `curl` and `jq` before the check runs
+
+    **Severity:** low (a job that ends 127 at the comment line before the check, on an image without the tools; whether `python:3.12-slim` lacks them is not measured — no docker daemon on the host)
+    **Command:** the GitLab template's `script:` under `bash -eo pipefail` with `BEADLOOM_COMMENT=true`, a fake `beadloom` and no `curl` on PATH
+    **Context:** reported 2026-10-25 by `beadloom-7sdl` (S4) as finding 2 at `775441b4`, measured with the fake PATH.
+    **Issue:** the comment line runs before the sync-check line that decides the job's code; without `curl` the job ends 127 there and the check never runs.
+    **Expected:** the fixing bead measures the image first (`command -v curl jq` in `python:3.12-slim`) and records the answer here; the comment line checks for its tools and prints a named skip without ending the job, or the template installs them and says so; the check runs on every path; a test runs the script text extracted from the template with and without a fake `curl`; the guide's GitLab section states the requirement.
+    **Workaround:** leave `BEADLOOM_COMMENT` unset, or install `curl` and `jq` in the image.
+    **Bead:** `beadloom-y0yb` (filed by the coordinator on 2026-10-25 from the `7sdl` hand-back; S5)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `775441b4`; a fake PATH, not the image)
+
+428. [2026-10-25] [LOW] no graph node owns `ci-templates/`
+
+    **Severity:** low (a coverage gap on the shipped CI surface: no document pair, no scenario binding, `docs audit` blind to it; #426's behaviour test had to be a self-check)
+    **Command:** `grep -rn ci-templates .beadloom/_graph/` — no hit; `beadloom ctx` for any node naming the directory — none
+    **Context:** reported 2026-10-25 by `beadloom-7sdl` (S4) as finding 1 at `775441b4`, confirmed by the coordinator with grep.
+    **Issue:** `ci-templates/action.yml` and the GitLab template are what `docs/guides/ci-setup.md` tells adopters to use, and no node declares the directory, so sync-check never pairs them with a document and a `.feature` file has nothing to bind to.
+    **Expected:** a node declares `ci-templates/` with a document stating what each step and input does over every sync-check exit code (#424's words); the two new support modules (`tests/support/github_expressions.py`, `composite_action_run.py`) are bound to it; the #426 self-check becomes or is joined by scenarios bound to the node; lint, doctor and the coverage lint read clean; the guide links the document; the owner's word on the node's kind if the graph offers none that fits.
+    **Workaround:** read the action file.
+    **Bead:** `beadloom-229x` (filed by the coordinator on 2026-10-25 from the `7sdl` hand-back; S5)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `775441b4`)
 
 427. [2026-10-25] [LOW] the CI guide says 'stale' where the action and the Gate also fail over a missing pair
 
