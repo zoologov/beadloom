@@ -83,6 +83,7 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 432 | 2026-10-25 | low | `test_the_hint_names_the_projects_sources_package_tests_and_interpreter` fails whenever pytest's basetemp path contains the word `beadloom`: its assertion scans every hint line, and the room's path is one of them; the assertion reads the hint's words apart from the paths it was given; S5 | `beadloom-fnoc` |
 | 431 | 2026-10-25 | low | `test_a_step_the_suite_no_longer_implements_reddens_the_run` failed once in a suite part on the shared tree with a truncated collateral list and passed alone, on the re-run and in two other rooms; the shared state is found and removed, the list untruncated; S5 | `beadloom-rzpw` |
 | 430 | 2026-10-25 | low | the shipped GitLab template's `allow_failure: true` turns sync-check's exit 1 (could not judge) into the same warning as exit 2 (stale or missing), while #426's action fails the check on exit 1 whatever `fail-on-stale` says; `allow_failure: exit_codes: [2]` or advisory-both — the owner's word; S5 | `beadloom-uiwv` |
 | 429 | 2026-10-25 | low | the shipped GitLab template's comment line runs `curl` and `jq` before the check, so with `BEADLOOM_COMMENT=true` on an image without them the job ends 127 at the comment and the check never runs (measured with a fake PATH; the image itself not measured); the comment names a missing tool and the check runs regardless; S5 | `beadloom-y0yb` |
@@ -228,6 +229,17 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+432. [2026-10-25] [LOW] a test's verdict depends on where pytest keeps its temporary files
+
+    **Severity:** low (a false red on any runner whose temp path names the tool — a scratchpad under a session directory named after this repository, a CI runner with its temp under the checkout; green on the default basetemp; the #431 family)
+    **Command:** `.venv/bin/python -m pytest -p no:cacheprovider --basetemp=<a path containing the word beadloom>/bt tests/unit/application/waves/test_room_distribution.py -k test_the_hint_names_the_projects_sources_package_tests_and_interpreter`
+    **Context:** reported 2026-10-25 by `beadloom-rrx9` (S4) as finding (a) at `73564924` (one red in two of its three suite runs, both under a scratchpad basetemp); re-measured by the coordinator at `73564924`.
+    **Issue:** `assert not any("beadloom" in line for line in lines)` fails — the hint's lines carry the room path pytest handed the test, and that path contains the word; the same command with `--basetemp=/private/tmp/claude-501/coord432-bt` passes. The test means to check that the hint names the project's own sources, tests and interpreter rather than this tool, and reads the temporary path instead.
+    **Expected:** the assertion checks the hint's words apart from the paths it was given (the room prefix stripped or substituted before the scan, or the specific words the hint must not carry named); green under both basetemps above; a second test fixes the rule by running the hint with a tmp_path that contains the word.
+    **Workaround:** run the suite with a basetemp whose path does not contain `beadloom` (the Gate's does not).
+    **Bead:** `beadloom-fnoc` (filed by the coordinator on 2026-10-25 from the `rrx9` hand-back; S5)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `73564924`; two runs by the coordinator, one red and one green)
 
 431. [2026-10-25] [LOW] a scenario-binding test failed once beside its neighbours and passed alone, with its collateral list truncated
 
