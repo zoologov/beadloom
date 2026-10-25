@@ -83,6 +83,9 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 454 | 2026-10-25 | low | the MCP `mark_synced` result carries no row for the ref's own reference document while `sync-update <ref>` since #447 prints and judges it; the MCP result lists the same rows from `references_of`; m0eg hand-off F2 (read from the code); S5 | `beadloom-3ypm` |
+| 453 | 2026-10-25 | medium | `beadloom waves` compares a plan's beads against a RUNNING bead differently from against each other: `waves 3x0f tek4` with m0eg running placed 3x0f beside it, `waves m0eg 3x0f` serialises the pair (`shared_node: axes-section`); a false 'may run beside' placement; one derivation and one comparison; measured by the coordinator; S4 | `beadloom-dgaq` |
+| 452 | 2026-10-25 | low | under `git commit --only` the hook's `active-sync --stage` re-stages the reconciled ACTIVE.md into the temporary index only; the real index keeps the pre-reconciliation text and shows `M ` after the commit, a later plain commit would revert the reconciliation, the hook says nothing; the hook updates the real index too or names the state; m0eg hand-off F1, measured; S5 | `beadloom-nu03` |
 | 451 | 2026-10-25 | low | `beadloom waves` knows the focus document as a shared medium but not `CHANGELOG.md`, which every fix bead writes and no node owns; two beads placed in parallel edit it in one tree and the second `commit --only` carries the first's hunk; a `changelog` medium with the row-per-bead or coordinator-lands rule; seen by the coordinator at `2f99ca11`; S5 | `beadloom-q2oh` |
 | 450 | 2026-10-25 | medium | `sync-check --report` says `All documentation … is up to date.` over an exempt row whose own line reads `not checked`; the owner's ruling on i72n call 3: 'up to date' is said of the judged (ok) rows only and names the exempt rows it did not judge, an explicit line over zero judged rows (#440 folded in), one rule with `sync-update`; re-measured; S4 | `beadloom-tek4` |
 | 449 | 2026-10-25 | medium | a graph `docs:` entry pointing outside the docs directory (`../NOTES.md`) produces no sync-check row, no doctor word and no error while `declared_docs` counts it, and doctor says `no doc linked` of a node declaring two; `README.md` → `docs/README.md` missing is the SPEC's docs-relative rule; f4ij hand-off F3, measured; the owner ruled 2026-10-25: documents live inside `docs_dir` (default `docs/`, configurable), an entry outside it is refused by name at reindex, doctor and lint; S4 | `beadloom-3x0f` |
@@ -248,6 +251,39 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+454. [2026-10-25] [LOW] the MCP attestation result says nothing about the ref's own drifted reference document
+
+    **Severity:** low (no false claim: the result makes no up-to-date statement; a row the CLI prints since #447 is absent from the MCP result)
+    **Command:** the MCP `mark_synced` tool over a ref whose declared document carries a `watches` marker and has drifted (the #445 fixture)
+    **Context:** `beadloom-m0eg` hand-off finding F2, read from the code by the agent; not yet measured through the MCP server.
+    **Issue:** the result is built from the ref's pair rows and carries no reference row, so an MCP client attesting the ref sees no word about its drifted own document, while `sync-update <ref>` prints `[warn] <doc> (surface drift: …)` and withholds its sentence.
+    **Expected:** the `mark_synced` result (and the per-ref MCP check result if one exists) carries the reference rows `CheckPopulation.references_of` picks for the ref, with status and reason — the same rows the CLI prints; measured first through the MCP server and the before result recorded verbatim; red first; MCP DOC.
+    **Workaround:** run `beadloom sync-check --ref <ref>` beside the MCP call.
+    **Bead:** `beadloom-3ypm` (filed by the coordinator on 2026-10-25 from the `m0eg` hand-off; S5)
+    **measured_on:** not yet measured (read from the code at `f89629e9`); the bead measures first
+
+453. [2026-10-25] [MEDIUM] `waves` said a bead could run beside a running one that it serialises when both are in the plan
+
+    **Severity:** medium (a false planning verdict the coordinator acted on: two agents edited one working tree at once)
+    **Command:** `beadloom waves beadloom-3x0f beadloom-tek4` at `2f99ca11` with `beadloom-m0eg` in progress; `beadloom waves beadloom-m0eg beadloom-3x0f` at `f89629e9`
+    **Context:** the coordinator planning after the owner's rulings; `beadloom-m0eg`'s hand-off reported the serialisation and its gate covered its own commit only.
+    **Issue:** the first plan said `2 wave(s) for 2 bead(s), 1 serialisation(s), 2 against 1 running bead(s)`, `Wave 1: beadloom-3x0f`, `Wave 2: beadloom-tek4`, with no finding against the running bead; `3x0f` was launched beside `m0eg` on it. The second plan, over the same pair as plan beads, says `1 serialisation(s)` with the row `beadloom-3x0f | beadloom-m0eg — shared_node: axes-section`. The two beads' notes also share the refs `sync-check` and `doc-sync`. The comparison against a running bead missed a shared node the in-plan comparison finds.
+    **Expected:** one scope derivation and one comparison for every pair, in-plan or against a running bead; the `N against M running bead(s)` line is followed by the same `shared_node` rows when they exist; red first: two beads sharing a node, one in progress outside the plan, the serialisation reported; the two measured plans reproduced in a fixture; waves DOC/SPEC. The bead names whether the derivation or the comparison differed.
+    **Workaround:** run `waves` over the running bead and the candidate together before launching beside it.
+    **Bead:** `beadloom-dgaq` (filed by the coordinator on 2026-10-25; S4; `d5i5` pass 3 and `7bi4` depend on it; after `3x0f` and `tek4` in the shape `waves` gives)
+    **measured_on:** 2026-10-25 9.0.0 (two `waves` runs by the coordinator at `2f99ca11` and `f89629e9`)
+
+452. [2026-10-25] [LOW] after a `--only` commit the index keeps the ACTIVE.md the hook corrected, and nothing says so
+
+    **Severity:** low (nothing false is printed; a `M ` entry the committer did not stage waits to revert the hook's reconciliation at the next plain commit)
+    **Command:** `PATH=… git commit --only <six documents including ACTIVE.md> -F <msg>` (the coordinator's chore `4a957212`), then `git status --short` and `git diff --cached ACTIVE.md`
+    **Context:** `beadloom-m0eg` hand-off finding F1 (ACTIVE.md `MM` after its own `--only` commit, attributed to the hook by timing), measured by the coordinator at `f89629e9`.
+    **Issue:** the commit landed the hook's reconciliation (`git show 4a957212 -- ACTIVE.md`: `| beadloom-ea6c | … | ✓ done |`, `| beadloom-tek4 | … | blocked |`) where the coordinator had written `closed 2026-10-25` and `ready (wave 2, after m0eg)`; after the commit the real index still held the coordinator's words (`git diff --cached`: `-… ✓ done` / `+… closed 2026-10-25`, `-… blocked` / `+… ready (wave 2 …)`; saved as `scratchpad/coord-active-index-ghost.diff`), the working file equalled HEAD, `git status` showed `M ` and then `MM`. The hook printed no `withheld:` line and no word about the index. Cause: `git commit --only` runs the hook with `GIT_INDEX_FILE` at a temporary index; `active-sync --stage`'s `git add` lands there and is committed, and the real index keeps the entry staged before the hook ran. The coordinator's landing order has carried `git restore --staged ACTIVE.md` as the workaround since S3.
+    **Expected:** `active-sync --stage` (or the hook around it) also writes the reconciled blob into the real index when `GIT_INDEX_FILE` names a temporary one, or prints one line naming the path whose index entry it left behind; the hook's paragraph says which; a test committing with `--only` through the installed hook over a scratch repository asserts no `M ` for ACTIVE.md afterwards, red first; the landing order drops the `restore --staged` step once this lands.
+    **Workaround:** `git restore --staged <ACTIVE.md>` after every `--only` commit that stages it.
+    **Bead:** `beadloom-nu03` (filed by the coordinator on 2026-10-25 from the `m0eg` hand-off; S5)
+    **measured_on:** 2026-10-25 9.0.0 / git (tree at `f89629e9`; one commit and two inspections by the coordinator)
 
 451. [2026-10-25] [LOW] `waves` does not know CHANGELOG.md as a medium every bead writes
 
