@@ -83,6 +83,8 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 434 | 2026-10-25 | low | `sync-update <reference document> --check` prints the reference row alone — no closing line, no population, no instrument clause — and exits 0; the check closes with a line naming what it read and the instrument; S5 | `beadloom-18hp` |
+| 433 | 2026-10-25 | low | `sync-update <ref> --yes` and the interactive mode over a ref with no pair print sentences of their own without the instrument, while `--check` now prints the counted lead (#420); the owner's rule: the counted closing line over zero rows, or the sentence kept and named as the exception; S5, rule-first | `beadloom-22i0` |
 | 432 | 2026-10-25 | low | `test_the_hint_names_the_projects_sources_package_tests_and_interpreter` fails whenever pytest's basetemp path contains the word `beadloom`: its assertion scans every hint line, and the room's path is one of them; the assertion reads the hint's words apart from the paths it was given; S5 | `beadloom-fnoc` |
 | 431 | 2026-10-25 | low | `test_a_step_the_suite_no_longer_implements_reddens_the_run` failed once in a suite part on the shared tree with a truncated collateral list and passed alone, on the re-run and in two other rooms; the shared state is found and removed, the list untruncated; S5 | `beadloom-rzpw` |
 | 430 | 2026-10-25 | low | the shipped GitLab template's `allow_failure: true` turns sync-check's exit 1 (could not judge) into the same warning as exit 2 (stale or missing), while #426's action fails the check on exit 1 whatever `fail-on-stale` says; `allow_failure: exit_codes: [2]` or advisory-both — the owner's word; S5 | `beadloom-uiwv` |
@@ -229,6 +231,28 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+434. [2026-10-25] [LOW] `sync-update --check` over a reference document ends in one row and silence
+
+    **Severity:** low (a verdict without a population line or an instrument — nothing false is printed, and the exit code matches `sync-check`'s on surface drift; the instrument rule #374 and the counted leads of #412/#420 do not reach this path)
+    **Command:** `beadloom sync-update docs/overview.md --check --project <a fresh tests/support/reference_document_project build>`
+    **Context:** reported 2026-10-25 by `beadloom-tnyn` (S4) as finding F2 at `cd214c6d`; re-measured by the coordinator at `cd214c6d`.
+    **Issue:** the run prints one line, `  [warn] docs/overview.md (surface drift: watches=graph; run \`beadloom sync-update docs/overview.md\`)`, and exits 0 — no closing line, no count of what it read, no `measured by` clause; `beadloom sync-check` over the same project prints the rows, the declared-surface warning and `Sync check: 1 row(s): …; measured by beadloom 9.0.0 from …`.
+    **Expected:** the reference `--check` run closes with a line that names what it read (one reference document, its surface, its verdict) and the instrument, through the same closing-line object the other modes use; whether a drifted reference keeps exit 0 under `--check` is stated in the SPEC and not changed here.
+    **Workaround:** run `beadloom sync-check` for the counted line.
+    **Bead:** `beadloom-18hp` (filed by the coordinator on 2026-10-25 from the `tnyn` hand-back; S5)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `cd214c6d`)
+
+433. [2026-10-25] [LOW] the empty attesting runs of `sync-update` keep sentences of their own after #420
+
+    **Severity:** low (two outputs with words no other sync-update mode uses and no instrument clause; nothing false is said; rule-first)
+    **Command:** `beadloom sync-update NOPE --yes --project <git copy of the every-verdict fixture>`; `beadloom sync-update NOPE --project <the same> </dev/null`
+    **Context:** reported 2026-10-25 by `beadloom-tnyn` (S4) as finding F1 at `cd214c6d`; re-measured by the coordinator at `cd214c6d`.
+    **Issue:** `--yes` prints `No sync pairs found for NOPE; nothing to re-baseline.` and the interactive mode `No sync pairs found for NOPE.`, both exit 0, neither names the instrument; since #420 `sync-update NOPE --check` prints `Sync check of NOPE: 0 row(s): …; measured by …`, and every attesting run over matching pairs closes with `Sync update of <ref>: …`.
+    **Expected:** the owner's word before code — (1) the empty attesting run closes with the counted closing line over zero rows from the same `CheckPopulation`/closing-line object (`Sync update of NOPE: 0 row(s) …; measured by …`); or (2) the sentence stays, carries the instrument clause and the SPEC names it as the one exception. Red first over both fixtures; guards that `--check` and the matching-pair runs are byte-identical.
+    **Workaround:** none needed; the words are consistent within each mode.
+    **Bead:** `beadloom-22i0` (filed by the coordinator on 2026-10-25 from the `tnyn` hand-back; S5, rule-first)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `cd214c6d`)
 
 432. [2026-10-25] [LOW] a test's verdict depends on where pytest keeps its temporary files
 
