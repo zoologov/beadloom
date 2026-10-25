@@ -83,6 +83,9 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 457 | 2026-10-25 | low | the Gate's ownership line `owned by beadloom-3x0f: 1 finding(s), by the files its commits changed` attributes to the bead a finding that holds on the commit's base too (`missing_sections: Features` on `domains/infrastructure/README.md`, absent at `a14872c2` and at `8d46c1de` alike), because the commit added two lines to that file; a finding present on the base is named apart from the bead's own, and the rule is the owner's to word before code | `beadloom-x5jx` |
+| 456 | 2026-10-25 | low | the debt report and the TUI rule panel call `evaluate_all` directly, so the built-in `docs-inside-docs-dir` finding `lint` reports (#449) reaches neither: read from the code by the `3x0f` agent, not yet measured | `beadloom-flt2` |
+| 455 | 2026-10-25 | medium | `sync-check` prints `declared_docs: 3` over 2 rows and names nowhere the entry the count holds and no row shows: the refused `../NOTES.md` (#449) and an accepted entry that is no document type (`docs: [x.txt]` with `docs/x.txt` on disk reads `declared_docs: 2` over 1 row, no row, no word; `doctor` names it since #449); human, `--json` and `--report` alike, measured at `8d46c1de` | `beadloom-gy2n` |
 | 454 | 2026-10-25 | low | the MCP `mark_synced` result carries no row for the ref's own reference document while `sync-update <ref>` since #447 prints and judges it; the MCP result lists the same rows from `references_of`; m0eg hand-off F2 (read from the code); S5 | `beadloom-3ypm` |
 | 453 | 2026-10-25 | medium | `beadloom waves` compares a plan's beads against a RUNNING bead differently from against each other: `waves 3x0f tek4` with m0eg running placed 3x0f beside it, `waves m0eg 3x0f` serialises the pair (`shared_node: axes-section`); a false 'may run beside' placement; one derivation and one comparison; measured by the coordinator; S4 | `beadloom-dgaq` |
 | 452 | 2026-10-25 | low | under `git commit --only` the hook's `active-sync --stage` re-stages the reconciled ACTIVE.md into the temporary index only; the real index keeps the pre-reconciliation text and shows `M ` after the commit, a later plain commit would revert the reconciliation, the hook says nothing; the hook updates the real index too or names the state; m0eg hand-off F1, measured; S5 | `beadloom-nu03` |
@@ -251,6 +254,39 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+457. [2026-10-25] [LOW] the Gate attributes to a bead a finding that holds on its commit's base too
+
+    **Severity:** low (the line states its rule — `by the files its commits changed` — and nothing in it is false; what it leaves out is that the finding predates the commit)
+    **Command:** `beadloom ci` in the gate worktree of `8d46c1de` (`scratchpad/3x0f/gate_ci.txt` line 16 and line 82)
+    **Context:** `beadloom-3x0f`'s commit added two lines to `docs/domains/infrastructure/README.md`; that README has no `## Features` heading at `a14872c2` (the commit's base) and none at `8d46c1de`, measured by the coordinator with `git show <rev>:docs/domains/infrastructure/README.md`.
+    **Issue:** the ownership report reads `owned by beadloom-3x0f: 1 finding(s), by the files its commits changed`, and the one finding is `missing_sections: infrastructure: the document is missing section(s) its peers carry — Features`, which the base carries unchanged. A reader of the verdict takes the bead to have introduced a finding it did not touch; the 928 unattributed findings beside it are the same kind of pre-existing debt, named differently only because no claimed commit touched their files.
+    **Expected:** rule first, the owner's word before code: the ownership report compares a finding against the commits' base (`scope_base`, D-S1d) and names a finding that holds on the base too as `pre-existing on the base` apart from the bead's own, with both counts on the line (`owned by <bead>: 0 new finding(s), 1 pre-existing on <base> among the files its commits changed`); the JSON `claims` entry carries both numbers. The coordinator's recommendation is to adopt the rule.
+    **Workaround:** read the finding's file against the base by hand.
+    **Bead:** `beadloom-x5jx` (filed by the coordinator on 2026-10-25 from the `3x0f` hand-off F3; S5, rule first)
+    **measured_on:** 2026-10-25 9.0.0 (the gate run's tee at `8d46c1de`; the heading's absence on both revisions by the coordinator)
+
+456. [2026-10-25] [LOW] the debt report and the TUI rule panel do not show lint's built-in docs-directory finding
+
+    **Severity:** low (no false claim measured: the two surfaces build their findings from `evaluate_all` and never held built-in findings; read from the code, not yet measured)
+    **Command:** `beadloom debt` (the debt report) and the TUI's rule panel on a project whose graph declares a `docs:` entry outside the docs directory (the #449 fixture, `scratchpad/3x0f/fx/ref`)
+    **Context:** `beadloom-3x0f` hand-off finding F2: `lint` reports the refusal as the built-in finding `docs-inside-docs-dir` (#449), and the two surfaces that call `evaluate_all` directly (BDL-070 A4 named them) do not pass through the place where `lint` adds it.
+    **Issue:** a project `lint --strict` fails on reads clean in the debt report's Rule Violations and in the TUI's rule panel, if the reading of the code is right.
+    **Expected:** the bead measures first, through both surfaces on the fixture; if confirmed, one place builds the finding list `lint`, the debt report and the TUI read (built-in findings included), and each surface's count says what it counted.
+    **Workaround:** run `beadloom lint --strict`.
+    **Bead:** `beadloom-flt2` (filed by the coordinator on 2026-10-25 from the `3x0f` hand-off F2; S5)
+    **measured_on:** not yet measured (read from the code at `8d46c1de` by the `3x0f` agent); the bead measures first
+
+455. [2026-10-25] [MEDIUM] `sync-check` counts declared documents it has no row for and names none of them
+
+    **Severity:** medium (a number the reader cannot reconcile with the rows under it: 3 declared, 2 rows, no word on the third; the owner ruled on 2026-10-25 that a `docs:` entry is never dropped silently and the counts add up — `sync-check` is the surface the ruling did not name; the coordinator flags it for an S4 re-rank)
+    **Command:** `beadloom sync-check`, `--json` and `--report` at `8d46c1de` over `scratchpad/3x0f/fx/ref` (node `added` declares `[../NOTES.md, README.md]`, `docs/README.md` absent) and over `scratchpad/3x0f/fx/txt` (node `added` declares `[x.txt]`, `docs/x.txt` on disk)
+    **Context:** after `beadloom-3x0f` (#449) `reindex`, `doctor` and `lint` refuse `../NOTES.md` by name, and `doctor` names `docs/x.txt` as declared and not indexed. `sync-check` is unchanged by that bead on purpose (its `docsync.py` was `m0eg`'s file).
+    **Issue:** on `fx/ref` the check prints `[missing] added: docs/README.md`, the closing line `2 row(s): 1 ok, 0 stale, 1 missing …`, and `--json` `summary.declared_docs: 3`, `unchecked: []`; nothing names `../NOTES.md`. On `fx/txt` the check prints one `[ok]` row, `1 row(s)` and `declared_docs: 2`; nothing names `docs/x.txt`, which is accepted, exists and is no document the index reads. In both the count exceeds the rows and the output does not say by what.
+    **Expected:** the summary carries `refused_docs` (the entries `reindex` refused) beside `declared_docs`, and the human, `--json` and `--report` outputs name each declared entry the count holds and no row shows, with its reason (`refused: outside docs/`, `not a document type the index reads`), so `declared_docs` = rows + named entries on every run; one rule with #449's `refused_docs` table; exit codes unchanged.
+    **Workaround:** run `beadloom doctor` beside `sync-check`; since #449 it names both kinds.
+    **Bead:** `beadloom-gy2n` (filed by the coordinator on 2026-10-25 from the `3x0f` hand-off F1 and its unmeasured item, both measured by the coordinator; S5, S4 re-rank flagged for the owner)
+    **measured_on:** 2026-10-25 9.0.0 (`measured by beadloom 9.0.0 from /Users/v.zoologov/beadloom/src/beadloom` at `8d46c1de`, two fixtures)
 
 454. [2026-10-25] [LOW] the MCP attestation result says nothing about the ref's own drifted reference document
 

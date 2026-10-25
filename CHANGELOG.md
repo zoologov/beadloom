@@ -926,6 +926,18 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **A graph `docs:` entry outside the docs directory is refused by name (BDL-UX #449,
+  `beadloom-3x0f`).** Measured at `e0ded298`: a node declaring `docs: [../NOTES.md, README.md]`
+  got a `missing` row for `docs/README.md` and nothing for `../NOTES.md`, and `doctor` said
+  `Node 'added' has no doc linked.`. Now `reindex` prints `[ERR] Node 'added' declares docs:
+  ../NOTES.md, which resolves outside docs/ (docs_dir); refused: move the document under docs/
+  and declare it there.` (exit 0, as for the graph's other errors). `doctor` prints the same
+  sentence as an `ERROR` row of a new `docs_inside_docs_dir` check and exits 1. `lint` reports
+  it as an `error` finding `docs-inside-docs-dir`, so `lint --strict` exits 1, on a project
+  without `rules.yml` too. `doctor` says `no doc linked` only of a node that declares none.
+  `declared_docs` counts the documents plus the refused entries. An absolute path or
+  `docs/../x.md` outside the docs directory is refused the same way, and a `./README.md` entry
+  now names and links `docs/README.md`. Every doctor summary counts one more check.
 - **`init` no longer raises on a `package.json` it cannot decode (`beadloom-ixbd`).** Reading the
   project's name from a non-UTF-8 or unreadable `package.json` raised `UnicodeDecodeError` or
   `OSError` out of `init`. Such a file is now skipped, and the next manifest is read.

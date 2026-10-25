@@ -1298,6 +1298,11 @@ question rather than a hook one.
   checked prints the word a checked pair prints.
 - A declared doc that is not on disk fails, whether or not a reindex has
   removed its pairs.
+- A `docs:` entry that resolves outside the docs directory is no document of the check:
+  it yields no pair and no `missing` row, and `reindex`, `doctor` and `lint` refuse it by
+  name (BDL-UX #449). `declared_docs` counts it, so the summary's `declared_docs` is the
+  documents inside the docs directory plus those refusals, and it does not move when a
+  refused entry is moved under the docs directory and declared there.
 - An empty `sync_state` is not a clean verdict: the source-coverage and
   doc-coverage phases still run, and any node that declares a doc without
   contributing a pair is listed with the reason it could not be checked.
@@ -1420,7 +1425,9 @@ surface under one node, as the baseline records it (BDL-UX #346):
 
 Module `src/beadloom/doc_sync/declared_docs.py` — the declared surface vs disk:
 
-- `count_declared_docs(conn) -> int` — how many docs the graph declares.
+- `count_declared_docs(conn) -> int` — how many docs the graph declares: the documents in
+  `declared_docs` plus the entries refused for resolving outside the docs directory
+  (`refused_docs`, BDL-UX #449).
 - `find_missing_declared_docs(conn, project_root) -> list[dict]` — declarations
   the tree no longer satisfies (re-exported from `engine`).
 
