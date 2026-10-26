@@ -651,6 +651,13 @@ _JUDGED_UP_TO_DATE = (
 _NONE_JUDGED = "No pair judged{of_clause}; {exempt} row(s) exempt by declaration, not judged."
 _NONE_READ = "No pair read{of_clause}; nothing judged."
 
+#: The rows the note under the report's table says the other verdicts count, in the closing
+#: sentences' words (BDL-UX #461). Over exempt rows the note counts what the check read and
+#: names the judged and the exempt rows apart, because 'judged' is said of no exempt row. Where
+#: none is exempt every row read was judged, and the note keeps #442's words byte for byte.
+_COUNTED_JUDGED = "the {read} row(s) the check judged"
+_COUNTED_READ = "the {read} row(s) the check read: {judged} judged, {exempt} exempt by declaration"
+
 
 @dataclass(frozen=True)
 class ClosingSentence:
@@ -707,6 +714,17 @@ class ClosingSentence:
         return self.read - self.exempt
 
     @property
+    def counted(self) -> str:
+        """The pair rows read, as the note under the report's table counts them (BDL-UX #461).
+
+        The exempt rows are named apart from the judged ones whenever there are any, so the note
+        and :attr:`text` call the same rows judged.
+        """
+        if self.exempt:
+            return _COUNTED_READ.format(read=self.read, judged=self.judged, exempt=self.exempt)
+        return _COUNTED_JUDGED.format(read=self.read)
+
+    @property
     def every_row_ok(self) -> bool:
         """True when the check judged a row and every row spoken of reads ``ok``, none exempt."""
         return self.read > 0 and not self.exempt and not self.attention
@@ -751,13 +769,15 @@ def _build_sync_report(
     (BDL-UX #412, #419); the project's when omitted. *references* are the reference documents'
     rows ``check_reference_drift`` produced, the project's under every narrowing (BDL-UX #425).
 
-    The status table counts every verdict the run can give, worst first, zero included. Every
-    row that needs attention is named under its verdict: a stale pair in the table of stale
-    pairs, every other row in the words ``sync-check`` prints it in. A second table counts the
-    reference rows, and a drifted one is named after the pairs, as the plain run prints it. A
-    narrowed report names, under that table, the reference documents that are documents of its
-    own rows (BDL-UX #445). The closing sentence is :func:`_report_closing`'s, said of the rows
-    *population* names. With no reference row the report carries no reference line.
+    The status table counts every verdict the run can give, worst first, zero included, and the
+    note under it counts the pair rows read in :attr:`ClosingSentence.counted`'s words, the
+    object the closing sentence is decided by (BDL-UX #461). Every row that needs attention is
+    named under its verdict: a stale pair in the table of stale pairs, every other row in the
+    words ``sync-check`` prints it in. A second table counts the reference rows, and a drifted
+    one is named after the pairs, as the plain run prints it. A narrowed report names, under
+    that table, the reference documents that are documents of its own rows (BDL-UX #445). The
+    closing sentence is :func:`_report_closing`'s, said of the rows *population* names. With no
+    reference row the report carries no reference line.
     """
     population = population or CheckPopulation()
     rows_of: dict[str, list[str]] = {}
@@ -766,6 +786,10 @@ def _build_sync_report(
     if since_ref is None:
         rows_of[STATUS_UNCHECKED] = [_unchecked_line(u) for u in unchecked]
     verdicts = _report_verdicts(rows_of, since_ref=since_ref)
+    # The reference rows the sentence speaks of: the project's, or the documents of the narrowed
+    # rows themselves (BDL-UX #445). The table stays the project's under every narrowing.
+    spoken_of = population.references_of(results, references)
+    closing = _report_closing(results, unchecked, spoken_of, population=population)
 
     lines = [
         f"## Beadloom Doc Sync Report{population.of_clause}",
@@ -780,12 +804,9 @@ def _build_sync_report(
             [
                 "",
                 f"`{STATUS_UNCHECKED}` counts the nodes that declare a document and contribute "
-                f"no pair; the other verdicts count the {len(results)} row(s) the check judged.",
+                f"no pair; the other verdicts count {closing.counted}.",
             ]
         )
-    # The reference rows the sentence speaks of: the project's, or the documents of the narrowed
-    # rows themselves (BDL-UX #445). The table stays the project's under every narrowing.
-    spoken_of = population.references_of(results, references)
     lines.extend(_reference_table(references))
     if population.narrowed and spoken_of:
         lines.extend(["", _own_references_line(spoken_of, len(references), population)])
@@ -797,9 +818,8 @@ def _build_sync_report(
     drifted = [_reference_line(r) for r in references if r["status"] == STATUS_SURFACE_DRIFT]
     if drifted:
         lines.extend(_verdict_section(STATUS_SURFACE_DRIFT, drifted))
-    closing = _report_closing(results, unchecked, spoken_of, population=population).text
-    if closing is not None:
-        lines.extend(["", closing])
+    if closing.text is not None:
+        lines.extend(["", closing.text])
 
     return "\n".join(lines)
 

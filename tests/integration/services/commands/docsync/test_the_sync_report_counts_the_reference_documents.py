@@ -33,7 +33,8 @@ REFERENCE_LEAD = "reference document(s), each compared with the surface it watch
 #: The whole-project report over the every-verdict project, which holds no reference document,
 #: as the tree at ``35ad654d`` printed it (measured before this bead), up to the instrument line.
 #: One line moved since (BDL-UX #442, the review's Nitpick 4): the re-attest remedy was followed
-#: by two blank lines and is followed by one, the next section's own.
+#: by two blank lines and is followed by one, the next section's own. A second moved by
+#: BDL-UX #461: the note under the table called the exempt row judged and names it apart.
 EVERY_VERDICT_REPORT_419 = (
     "## Beadloom Doc Sync Report\n"
     "\n"
@@ -49,7 +50,7 @@ EVERY_VERDICT_REPORT_419 = (
     "| ok | 2 |\n"
     "\n"
     "`unchecked` counts the nodes that declare a document and contribute no pair; "
-    "the other verdicts count the 8 row(s) the check judged.\n"
+    "the other verdicts count the 8 row(s) the check read: 7 judged, 1 exempt by declaration.\n"
     "\n"
     "### `missing` rows\n"
     "\n"

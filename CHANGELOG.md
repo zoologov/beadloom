@@ -926,6 +926,15 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **The `sync-check --report` note under the status table counts an `exempt` row as read, not
+  judged (BDL-UX #461, `beadloom-b4ql`).** Measured at `064aba91` over a project of one `ok`
+  and one `exempt` row, the whole-project report and `--staged` printed
+  `the other verdicts count the 2 row(s) the check judged.` two lines above
+  `1 row(s) exempt by declaration, not judged.`. They now print
+  `the other verdicts count the 2 row(s) the check read: 1 judged, 1 exempt by declaration.`,
+  counted by the `ClosingSentence` the sentence is decided by. A report with no `exempt` row
+  prints the note it printed before. The closing sentences, `sync-update`, the plain run,
+  `--porcelain` and `--json` are unchanged, and no exit code moved.
 - **`sync-check --report` says 'up to date' only of the rows it judged, and names what it did
   not judge (BDL-UX #450 and #440, `beadloom-tek4`).** Measured at `ee6b229c` over the
   every-verdict fixture: `--report --ref excused`, one `exempt` row that `sync-check` prints as

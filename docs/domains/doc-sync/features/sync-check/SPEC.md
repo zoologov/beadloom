@@ -386,6 +386,9 @@ The report follows the #395 ruling, as `sync-update` does:
   labelled with the token the closing line and `--json` count it under. `unchecked` counts
   nodes, the ones that declare a document and contribute no pair, and the line under the table
   says so: `` `unchecked` counts the nodes that declare a document and contribute no pair; the other verdicts count the N row(s) the check judged. ``
+  Since BDL-UX #461 a report whose rows include `exempt` ones counts them as rows the check
+  read and names them apart: `` … the other verdicts count the N row(s) the check read: M judged, K exempt by declaration. ``;
+  see the section on it below.
   Under `--since` the table counts `stale` and `ok` alone (`SINCE_VERDICTS`), because that
   mode compares the code and the document at a git ref with the tree and judges no section, no
   exemption, no baseline and no node without a pair.
@@ -629,6 +632,45 @@ one `ok` and one `exempt` row closes
 `No pair read of the staged pairs; nothing judged.`. `--report --ref steady` closes
 `All documentation of steady is up to date.`, and the every-verdict fixture's whole-project
 report is the one printed before, byte for byte. `sync-update`'s output, the plain run,
+`--porcelain` and `--json` are unchanged, and no exit code moves. The note under the status
+table kept #442's words here and called the `exempt` rows judged; BDL-UX #461 moved it, in the
+next section.
+
+### The report's note counts the rows the check read (BDL-UX #461)
+
+The note under the status table counted every pair row as judged. Measured at `064aba91` by
+`beadloom-b4ql` over a project of one `ok` and one `exempt` row, the whole-project report
+printed
+`` `unchecked` counts the nodes that declare a document and contribute no pair; the other verdicts count the 2 row(s) the check judged. ``
+and, two lines below,
+`All judged documentation is up to date; 1 row(s) exempt by declaration, not judged.`: one
+page said 'judged' of two rows and 'not judged' of one of them. `--staged` over those two pairs
+printed the same note above the staged sentence, and `--report --ref excused` printed
+`the 1 row(s) the check judged` above `No pair judged of excused`.
+
+By the owner's ruling of 2026-10-25, 'judged' is said of the `ok` rows only, so the note counts
+what the check read and names the judged and the `exempt` rows apart:
+
+- **A report whose rows include `exempt` ones** says
+  `the other verdicts count the N row(s) the check read: M judged, K exempt by declaration.`,
+  where `M` is every row read but the `exempt` ones — `stale`, `missing` and the other verdicts
+  the check reached count as judged — and `K` the `exempt` ones.
+- **A report with no `exempt` row** keeps #442's words byte for byte:
+  `the other verdicts count the N row(s) the check judged.`. Every row read was judged there.
+  Whether this note's verb also becomes 'read' is open to the owner.
+- **One object counts both.** `ClosingSentence.counted` gives the note's count from the rows
+  the closing sentence is decided by, in the sentence's words (`exempt by declaration`), so the
+  note and the sentence cannot count the rows two ways. `_build_sync_report` builds the object
+  once and reads `counted` for the note and `text` for the sentence.
+
+The same fixtures after the change: the whole project of one `ok` and one `exempt` row and
+`--staged` over those two pairs print
+`the other verdicts count the 2 row(s) the check read: 1 judged, 1 exempt by declaration.` above
+their unchanged sentences; `--report --ref excused` prints
+`the 1 row(s) the check read: 0 judged, 1 exempt by declaration.`; the every-verdict fixture's
+whole-project report prints `the 8 row(s) the check read: 7 judged, 1 exempt by declaration.`
+and moves by that line alone. `--report --ref steady`, `--ref NOPE` and a project of `ok` rows
+alone print the note they printed before. The closing sentences, `sync-update`, the plain run,
 `--porcelain` and `--json` are unchanged, and no exit code moves.
 
 ### A document edited after the index is not stale (BDL-UX #392)

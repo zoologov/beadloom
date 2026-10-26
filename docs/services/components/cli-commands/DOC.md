@@ -477,7 +477,11 @@ any of those, or an `unchecked` node, needs attention, and `text` names the rows
 pair row at all closes `No pair read; nothing judged.`, unless a reference row was read, which
 the check did judge. A row that needs attention withholds the three sentences over pair rows.
 `_report_closing` builds the object for the report from the rows, the `unchecked` nodes, the
-reference rows and the population. The heading carries `CheckPopulation.of_clause`, so it
+reference rows and the population. `_build_sync_report` builds it once, before the table, and
+the note under the table counts the rows in `ClosingSentence.counted`'s words (BDL-UX #461):
+`the N row(s) the check judged` where no row is `exempt`, and
+`the N row(s) the check read: M judged, K exempt by declaration` beside `exempt` rows, so the
+note and the sentence call the same rows judged. The heading carries `CheckPopulation.of_clause`, so it
 names the ref or the staging in the words of the closing line's lead, and so does the
 sentence: a narrowed report closes `All documentation of <ref> is up to date.` or
 `... of the staged pairs ...`. A narrowed sentence is judged over the narrowed pair rows and
