@@ -83,6 +83,8 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 474 | 2026-10-26 | medium | two documents state a severity the code no longer returns: `cli.md` 9 says the CLI sub-check reports OK `unconditionally` (INFO when no CLI group is registered), the doctor SPEC's scenario says a missing `symbols_hash` column `returns OK with skip message` (NOT_RUN since `mgux`); S4 (false words), tech-writer | `beadloom-28xs` |
+| 473 | 2026-10-26 | medium | doctor's stack and test-framework sub-checks read OK for a claim the project does not declare — any word of three or more characters found as a substring anywhere in the manifest or `flow.yml` matches (`jest for this project` → OK via `[project]`); S4 (a false verdict), dev | `beadloom-geso` |
 | 472 | 2026-10-26 | medium | the doctor SPEC describes the agent-instructions sub-checks as before #183: version claim `against beadloom.__version__` where the code reads the project's declared version, stack keywords `python`/`sqlite` where it checks the declared stack, `mentions pytest` where it checks the manifests, OK/WARNING only where INFO rows exist; S4 (false words), tech-writer | `beadloom-gw8l` |
 | 471 | 2026-10-26 | low | one full verification run leaves 7–10 GB of virtual environments under its pytest basetemp (`room-N`, `gate-N`, `gate2-N`, ~330 MB each; `btyv-bt` 9.9G, `dgaq-bt` 8.3G) and nothing reclaims them; the `voo5` gate run died on ENOSPC and its hand-off was lost with the disk; the suite's footprint reduced, reclaiming a command, the skill names a pre-flight; S5 | `beadloom-w251` |
 | 470 | 2026-10-26 | medium | the doctor SPEC counts its checks as seven plus an eighth (39), ten database checks (229, 321), seven OK rows or eight (354) against its own list of twelve; `doctor` closes on `11 check(s)` over the fixture; S4 (false numbers), tech-writer | `beadloom-anic` |
@@ -269,6 +271,28 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+474. [2026-10-26] [MEDIUM] two documents state a severity the code no longer returns
+
+    **Severity:** medium (false words in the CLI reference and the doctor SPEC, the owner's rule)
+    **Command:** `docs/services/cli.md` line 9 and the doctor SPEC's testing scenario `Symbol drift graceful degradation: Verify that missing symbols_hash column returns OK with skip message` (line 494 at `cb408541`), read against `src/beadloom/application/doctor.py` by `beadloom-gw8l` (tech-writer, #472) outside its bead at `401bb164`; `beadloom doctor` over its three fixtures read `[ok] CLI has 45 commands registered.`
+    **Context:** `beadloom-mgux` made a check that read no table answer `NOT_RUN` rows and be named not run in the closing line; the CLI sub-check returns `INFO` when no CLI group is registered. Neither document moved.
+    **Issue:** `cli.md` 9 says the CLI sub-check `reports the registered names at OK severity unconditionally`; the SPEC scenario says a missing `symbols_hash` column `returns OK with skip message`. The code returns `INFO` in the first case and `NOT_RUN` in the second.
+    **Expected:** both sentences state the severity the code returns at the commit measured, dated; the INFO condition stated where `cli.md` describes the leg; the scenario restated over `NOT_RUN` with the closing-line clause quoted, measured over an index without the column; every other `unconditionally` / `always OK` / `skip message` sentence in the two documents judged in a population table.
+    **Workaround:** read the code.
+    **Bead:** `beadloom-28xs` (filed by the coordinator on 2026-10-26 from `gw8l`'s F2 and F3; S4, tech-writer, before `d5i5` pass 4; wave 3 after `geso` and `x1dl` by `waves`)
+    **measured_on:** 2026-10-26 9.0.0 (`401bb164`)
+
+473. [2026-10-26] [MEDIUM] doctor's stack and test-framework sub-checks read OK for a claim the project does not declare
+
+    **Severity:** medium (a false verdict: an `[ok]` row and a clean closing line over a wrong claim; the owner's rule)
+    **Command:** `beadloom doctor` over `scratchpad/gw8l/fx/substr` (the monorepo fixture with instruction files) at `401bb164`, by `beadloom-gw8l` (tech-writer, #472) outside its bead
+    **Context:** #183 moved the four project claims from keyword matching to the project's declarations; the match itself tokenises the claim into words of three or more characters and tests each as a substring of the manifest text or the declared stack.
+    **Issue:** CLAUDE.md `**Tests:** jest for this project` with a pyproject that declares only pytest reads `[ok] Test framework claim is declared by this project: jest for this project`, because `project` occurs in `[project]`; `**Stack:** Rust, not python` reads `[ok] Stack claim covers the declared stack: python.`; the closing line `Doctor: 14 check(s) clean; measured by beadloom 9.0.0 from /Users/v.zoologov/beadloom/src/beadloom`.
+    **Expected:** a claim is matched by the declared fact appearing as a whole word in the claim — the project declares pytest, so the claim must name pytest; `jest` is not `pytest` and `project` is not a framework — never by a word of the claim found somewhere in the manifest; the OK row names the declared fact it found, the WARNING row names what the claim said and what the project declares; red first with the two fixtures above and the `ok` fixture unchanged; the SPEC's sub-check paragraphs re-measured and re-quoted. The negation case (`Rust, not python` names python) is not this class — a check reads names, not grammar — and the SPEC says so in one sentence (a judgement call for the owner).
+    **Workaround:** none; read the claim yourself.
+    **Bead:** `beadloom-geso` (filed by the coordinator on 2026-10-26 from `gw8l`'s F1; S4, dev, before `d5i5` pass 4; wave 1 before `x1dl` by `waves`)
+    **measured_on:** 2026-10-26 9.0.0 (`401bb164`)
 
 472. [2026-10-26] [MEDIUM] the doctor SPEC describes the agent-instructions sub-checks as they were before #183
 
