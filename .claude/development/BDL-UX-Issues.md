@@ -83,6 +83,8 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 471 | 2026-10-26 | low | one full verification run leaves 7–10 GB of virtual environments under its pytest basetemp (`room-N`, `gate-N`, `gate2-N`, ~330 MB each; `btyv-bt` 9.9G, `dgaq-bt` 8.3G) and nothing reclaims them; the `voo5` gate run died on ENOSPC and its hand-off was lost with the disk; the suite's footprint reduced, reclaiming a command, the skill names a pre-flight; S5 | `beadloom-w251` |
+| 470 | 2026-10-26 | medium | the doctor SPEC counts its checks as seven plus an eighth (39), ten database checks (229, 321), seven OK rows or eight (354) against its own list of twelve; `doctor` closes on `11 check(s)` over the fixture; S4 (false numbers), tech-writer | `beadloom-anic` |
 | 469 | 2026-10-26 | low | bd 1.0.4 `bd update "" …` resolves an empty id to the most recently updated bead and applies the change there (replaced `d5i5`'s notes, moved `nlop` to in_progress) while `bd show ""` refuses it as ambiguous; the skill names the hazard, `run_bd` refuses an empty id, reported upstream; S5 | `beadloom-doqm` |
 | 468 | 2026-10-26 | low | `waves` holds a plan bead behind a running bead that is blocked BY it (`d5i5 | voo5 — blocked_by_bead: voo5`, `Wave 1: no bead of this plan`), an order no landing can satisfy; the plan bead takes wave 1 and the row names the anomaly; S5 pending the owner's rank | `beadloom-v57i` |
 | 467 | 2026-10-26 | low | `ci-templates/action.yml` runs `sync-check --report 2>&1 \| tee` so stderr lands in the report the PR comment posts; the comment carries the report alone, stderr to the log; S5 | `beadloom-jleh` |
@@ -266,6 +268,28 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+471. [2026-10-26] [LOW] one full verification run leaves 7–10 GB of virtual environments under its pytest basetemp, nothing reclaims them, and the `voo5` gate run died on a full disk
+
+    **Severity:** low (no verdict is false; a run that dies on ENOSPC prints disk errors as test failures, and the hand-off written while the disk was full was lost — the agent's and the session's journals both end before it)
+    **Command:** `du -sh /private/tmp/claude-501/*-bt*` and `du -sh /private/tmp/claude-501/btyv-bt/*` on 2026-10-26 after the `voo5` tech-writer's gate-worktree acceptance run ended `12 failed, 187 passed, 950 errors`, every one an ENOSPC; `df -h /` read `131Mi` free
+    **Context:** every S4 bead ran its suites with `--basetemp=/private/tmp/claude-501/<bead>-bt` (#432), the clean room with its own `.venv` under the session scratchpad, and the gate worktree with another; 44 basetemps, 47 rooms and a 30G uv cache sat on the disk when it filled.
+    **Issue:** `btyv-bt` 9.9G, `dgaq-bt` 8.3G, `i72n-bt` 7.6G, `f4ij-bt` 7.5G, `m0eg-bt` 7.3G — more than 40 GB over the S4 beads. Inside one: `room-13` 314M, `room-4` 335M, `gate2-4` 336M, `gate-4` 337M and their siblings, each a virtual environment the suite builds, about thirty per full run; an ordinary test directory (`test_without_since_the_change_current/proj`) is 416K. No command of the tool or the flow removes what a closed bead left; the coordinator's `rm` over `/private/tmp/claude-501/*` was refused by the permission classifier, so the owner removes them by hand.
+    **Expected:** (1) the tests that build a room or a gate environment share one built environment per session or reuse the uv cache by hardlink, and the run states what it built and where, so a full run costs megabytes; (2) `beadloom clean-room` (or a sibling) lists and removes the rooms and basetemps a closed bead left, by bead id, refusing a directory it did not create; (3) the coordinator skill's launch order names a pre-flight — free space measured before a gate worktree is created, the threshold stated; (4) a role agent posts its COMPLETED comment with the judgement calls BEFORE the gate-worktree suites, so a dead run cannot take the hand-off with it. Measure first: which tests write `room-N` and `gate-N`, how many per run, how many bytes.
+    **Workaround:** `rm -rf /private/tmp/claude-501/*-bt*` and the closed beads' rooms by hand; `uv cache prune` at the owner's discretion.
+    **Bead:** `beadloom-w251` (filed by the coordinator on 2026-10-26; S5, after the S4 merge)
+    **measured_on:** 2026-10-26 9.0.0 (`1e3ca6df`)
+
+470. [2026-10-26] [MEDIUM] the doctor SPEC counts its checks as seven plus an eighth, ten, and seven or eight, against its own list of twelve
+
+    **Severity:** medium (a false number in a SPEC, the owner's rule; the class of #466, the lines #466 did not name)
+    **Command:** `docs/domains/application/features/doctor/SPEC.md` read by the coordinator at `1e3ca6df`; found by `beadloom-voo5` (tech-writer, #466) outside its bead; `beadloom doctor` over the monorepo fixture closes on `11 check(s) clean; 1 check(s) partly run (index_separator)`, measured at `ee8407e8` by `voo5`
+    **Context:** `voo5` moved the quoted closing lines from `10 check(s)` to `11 check(s)`; the prose that counts the checks in words sits in other sections of the same SPEC and was not in its bead.
+    **Issue:** line 39 `The first seven checks are private functions that accept a sqlite3.Connection … The eighth check (_check_agent_instructions)`; line 229 `run_checks executes the ten database checks in a fixed order, then conditionally runs the agent instructions check`; line 321 `The ten database checks always execute`; line 354 `produces seven Severity.OK results (or eight when project_root is provided …)`. The SPEC's own headings list twelve checks, `#### 1.` through `#### 12.`, eleven over the connection and the twelfth over the project root.
+    **Expected:** every count in the SPEC's prose matches the list beside it or names the commit it was measured at and the count since; a number that adds nothing rephrased as "the connection checks"; the all-clear acceptance line restated over the measured count; CHANGELOG Fixed line if alone on the tree.
+    **Workaround:** read the headings, not the prose.
+    **Bead:** `beadloom-anic` (filed by the coordinator on 2026-10-26 from `voo5`'s hand-off; S4, tech-writer, after `voo5`, before `d5i5` pass 4)
+    **measured_on:** 2026-10-26 9.0.0 (`1e3ca6df`)
 
 469. [2026-10-26] [LOW] bd 1.0.4 `bd update ""` applies the change to the most recently updated bead, while `bd show ""` refuses the same id as ambiguous
 
