@@ -83,6 +83,8 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 476 | 2026-10-26 | low | the CLAUDE.md renderer decides whether to write `Tests: pytest`, ruff and mypy by a substring of the whole manifest text (`"pytest" in dep_lower`, `claude_md.py` ~187–192) — the renderer-side twin of #473; no false line measured yet; S5, dev, after #475 | `beadloom-cjwe` |
+| 475 | 2026-10-26 | medium | a quoted string inside a TOML comment in a pyproject dependency array is read as a declared dependency by both readers — `declared_dependency_names` returns `('click', 'nose')` over `"click",  # replaces 'nose'`, so `**Tests:** nose` reads OK in doctor; the same class wrote the phantom `s` into CLAUDE.md (`beadloom-xx30`); S4 (a false verdict and a false word), dev, one TOML reader that skips comments | `beadloom-8xcv` |
 | 474 | 2026-10-26 | medium | two documents state a severity the code no longer returns: `cli.md` 9 says the CLI sub-check reports OK `unconditionally` (INFO when no CLI group is registered), the doctor SPEC's scenario says a missing `symbols_hash` column `returns OK with skip message` (NOT_RUN since `mgux`); S4 (false words), tech-writer | `beadloom-28xs` |
 | 473 | 2026-10-26 | medium | doctor's stack and test-framework sub-checks read OK for a claim the project does not declare — any word of three or more characters found as a substring anywhere in the manifest or `flow.yml` matches (`jest for this project` → OK via `[project]`); S4 (a false verdict), dev | `beadloom-geso` |
 | 472 | 2026-10-26 | medium | the doctor SPEC describes the agent-instructions sub-checks as before #183: version claim `against beadloom.__version__` where the code reads the project's declared version, stack keywords `python`/`sqlite` where it checks the declared stack, `mentions pytest` where it checks the manifests, OK/WARNING only where INFO rows exist; S4 (false words), tech-writer | `beadloom-gw8l` |
@@ -272,6 +274,28 @@
 
 ### Entries
 
+476. [2026-10-26] [LOW] the CLAUDE.md renderer decides what tool lines to write by a substring of the whole manifest text
+
+    **Severity:** low (a weakness of the same shape as #473, on the renderer side; no false line measured yet — S4 under the owner's rule the moment a fixture shows one)
+    **Command:** `src/beadloom/onboarding/scanner/claude_md.py` lines ~187–192, read by `beadloom-geso` (dev, #473) outside its bead at `d22c1517`
+    **Context:** #473 replaced doctor's substring match with `doctor._names_in` over `declared_dependency_names` — a declared name as a whole word in the claim. The renderer that writes the project-info section of CLAUDE.md kept the old shape.
+    **Issue:** whether CLAUDE.md says `Tests: pytest`, names ruff or names mypy is decided by `"pytest" in dep_lower` over the manifest text joined and lowercased — a substring of the whole file. A `pytest` inside a comment, a URL or another package's name writes a tool line the project never declared, and doctor then reads that line as a claim.
+    **Expected:** the renderer reads the names the project declares through the one reader doctor uses (after #475), whole names; the three `gw8l` fixtures write byte-identical CLAUDE.md lines where the manifest declares the tool; red first with a manifest whose only `pytest` is in a comment; the agent-prime SPEC paragraph on the renderer.
+    **Workaround:** read the project-info section CLAUDE.md got and correct it by hand.
+    **Bead:** `beadloom-cjwe` (filed by the coordinator on 2026-10-26 from `geso`'s F2; S5, dev; after `beadloom-8xcv`; the S5 queue after the S4 merge)
+    **measured_on:** 2026-10-26 9.0.0 (`d22c1517`)
+
+475. [2026-10-26] [MEDIUM] a quoted string inside a TOML comment in a dependency array is read as a declared dependency by both readers of pyproject
+
+    **Severity:** medium (a false verdict — doctor reads OK for a test-framework claim naming a word from a comment — and a false word, the phantom dependency `beadloom-xx30` measured in CLAUDE.md; the owner's rule)
+    **Command:** `declared_dependency_names(root)` (`src/beadloom/onboarding/scanner/project_facts.py`, new in #473) over a pyproject whose array reads `dependencies = [\n  "click",  # replaces 'nose'\n]`, measured by `beadloom-geso` (dev, #473) after its close on `d22c1517`'s tree: `('click', 'nose')`
+    **Context:** `_array_strings` collects every quoted string of the array and does not skip a `#` comment. `detect_declared_dependencies` in the same module reads the array with `re.findall` of quoted strings, comments included — `beadloom-xx30` (BDL-076, open since 2026-10-02) measured `('click', 's', 'rich')` from the comment `# VitePress's own parser and markdown-it's port`, and `setup-rules --refresh` wrote `click, rich, s, ...` into CLAUDE.md.
+    **Issue:** a `**Tests:** nose` claim over that manifest reads `[ok] Test framework claim is declared by this project: nose` (the row shape #473 landed), because the comment's `'nose'` is among the names the reader returns; on the renderer side the comment's `s` is a dependency CLAUDE.md names.
+    **Expected:** one reader of the pyproject arrays, parsed with `tomllib` (`tomli` on 3.10) or with comments stripped before any quoted string is collected, used by both functions; red first with the two measured manifests asserting the comment contributes no name; the other six manifests judged for the same class in a population table; doctor's row and the CLAUDE.md project-info line quoted before and after, dated; `beadloom-xx30` closed in the same hand-off with its case as a test.
+    **Workaround:** keep quoted strings out of comments inside dependency arrays (what `ujzb.21` did).
+    **Bead:** `beadloom-8xcv` (filed by the coordinator on 2026-10-26 from `geso`'s F1; S4, dev, before `d5i5` pass 4; wave 2 after `28xs` by `waves beadloom-28xs beadloom-x1dl beadloom-8xcv` at `d22c1517`; closes `beadloom-xx30`)
+    **measured_on:** 2026-10-26 9.0.0 (`d22c1517`)
+
 474. [2026-10-26] [MEDIUM] two documents state a severity the code no longer returns
 
     **Severity:** medium (false words in the CLI reference and the doctor SPEC, the owner's rule)
@@ -280,7 +304,7 @@
     **Issue:** `cli.md` 9 says the CLI sub-check `reports the registered names at OK severity unconditionally`; the SPEC scenario says a missing `symbols_hash` column `returns OK with skip message`. The code returns `INFO` in the first case and `NOT_RUN` in the second.
     **Expected:** both sentences state the severity the code returns at the commit measured, dated; the INFO condition stated where `cli.md` describes the leg; the scenario restated over `NOT_RUN` with the closing-line clause quoted, measured over an index without the column; every other `unconditionally` / `always OK` / `skip message` sentence in the two documents judged in a population table.
     **Workaround:** read the code.
-    **Bead:** `beadloom-28xs` (filed by the coordinator on 2026-10-26 from `gw8l`'s F2 and F3; S4, tech-writer, before `d5i5` pass 4; wave 3 after `geso` and `x1dl` by `waves`)
+    **Bead:** `beadloom-28xs` (filed by the coordinator on 2026-10-26 from `gw8l`'s F2 and F3; S4, tech-writer, before `d5i5` pass 4; wave 3 after `geso` and `x1dl` by `waves`; re-derived at `d22c1517` after `geso` closed: wave 1 of `waves beadloom-28xs beadloom-x1dl beadloom-8xcv`, claimed 2026-10-26)
     **measured_on:** 2026-10-26 9.0.0 (`401bb164`)
 
 473. [2026-10-26] [MEDIUM] doctor's stack and test-framework sub-checks read OK for a claim the project does not declare
@@ -291,7 +315,7 @@
     **Issue:** CLAUDE.md `**Tests:** jest for this project` with a pyproject that declares only pytest reads `[ok] Test framework claim is declared by this project: jest for this project`, because `project` occurs in `[project]`; `**Stack:** Rust, not python` reads `[ok] Stack claim covers the declared stack: python.`; the closing line `Doctor: 14 check(s) clean; measured by beadloom 9.0.0 from /Users/v.zoologov/beadloom/src/beadloom`.
     **Expected:** a claim is matched by the declared fact appearing as a whole word in the claim — the project declares pytest, so the claim must name pytest; `jest` is not `pytest` and `project` is not a framework — never by a word of the claim found somewhere in the manifest; the OK row names the declared fact it found, the WARNING row names what the claim said and what the project declares; red first with the two fixtures above and the `ok` fixture unchanged; the SPEC's sub-check paragraphs re-measured and re-quoted. The negation case (`Rust, not python` names python) is not this class — a check reads names, not grammar — and the SPEC says so in one sentence (a judgement call for the owner).
     **Workaround:** none; read the claim yourself.
-    **Bead:** `beadloom-geso` (filed by the coordinator on 2026-10-26 from `gw8l`'s F1; S4, dev, before `d5i5` pass 4; wave 1 before `x1dl` by `waves`)
+    **Bead:** `beadloom-geso` (filed by the coordinator on 2026-10-26 from `gw8l`'s F1; S4, dev, before `d5i5` pass 4; wave 1 before `x1dl` by `waves`; landed `d22c1517` 2026-10-26 and closed)
     **measured_on:** 2026-10-26 9.0.0 (`401bb164`)
 
 472. [2026-10-26] [MEDIUM] the doctor SPEC describes the agent-instructions sub-checks as they were before #183
