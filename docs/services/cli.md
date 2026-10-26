@@ -6,8 +6,13 @@ Beadloom CLI is built on Click and provides a set of commands for managing the k
 
 **What checks that this page is complete: nothing.** Two instruments count the CLI surface and
 neither compares its count against this document. `doctor`'s `agent_instructions_cli_commands`
-leg reports the registered names at `OK` severity unconditionally
-(`application/doctor.py:_get_actual_cli_commands`), and `docs audit` lists `cli_command_count`
+leg counts the commands of the registered CLI group and compares the count with nothing
+(`application/doctor.py:_get_actual_cli_commands`). It reads `OK` whenever a group is
+registered, `[ok] CLI has 45 commands registered.` under `beadloom doctor`, and `INFO` when
+none is, `[info] CLI surface not available in this process — command count not verified.`
+`beadloom.services.cli`, the module every `beadloom` command runs through, registers the group
+on import, so only a caller of `run_checks` that never imported the services layer reads
+`INFO` (both rows measured at `b0b21c6e`, 2026-10-26). `docs audit` lists `cli_command_count`
 among the facts it declares and marks NOT VERIFIED, because no document states it. The two also
 count different populations -- `doctor` takes the top-level names off the Click group, while the
 audit walks nested groups and counts leaves and groups together -- so they answer with different

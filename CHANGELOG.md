@@ -926,6 +926,15 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **The CLI reference and the doctor SPEC state the severities `doctor` returns (BDL-UX #474,
+  `beadloom-28xs`).** `docs/services/cli.md` said the `agent_instructions_cli_commands` leg
+  reports `OK` unconditionally, and a testing scenario of the doctor SPEC said an index
+  without the `symbols_hash` column returns `OK` with a skip message. Measured at `b0b21c6e`,
+  the CLI leg reads `OK` under every `beadloom` command and `INFO`,
+  `CLI surface not available in this process — command count not verified.`, for a caller of
+  `run_checks` that never imported the services layer. Since `beadloom-mgux` the symbol-drift
+  check over a pair table without that column reads `NOT_RUN`, and `beadloom doctor` closes
+  on `15 check(s) clean; 1 check(s) not run (symbol_drift)`. Both documents now say so.
 - **`beadloom doctor` no longer reads `OK` for a stack or test-framework claim the project does
   not declare (BDL-UX #473, `beadloom-geso`).** The test-framework sub-check looked for each
   word of the `**Tests:**` claim as a substring of the concatenated manifests, so over a
