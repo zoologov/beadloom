@@ -626,6 +626,7 @@ anything else true of this repository — every value comes from a file under
 | `detect_requires_python(root)` | `requires-python`, verbatim | `None` |
 | `detect_declared_dependencies(root)` | `[project].dependencies` or `package.json` `dependencies`, first six, declared order | empty tuple |
 | `manifest_text(root)` | every readable dependency manifest, concatenated | `None` — "nothing declares this" and "we could not look" are different answers |
+| `declared_dependency_names(root)` | every dependency name the same seven manifests declare, in any group, sorted (BDL-UX #473) | `None` when no manifest is readable; `()` when they declare none |
 
 A VCS tag is deliberately **not** consulted: a tag is a release marker on a
 commit rather than a statement the project makes about itself, and reading one
@@ -640,6 +641,12 @@ claim was missing keywords and their test framework was not pytest. Each check
 now reads the project, and a fact the project does not declare is reported
 `INFO … not verified` rather than as drift — *unknown is not zero, and it is not
 a verdict either*.
+
+The test-framework claim is read against `declared_dependency_names(root)`, not
+against `manifest_text(root)`: until BDL-UX #473 (`beadloom-geso`) each word of the
+claim was looked for as a substring of the concatenated manifests, so
+`jest for this project` read `OK` because `project` occurs in `[project]`. A claim
+is now matched by a declared name occurring in it as a whole word.
 
 ### `blank_auto_regions(text)`
 

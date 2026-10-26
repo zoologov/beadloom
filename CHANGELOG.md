@@ -926,6 +926,24 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **`beadloom doctor` no longer reads `OK` for a stack or test-framework claim the project does
+  not declare (BDL-UX #473, `beadloom-geso`).** The test-framework sub-check looked for each
+  word of the `**Tests:**` claim as a substring of the concatenated manifests, so over a
+  `pyproject.toml` declaring only `pytest` the claim `jest for this project` read
+  `[ok] Test framework claim is declared by this project: jest for this project`, because
+  `project` occurs in `[project]`, and the run closed on `14 check(s) clean` (measured at
+  `401bb164`). The stack sub-check looked for each declared name as a substring of the claim,
+  so `pythonic` named `python`. Both now ask one question: does a name the project declares
+  occur in the claim as a whole word? The test-framework names are the dependencies the
+  manifests declare, in any group, read by the new
+  `project_facts.declared_dependency_names()`. Measured at `ca25d340` the same fixture reads
+  `[warn] Test framework claim names nothing this project declares: jest for this project (declared: pytest)`
+  and closes on `14 check(s): 0 error(s), 1 warning(s), 0 info`. An `OK` test-framework row
+  now names the declared names it found (`pytest + pytest-cov` reads `pytest, pytest-cov`),
+  and each `WARNING` row ends with what the other side said: `(declared: <names>)` or
+  `(the claim: <claim>)`. A claim naming `Python` and `pytest` reads byte for byte as before,
+  and so do the `INFO` rows. The check reads names, not grammar: `Rust, not python` names
+  `python` and reads `OK`.
 - **The doctor SPEC describes the agent-instructions sub-checks as the code compares them
   (BDL-UX #472, `beadloom-gw8l`).** It said the version claim was compared with
   `beadloom.__version__`, the packages with `src/beadloom/`, the stack with the keywords

@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterable, Sequence
     from pathlib import Path
 
     from beadloom.doc_sync.source_reach import SourceRead
@@ -26,9 +26,9 @@ from beadloom.infrastructure.git_root import nested_root
 from beadloom.infrastructure.mcp_tools import MCP_TOOL_CATALOG
 from beadloom.infrastructure.surface_registry import get_cli_group
 from beadloom.onboarding.scanner.project_facts import (
+    declared_dependency_names,
     detect_project_version,
     detect_source_packages,
-    manifest_text,
 )
 
 logger = logging.getLogger(__name__)
@@ -623,8 +623,29 @@ _STACK_RE = re.compile(r"\*\*Stack:\*\*\s*(.+)")
 # Pattern: **Tests:** <text>
 _TESTS_RE = re.compile(r"\*\*Tests:\*\*\s*(.+)")
 
-# Pattern: a word in a prose claim (for matching a named tool against a manifest).
-_WORD_RE = re.compile(r"[A-Za-z][\w.-]*")
+#: What may not touch a declared name for the claim to name it: a word character or a hyphen
+#: on either side, or a dot joining it to more of a word (``pytest`` is not named by
+#: ``pytest-cov``, ``pythonic`` or ``py.test.x``; it is named by ``pytest.`` closing a sentence).
+_NAME_BEFORE = r"(?<![\w.-])"
+_NAME_AFTER = r"(?![\w-])(?!\.\w)"
+
+
+def _names_in(claim: str, names: Iterable[str]) -> list[str]:
+    """The declared *names* that occur in *claim* as whole words, case-insensitively, sorted.
+
+    The one matching rule of the stack and test-framework sub-checks: a claim is matched
+    by a name the project DECLARES occurring in it, never by a word of the claim occurring
+    somewhere in a manifest. Until BDL-UX #473 (``beadloom-geso``) the test-framework claim's
+    words were looked for as substrings of the concatenated manifests, so
+    ``jest for this project`` read ``OK`` because ``project`` occurs in ``[project]``, and the
+    stack's names were looked for as substrings of the claim, so ``pythonic`` named
+    ``python``. The rule reads names, not grammar: ``Rust, not python`` names ``python``.
+    """
+    return sorted(
+        name
+        for name in set(names)
+        if re.search(_NAME_BEFORE + re.escape(name) + _NAME_AFTER, claim, re.IGNORECASE)
+    )
 
 
 def _extract_version_claim(text: str) -> str | None:
@@ -876,8 +897,8 @@ def _check_stack_claim(claude_text: str, project_root: Path) -> list[Check]:
                 ".beadloom/flow.yml — not verified.",
             )
         ]
-    claim = stack_match.group(1).lower()
-    missing = sorted(name for name in declared if name.lower() not in claim)
+    claim = stack_match.group(1).strip()
+    missing = sorted(set(declared) - set(_names_in(claim, declared)))
     if not missing:
         return [
             Check(
@@ -890,7 +911,8 @@ def _check_stack_claim(claude_text: str, project_root: Path) -> list[Check]:
         Check(
             "agent_instructions_stack",
             Severity.WARNING,
-            f"Stack claim does not mention the declared stack: {', '.join(missing)}",
+            f"Stack claim does not mention the declared stack: {', '.join(missing)} "
+            f"(the claim: {claim})",
         )
     ]
 
@@ -900,15 +922,15 @@ def _check_test_framework_claim(claude_text: str, project_root: Path) -> list[Ch
 
     The old check asserted the literal string ``pytest``, so every non-Python
     adopter's correct claim was a warning. A framework is now verified the only
-    way that generalises: it must appear where the project declares its
-    dependencies.
+    way that generalises: the claim must name a dependency the project declares
+    (:func:`declared_dependency_names`), matched by :func:`_names_in`.
     """
     tests_match = _TESTS_RE.search(claude_text)
     if not tests_match:
         return []
     claim = tests_match.group(1)
-    manifests = manifest_text(project_root)
-    if manifests is None:
+    declared = declared_dependency_names(project_root)
+    if declared is None:
         return [
             Check(
                 "agent_instructions_test_framework",
@@ -917,21 +939,21 @@ def _check_test_framework_claim(claude_text: str, project_root: Path) -> list[Ch
                 "manifest Beadloom can read — not verified.",
             )
         ]
-    haystack = manifests.lower()
-    named = [word for word in _WORD_RE.findall(claim.lower()) if len(word) > 2]
-    if any(word in haystack for word in named):
+    named = _names_in(claim, declared)
+    if named:
         return [
             Check(
                 "agent_instructions_test_framework",
                 Severity.OK,
-                f"Test framework claim is declared by this project: {claim}",
+                f"Test framework claim is declared by this project: {', '.join(named)}",
             )
         ]
     return [
         Check(
             "agent_instructions_test_framework",
             Severity.WARNING,
-            f"Test framework claim names nothing this project declares: {claim}",
+            f"Test framework claim names nothing this project declares: {claim.strip()} "
+            f"(declared: {', '.join(declared) or 'no dependency'})",
         )
     ]
 

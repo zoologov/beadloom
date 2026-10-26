@@ -29,6 +29,7 @@ import re
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 #: ``version = "1.2.3"`` in a TOML table, captured. Deliberately a regex rather
@@ -310,3 +311,200 @@ def _package_json_dependencies(project_root: Path) -> list[str]:
     if not isinstance(deps, dict):
         return []
     return [name for name in deps if isinstance(name, str)]
+
+
+# ---------------------------------------------------------------------------
+# Every dependency name the manifests declare (BDL-UX #473, ``beadloom-geso``)
+# ---------------------------------------------------------------------------
+
+#: ``key = [`` in a TOML table body: the key; the array is read from the match's end.
+_TOML_ARRAY_RE = re.compile(r"^\s*([\w.-]+)\s*=\s*\[", re.MULTILINE)
+
+#: ``key = ...`` in a TOML table body: the key.
+_TOML_KEY_RE = re.compile(r"^\s*([A-Za-z0-9_][\w.-]*)\s*=", re.MULTILINE)
+
+#: A TOML table header, captured.
+_TOML_HEADER_RE = re.compile(r"^\[([^\[\]]+)\]\s*$", re.MULTILINE)
+
+#: A Poetry table whose keys are dependencies; ``python`` there is the interpreter.
+_POETRY_TABLE_RE = re.compile(
+    r"^tool\.poetry\.(?:dev-dependencies|dependencies|group\.[\w.-]+\.dependencies)$"
+)
+
+#: A Cargo table whose keys are dependencies, or a table that is one dependency.
+_CARGO_TABLE_RE = re.compile(r"^(?:target\..+\.)?(?:dev-|build-)?dependencies$")
+_CARGO_ONE_RE = re.compile(r"^(?:target\..+\.)?(?:dev-|build-)?dependencies\.([\w-]+)$")
+
+#: ``package.json`` keys whose objects are dependencies.
+_PACKAGE_JSON_KINDS = (
+    "dependencies",
+    "devDependencies",
+    "peerDependencies",
+    "optionalDependencies",
+)
+
+#: A module path in ``go.mod``'s ``require``, one per line or in a block.
+_GO_REQUIRE_RE = re.compile(r"^\s*(?:require\s+)?([\w.~-]+(?:/[\w.~-]+)+)\s+v\S+", re.MULTILINE)
+_GO_MAJOR_RE = re.compile(r"^v\d+$")
+
+#: ``gem "name"`` in a ``Gemfile``.
+_GEM_RE = re.compile(r"^\s*gem\s+[\"']([^\"']+)[\"']", re.MULTILINE)
+
+#: ``"group:artifact:version"`` in ``build.gradle``: the artifact.
+_GRADLE_RE = re.compile(r"[\"'][\w.-]+:([\w.-]+)(?::[^\"']*)?[\"']")
+
+#: A ``<dependency>`` element of ``pom.xml``, and its artifact.
+_POM_DEPENDENCY_RE = re.compile(r"<dependency>(.*?)</dependency>", re.DOTALL)
+_POM_ARTIFACT_RE = re.compile(r"<artifactId>\s*([^<\s]+)\s*</artifactId>")
+
+
+def _toml_tables(text: str) -> list[tuple[str, str]]:
+    """Every ``(header, body)`` of a TOML document, in order."""
+    headers = list(_TOML_HEADER_RE.finditer(text))
+    return [
+        (
+            match.group(1).strip(),
+            text[match.end() : headers[i + 1].start() if i + 1 < len(headers) else len(text)],
+        )
+        for i, match in enumerate(headers)
+    ]
+
+
+def _array_strings(body: str, start: int) -> list[str]:
+    """The strings of the TOML array that opens just before *start*, read to its own ``]``.
+
+    Read character by character because a requirement holds brackets and quotes of its
+    own (``"rich[jupyter] ; python_version > '3.10'"``). A string inside an inline table
+    (``{include-group = "test"}``) names another group, never a dependency, and is skipped.
+    """
+    strings: list[str] = []
+    depth, quote, current = 0, "", ""
+    for char in body[start:]:
+        if quote:
+            if char == quote:
+                if depth == 0:
+                    strings.append(current)
+                quote, current = "", ""
+            else:
+                current += char
+        elif char in "\"'":
+            quote = char
+        elif char in "[{":
+            depth += 1
+        elif char in "]}":
+            if depth == 0:
+                break
+            depth -= 1
+    return strings
+
+
+def _requirement_names(strings: list[str]) -> list[str]:
+    """The distribution names of requirement strings."""
+    names: list[str] = []
+    for raw in strings:
+        name = _REQUIREMENT_NAME_RE.match(raw.strip())
+        if name is not None:
+            names.append(name.group(1))
+    return names
+
+
+def _pyproject_names(text: str) -> list[str]:
+    """``[project]`` dependencies, its optional groups, PEP 735 groups, uv's and Poetry's."""
+    names: list[str] = []
+    for header, body in _toml_tables(text):
+        if header in ("project.optional-dependencies", "dependency-groups"):
+            keys: tuple[str, ...] | None = None
+        elif header == "project":
+            keys = ("dependencies",)
+        elif header == "tool.uv":
+            keys = ("dev-dependencies",)
+        elif _POETRY_TABLE_RE.match(header):
+            names.extend(k for k in _TOML_KEY_RE.findall(body) if k != "python")
+            continue
+        else:
+            continue
+        for array in _TOML_ARRAY_RE.finditer(body):
+            if keys is None or array.group(1) in keys:
+                names.extend(_requirement_names(_array_strings(body, array.end())))
+    return names
+
+
+def _package_json_names(text: str) -> list[str]:
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return []
+    if not isinstance(data, dict):
+        return []
+    names: list[str] = []
+    for kind in _PACKAGE_JSON_KINDS:
+        deps = data.get(kind)
+        if isinstance(deps, dict):
+            names.extend(name for name in deps if isinstance(name, str))
+    return names
+
+
+def _cargo_names(text: str) -> list[str]:
+    names: list[str] = []
+    for header, body in _toml_tables(text):
+        header = header.replace("'", "").replace('"', "")
+        if _CARGO_TABLE_RE.match(header):
+            names.extend(_TOML_KEY_RE.findall(body))
+        elif (one := _CARGO_ONE_RE.match(header)) is not None:
+            names.append(one.group(1))
+    return names
+
+
+def _go_mod_names(text: str) -> list[str]:
+    """Each required module's last path segment that is not a major-version suffix."""
+    names: list[str] = []
+    for path in _GO_REQUIRE_RE.findall(text):
+        segments = [s for s in path.split("/") if not _GO_MAJOR_RE.match(s)]
+        names.append(segments[-1])
+    return names
+
+
+def _pom_names(text: str) -> list[str]:
+    return [
+        artifact.group(1)
+        for block in _POM_DEPENDENCY_RE.findall(text)
+        if (artifact := _POM_ARTIFACT_RE.search(block)) is not None
+    ]
+
+
+#: One reader per manifest :func:`manifest_text` reads, each returning the names it declares.
+_NAME_READERS: dict[str, Callable[[str], list[str]]] = {
+    "pyproject.toml": _pyproject_names,
+    "package.json": _package_json_names,
+    "Cargo.toml": _cargo_names,
+    "go.mod": _go_mod_names,
+    "Gemfile": _GEM_RE.findall,
+    "build.gradle": _GRADLE_RE.findall,
+    "pom.xml": _pom_names,
+}
+
+
+def declared_dependency_names(project_root: Path) -> tuple[str, ...] | None:
+    """Every dependency name the project's manifests declare, in any group, sorted, once each.
+
+    The manifests are the ones :func:`manifest_text` concatenates, read here by their
+    declarations: a dependency in ``pyproject.toml`` (``[project]``, its optional groups,
+    ``[dependency-groups]``, ``[tool.uv]`` and Poetry's tables), ``package.json`` (four
+    kinds), ``Cargo.toml``, ``go.mod``, a ``Gemfile``, ``build.gradle`` or a ``pom.xml``
+    ``<dependency>``. Nothing else a manifest holds is a name: a table header, the project's
+    own name, a keyword, Poetry's ``python`` interpreter constraint. Doctor's test-framework
+    sub-check looked for the claim's words in the concatenated text instead, so
+    ``jest for this project`` matched ``[project]`` (BDL-UX #473).
+
+    ``None`` when no manifest is readable — unknown is not zero; ``()`` when the manifests
+    are read and declare no dependency.
+    """
+    texts = {
+        name: text for name in _MANIFEST_FILES if (text := _read(project_root / name)) is not None
+    }
+    if not texts:
+        return None
+    names: set[str] = set()
+    for name, text in texts.items():
+        names.update(_NAME_READERS[name](text))
+    return tuple(sorted(names))

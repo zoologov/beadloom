@@ -242,35 +242,53 @@ six sub-checks, each returning one row or none:
      `MCP tool drift: AGENTS.md documents <k> tools, actual is <n>`.
 5. **Stack claim** (`agent_instructions_stack`, `_check_stack_claim`): Extracts
    `**Stack:** <text>` from CLAUDE.md and checks that it names every overlay of the
-   `stack:` list in `.beadloom/flow.yml` (`_declared_stack`, through `load_flow_config`),
-   compared case-insensitively as substrings. No row when CLAUDE.md has no `**Stack:**`
-   line.
+   `stack:` list in `.beadloom/flow.yml` (`_declared_stack`, through `load_flow_config`).
+   A declared name is named when it occurs in the claim as a whole word, compared
+   case-insensitively (`_names_in`): a letter, a digit, an underscore or a hyphen on either
+   side, or a dot joining it to more of a word, makes it part of another word, so `pythonic`
+   does not name `python`. Until BDL-UX #473 (`beadloom-geso`) the names were compared as
+   substrings of the claim. The check reads names, not grammar: `Rust, not python` names
+   `python` and reads `OK`. No row when CLAUDE.md has no `**Stack:**` line.
    - `OK` when every declared name occurs in the claim:
      `Stack claim covers the declared stack: <names>.`
-   - `WARNING` when one does not: `Stack claim does not mention the declared stack: <names>`.
+   - `WARNING` when one does not, naming the declared names missing and the claim:
+     `Stack claim does not mention the declared stack: <names> (the claim: <claim>)`.
    - `INFO` when there is no `flow.yml`, or `load_flow_config` refuses it (a `flow.yml` that
      declares no stack among the reasons):
      ``Stack claim present; this project declares no `stack:` in .beadloom/flow.yml — not verified.``
 6. **Test framework** (`agent_instructions_test_framework`, `_check_test_framework_claim`):
-   Extracts `**Tests:** <text>` from CLAUDE.md and looks for each of its words longer than
-   two characters (`_WORD_RE`) in `manifest_text(project_root)`: the project's
+   Extracts `**Tests:** <text>` from CLAUDE.md and looks in it for every dependency name the
+   project declares, read by `declared_dependency_names(project_root)` from the project's
    `pyproject.toml`, `package.json`, `Cargo.toml`, `go.mod`, `Gemfile`, `build.gradle` and
-   `pom.xml`, whichever exist, concatenated and compared case-insensitively as substrings.
-   No row when CLAUDE.md has no `**Tests:**` line.
-   - `OK` when one word occurs: `Test framework claim is declared by this project: <claim>`.
-     One word is enough: `**Tests:** jest for this project` read `OK` over a
-     `pyproject.toml` that does not name `jest`, because `project` occurs in `[project]`
-     (measured at `401bb164`).
-   - `WARNING` when none occurs:
-     `Test framework claim names nothing this project declares: <claim>`.
+   `pom.xml`, whichever exist: a dependency in any group of each, and nothing else a
+   manifest holds, neither a table header nor the project's own name. A name is matched as in
+   the stack sub-check, by `_names_in`. No row when CLAUDE.md has no `**Tests:**` line.
+   - `OK` when the claim names a declared dependency, naming the declared names it holds:
+     `Test framework claim is declared by this project: <names>`.
+   - `WARNING` when it names none, naming the claim and what the project declares:
+     `Test framework claim names nothing this project declares: <claim> (declared: <names>)`,
+     or `(declared: no dependency)` when the manifests declare none.
    - `INFO` when the project has no manifest Beadloom can read:
      `Test framework claim '<claim>'; this project has no dependency manifest Beadloom can read — not verified.`
+
+   Until BDL-UX #473 each word of the claim longer than two characters was looked for as a
+   substring of the concatenated manifests (`manifest_text`), and one word was enough:
+   `**Tests:** jest for this project` read `OK` over a `pyproject.toml` that declares only
+   `pytest`, because `project` occurs in `[project]` (measured at `401bb164`). Measured at
+   `ca25d340` over the same fixture, with `**Stack:** Rust, not python`, the two rows and the
+   closing line read:
+
+   ```
+     [ok] Stack claim covers the declared stack: python.
+     [warn] Test framework claim names nothing this project declares: jest for this project (declared: pytest)
+   Doctor: 14 check(s): 0 error(s), 1 warning(s), 0 info; measured by beadloom 9.0.0 from <import path>
+   ```
 
 No sub-check returns `ERROR` or `NOT_RUN`. An `INFO` row says `not verified`: a fact the
 project does not declare is not read as drift. Neither `INFO` nor `WARNING` changes the exit
 code.
 
-Measured at `401bb164` with `beadloom doctor` over the monorepo fixture with the two
+Measured at `ca25d340` with `beadloom doctor` over the monorepo fixture with the two
 instruction files added, a `pyproject.toml` declaring version `1.2.3` and a dependency on
 `pytest`, and `stack: [python]` in `flow.yml`. CLAUDE.md claims version `9.9.9`, the stack
 `Rust`, the test framework `jest` and the package `nosuch/`, and AGENTS.md lists two tools in
@@ -281,8 +299,8 @@ a table. The agent-instructions rows and the closing line read:
   [warn] Package drift: claimed but missing: nosuch
   [ok] CLI has 45 commands registered.
   [warn] MCP tool drift: AGENTS.md documents 2 tools, actual is 18
-  [warn] Stack claim does not mention the declared stack: python
-  [warn] Test framework claim names nothing this project declares: jest
+  [warn] Stack claim does not mention the declared stack: python (the claim: Rust)
+  [warn] Test framework claim names nothing this project declares: jest (declared: pytest)
 Doctor: 17 check(s): 0 error(s), 5 warning(s), 0 info; measured by beadloom 9.0.0 from <import path>
 ```
 
@@ -292,6 +310,8 @@ reads `CLAUDE.md claims version 1.2.3; this project declares none …`,
 `Stack claim present; …` and `Test framework claim 'pytest'; …` as `[info]`, the CLI row as
 `[ok]`, and closes on
 `15 check(s): 0 error(s), 0 warning(s), 3 info; measured by beadloom 9.0.0 from <import path>`.
+At `401bb164`, before BDL-UX #473, the two `WARNING` rows above ended at `python` and at
+`jest`; every other row of both runs reads the same at `ca25d340`.
 
 ### Agent Instructions Freshness Helpers
 
@@ -306,12 +326,13 @@ Helper functions supporting `_check_agent_instructions`:
 | `_check_stack_claim(claude_text, project_root)` | private | The stack sub-check |
 | `_check_test_framework_claim(claude_text, project_root)` | private | The test-framework sub-check |
 | `_declared_stack(project_root)` | private | The `stack:` of `.beadloom/flow.yml`, or `()` when the file is absent or `load_flow_config` refuses it |
+| `_names_in(claim, names)` | private | The declared names that occur in the claim as whole words, case-insensitively, sorted: the one matching rule of the stack and test-framework sub-checks (BDL-UX #473) |
 | `get_actual_version()` | **public** | Read `beadloom.__version__` (in-tree), fallback to `importlib.metadata`. The check does not call it |
 
 Three of the four project facts come from `beadloom.onboarding.scanner.project_facts`:
 `detect_project_version(project_root)`, `detect_source_packages(project_root)` and
-`manifest_text(project_root)`, each `None` or empty when the project declares nothing Beadloom
-can read. The fourth, the stack, comes from `beadloom.onboarding.flow_config`.
+`declared_dependency_names(project_root)`, each `None` or empty when the project declares
+nothing Beadloom can read. The fourth, the stack, comes from `beadloom.onboarding.flow_config`.
 `_get_actual_packages(project_root)`, which scanned `src/beadloom/` inside whatever project it
 was given, was removed by BDL-UX #183 and replaced by `detect_source_packages`.
 
@@ -331,7 +352,7 @@ Regex patterns used for extraction:
 | `_MCP_TOOL_RE` | `\|\s*`(\w+)`\s*\|` | AGENTS.md |
 | `_STACK_RE` | `\*\*Stack:\*\*\s*(.+)` | CLAUDE.md |
 | `_TESTS_RE` | `\*\*Tests:\*\*\s*(.+)` | CLAUDE.md |
-| `_WORD_RE` | `[A-Za-z][\w.-]*` | the `**Tests:**` claim, split into the words looked for in the manifests |
+| `_NAME_BEFORE`, `_NAME_AFTER` | `(?<![\w.-])`, `(?![\w-])(?!\.\w)` | around each declared name looked for in a claim; `_WORD_RE`, which split the claim into words, was removed by BDL-UX #473 |
 
 ### Execution Order
 
@@ -505,6 +526,13 @@ Tests should cover the following scenarios:
   a CLAUDE.md stack claim naming TypeScript and a test framework the manifest declares read
   `OK`, and a claim contradicting both reads `WARNING` for `agent_instructions_stack` and
   `agent_instructions_test_framework` (`tests/test_adopter_projects.py`).
+- **A claim is matched by the name the project declares**: `jest for this project` over a
+  `pyproject.toml` declaring only `pytest` reads `WARNING` naming both; `pythonic` does not
+  name `python`; `Rust, not python` names `python`; the rows of a claim naming `Python` and
+  `pytest` are unchanged
+  (`tests/integration/application/doctor/test_a_claim_is_matched_by_the_name_the_project_declares.py`,
+  `tests/acceptance/application/doctor/a_project_claim_is_matched_by_the_name_it_declares.feature`,
+  BDL-UX #473).
 - **Agent instructions missing files**: Verify that when neither CLAUDE.md nor AGENTS.md exists, `_check_agent_instructions` returns an empty list.
 - **Mixed results**: Combine multiple issues and verify the full result list contains the expected number and types of checks.
 - **Not run and partly run**: A check whose every row is `NOT_RUN` is named by `checks_not_run` and left out of the count; a check with a finding beside a `NOT_RUN` row is named by `checks_partly_run`, counted among the checks that ran, and the closing line ends `; K check(s) not run (…); J check(s) partly run (…)` (`tests/integration/application/doctor/test_a_check_partly_run_is_counted_among_the_checks_that_ran.py`, BDL-UX #387).

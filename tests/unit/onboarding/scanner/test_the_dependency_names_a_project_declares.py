@@ -1,0 +1,170 @@
+"""The dependency names a project's manifests declare, in every group (BDL-UX #473).
+
+``beadloom-geso``. Doctor's test-framework sub-check used to look for each word of the claim
+as a substring of the concatenated manifests, so ``jest for this project`` matched the
+``[project]`` table header. It now asks which names the project DECLARES and looks for those
+in the claim. These tests pin what counts as a declared name: a dependency in any group of
+the seven manifests :func:`manifest_text` reads, and nothing else a manifest holds — not a
+table header, not the project's own name, not an interpreter constraint.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import TYPE_CHECKING
+
+from beadloom.onboarding.scanner.project_facts import declared_dependency_names
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+def _write(root: Path, name: str, text: str) -> Path:
+    (root / name).write_text(text, encoding="utf-8")
+    return root
+
+
+def test_no_manifest_is_unknown_not_an_empty_declaration(tmp_path: Path) -> None:
+    assert declared_dependency_names(tmp_path) is None
+
+
+def test_a_manifest_that_declares_nothing_is_an_empty_declaration(tmp_path: Path) -> None:
+    _write(tmp_path, "pyproject.toml", '[project]\nname = "metrics-desk"\nversion = "1.2.3"\n')
+
+    assert declared_dependency_names(tmp_path) == ()
+
+
+def test_the_project_table_s_words_are_not_dependency_names(tmp_path: Path) -> None:
+    """The #473 fixture: ``project`` occurs in ``[project]`` and is no dependency."""
+    _write(
+        tmp_path,
+        "pyproject.toml",
+        '[project]\nname = "metrics-desk"\nversion = "1.2.3"\ndependencies = ["pytest>=8"]\n',
+    )
+
+    assert declared_dependency_names(tmp_path) == ("pytest",)
+
+
+def test_every_pyproject_group_declares_names(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        "pyproject.toml",
+        "[project]\n"
+        'name = "svc"\n'
+        'keywords = ["testing"]\n'
+        'dependencies = [\n  "click>=8",\n  "rich[jupyter] ; python_version > \'3.10\'",\n]\n\n'
+        "[project.optional-dependencies]\n"
+        'dev = ["pytest>=8", "pytest-cov"]\n\n'
+        "[dependency-groups]\n"
+        'lint = ["ruff", {include-group = "typing"}]\n'
+        'typing = ["mypy"]\n\n'
+        "[tool.uv]\n"
+        'dev-dependencies = ["hypothesis"]\n',
+    )
+
+    assert declared_dependency_names(tmp_path) == (
+        "click",
+        "hypothesis",
+        "mypy",
+        "pytest",
+        "pytest-cov",
+        "rich",
+        "ruff",
+    )
+
+
+def test_poetry_tables_declare_names_and_the_interpreter_is_none(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        "pyproject.toml",
+        "[tool.poetry]\n"
+        'name = "warehouse"\n\n'
+        "[tool.poetry.dependencies]\n"
+        'python = "^3.10"\n'
+        'requests = "^2.31"\n\n'
+        "[tool.poetry.group.test.dependencies]\n"
+        'pytest = "^8"\n',
+    )
+
+    assert declared_dependency_names(tmp_path) == ("pytest", "requests")
+
+
+def test_package_json_declares_every_dependency_kind(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        "package.json",
+        json.dumps(
+            {
+                "name": "orders-web",
+                "scripts": {"test": "vitest"},
+                "dependencies": {"vue": "^3"},
+                "devDependencies": {"vitest": "^1", "@vue/test-utils": "^2"},
+                "peerDependencies": {"pinia": "^2"},
+                "optionalDependencies": {"fsevents": "^2"},
+            }
+        ),
+    )
+
+    assert declared_dependency_names(tmp_path) == (
+        "@vue/test-utils",
+        "fsevents",
+        "pinia",
+        "vitest",
+        "vue",
+    )
+
+
+def test_cargo_dependency_tables_declare_names(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        "Cargo.toml",
+        '[package]\nname = "ledger-core"\nversion = "1.2.3"\n\n'
+        '[dependencies]\nserde = "1"\n\n'
+        '[dev-dependencies]\nproptest = "1"\n\n'
+        "[target.'cfg(unix)'.dependencies]\nlibc = \"0.2\"\n\n"
+        '[dependencies.tokio]\nversion = "1"\n',
+    )
+
+    assert declared_dependency_names(tmp_path) == ("libc", "proptest", "serde", "tokio")
+
+
+def test_go_mod_requires_declare_the_module_s_last_name(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        "go.mod",
+        "module example.com/ledger\n\ngo 1.22\n\n"
+        "require github.com/stretchr/testify v1.9.0\n\n"
+        "require (\n\tgithub.com/onsi/ginkgo/v2 v2.17.0\n"
+        "\tgolang.org/x/sync v0.7.0 // indirect\n)\n",
+    )
+
+    assert declared_dependency_names(tmp_path) == ("ginkgo", "sync", "testify")
+
+
+def test_a_gemfile_declares_its_gems(tmp_path: Path) -> None:
+    _write(
+        tmp_path, "Gemfile", "source 'https://rubygems.org'\ngem 'rails'\ngem \"rspec\", '~> 3'\n"
+    )
+
+    assert declared_dependency_names(tmp_path) == ("rails", "rspec")
+
+
+def test_jvm_manifests_declare_their_artifacts(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        "build.gradle",
+        "dependencies {\n"
+        "    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.0'\n"
+        '    implementation "com.google.guava:guava:33.0.0-jre"\n'
+        "}\n",
+    )
+    _write(
+        tmp_path,
+        "pom.xml",
+        "<project>\n  <artifactId>ledger</artifactId>\n  <dependencies>\n"
+        "    <dependency>\n      <groupId>org.testng</groupId>\n"
+        "      <artifactId>testng</artifactId>\n    </dependency>\n"
+        "  </dependencies>\n</project>\n",
+    )
+
+    assert declared_dependency_names(tmp_path) == ("guava", "junit-jupiter", "testng")
