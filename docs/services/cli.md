@@ -406,9 +406,9 @@ line names it after the counts, `; K check(s) not run (<names>)`; it does not ch
 code (`beadloom-mgux`). A check with a `[not run]` row and a finding row beside it ran in part:
 it is counted among the checks that ran and named in a second clause,
 `; J check(s) partly run (<names>)`, after the first when both appear (BDL-UX #387,
-`beadloom-2hd2`). On this repository the Gate's doctor step
-reads 16 checks, among them `Every indexed path is POSIX.` and `No git root above the project
-root.` The output closes on the line the Gate's doctor step prints, naming the beadloom that
+`beadloom-2hd2`). On this repository the Gate's doctor step reads 17 checks at `ee8407e8`,
+among them `Every indexed path is POSIX.` and `No git root above the project root.` The output
+closes on the line the Gate's doctor step prints, naming the beadloom that
 measured it (BDL-UX #374):
 
 ```
@@ -444,9 +444,12 @@ column:
 ```
 [ok] Index separator check read tables 'file_index', 'code_symbols', 'docs': every indexed path in them is POSIX.
 [not run] Index separator check of table 'code_imports' not run: the index could not be read (no such column: file_path).
-Doctor: 10 check(s) clean; 1 check(s) partly run (index_separator); measured by beadloom <version> from <import path>
+Doctor: 11 check(s) clean; 1 check(s) partly run (index_separator); measured by beadloom <version> from <import path>
 ```
 
+The count is measured at `ee8407e8`. It read `10 check(s)` until `beadloom-3x0f` added the
+eleventh check, `docs_inside_docs_dir`, so each count this section quotes from a commit before
+it is one lower for that reason.
 The commit before `beadloom-2w8u` left no row for the three tables read clean, so the check
 had the `[not run]` row alone and the line read
 `9 check(s) clean; 1 check(s) not run (index_separator)`. A check that read no table, over a
@@ -454,12 +457,14 @@ locked index among them, has `[not run]` rows only and is still named not run.
 
 A check with a `[not run]` row and a row of another kind beside it, a warning or the `[ok]` row
 of the tables it read clean, ran in part, so it is counted among the checks that ran and named
-partly run. Measured by `beadloom-2hd2` over an index with a backslash path in `file_index` and
+partly run. Measured at `ee8407e8` over an index with a backslash path in `file_index` and
 a `code_imports` table without its path column, the closing line reads:
 
 ```
-Doctor: 10 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) partly run (index_separator); measured by beadloom <version> from <import path>
+Doctor: 11 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) partly run (index_separator); measured by beadloom <version> from <import path>
 ```
+
+`beadloom-2hd2` measured `10 check(s)` there, before the eleventh check.
 
 `beadloom-zw6d` read `9 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) not run
 (index_separator)` over that index, a warning counted for a check left out of the count, and

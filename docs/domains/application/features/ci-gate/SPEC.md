@@ -358,7 +358,9 @@ tracker=None)` runs, in order:
 11. **doctor** — graph integrity. The step fails on any `ERROR` row, the rule `beadloom doctor`
     itself applies since BDL-083 S2e. A project root below the git root is such a row (BDL-UX
     #325), so the step, `beadloom ci` and the pre-push hook exit 1 in that layout. On this
-    repository the step reads 15 checks; S2f added `index_separator` and S2e `git_root`.
+    repository the step read 15 checks when S2 landed and reads 17 at `ee8407e8`; S2f added
+    `index_separator`, S2e `git_root`, `beadloom-kela` `file_owner` and `beadloom-3x0f`
+    `docs_inside_docs_dir`.
     Its source-coverage check judges the files the sync-check step read, carried on
     `GateStep.source_reads`, because both steps read one index and one tree. Before
     `beadloom-j93v` each step walked the scan paths for itself. Measured on 2026-10-22 with

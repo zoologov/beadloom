@@ -926,6 +926,16 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **The doctor closing lines the reference documents and these notes quote count the eleventh
+  check (BDL-UX #466, `beadloom-voo5`).** `beadloom-3x0f` added `docs_inside_docs_dir`, and the
+  CLI reference, the doctor SPEC and the `doctor` entry below still quoted `10 check(s)`.
+  Measured at `ee8407e8` over the monorepo fixture with a `code_imports` table without its path
+  column and one backslash path in `file_index`, `beadloom doctor` closes on
+  `11 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) partly run (index_separator)`,
+  and without the backslash path on
+  `11 check(s) clean; 1 check(s) partly run (index_separator)`. The entry below now says which
+  count it measured when it was written. The CLI reference and the CI-gate SPEC count 17 checks
+  for the Gate's doctor step on this repository, where they read 16 and 15.
 - **`beadloom waves` without `--parent` holds a plan against the epic its beads sit under, and
   never against a bead with no child (BDL-UX #458, `beadloom-btyv`; the class of #275).**
   Measured on this repository's tracker, bd 1.0.4: `waves gy2n flt2`, `waves gy2n x5jx`,
@@ -1108,16 +1118,22 @@ probes measured below (the owner's ruling of 2026-10-11).
   run]` is not run; a check with a finding beside such a row ran in part, is counted among the
   checks that ran and is named in a second clause, `; J check(s) partly run (<names>)`, so a
   warning always belongs to a check that ran: over a backslash path in `file_index` and a
-  `code_imports` table without its path column the closing line reads `10 check(s): 0
-  error(s), 1 warning(s), 0 info; 1 check(s) partly run (index_separator)`, where the branch
+  `code_imports` table without its path column the closing line read
+  `10 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) partly run (index_separator)`
+  when this entry was written, where the branch
   read `9 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) not run (index_separator)`
-  before `beadloom-2hd2`. Beside a table it could not read, the separator check names the
+  before `beadloom-2hd2`. Since `beadloom-3x0f` added the eleventh check, the line reads
+  `11 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) partly run (index_separator)`,
+  measured at `ee8407e8`. Beside a table it could not read, the separator check names the
   tables it read clean in one `[ok]` row, so its rows say what it read:
   `[ok] Index separator check read tables 'file_index', 'code_symbols', 'docs': every indexed path in them is POSIX.`
-  Over a `code_imports` table without its path column the closing line reads
-  `10 check(s) clean; 1 check(s) partly run (index_separator)`, where it read
-  `9 check(s) clean; 1 check(s) not run (index_separator)` before `beadloom-2w8u` for a check
-  that had read three of its four tables. A check that read no table is still not run. The
+  Over a `code_imports` table without its path column the closing line read
+  `9 check(s) clean; 1 check(s) not run (index_separator)` before `beadloom-2w8u`, for a check
+  that had read three of its four tables, and
+  `10 check(s) clean; 1 check(s) partly run (index_separator)` after it, when this entry was
+  written. Since `beadloom-3x0f` it reads
+  `11 check(s) clean; 1 check(s) partly run (index_separator)`, measured at `ee8407e8`. A check
+  that read no table is still not run. The
   portal's Doctor card reads `warn`, `PASS, 2 not run` and
   `0 errors, 0 warnings; 2 check(s) not run (source_coverage, stale_sync)` over a pair table
   without its `code_path` column, where it read `ok`, `PASS` and `0 errors, 0 warnings`, and `PASS, 1 partly run` and `0 errors, 1 warnings; 1 check(s) partly
