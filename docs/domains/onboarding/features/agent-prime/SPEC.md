@@ -648,6 +648,31 @@ claim was looked for as a substring of the concatenated manifests, so
 `jest for this project` read `OK` because `project` occurs in `[project]`. A claim
 is now matched by a declared name occurring in it as a whole word.
 
+A comment in a manifest declares no dependency. Until BDL-UX #475 (`beadloom-8xcv`, closing
+`beadloom-xx30`) both readers of the `pyproject.toml` arrays collected every quoted string of
+an array, a quoted string inside a `#` comment included. Measured on 2026-10-26 at `676f8c9f`,
+`"click",  # replaces 'nose'` declared `nose` to `declared_dependency_names`, and the comment
+line `# VitePress's own parser and markdown-it's port` between `click` and `rich` declared
+`s` to `detect_declared_dependencies`, which `setup-rules --refresh` wrote into CLAUDE.md as
+`- **Stack:** Python — click, s, rich`. With the change applied on `676f8c9f` the same
+manifest writes `- **Stack:** Python — click, rich`.
+
+Both functions now read the arrays through one reader, `_pyproject_arrays`, over the tables
+`_toml_tables` returns with their comments removed. The removal is
+`beadloom.onboarding.scanner.manifest_comments`, one function per syntax: it matches each
+string whole, so a `#` inside a string stays and a quote inside a comment opens nothing. The
+same module removes a `//` or `/* */` comment from `build.gradle`, a `<!-- -->` comment from
+`pom.xml` and a `=begin` block from a `Gemfile`, and npm's `"//"` comment key in
+`package.json` is no dependency. A `go.mod` comment and a Gemfile `#` comment needed no
+removal: those readers read a declaration only at the start of a line, and both were
+measured unfooled. The TOML is lexed rather than parsed: `tomllib` is 3.11+ and `tomli` is no
+runtime dependency, so a parse would answer differently on 3.10.
+
+One reader changes one more answer: `detect_declared_dependencies` read the array up to the
+first `]`, so a requirement with an extra (`"rich[jupyter]>=13"`) ended it and hid every name
+after it. It now reads the array to its own closing bracket, as `declared_dependency_names`
+did.
+
 ### `blank_auto_regions(text)`
 
 Replaces every auto-region BODY with a fixed token. `config-check` compares the

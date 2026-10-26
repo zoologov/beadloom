@@ -28,6 +28,13 @@ import json
 import re
 from typing import TYPE_CHECKING
 
+from beadloom.onboarding.scanner.manifest_comments import (
+    groovy_without_comments,
+    ruby_without_block_comments,
+    toml_without_comments,
+    xml_without_comments,
+)
+
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
@@ -274,6 +281,10 @@ def detect_declared_dependencies(project_root: Path) -> tuple[str, ...]:
     ``sqlite``, ``click``, ``rich``, ``tree-sitter`` — which is Beadloom's own
     dependency list applied as a lens to somebody else's project: right here,
     empty for a project using anything else (BDL-UX #183's sweep).
+
+    The array is read by :func:`_pyproject_arrays`, the reader
+    :func:`declared_dependency_names` reads too, so a comment inside it names no
+    dependency in either (BDL-UX #475, ``beadloom-xx30``).
     """
     names = _pyproject_dependencies(project_root) or _package_json_dependencies(
         project_root
@@ -282,21 +293,14 @@ def detect_declared_dependencies(project_root: Path) -> tuple[str, ...]:
 
 
 def _pyproject_dependencies(project_root: Path) -> list[str]:
+    """``[project].dependencies``, in declared order, once each."""
     text = _read(project_root / "pyproject.toml")
     if text is None:
         return []
-    body = _table_body(text, "[project]")
-    if body is None:
-        return []
-    match = re.search(r"^\s*dependencies\s*=\s*\[(.*?)\]", body, re.MULTILINE | re.DOTALL)
-    if match is None:
-        return []
-    names: list[str] = []
-    for raw in re.findall(r"[\"\']([^\"\']+)[\"\']", match.group(1)):
-        name = _REQUIREMENT_NAME_RE.match(raw.strip())
-        if name is not None and name.group(1) not in names:
-            names.append(name.group(1))
-    return names
+    for table, key, array in _pyproject_arrays(text):
+        if (table, key) == ("project", "dependencies"):
+            return list(dict.fromkeys(array))
+    return []
 
 
 def _package_json_dependencies(project_root: Path) -> list[str]:
@@ -307,10 +311,22 @@ def _package_json_dependencies(project_root: Path) -> list[str]:
         data = json.loads(text)
     except json.JSONDecodeError:
         return []
-    deps = data.get("dependencies") if isinstance(data, dict) else None
+    return _package_json_kind(data, "dependencies") if isinstance(data, dict) else []
+
+
+#: npm's convention for a comment in ``package.json``, which has no comment syntax: a key
+#: starting ``//``. No package name can start with ``/``, so the key is never a dependency.
+_NPM_COMMENT_KEY = "//"
+
+
+def _package_json_kind(data: dict[str, object], kind: str) -> list[str]:
+    """The dependency names of one ``package.json`` kind, its comment keys left out."""
+    deps = data.get(kind)
     if not isinstance(deps, dict):
         return []
-    return [name for name in deps if isinstance(name, str)]
+    return [
+        name for name in deps if isinstance(name, str) and not name.startswith(_NPM_COMMENT_KEY)
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -359,7 +375,12 @@ _POM_ARTIFACT_RE = re.compile(r"<artifactId>\s*([^<\s]+)\s*</artifactId>")
 
 
 def _toml_tables(text: str) -> list[tuple[str, str]]:
-    """Every ``(header, body)`` of a TOML document, in order."""
+    """Every ``(header, body)`` of a TOML document, in order, its comments removed first.
+
+    Removed before anything is read: a quoted word inside a comment was a dependency, and a
+    comment after a header (``[dependencies]  # runtime``) hid the table (BDL-UX #475).
+    """
+    text = toml_without_comments(text)
     headers = list(_TOML_HEADER_RE.finditer(text))
     return [
         (
@@ -408,24 +429,49 @@ def _requirement_names(strings: list[str]) -> list[str]:
     return names
 
 
+def _pyproject_arrays(text: str) -> list[tuple[str, str, list[str]]]:
+    """Every array of a ``pyproject.toml``, as ``(table, key, requirement names)``, in order.
+
+    The one reader of the dependency arrays: :func:`detect_declared_dependencies` takes
+    ``[project].dependencies`` from it and :func:`declared_dependency_names` every group. Both
+    used to collect each quoted string of an array, a quoted string inside a ``#`` comment
+    included; the tables are now read with their comments removed (BDL-UX #475).
+    """
+    return [
+        (table, array.group(1), _requirement_names(_array_strings(body, array.end())))
+        for table, body in _toml_tables(text)
+        for array in _TOML_ARRAY_RE.finditer(body)
+    ]
+
+
+#: The ``pyproject.toml`` arrays that declare dependencies, by table: ``None`` is every key.
+_PYPROJECT_DEPENDENCY_KEYS: dict[str, tuple[str, ...] | None] = {
+    "project": ("dependencies",),
+    "project.optional-dependencies": None,
+    "dependency-groups": None,
+    "tool.uv": ("dev-dependencies",),
+}
+
+
+def _declares_dependencies(table: str, key: str) -> bool:
+    """Whether the array ``key`` of ``table`` is one :data:`_PYPROJECT_DEPENDENCY_KEYS` names."""
+    if table not in _PYPROJECT_DEPENDENCY_KEYS:
+        return False
+    keys = _PYPROJECT_DEPENDENCY_KEYS[table]
+    return keys is None or key in keys
+
+
 def _pyproject_names(text: str) -> list[str]:
     """``[project]`` dependencies, its optional groups, PEP 735 groups, uv's and Poetry's."""
-    names: list[str] = []
+    names = [
+        name
+        for table, key, array in _pyproject_arrays(text)
+        if _declares_dependencies(table, key)
+        for name in array
+    ]
     for header, body in _toml_tables(text):
-        if header in ("project.optional-dependencies", "dependency-groups"):
-            keys: tuple[str, ...] | None = None
-        elif header == "project":
-            keys = ("dependencies",)
-        elif header == "tool.uv":
-            keys = ("dev-dependencies",)
-        elif _POETRY_TABLE_RE.match(header):
+        if _POETRY_TABLE_RE.match(header):
             names.extend(k for k in _TOML_KEY_RE.findall(body) if k != "python")
-            continue
-        else:
-            continue
-        for array in _TOML_ARRAY_RE.finditer(body):
-            if keys is None or array.group(1) in keys:
-                names.extend(_requirement_names(_array_strings(body, array.end())))
     return names
 
 
@@ -436,12 +482,7 @@ def _package_json_names(text: str) -> list[str]:
         return []
     if not isinstance(data, dict):
         return []
-    names: list[str] = []
-    for kind in _PACKAGE_JSON_KINDS:
-        deps = data.get(kind)
-        if isinstance(deps, dict):
-            names.extend(name for name in deps if isinstance(name, str))
-    return names
+    return [name for kind in _PACKAGE_JSON_KINDS for name in _package_json_kind(data, kind)]
 
 
 def _cargo_names(text: str) -> list[str]:
@@ -467,9 +508,17 @@ def _go_mod_names(text: str) -> list[str]:
 def _pom_names(text: str) -> list[str]:
     return [
         artifact.group(1)
-        for block in _POM_DEPENDENCY_RE.findall(text)
+        for block in _POM_DEPENDENCY_RE.findall(xml_without_comments(text))
         if (artifact := _POM_ARTIFACT_RE.search(block)) is not None
     ]
+
+
+def _gemfile_names(text: str) -> list[str]:
+    return _GEM_RE.findall(ruby_without_block_comments(text))
+
+
+def _gradle_names(text: str) -> list[str]:
+    return _GRADLE_RE.findall(groovy_without_comments(text))
 
 
 #: One reader per manifest :func:`manifest_text` reads, each returning the names it declares.
@@ -478,8 +527,8 @@ _NAME_READERS: dict[str, Callable[[str], list[str]]] = {
     "package.json": _package_json_names,
     "Cargo.toml": _cargo_names,
     "go.mod": _go_mod_names,
-    "Gemfile": _GEM_RE.findall,
-    "build.gradle": _GRADLE_RE.findall,
+    "Gemfile": _gemfile_names,
+    "build.gradle": _gradle_names,
     "pom.xml": _pom_names,
 }
 

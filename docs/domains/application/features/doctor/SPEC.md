@@ -284,6 +284,24 @@ six sub-checks, each returning one row or none:
    Doctor: 14 check(s): 0 error(s), 1 warning(s), 0 info; measured by beadloom 9.0.0 from <import path>
    ```
 
+   Until BDL-UX #475 (`beadloom-8xcv`) a quoted word inside a comment of a manifest was a
+   declared name. Measured on 2026-10-26 at `676f8c9f` over the monorepo fixture with a
+   `pyproject.toml` whose dependency array reads `"click",  # replaces 'nose'`, with
+   `**Stack:** Python` and `**Tests:** nose` in CLAUDE.md, the row read
+   `[ok] Test framework claim is declared by this project: nose`, and the closing line read
+   `Doctor: 14 check(s) clean; measured by beadloom 9.0.0 from <import path>`. Each manifest
+   is now read with its comments removed in its own syntax, by
+   `beadloom.onboarding.scanner.manifest_comments`: a `#` comment in `pyproject.toml` and
+   `Cargo.toml`, a `//` or `/* */` comment in `build.gradle`, a `<!-- -->` comment in
+   `pom.xml` and a `=begin` block in a `Gemfile`; npm's `"//"` comment key in `package.json`
+   is no dependency. Measured on 2026-10-26 with that change applied on `676f8c9f`, over the
+   same fixture, the row and the closing line read:
+
+   ```
+     [warn] Test framework claim names nothing this project declares: nose (declared: click)
+   Doctor: 14 check(s): 0 error(s), 1 warning(s), 0 info; measured by beadloom 9.0.0 from <import path>
+   ```
+
 No sub-check returns `ERROR` or `NOT_RUN`. An `INFO` row says `not verified`: a fact the
 project does not declare is not read as drift. Neither `INFO` nor `WARNING` changes the exit
 code.
@@ -332,7 +350,9 @@ Helper functions supporting `_check_agent_instructions`:
 Three of the four project facts come from `beadloom.onboarding.scanner.project_facts`:
 `detect_project_version(project_root)`, `detect_source_packages(project_root)` and
 `declared_dependency_names(project_root)`, each `None` or empty when the project declares
-nothing Beadloom can read. The fourth, the stack, comes from `beadloom.onboarding.flow_config`.
+nothing Beadloom can read; a comment in a manifest declares no name, since each manifest is
+read with its comments removed (BDL-UX #475). The fourth, the stack, comes from
+`beadloom.onboarding.flow_config`.
 `_get_actual_packages(project_root)`, which scanned `src/beadloom/` inside whatever project it
 was given, was removed by BDL-UX #183 and replaced by `detect_source_packages`.
 

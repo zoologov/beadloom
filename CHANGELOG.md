@@ -926,6 +926,22 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **A comment in a dependency manifest declares no dependency (BDL-UX #475, `beadloom-8xcv`,
+  closing `beadloom-xx30`).** Both readers of the `pyproject.toml` dependency arrays collected
+  every quoted string, a quoted string inside a `#` comment included. Measured on 2026-10-26
+  at `676f8c9f`, `"click",  # replaces 'nose'` made `doctor` read a `**Tests:** nose` claim as
+  `[ok] Test framework claim is declared by this project: nose`, and the comment line
+  `# VitePress's own parser and markdown-it's port` made `setup-rules --refresh` write
+  `- **Stack:** Python — click, s, rich` into CLAUDE.md. Both functions now read the arrays
+  through one reader, over text whose comments are removed in each manifest's own syntax:
+  the row reads `[warn] Test framework claim names nothing this project declares: nose (declared: click)`
+  and the line `- **Stack:** Python — click, rich`. The same removal now applies to a `//`
+  or `/* */` comment in `build.gradle`, a `<!-- -->` comment in `pom.xml` and a `=begin`
+  block in a `Gemfile`, and npm's `"//"` comment key in `package.json` is no dependency. A
+  TOML table header followed by a comment no longer hides the table's names, and a
+  requirement with an extra (`"rich[jupyter]"`) no longer ends the `[project]` array the
+  project-info line reads. This repository's own manifest declared a dependency named `an`,
+  taken from a quoted phrase in a comment of its `dev` group, and declares none now.
 - **The CLI reference and the doctor SPEC state the severities `doctor` returns (BDL-UX #474,
   `beadloom-28xs`).** `docs/services/cli.md` said the `agent_instructions_cli_commands` leg
   reports `OK` unconditionally, and a testing scenario of the doctor SPEC said an index
