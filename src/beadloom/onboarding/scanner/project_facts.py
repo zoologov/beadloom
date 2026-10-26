@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from beadloom.onboarding.scanner.manifest_comments import (
@@ -65,11 +66,17 @@ def _table_body(text: str, table: str) -> str | None:
     return text[body_start:end]
 
 
+#: How a manifest is decoded: UTF-8, a leading byte-order mark dropped. The mark is no text of
+#: the manifest; read as text it hid a TOML manifest's first table and made a ``package.json``
+#: fail to parse, so each read as declaring nothing (BDL-UX #478).
+_MANIFEST_ENCODING = "utf-8-sig"
+
+
 def _read(path: Path) -> str | None:
     if not path.is_file():
         return None
     try:
-        return path.read_text(encoding="utf-8")
+        return path.read_text(encoding=_MANIFEST_ENCODING)
     except (OSError, UnicodeDecodeError):
         # Unreadable is unknown, not absent — but the caller's only honest
         # action is the same one either way: render nothing.
@@ -475,13 +482,24 @@ def _pyproject_names(text: str) -> list[str]:
     return names
 
 
+class _NotParsedError(ValueError):
+    """A name reader's manifest does not parse in its own syntax; the message says why."""
+
+
 def _package_json_names(text: str) -> list[str]:
+    """The names of every dependency kind; a file that is no JSON object is not read.
+
+    JSON has no comments, so a ``//`` line makes the file fail to parse, as do a trailing
+    comma and an empty file. Each used to return no name, the answer for a manifest that
+    declares none (BDL-UX #478).
+    """
     try:
         data = json.loads(text)
-    except json.JSONDecodeError:
-        return []
+    except json.JSONDecodeError as exc:
+        reason = f"not JSON: {exc.msg} at line {exc.lineno}, column {exc.colno}"
+        raise _NotParsedError(reason) from exc
     if not isinstance(data, dict):
-        return []
+        raise _NotParsedError("not a JSON object")
     return [name for kind in _PACKAGE_JSON_KINDS for name in _package_json_kind(data, kind)]
 
 
@@ -533,6 +551,42 @@ _NAME_READERS: dict[str, Callable[[str], list[str]]] = {
 }
 
 
+@dataclass(frozen=True)
+class UnreadManifest:
+    """A dependency manifest that is present and that Beadloom could not read, and why."""
+
+    file: str
+    reason: str
+
+
+def _read_declarations(project_root: Path) -> tuple[list[str] | None, tuple[UnreadManifest, ...]]:
+    """The names the manifests read declare, ``None`` when none was read, and those not read.
+
+    A present manifest is read, or not read for a reason: it is no UTF-8 text, it cannot be
+    opened, or its reader finds it does not parse. Until BDL-UX #478 (``beadloom-atvb``) one
+    that was not UTF-8 counted as absent and one that did not parse as declaring nothing.
+    """
+    names: list[str] = []
+    unread: list[UnreadManifest] = []
+    any_read = False
+    for file in _MANIFEST_FILES:
+        path = project_root / file
+        if not path.is_file():
+            continue
+        try:
+            read = _NAME_READERS[file](path.read_text(encoding=_MANIFEST_ENCODING))
+        except UnicodeDecodeError:
+            unread.append(UnreadManifest(file, "not UTF-8 text"))
+        except OSError as exc:
+            unread.append(UnreadManifest(file, f"cannot be opened: {exc.strerror or exc}"))
+        except _NotParsedError as exc:
+            unread.append(UnreadManifest(file, str(exc)))
+        else:
+            any_read = True
+            names.extend(read)
+    return (names if any_read else None), tuple(unread)
+
+
 def declared_dependency_names(project_root: Path) -> tuple[str, ...] | None:
     """Every dependency name the project's manifests declare, in any group, sorted, once each.
 
@@ -545,15 +599,18 @@ def declared_dependency_names(project_root: Path) -> tuple[str, ...] | None:
     sub-check looked for the claim's words in the concatenated text instead, so
     ``jest for this project`` matched ``[project]`` (BDL-UX #473).
 
-    ``None`` when no manifest is readable — unknown is not zero; ``()`` when the manifests
-    are read and declare no dependency.
+    ``None`` when no manifest is read — unknown is not zero; ``()`` when the manifests read
+    declare no dependency. A manifest present and not read contributes no name and is named
+    by :func:`unread_manifests` (BDL-UX #478).
     """
-    texts = {
-        name: text for name in _MANIFEST_FILES if (text := _read(project_root / name)) is not None
-    }
-    if not texts:
-        return None
-    names: set[str] = set()
-    for name, text in texts.items():
-        names.update(_NAME_READERS[name](text))
-    return tuple(sorted(names))
+    names, _ = _read_declarations(project_root)
+    return None if names is None else tuple(sorted(set(names)))
+
+
+def unread_manifests(project_root: Path) -> tuple[UnreadManifest, ...]:
+    """The dependency manifests present that Beadloom could not read, in reading order.
+
+    Empty when every manifest present was read, and when there is none: a caller tells "the
+    project declares nothing" from "a declaration Beadloom could not see" by this answer.
+    """
+    return _read_declarations(project_root)[1]

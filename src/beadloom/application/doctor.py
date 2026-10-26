@@ -29,6 +29,7 @@ from beadloom.onboarding.scanner.project_facts import (
     declared_dependency_names,
     detect_project_version,
     detect_source_packages,
+    unread_manifests,
 )
 
 logger = logging.getLogger(__name__)
@@ -924,13 +925,19 @@ def _check_test_framework_claim(claude_text: str, project_root: Path) -> list[Ch
     adopter's correct claim was a warning. A framework is now verified the only
     way that generalises: the claim must name a dependency the project declares
     (:func:`declared_dependency_names`), matched by :func:`_names_in`.
+
+    A claim no manifest read declares is not verified while a manifest is present and
+    unread (:func:`unread_manifests`): the row names the file and why, since that file may
+    declare it. Until BDL-UX #478 (``beadloom-atvb``) a ``package.json`` that did not parse
+    read as declaring nothing, and the row was a warning saying so.
     """
     tests_match = _TESTS_RE.search(claude_text)
     if not tests_match:
         return []
     claim = tests_match.group(1)
     declared = declared_dependency_names(project_root)
-    if declared is None:
+    unread = unread_manifests(project_root)
+    if declared is None and not unread:
         return [
             Check(
                 "agent_instructions_test_framework",
@@ -939,7 +946,7 @@ def _check_test_framework_claim(claude_text: str, project_root: Path) -> list[Ch
                 "manifest Beadloom can read — not verified.",
             )
         ]
-    named = _names_in(claim, declared)
+    named = _names_in(claim, declared or ())
     if named:
         return [
             Check(
@@ -948,12 +955,22 @@ def _check_test_framework_claim(claude_text: str, project_root: Path) -> list[Ch
                 f"Test framework claim is declared by this project: {', '.join(named)}",
             )
         ]
+    if unread:
+        not_read = "; ".join(f"{manifest.file} ({manifest.reason})" for manifest in unread)
+        return [
+            Check(
+                "agent_instructions_test_framework",
+                Severity.INFO,
+                f"Test framework claim {claim!r}; Beadloom could not read {not_read} "
+                "— not verified.",
+            )
+        ]
     return [
         Check(
             "agent_instructions_test_framework",
             Severity.WARNING,
             f"Test framework claim names nothing this project declares: {claim.strip()} "
-            f"(declared: {', '.join(declared) or 'no dependency'})",
+            f"(declared: {', '.join(declared or ()) or 'no dependency'})",
         )
     ]
 

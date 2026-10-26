@@ -265,11 +265,23 @@ six sub-checks, each returning one row or none:
    the stack sub-check, by `_names_in`. No row when CLAUDE.md has no `**Tests:**` line.
    - `OK` when the claim names a declared dependency, naming the declared names it holds:
      `Test framework claim is declared by this project: <names>`.
-   - `WARNING` when it names none, naming the claim and what the project declares:
+   - `WARNING` when it names none and every manifest present was read, naming the claim and
+     what the project declares:
      `Test framework claim names nothing this project declares: <claim> (declared: <names>)`,
      or `(declared: no dependency)` when the manifests declare none.
-   - `INFO` when the project has no manifest Beadloom can read:
+   - `INFO` when the project has none of the seven manifests:
      `Test framework claim '<claim>'; this project has no dependency manifest Beadloom can read — not verified.`
+   - `INFO` when a manifest is present that Beadloom could not read, and no manifest it read
+     declares a name the claim holds, naming each manifest not read and why, joined by `; `
+     (`unread_manifests(project_root)`):
+     `Test framework claim '<claim>'; Beadloom could not read <file> (<reason>) — not verified.`
+     The reason is `not UTF-8 text`, `cannot be opened: <error>`, `not a JSON object`, or
+     `not JSON: <message> at line <n>, column <n>` for a `package.json` that does not parse,
+     where the message is the one Python's `json` module gives. Its words are the
+     interpreter's: a trailing comma reads `Expecting property name enclosed in double quotes`
+     at column 37 on 3.10 to 3.12 and `Illegal trailing comma before end of object` at column
+     36 on 3.13 and 3.14 (measured on 2026-10-26), while a comment and an empty file read
+     the same on all five.
 
    Until BDL-UX #473 each word of the claim longer than two characters was looked for as a
    substring of the concatenated manifests (`manifest_text`), and one word was enough:
@@ -301,6 +313,29 @@ six sub-checks, each returning one row or none:
      [warn] Test framework claim names nothing this project declares: nose (declared: click)
    Doctor: 14 check(s): 0 error(s), 1 warning(s), 0 info; measured by beadloom 9.0.0 from <import path>
    ```
+
+   Until BDL-UX #478 (`beadloom-atvb`) a manifest Beadloom could not read was reported as one
+   that declares nothing, or as no manifest at all: a `package.json` that does not parse
+   returned no name, and a manifest that was not UTF-8 counted as absent. Measured on 2026-10-26 at `83790382`
+   over the monorepo fixture with a root `package.json` whose first line inside the object
+   is `// the web client`, declaring `jest` under `devDependencies`, with `stack: [typescript]`
+   in `flow.yml` and `**Tests:** jest` in CLAUDE.md, the row and the closing line read:
+
+   ```
+     [warn] Test framework claim names nothing this project declares: jest (declared: no dependency)
+   Doctor: 14 check(s): 0 error(s), 1 warning(s), 0 info; measured by beadloom 9.0.0 from <import path>
+   ```
+
+   Measured on 2026-10-26 with the change applied on `83790382`, over the same fixture:
+
+   ```
+     [info] Test framework claim 'jest'; Beadloom could not read package.json (not JSON: Expecting property name enclosed in double quotes at line 2, column 3) — not verified.
+   Doctor: 14 check(s): 0 error(s), 0 warning(s), 1 info; measured by beadloom 9.0.0 from <import path>
+   ```
+
+   A UTF-8 byte-order mark made a `package.json` fail to parse in the same way and hid the
+   first table of a `pyproject.toml` or a `Cargo.toml`. Every manifest is now decoded with
+   the mark dropped, so such a file declares its names.
 
 No sub-check returns `ERROR` or `NOT_RUN`. An `INFO` row says `not verified`: a fact the
 project does not declare is not read as drift. Neither `INFO` nor `WARNING` changes the exit
@@ -351,7 +386,9 @@ Three of the four project facts come from `beadloom.onboarding.scanner.project_f
 `detect_project_version(project_root)`, `detect_source_packages(project_root)` and
 `declared_dependency_names(project_root)`, each `None` or empty when the project declares
 nothing Beadloom can read; a comment in a manifest declares no name, since each manifest is
-read with its comments removed (BDL-UX #475). The fourth, the stack, comes from
+read with its comments removed (BDL-UX #475). `unread_manifests(project_root)` names each
+manifest present that Beadloom could not read, so the test-framework sub-check tells it apart
+from a manifest that declares nothing (BDL-UX #478). The fourth, the stack, comes from
 `beadloom.onboarding.flow_config`.
 `_get_actual_packages(project_root)`, which scanned `src/beadloom/` inside whatever project it
 was given, was removed by BDL-UX #183 and replaced by `detect_source_packages`.
@@ -553,6 +590,14 @@ Tests should cover the following scenarios:
   (`tests/integration/application/doctor/test_a_claim_is_matched_by_the_name_the_project_declares.py`,
   `tests/acceptance/application/doctor/a_project_claim_is_matched_by_the_name_it_declares.feature`,
   BDL-UX #473).
+- **A manifest doctor cannot read leaves a claim not verified**: a `package.json` holding a
+  `//` comment reads `INFO` naming the file and the `json` message; beside a
+  `pyproject.toml` declaring `pytest`, a `pytest` claim still reads `OK` and a `jest` claim
+  `INFO`; every manifest not read is named; no manifest and a manifest that declares nothing
+  keep their rows; a `package.json` led by a byte-order mark declares its names
+  (`tests/integration/application/doctor/test_a_manifest_doctor_cannot_read_leaves_a_claim_not_verified.py`,
+  `tests/acceptance/application/doctor/a_manifest_beadloom_cannot_read_is_not_verified.feature`,
+  BDL-UX #478).
 - **Agent instructions missing files**: Verify that when neither CLAUDE.md nor AGENTS.md exists, `_check_agent_instructions` returns an empty list.
 - **Mixed results**: Combine multiple issues and verify the full result list contains the expected number and types of checks.
 - **Not run and partly run**: A check whose every row is `NOT_RUN` is named by `checks_not_run` and left out of the count; a check with a finding beside a `NOT_RUN` row is named by `checks_partly_run`, counted among the checks that ran, and the closing line ends `; K check(s) not run (…); J check(s) partly run (…)` (`tests/integration/application/doctor/test_a_check_partly_run_is_counted_among_the_checks_that_ran.py`, BDL-UX #387).

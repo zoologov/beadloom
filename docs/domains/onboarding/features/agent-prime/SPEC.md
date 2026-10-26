@@ -626,7 +626,8 @@ anything else true of this repository — every value comes from a file under
 | `detect_requires_python(root)` | `requires-python`, verbatim | `None` |
 | `detect_declared_dependencies(root)` | `[project].dependencies` or `package.json` `dependencies`, first six, declared order | empty tuple |
 | `manifest_text(root)` | every readable dependency manifest, concatenated | `None` — "nothing declares this" and "we could not look" are different answers |
-| `declared_dependency_names(root)` | every dependency name the same seven manifests declare, in any group, sorted (BDL-UX #473) | `None` when no manifest is readable; `()` when they declare none |
+| `declared_dependency_names(root)` | every dependency name the same seven manifests declare, in any group, sorted (BDL-UX #473) | `None` when no manifest is read; `()` when the manifests read declare none |
+| `unread_manifests(root)` | each of the seven manifests present that Beadloom could not read, as `UnreadManifest(file, reason)` (BDL-UX #478) | `()` — every manifest present was read, or there is none |
 
 A VCS tag is deliberately **not** consulted: a tag is a release marker on a
 commit rather than a statement the project makes about itself, and reading one
@@ -672,6 +673,22 @@ One reader changes one more answer: `detect_declared_dependencies` read the arra
 first `]`, so a requirement with an extra (`"rich[jupyter]>=13"`) ended it and hid every name
 after it. It now reads the array to its own closing bracket, as `declared_dependency_names`
 did.
+
+A manifest Beadloom cannot read is not a manifest that declares nothing. Until BDL-UX #478
+(`beadloom-atvb`) `declared_dependency_names` returned `()` for a `package.json` that does
+not parse — a `//` comment, a trailing comma, an empty file, a top level that is no object —
+and skipped a manifest that was not UTF-8 as if it were absent, so doctor's row read
+`(declared: no dependency)` over a file that declares `jest`. A present manifest is now read,
+or named by `unread_manifests` with its reason, and contributes no name. `None` means no
+manifest was read. A UTF-8 byte-order mark is dropped when a manifest is decoded: it hid the
+first table of a `pyproject.toml` or a `Cargo.toml` and made a `package.json` fail to parse.
+
+`detect_declared_dependencies` keeps its empty tuple for a manifest it cannot read, because
+the project-info line omits a fact it cannot read rather than writing one. Measured on
+2026-10-26 at `83790382` and again with the change applied on `83790382`,
+`setup-rules --refresh` over the monorepo fixture with the commented `package.json` and
+`stack: [typescript]` writes the same line, `- **Stack:** TypeScript`, with no dependency
+named and no version bullet.
 
 ### `blank_auto_regions(text)`
 

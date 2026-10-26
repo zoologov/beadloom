@@ -926,6 +926,23 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **A dependency manifest Beadloom cannot read is named, not read as declaring nothing
+  (BDL-UX #478, `beadloom-atvb`).** JSON has no comments, so a `package.json` holding one does
+  not parse, and the reader of the declared dependency names returned no name for it, the
+  answer for a project that declares none. Measured on 2026-10-26 at `83790382` over the
+  monorepo fixture with a root `package.json` declaring `jest` under the line
+  `// the web client`, `doctor` read a `**Tests:** jest` claim as
+  `[warn] Test framework claim names nothing this project declares: jest (declared: no dependency)`
+  and closed on `1 warning(s)`. The row now reads
+  `[info] Test framework claim 'jest'; Beadloom could not read package.json (not JSON: Expecting property name enclosed in double quotes at line 2, column 3) — not verified.`
+  and the run closes on `0 warning(s), 1 info`. The same holds for a trailing comma, an empty
+  `package.json` and one whose top level is no object, and for a manifest of any of the
+  seven kinds that is not UTF-8, which used to count as absent. A claim that a manifest
+  Beadloom read declares still reads `OK`. A UTF-8 byte-order mark is dropped when a
+  manifest is decoded, so it no longer hides the first table of a `pyproject.toml` or a
+  `Cargo.toml` or makes a `package.json` fail to parse. The project-info line
+  `setup-rules --refresh` writes is unchanged over such a file: it names no dependency it
+  cannot read.
 - **A comment in a dependency manifest declares no dependency (BDL-UX #475, `beadloom-8xcv`,
   closing `beadloom-xx30`).** Both readers of the `pyproject.toml` dependency arrays collected
   every quoted string, a quoted string inside a `#` comment included. Measured on 2026-10-26
