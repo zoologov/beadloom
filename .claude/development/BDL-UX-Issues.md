@@ -83,6 +83,8 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 462 | 2026-10-26 | low | `clean-room --carry <absolute path>` crashes with a `shutil.SameFileError` traceback instead of resolving a path under the project root or refusing one outside it by name; the help names no form; tek4 hand-off F2; S5 | `beadloom-ukt3` |
+| 461 | 2026-10-26 | medium | the `sync-check --report` note under the status table says `the other verdicts count the 2 row(s) the check judged` two lines above `1 row(s) exempt by declaration, not judged`, so 'judged' means two things on one page; the note counts what the check read and names the exempt rows apart, one vocabulary with the closing sentence; tek4 hand-off F1, reproduced by the coordinator; S4 | `beadloom-b4ql` |
 | 460 | 2026-10-26 | low | the surface-drift row names the watched set (`surface drift: watches=cli,graph,flow.yml`) and never the surface that moved, in the plain row, `--json` and `sync-update` alike, so the attestation it asks for cannot be read for; the row and the JSON name the moved surface, rule first on naming what moved in it; dgaq hand-off F1, measured by the coordinator; S5 | `beadloom-5l72` |
 | 459 | 2026-10-26 | low | `bd ready --limit 0`, which the core and the coordinator skill call authoritative for what is launchable, lists the merge-slot bead and the open work item itself as ready P0 beads; the core's `bd ready` lines and the coordinator skill name the two rows that are never work, in the template; dgaq hand-off F3; S5 | `beadloom-otgz` |
 | 458 | 2026-10-26 | medium | `waves` without `--parent` derives no work item for beads their parent holds by the tracker's parent-child edge (`no work item in this census contains every bead the plan was asked about`) and leaves the running work uncompared, while `--parent` reads that closure; through the blocker step it names a childless review bead the work item; candidates reached by the edges `--parent` reads, a bead with no closure never a work item; dgaq hand-off F2, re-measured by the coordinator on the live tracker; S4 | `beadloom-btyv` |
@@ -257,6 +259,28 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+461. [2026-10-26] [MEDIUM] the `sync-check --report` note says the check judged the rows its closing sentence says it did not judge
+
+    **Severity:** medium (one page, one word with two meanings: the note under the status table counts exempt rows as judged, the sentence two lines below says they were not; the owner ruled on 2026-10-25 that 'judged' is said of ok rows only)
+    **Command:** `beadloom sync-check --report --project <fixture>` over a project of one ok and one exempt row (`scratchpad/tek4/fx-after/okex`, built by `beadloom-tek4` from the every-verdict support module)
+    **Context:** found by `beadloom-tek4` (hand-off F1) after its change landed the judged-only sentence; reproduced by the coordinator at `f82c16e8`.
+    **Issue:** the report prints `` `unchecked` counts the nodes that declare a document and contribute no pair; the other verdicts count the 2 row(s) the check judged. `` and, two lines below, `All judged documentation is up to date; 1 row(s) exempt by declaration, not judged.` The note's words are #442's (sync-check SPEC, the line under the table), written before the ruling; `tek4` left them because #440's Expected keeps the whole-project report byte-identical where the rule is not involved, and here it is involved.
+    **Expected:** the note counts what the check read — `the other verdicts count the N row(s) the check read` — and, when exempt rows exist, names them apart (`… the N row(s) the check read: M judged, K exempt by declaration`), from the same closing-sentence object `tek4` built, so the note and the sentence share one vocabulary. Rule first on one point: whether the no-exempt note also moves its verb from 'judged' to 'read', or keeps its bytes.
+    **Workaround:** read the sentence, not the note.
+    **Bead:** `beadloom-b4ql` (filed by the coordinator on 2026-10-26 from the `tek4` hand-off F1; S4 by the owner's rule — a false word in the report; wave 1 before `btyv` by `waves` at `f82c16e8`, shared `cli`)
+    **measured_on:** 2026-10-26 9.0.0 (`f82c16e8`)
+
+462. [2026-10-26] [LOW] `clean-room --carry` with an absolute path crashes with a traceback instead of resolving or refusing it
+
+    **Severity:** low (a traceback where a sentence belongs; the room directory is left empty and the file is untouched)
+    **Command:** `beadloom clean-room beadloom-tek4 --at <dir> --no-environment --carry /Users/v.zoologov/beadloom/CHANGELOG.md`
+    **Context:** found by `beadloom-tek4` (hand-off F2) on its first clean-room call; the traceback is in `scratchpad/tek4/abs-probe.log`, read by the coordinator, who did not re-run it so as not to record a room for a closed bead.
+    **Issue:** exit 1 with `shutil.SameFileError: PosixPath('/Users/v.zoologov/beadloom/CHANGELOG.md') and PosixPath('/Users/v.zoologov/beadloom/CHANGELOG.md') are the same file` — the agent names the cause: the carry step joins the project root and the room path with the named path, and joining an absolute path ignores the base, so source and destination are the same file. The help (`--carry TEXT  A project file to copy into the room, repeatable`) names no form, and a path copied from a shell is absolute as often as not.
+    **Expected:** an absolute path under the project root is resolved relative to it and copied; a path outside the root, or one that is no file, is refused by name with exit 1 and no traceback; the help names the form.
+    **Workaround:** relative paths only.
+    **Bead:** `beadloom-ukt3` (filed by the coordinator on 2026-10-26 from the `tek4` hand-off F2; S5)
+    **measured_on:** 2026-10-26 9.0.0 (`f82c16e8`; the agent's run, its log read by the coordinator)
 
 458. [2026-10-26] [MEDIUM] `waves` derives no work item for beads their parent holds by the tracker's parent-child edge, says so in a false sentence and leaves the running work uncompared; through the blocker step it derives a childless review bead as the work item
 
