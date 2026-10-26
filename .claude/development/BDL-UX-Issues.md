@@ -83,6 +83,11 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 469 | 2026-10-26 | low | bd 1.0.4 `bd update "" …` resolves an empty id to the most recently updated bead and applies the change there (replaced `d5i5`'s notes, moved `nlop` to in_progress) while `bd show ""` refuses it as ambiguous; the skill names the hazard, `run_bd` refuses an empty id, reported upstream; S5 | `beadloom-doqm` |
+| 468 | 2026-10-26 | low | `waves` holds a plan bead behind a running bead that is blocked BY it (`d5i5 | voo5 — blocked_by_bead: voo5`, `Wave 1: no bead of this plan`), an order no landing can satisfy; the plan bead takes wave 1 and the row names the anomaly; S5 pending the owner's rank | `beadloom-v57i` |
+| 467 | 2026-10-26 | low | `ci-templates/action.yml` runs `sync-check --report 2>&1 \| tee` so stderr lands in the report the PR comment posts; the comment carries the report alone, stderr to the log; S5 | `beadloom-jleh` |
+| 466 | 2026-10-26 | medium | the CLI reference (`cli.md` 447, 461), the doctor SPEC and the `[Unreleased]` CHANGELOG (1111, 1118) quote doctor's closing line as `10 check(s)` after `3x0f` added the eleventh (measured `11 check(s)`); the quotes read as measured; S4, tech-writer | `beadloom-voo5` |
+| 465 | 2026-10-26 | medium | the `sync-check --report` note counts a `[not verified]` row as judged (`--ref unsure`: `the 1 row(s) the check judged` over `not checked: no baseline`; `7 judged` with one unverified row) and the SPEC states 'judged' two ways on one page; rule first on what 'judged' covers, then one count, the unverified rows named apart; S4 | `beadloom-x1dl` |
 | 464 | 2026-10-26 | low | `docs/**/*.md` carry code spans wrapped across two lines (`docs/services/cli.md` 55/56, 81/82, 134/135, ~2160; the wave-plan SPEC 99/100, 606/607, 696/697, 776/777) while the rule against it lives only in the coordinator's launch prompts and is checked by nobody; a check over the docs names each wrapped span and the existing ones are joined; rule first on the leg; S5 | `beadloom-nyrq` |
 | 463 | 2026-10-26 | low | `tests/test_cli_waves.py` models an epic as a bead that depends on its children, a shape 0 of 65 parents on this tracker have, so the test held a case bd never writes and did not catch #458; the fixture carries the `parent` field bd writes and shares `tests/support/work_item_census.py`; S5 | `beadloom-k4tw` |
 | 462 | 2026-10-26 | low | `clean-room --carry <absolute path>` crashes with a `shutil.SameFileError` traceback instead of resolving a path under the project root or refusing one outside it by name; the help names no form; tek4 hand-off F2; S5 | `beadloom-ukt3` |
@@ -261,6 +266,61 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+469. [2026-10-26] [LOW] bd 1.0.4 `bd update ""` applies the change to the most recently updated bead, while `bd show ""` refuses the same id as ambiguous
+
+    **Severity:** low (nothing beadloom prints is false and bd's echo names the bead it touched; the damage is silent to a script that does not read the echo)
+    **Command:** `bd update "$M1" --notes …` three times and `bd update "$M2" --status in_progress --assignee v.zoologov:tech-writer:$M2` with both variables empty after a failed `bd create --graph` (title over 500 bytes); `bd show ""`; on this repository's tracker at `6b62889c`, bd 1.0.4
+    **Context:** the coordinator's own mistake while filing the pass-3 findings: the create failed, the id variables stayed empty, and the next five commands ran with `""` as the id.
+    **Issue:** each `bd update ""` printed `✓ Updated issue: <id>` and exited 0 for a bead the command was never given — the most recently updated one: `beadloom-d5i5`'s notes were REPLACED three times (restored from the HEAD export, byte-equal), then `beadloom-nlop` was moved to `in_progress` with the assignee `v.zoologov:tech-writer:` (reverted). `bd show ""` on the same tracker prints `Error fetching : ambiguous ID "" matches 1512 issues` and exits non-zero. Two commands, one argument, two resolutions.
+    **Expected:** (1) the coordinator skill's landing order says that every id passed to bd comes from a checked non-empty variable and that the echo's id is compared with the one intended; (2) `bd_seam.run_bd`, the project's one bd call site, refuses an empty positional id before calling bd, in words, held by a test; (3) the measurement reported upstream to steveyegge/beads, the link kept here.
+    **Workaround:** guard every id variable (`[ -n "$id" ]`) and read the echo.
+    **Bead:** `beadloom-doqm` (filed by the coordinator on 2026-10-26 from its own mistake; S5)
+    **measured_on:** 2026-10-26 9.0.0 (`6b62889c`; bd 1.0.4)
+
+468. [2026-10-26] [LOW] `waves` holds a plan bead behind a running bead that is blocked BY it — an order no landing can satisfy
+
+    **Severity:** low pending the owner's rank (the row states the tracker's data truly; the order derived from it cannot be carried out; the trigger was a tracker state the coordinator has stopped producing)
+    **Command:** `beadloom waves beadloom-voo5` at `6b62889c` with `beadloom-d5i5` in progress and depending on `beadloom-voo5`
+    **Context:** `d5i5` is the standing S4 review bead; between passes it stayed `in_progress` from its pass-1 claim while pass 3 had just filed `voo5` as a fix it depends on. The #453 rule: running work holds wave 1, a plan bead that conflicts with it waits.
+    **Issue:** the plan printed `2 wave(s) for 1 bead(s), 0 serialisation(s), 1 against 1 running bead(s)`, `Wave 1: no bead of this plan`, `Wave 2: beadloom-voo5` and the row `beadloom-d5i5 | beadloom-voo5 — blocked_by_bead: beadloom-voo5` — the plan bead waits for a running bead that cannot close until the plan bead lands. After `bd update beadloom-d5i5 --status open` the same plan printed `1 wave(s) … 0 against 0 running bead(s)`, `Wave 1: beadloom-voo5`.
+    **Expected:** when the running bead is the DEPENDENT of the plan bead, the plan bead takes wave 1 and the row names the anomaly (`running while blocked by a bead of this plan`) as a finding the coordinator can act on; the other serialisation kinds unchanged; red first over `tests/support/work_item_census.py` with one in-progress bead that depends on the plan's bead.
+    **Workaround:** keep a review bead `open` between passes; it is no bead's running work then.
+    **Bead:** `beadloom-v57i` (filed by the coordinator on 2026-10-26; S5 pending the owner's rank; after `btyv`)
+    **measured_on:** 2026-10-26 9.0.0 (`6b62889c`; bd 1.0.4)
+
+467. [2026-10-26] [LOW] the shipped action writes stderr into the report the PR comment posts
+
+    **Severity:** low (the exit code is right under pipefail; a warning or traceback on stderr becomes part of a PR comment)
+    **Command:** `ci-templates/action.yml` line 38: `beadloom sync-check --report 2>&1 | tee "$report" || code=$?`, read by the coordinator; found by `d5i5` pass 3 (Nitpick 7) at `6b62889c`
+    **Context:** #426 (`7sdl`) made the step record its exit code on every exit and post the report on every run; the redirection merges the two streams into the file the comment step posts.
+    **Issue:** anything beadloom writes to stderr — a deprecation, a traceback, the hook's own words — lands in the pull request's comment body beside the report table.
+    **Expected:** stdout alone into the report file, stderr to the job log (visible in the run, not in the comment), the exit code recorded as today; the GitLab template checked for the same shape; the ci-setup guide states what the comment carries. Measured locally with a stub binary writing to both streams; not run on a GitHub runner, whose workflows do not use the action.
+    **Workaround:** none needed until stderr speaks.
+    **Bead:** `beadloom-jleh` (filed by the coordinator on 2026-10-26 from `d5i5` pass 3 Nitpick 7; S5; after `7sdl`)
+    **measured_on:** 2026-10-26 9.0.0 (`6b62889c`)
+
+466. [2026-10-26] [MEDIUM] the CLI reference, the doctor SPEC and the current release notes quote doctor's closing line as `10 check(s)` after the eleventh check was added
+
+    **Severity:** medium (a false number in reference documents and in the `[Unreleased]` CHANGELOG, the owner's rule)
+    **Command:** `sed -n '447p;461p' docs/services/cli.md`; `awk 'NR==1111||NR==1118' CHANGELOG.md` with the heading above them `## [Unreleased]`; the doctor SPEC around lines 133–134 (per the review); `beadloom doctor` over the review's fixture — found by `d5i5` pass 3 (Minor 2) at `6b62889c`, the lines read by the coordinator
+    **Context:** `3x0f` (#449) added the docs-inside-docs-dir check and moved the acceptance feature to `11 check(s) clean; 1 check(s) partly run (index_separator)`; the prose that quotes the closing line did not move.
+    **Issue:** `docs/services/cli.md:447` reads `Doctor: 10 check(s) clean; 1 check(s) partly run (index_separator); …` and `:461` `Doctor: 10 check(s): 0 error(s), 1 warning(s), 0 info; …`; the doctor SPEC quotes `10 check(s)` twice; `CHANGELOG.md:1111` and `:1118`, under `[Unreleased]`, quote `10 check(s)`. Measured by the review: `Doctor: 11 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) partly run (index_separator)`.
+    **Expected:** every quoted doctor closing line reads as measured at HEAD, with the command that produced it; where a CHANGELOG entry records a past measurement, the entry says so and names the count it has become; docs and CHANGELOG only, no code.
+    **Workaround:** run `beadloom doctor` and read the count.
+    **Bead:** `beadloom-voo5` (filed by the coordinator on 2026-10-26 from `d5i5` pass 3 Minor 2; S4, tech-writer; `d5i5` pass 4 and `7bi4` depend on it)
+    **measured_on:** 2026-10-26 9.0.0 (`6b62889c`)
+
+465. [2026-10-26] [MEDIUM] the `sync-check --report` note counts a `[not verified]` row as judged, and the SPEC states 'judged' two ways on one page
+
+    **Severity:** medium (a false word: a row the check itself calls 'not checked' is counted among the rows it judged; the owner's rule)
+    **Command:** `beadloom sync-check --report --project scratchpad/d5i5-p3/fx/every` and `… --ref unsure` at `6b62889c`; found by `d5i5` pass 3 (Major 1), reproduced by the coordinator
+    **Context:** `tek4` (#450) and `b4ql` (#461) made the note and the sentences count from one `ClosingSentence`, with 'judged' meaning every row read that is not `exempt` (b4ql call U2: stale, missing and incomplete rows count as judged). The sync-check SPEC says, around line 651, that by the owner's ruling 'judged' is said of the `ok` rows only, and four lines later that stale, missing and the other verdicts the check reached count as judged.
+    **Issue:** the whole-project report prints `the other verdicts count the 8 row(s) the check read: 7 judged, 1 exempt by declaration.` while its table holds `[not verified] unsure: unsure.md <-> src/unsure/unsure.py (not checked: no baseline — the index was rebuilt and git could not supply one)`; `--report --ref unsure` prints `the other verdicts count the 1 row(s) the check judged.` over that single not-checked row, exit 0. One page says 'judged' and 'not checked' of the same row.
+    **Expected:** RULE FIRST — the owner says what 'judged' covers: (a) every row the check reached a verdict on (ok, stale, missing, incomplete, doc_changed), with `unverified` named apart as not verified and `exempt` apart, so the note reads e.g. `the 8 row(s) the check read: 6 judged, 1 not verified, 1 exempt by declaration`; or (b) the `ok` rows only, which moves the b4ql count and the closing sentences too. Then one count from the `ClosingSentence`, the note and the sentences in one vocabulary, the SPEC stating the rule once; red first over the fixture and its `--ref unsure` narrowing; `sync-update`, `--json`, `--porcelain` and the exit codes unchanged.
+    **Workaround:** read the table, not the note.
+    **Bead:** `beadloom-x1dl` (filed by the coordinator on 2026-10-26 from `d5i5` pass 3 Major 1; S4 by the owner's rule; rule first, the owner's word awaited; after `b4ql`; `d5i5` pass 4 and `7bi4` depend on it)
+    **measured_on:** 2026-10-26 9.0.0 (`6b62889c`)
 
 464. [2026-10-26] [LOW] `docs/**/*.md` carry code spans wrapped across two lines, and the rule against it lives only in launch prompts
 
