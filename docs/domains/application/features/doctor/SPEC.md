@@ -189,20 +189,109 @@ emit `Severity.ERROR`. An `ERROR` row fails the Gate's
 
 #### 12. `_check_agent_instructions`
 
-Validates agent instruction files (`.claude/CLAUDE.md` and `.beadloom/AGENTS.md`) for factual drift against actual runtime state. Accepts a `pathlib.Path` project root (not a database connection). Reads both instruction files, extracts factual claims via regex, and compares them with live introspection of the codebase.
+Validates agent instruction files (`.claude/CLAUDE.md` and `.beadloom/AGENTS.md`) for factual
+drift. Accepts a `pathlib.Path` project root (not a database connection). Reads both
+instruction files and extracts factual claims via regex. Four of the claims describe the
+project, and each is compared with what the project declares about itself, read through
+`beadloom.onboarding.scanner.project_facts` and the project's `.beadloom/flow.yml`: its
+version, its packages under `src/`, its stack and its test framework. The other two read
+Beadloom's own surface, the CLI commands and the MCP tools. Until BDL-UX #183 (BDL-061 S3b,
+`66592379`) the four project claims were compared with Beadloom's own state: the version
+with `beadloom.__version__`, the packages with a scan of `src/beadloom/`, the stack with the
+keywords `python` and `sqlite`, and the test framework with the string `pytest`.
 
-This check runs **only when `project_root` is provided** to `run_checks`. It performs up to six sub-checks:
+This check runs **only when `project_root` is provided** to `run_checks`. It returns no row
+when neither file holds any text (absent, unreadable or empty). Otherwise it performs up to
+six sub-checks, each returning one row or none:
 
-1. **Version claim** (`agent_instructions_version`): Extracts `**Current version:** X.Y.Z` from CLAUDE.md and compares against `beadloom.__version__` (in-tree source of truth, with `importlib.metadata` fallback).
-2. **Package claims** (`agent_instructions_packages`): Extracts backtick-wrapped directory names (e.g., `` `infrastructure/` ``) from lines mentioning "Architecture", "DDD", or "packages" in CLAUDE.md, and compares against actual `src/beadloom/` subdirectories containing `__init__.py`.
-3. **CLI command count** (`agent_instructions_cli_commands`): Reports the actual number of registered Click commands via `main.commands` introspection. Always returns `Severity.OK` (informational).
-4. **MCP tool count** (`agent_instructions_mcp_tools`): Extracts tool names from backtick-wrapped table rows in AGENTS.md (pattern: `` | `tool_name` | ``) and compares the count against `len(_TOOLS)` from `mcp_server`.
-5. **Stack keywords** (`agent_instructions_stack`): Extracts `**Stack:** <text>` from CLAUDE.md and verifies it contains expected keywords (`python`, `sqlite`).
-6. **Test framework** (`agent_instructions_test_framework`): Extracts `**Tests:** <text>` from CLAUDE.md and verifies it mentions `pytest`.
+1. **Version claim** (`agent_instructions_version`): Extracts `**Current version:** X.Y.Z`
+   from CLAUDE.md and compares it with `detect_project_version(project_root)`, the version
+   the project declares in `pyproject.toml` (`[project]`, `[tool.poetry]`, or a `dynamic`
+   version through `[tool.hatch.version]` or `[tool.setuptools.dynamic]`), `package.json` or
+   `Cargo.toml`, read in that order. No row when CLAUDE.md claims no version.
+   - `OK` when the two are equal: `Version claim matches: <version>`.
+   - `WARNING` when they differ:
+     `Version drift: CLAUDE.md claims <claim>, this project declares <version>`.
+   - `INFO` when the project declares no version Beadloom can read:
+     `CLAUDE.md claims version <claim>; this project declares none in pyproject.toml, package.json or Cargo.toml — not verified.`
+2. **Package claims** (`agent_instructions_packages`): Extracts backtick-wrapped directory
+   names (e.g., `` `infrastructure/` ``) from the CLAUDE.md lines that contain
+   `Architecture` or `DDD`, or `packages` in any case, and compares them with
+   `detect_source_packages(project_root)`: every subdirectory with an `__init__.py` inside a
+   directory under `<project_root>/src/` that has one itself. No row when CLAUDE.md claims no
+   package.
+   - `OK` when the two sets are equal: `All <n> packages documented correctly.`
+   - `WARNING` when a claimed package is missing or a package is not claimed:
+     `Package drift: claimed but missing: <names>; undocumented: <names>`, each part only
+     when it names a package.
+3. **CLI command count** (`agent_instructions_cli_commands`): Reads no claim. Reports the
+   number of commands of the CLI group the services layer registers through
+   `beadloom.infrastructure.surface_registry` (`get_cli_group()`), so the application layer
+   does not import `services.cli` (BDL-UX #159). One row whenever either instruction file
+   holds text.
+   - `OK` when a CLI group is registered: `CLI has <n> commands registered.`
+   - `INFO` when none is registered in the process:
+     `CLI surface not available in this process — command count not verified.`
+4. **MCP tool count** (`agent_instructions_mcp_tools`): Extracts the distinct tool names from
+   backtick-wrapped table cells in AGENTS.md (pattern: `` | `tool_name` | ``) and compares
+   their number with `len(MCP_TOOL_CATALOG)` from `beadloom.infrastructure.mcp_tools`. No row
+   when AGENTS.md is absent or empty.
+   - `OK` when the counts are equal: `MCP tool count matches: <n> tools.`, or when AGENTS.md
+     holds no such cell: `MCP server has <n> tools (no table in AGENTS.md to verify).`
+   - `WARNING` when they differ:
+     `MCP tool drift: AGENTS.md documents <k> tools, actual is <n>`.
+5. **Stack claim** (`agent_instructions_stack`, `_check_stack_claim`): Extracts
+   `**Stack:** <text>` from CLAUDE.md and checks that it names every overlay of the
+   `stack:` list in `.beadloom/flow.yml` (`_declared_stack`, through `load_flow_config`),
+   compared case-insensitively as substrings. No row when CLAUDE.md has no `**Stack:**`
+   line.
+   - `OK` when every declared name occurs in the claim:
+     `Stack claim covers the declared stack: <names>.`
+   - `WARNING` when one does not: `Stack claim does not mention the declared stack: <names>`.
+   - `INFO` when there is no `flow.yml`, or `load_flow_config` refuses it (a `flow.yml` that
+     declares no stack among the reasons):
+     ``Stack claim present; this project declares no `stack:` in .beadloom/flow.yml — not verified.``
+6. **Test framework** (`agent_instructions_test_framework`, `_check_test_framework_claim`):
+   Extracts `**Tests:** <text>` from CLAUDE.md and looks for each of its words longer than
+   two characters (`_WORD_RE`) in `manifest_text(project_root)`: the project's
+   `pyproject.toml`, `package.json`, `Cargo.toml`, `go.mod`, `Gemfile`, `build.gradle` and
+   `pom.xml`, whichever exist, concatenated and compared case-insensitively as substrings.
+   No row when CLAUDE.md has no `**Tests:**` line.
+   - `OK` when one word occurs: `Test framework claim is declared by this project: <claim>`.
+     One word is enough: `**Tests:** jest for this project` read `OK` over a
+     `pyproject.toml` that does not name `jest`, because `project` occurs in `[project]`
+     (measured at `401bb164`).
+   - `WARNING` when none occurs:
+     `Test framework claim names nothing this project declares: <claim>`.
+   - `INFO` when the project has no manifest Beadloom can read:
+     `Test framework claim '<claim>'; this project has no dependency manifest Beadloom can read — not verified.`
 
-- **On neither file existing**: Returns an empty list (no checks emitted).
-- **On each sub-check match**: Returns `Check("<name>", Severity.OK, ...)`.
-- **On each sub-check mismatch**: Returns `Check("<name>", Severity.WARNING, ...)`.
+No sub-check returns `ERROR` or `NOT_RUN`. An `INFO` row says `not verified`: a fact the
+project does not declare is not read as drift. Neither `INFO` nor `WARNING` changes the exit
+code.
+
+Measured at `401bb164` with `beadloom doctor` over the monorepo fixture with the two
+instruction files added, a `pyproject.toml` declaring version `1.2.3` and a dependency on
+`pytest`, and `stack: [python]` in `flow.yml`. CLAUDE.md claims version `9.9.9`, the stack
+`Rust`, the test framework `jest` and the package `nosuch/`, and AGENTS.md lists two tools in
+a table. The agent-instructions rows and the closing line read:
+
+```
+  [warn] Version drift: CLAUDE.md claims 9.9.9, this project declares 1.2.3
+  [warn] Package drift: claimed but missing: nosuch
+  [ok] CLI has 45 commands registered.
+  [warn] MCP tool drift: AGENTS.md documents 2 tools, actual is 18
+  [warn] Stack claim does not mention the declared stack: python
+  [warn] Test framework claim names nothing this project declares: jest
+Doctor: 17 check(s): 0 error(s), 5 warning(s), 0 info; measured by beadloom 9.0.0 from <import path>
+```
+
+Over the same fixture with no root manifest, no `flow.yml` and no AGENTS.md, and a CLAUDE.md
+claiming version `1.2.3`, the stack `Python` and the test framework `pytest`, the same run
+reads `CLAUDE.md claims version 1.2.3; this project declares none …`,
+`Stack claim present; …` and `Test framework claim 'pytest'; …` as `[info]`, the CLI row as
+`[ok]`, and closes on
+`15 check(s): 0 error(s), 0 warning(s), 3 info; measured by beadloom 9.0.0 from <import path>`.
 
 ### Agent Instructions Freshness Helpers
 
@@ -211,23 +300,38 @@ Helper functions supporting `_check_agent_instructions`:
 | Function | Visibility | Purpose |
 |----------|------------|---------|
 | `_extract_version_claim(text)` | private | Extract version from `**Current version:** X.Y.Z` pattern |
-| `_extract_package_claims(text)` | private | Extract backtick-wrapped package names from Architecture/DDD lines |
-| `get_actual_version()` | **public** | Read `beadloom.__version__` (in-tree), fallback to `importlib.metadata` |
-| `_get_actual_cli_commands()` | private | Introspect Click `main.commands` for registered command names |
-| `_get_actual_mcp_tool_count()` | private | Count tools from `mcp_server._TOOLS` list |
-| `_get_actual_packages(project_root)` | private | Scan `src/beadloom/` for directories with `__init__.py` |
+| `_extract_package_claims(text)` | private | Extract backtick-wrapped package names from the lines containing `Architecture`, `DDD` or `packages` |
+| `_get_actual_cli_commands()` | private | The command names of the CLI group registered through `surface_registry.get_cli_group()`, or `None` when none is registered |
+| `_get_actual_mcp_tool_count()` | private | `len(MCP_TOOL_CATALOG)` from `beadloom.infrastructure.mcp_tools` |
+| `_check_stack_claim(claude_text, project_root)` | private | The stack sub-check |
+| `_check_test_framework_claim(claude_text, project_root)` | private | The test-framework sub-check |
+| `_declared_stack(project_root)` | private | The `stack:` of `.beadloom/flow.yml`, or `()` when the file is absent or `load_flow_config` refuses it |
+| `get_actual_version()` | **public** | Read `beadloom.__version__` (in-tree), fallback to `importlib.metadata`. The check does not call it |
 
-`get_actual_version()` is the public version-resolution entry point. Callers and tests depend on this name (not a private symbol), so version resolution is assertable through a stable public API. The in-tree `beadloom.__version__` is the source of truth; installed package metadata (`importlib.metadata`) is deliberately *not* consulted first because editable installs frequently carry stale metadata.
+Three of the four project facts come from `beadloom.onboarding.scanner.project_facts`:
+`detect_project_version(project_root)`, `detect_source_packages(project_root)` and
+`manifest_text(project_root)`, each `None` or empty when the project declares nothing Beadloom
+can read. The fourth, the stack, comes from `beadloom.onboarding.flow_config`.
+`_get_actual_packages(project_root)`, which scanned `src/beadloom/` inside whatever project it
+was given, was removed by BDL-UX #183 and replaced by `detect_source_packages`.
+
+`get_actual_version()` is the public resolution of Beadloom's own version. Tests depend on
+this name (not a private symbol), so version resolution is assertable through a stable public
+API. The in-tree `beadloom.__version__` is the source of truth. Installed package metadata
+(`importlib.metadata`) is deliberately *not* consulted first, because editable installs
+frequently carry stale metadata (BDL-UX #92). Since BDL-UX #183 the version sub-check does
+not call it: it is right about Beadloom's version and about no other project's.
 
 Regex patterns used for extraction:
 
 | Pattern | Regex | Source |
 |---------|-------|--------|
 | `_VERSION_RE` | `\*\*Current version:\*\*\s*(\d+\.\d+\.\d+)` | CLAUDE.md |
-| `_PACKAGE_RE` | `` `(\w+)/` `` | CLAUDE.md (Architecture/DDD lines) |
+| `_PACKAGE_RE` | `` `(\w+)/` `` | CLAUDE.md (Architecture/DDD/packages lines) |
 | `_MCP_TOOL_RE` | `\|\s*`(\w+)`\s*\|` | AGENTS.md |
 | `_STACK_RE` | `\*\*Stack:\*\*\s*(.+)` | CLAUDE.md |
 | `_TESTS_RE` | `\*\*Tests:\*\*\s*(.+)` | CLAUDE.md |
+| `_WORD_RE` | `[A-Za-z][\w.-]*` | the `**Tests:**` claim, split into the words looked for in the manifests |
 
 ### Execution Order
 
@@ -340,7 +444,9 @@ class Check:
 - When a check finds no issues, it returns exactly one `Check` with `Severity.OK`.
 - When a check finds N issues, it returns exactly N `Check` objects (one per affected entity).
 - `run_checks` never modifies the database. All operations are `SELECT` queries (plus the `check_source_coverage` call which is also read-only).
-- `_check_agent_instructions` never modifies any files. It only reads `.claude/CLAUDE.md` and `.beadloom/AGENTS.md`.
+- `_check_agent_instructions` never modifies any files. It reads `.claude/CLAUDE.md`,
+  `.beadloom/AGENTS.md`, the project's dependency manifests, `.beadloom/flow.yml` and the
+  directories under `src/`. Until BDL-UX #183 it read only the two instruction files.
 - `_check_symbol_drift`, `_check_stale_sync`, `_check_index_separator` and `_check_source_coverage` read a table the index does not hold as the empty index, and every other `sqlite3.OperationalError`, a locked index or a missing column among them, as a `NOT_RUN` row naming the error (`beadloom-mgux`, `beadloom-vvxy`). None of them answers an unread index with `OK`. A check that read part of what it judges states that part in a row of its own beside the `NOT_RUN` row, so its rows make it partly run: the separator check names the tables it read clean (`beadloom-2w8u`). The other three answer `NOT_RUN` only from a read made before they judge anything, so that row is the whole of their outcome: `_check_stale_sync` issues one query, `_check_symbol_drift`'s row comes from its `sync_state` query, and `_check_source_coverage` reads every table it needs before it judges any node. Six checks guard no read beyond the missing table: `_check_empty_summaries`, `_check_unlinked_docs`, `_check_nodes_without_docs`, `_check_docs_inside_docs_dir`, `_check_isolated_nodes` and `_check_file_owner`. The two that read `declared_docs` or `refused_docs` answer an index without those tables as holding none (BDL-UX #449). A locked index raises out of the first of them, and an index whose `code_symbols` lacks its `annotations` column raises out of `_check_file_owner`, so `beadloom doctor` exits 1. The read of `code_symbols` that `_check_symbol_drift` makes for each pair, after its guarded `sync_state` query, is guarded by no handler either.
 - `_check_source_coverage` reads an index held in no file as a `NOT_RUN` row, since no project root holds the sources it judges.
 - `_check_agent_instructions` returns an empty list (not an OK check) when neither instruction file exists.
@@ -353,7 +459,12 @@ class Check:
 - `ERROR` is emitted by two built-in checks: `_check_git_root`, for a project root below the git root (BDL-083 S2e), and `_check_docs_inside_docs_dir`, for a `docs:` entry outside the docs directory (BDL-UX #449).
 - `_check_symbol_drift` depends on `doc_sync.engine._compute_symbols_hash` being available; it imports the function at call time.
 - `_check_source_coverage` depends on `doc_sync.engine.check_source_coverage` and derives `project_root` from the database path via `PRAGMA database_list`; it does not read the `project_root` handed to `run_checks`.
-- `_check_agent_instructions` depends on `beadloom.__version__` being defined in the package `__init__.py`, and on `beadloom.services.cli.main` being a Click group with a `.commands` dict.
+- `_check_agent_instructions` depends on `beadloom.onboarding.scanner.project_facts` and
+  `beadloom.onboarding.flow_config` for the four project claims, on
+  `beadloom.infrastructure.mcp_tools.MCP_TOOL_CATALOG` for the MCP tool count, and on a CLI
+  group registered through `beadloom.infrastructure.surface_registry` for the command count.
+  Without a registered group its CLI row is `INFO`. It depended on `beadloom.__version__`
+  until BDL-UX #183, and on `beadloom.services.cli.main` until BDL-UX #159.
 - `get_actual_version` prefers the in-tree `beadloom.__version__` over `importlib.metadata` to avoid false drift from stale editable-install metadata.
 
 ## Testing
@@ -370,9 +481,10 @@ Tests should cover the following scenarios:
 - **All-clear**: Verify that a well-formed graph (nodes with summaries, linked docs, edges)
   produces one `Severity.OK` result per connection check and no other row: ten, measured at
   `266f552e` over an empty schema. With `project_root` provided, `_check_git_root` adds one
-  `OK` row, and `_check_agent_instructions` one `OK` row per sub-check whose claim the
-  instruction files carry, up to six, or none when neither file exists: eleven rows over a
-  project without instruction files, up to seventeen with both files, measured at `266f552e`.
+  `OK` row, and `_check_agent_instructions` one row per sub-check that has something to
+  judge, `OK` when the claim matches what it is compared with, up to six, or none when
+  neither file exists: eleven rows over a project without instruction files, up to
+  seventeen with both files, measured at `266f552e`.
 - **Empty summaries**: Insert nodes with `NULL` and `""` summaries; verify `WARNING` checks are returned with correct `ref_id` in the description.
 - **Unlinked docs**: Insert docs with `ref_id IS NULL`; verify `WARNING` checks with correct `path`.
 - **Nodes without docs**: Insert nodes with no corresponding `docs` rows; verify `WARNING` checks.
@@ -383,9 +495,16 @@ Tests should cover the following scenarios:
 - **Recorded stale or missing pairs**: Insert `sync_state` rows with `status = 'stale'` or `'missing'`; verify one `WARNING` per pair saying `recorded`, then the `INFO` line naming `beadloom sync-check`.
 - **Source coverage gaps**: Create nodes with source directories containing untracked files; verify `WARNING` checks.
 - **Source coverage not run**: Verify that an index held in no file, which names no project root, and a database error other than a missing table each return one `NOT_RUN` row (`beadloom-vvxy`).
-- **Agent instructions version drift**: Create a CLAUDE.md with a mismatched version claim; verify `WARNING` for `agent_instructions_version`.
-- **Agent instructions package drift**: Create a CLAUDE.md listing a package that does not exist under `src/beadloom/`; verify `WARNING` for `agent_instructions_packages`.
-- **Agent instructions MCP tool drift**: Create an AGENTS.md with a tool table row count that does not match `_TOOLS`; verify `WARNING` for `agent_instructions_mcp_tools`.
+- **Agent instructions version drift**: Create a `pyproject.toml` declaring one version and a
+  CLAUDE.md claiming another; verify `WARNING` for `agent_instructions_version`. The same
+  claim in a project that declares no version reads `INFO` (`tests/test_adopter_projects.py`).
+- **Agent instructions package drift**: Create a CLAUDE.md listing a package the project's
+  `src/` does not hold; verify `WARNING` for `agent_instructions_packages`.
+- **Agent instructions MCP tool drift**: Create an AGENTS.md with a tool table row count that does not match `MCP_TOOL_CATALOG`; verify `WARNING` for `agent_instructions_mcp_tools`.
+- **Agent instructions stack and test framework**: With `stack: [typescript]` in `flow.yml`,
+  a CLAUDE.md stack claim naming TypeScript and a test framework the manifest declares read
+  `OK`, and a claim contradicting both reads `WARNING` for `agent_instructions_stack` and
+  `agent_instructions_test_framework` (`tests/test_adopter_projects.py`).
 - **Agent instructions missing files**: Verify that when neither CLAUDE.md nor AGENTS.md exists, `_check_agent_instructions` returns an empty list.
 - **Mixed results**: Combine multiple issues and verify the full result list contains the expected number and types of checks.
 - **Not run and partly run**: A check whose every row is `NOT_RUN` is named by `checks_not_run` and left out of the count; a check with a finding beside a `NOT_RUN` row is named by `checks_partly_run`, counted among the checks that ran, and the closing line ends `; K check(s) not run (…); J check(s) partly run (…)` (`tests/integration/application/doctor/test_a_check_partly_run_is_counted_among_the_checks_that_ran.py`, BDL-UX #387).

@@ -926,6 +926,18 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **The doctor SPEC describes the agent-instructions sub-checks as the code compares them
+  (BDL-UX #472, `beadloom-gw8l`).** It said the version claim was compared with
+  `beadloom.__version__`, the packages with `src/beadloom/`, the stack with the keywords
+  `python` and `sqlite` and the test framework with the string `pytest`, and that a sub-check
+  read `OK` or `WARNING`. Since BDL-UX #183 the four project claims are compared with what the
+  project declares: the version in its manifests, its own `src/` packages, the `stack:` of its
+  `flow.yml` and its dependency manifests, and a fact it does not declare reads `INFO` with
+  `not verified`. Measured at `401bb164` over the monorepo fixture with a CLAUDE.md claiming a
+  wrong version, stack, test framework and package, `beadloom doctor` reads five `[warn]` rows
+  and closes on `17 check(s): 0 error(s), 5 warning(s), 0 info`. With no manifest and no
+  `flow.yml` it reads three `[info]` rows. The SPEC now lists each severity a sub-check can
+  return, with its condition and its row.
 - **The doctor SPEC counts its checks as its own list does (BDL-UX #470, `beadloom-anic`).**
   It said seven connection checks and an eighth over the project root, seven `OK` rows on an
   all-clear, or eight with a project root, and that `_check_git_root` alone emits `ERROR`.
