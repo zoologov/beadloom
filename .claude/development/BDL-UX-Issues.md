@@ -338,6 +338,7 @@
     **Expected:** (1) the tests that build a room or a gate environment share one built environment per session or reuse the uv cache by hardlink, and the run states what it built and where, so a full run costs megabytes; (2) `beadloom clean-room` (or a sibling) lists and removes the rooms and basetemps a closed bead left, by bead id, refusing a directory it did not create; (3) the coordinator skill's launch order names a pre-flight — free space measured before a gate worktree is created, the threshold stated; (4) a role agent posts its COMPLETED comment with the judgement calls BEFORE the gate-worktree suites, so a dead run cannot take the hand-off with it. Measure first: which tests write `room-N` and `gate-N`, how many per run, how many bytes.
     **Workaround:** `rm -rf /private/tmp/claude-501/*-bt*` and the closed beads' rooms by hand; `uv cache prune` at the owner's discretion.
     **Bead:** `beadloom-w251` (filed by the coordinator on 2026-10-26; S5, after the S4 merge)
+    **Ruling:** the owner (2026-10-26) re-ranked the bead right after `ze7s` and extended it: `clean-room --remove` and `beadloom reclaim <bead>` remove what a bead's runs created, so the flow's agents call a tool command instead of an `rm` the session's classifier refuses.
     **measured_on:** 2026-10-26 9.0.0 (`1e3ca6df`)
 
 470. [2026-10-26] [MEDIUM] the doctor SPEC counts its checks as seven plus an eighth, ten, and seven or eight, against its own list of twelve
