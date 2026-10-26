@@ -25,15 +25,20 @@ from __future__ import annotations
 
 import re
 
-#: A TOML string in any of its four forms, or a comment. A multi-line form is tried before
-#: the one-line form of the same quote; a one-line string does not cross its line.
-_TOML_LEXEME_RE = re.compile(
+#: A TOML string in any of its four forms, as a pattern a TOML lexer composes. A multi-line
+#: form is tried before the one-line form of the same quote; a one-line string does not cross
+#: its line. The comment remover below and the table-header reader of
+#: :mod:`beadloom.onboarding.scanner.project_facts` both start from it, so the two agree on
+#: where a string ends (BDL-UX #480).
+TOML_STRING_PATTERN = (
     r'"""(?:\\[\s\S]|[^\\])*?"""'
     r"|'''[\s\S]*?'''"
     r'|"(?:\\.|[^"\\\n])*"'
     r"|'[^'\n]*'"
-    r"|(?P<comment>#[^\n]*)"
 )
+
+#: A TOML string in any of its four forms, or a comment.
+_TOML_LEXEME_RE = re.compile(rf"{TOML_STRING_PATTERN}|(?P<comment>#[^\n]*)")
 
 #: A Groovy string (``build.gradle``), or a ``//`` line comment, or a ``/* */`` block.
 _C_LIKE_LEXEME_RE = re.compile(

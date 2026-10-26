@@ -690,6 +690,47 @@ the project-info line omits a fact it cannot read rather than writing one. Measu
 `stack: [typescript]` writes the same line, `- **Stack:** TypeScript`, with no dependency
 named and no version bullet.
 
+A TOML table header written after indentation is a header. TOML ignores the spaces and tabs
+before a header and before a key (TOML 1.0, "Table" and "Keys"). Until BDL-UX #480
+(`beadloom-jdin`) `_toml_tables` looked for a header at the start of its line only, so
+`  [dev-dependencies]` in a `Cargo.toml` and `  [project.optional-dependencies]` in a
+`pyproject.toml` were no tables and `declared_dependency_names` read none of their names.
+`_table_body`, through which the version reader reads `[project]`, `[tool.poetry]` and
+`[package]`, looked for the header the same way: an indented `[project]` declared no
+version, and the `version` of an indented table after `[project]` was read as the project's.
+Measured on 2026-10-27 at `9823dd97`, `setup-rules --refresh` over the monorepo fixture with
+a `pyproject.toml` whose `[project]` table is indented and declares `click` and `rich` at
+`1.2.3`, with `stack: [python]`, wrote `- **Stack:** Python` and no version bullet. With the
+change applied on `9823dd97` it writes `- **Stack:** Python — click, rich` and
+`- **Current version:** 1.2.3`.
+
+Both readers now take their headers from one function, `_toml_headers`, which finds a header
+where TOML finds one: a line holding `[name]` or `[[name]]` after any spaces and tabs,
+outside every string and every array. It walks the comment-free text with
+`manifest_comments.TOML_STRING_PATTERN`, the pattern the comment remover is built from, so
+the two agree on where a string ends. Two more answers move with it, both measured at
+`9823dd97`. A line of a multi-line array or string that began with `[` at column one was a
+header: `["a"]` inside `classifiers = [` hid `[project].dependencies`, and a
+`[tool.poetry.dependencies]` line inside a multi-line description declared `dependencies` as
+a name. Neither is a header now. An array of tables (`[[bin]]`, `[[tool.mypy.overrides]]`)
+is no table a dependency is declared in: it ends the body before it, as it already ended the
+body `_table_body` read, and contributes none. Until #480 `_toml_tables` read the `name` and
+`path` of a `[[bin]]` as Cargo dev-dependencies, and `module = ["yaml", "toml"]` of a mypy
+override as an optional group of `[project]`. In a manifest TOML refuses, an array that never
+closes now runs to the end of the file, so a header after it is inside it and declares
+nothing; at `9823dd97` that header was read.
+
+The key readers needed no change: `_TOML_KEY_RE`, `_TOML_ARRAY_RE` and the version key read
+a key after `^\s*`, which accepts the indentation. Every other line-anchored reader of a
+manifest was measured the same day with a minimal manifest each. The `require` lines and
+block of `go.mod`, the `gem` lines of a `Gemfile` (a `group … do` block indents them) and
+the `path` and `requires-python` keys accepted indentation already. The Gradle dependency
+reader, the POM `<dependency>` reader and the `package.json` parse are not line-anchored.
+The `module` line `manifest_project_name` reads from `go.mod` did not accept indentation and
+does now, since the `go.mod` lexer skips the spaces and tabs before a directive. A Ruby
+`=begin` is read at column one only, because Ruby reads it there only: `ruby -c` refuses an
+indented `=begin` as a syntax error.
+
 ### `blank_auto_regions(text)`
 
 Replaces every auto-region BODY with a fixed token. `config-check` compares the

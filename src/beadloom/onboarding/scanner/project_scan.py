@@ -420,7 +420,8 @@ def manifest_project_name(project_root: Path) -> tuple[str, str] | None:
     go_mod = project_root / "go.mod"
     if go_mod.is_file():
         text = go_mod.read_text(encoding="utf-8")
-        match = re.search(r"^module\s+(\S+)", text, re.MULTILINE)
+        # Spaces and tabs before the directive are read, as go.mod's own lexer skips them (#480).
+        match = re.search(r"^[ \t]*module\s+(\S+)", text, re.MULTILINE)
         if match:
             # Handle full paths: github.com/org/name → name.
             return match.group(1).split("/")[-1], go_mod.name

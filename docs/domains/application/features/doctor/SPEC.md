@@ -337,6 +337,33 @@ six sub-checks, each returning one row or none:
    first table of a `pyproject.toml` or a `Cargo.toml`. Every manifest is now decoded with
    the mark dropped, so such a file declares its names.
 
+   Until BDL-UX #480 (`beadloom-jdin`) a TOML table header written after indentation was no
+   table to the reader, though TOML ignores the whitespace before a header, so a valid
+   manifest read as declaring none of the table's names. Measured on 2026-10-27 at
+   `9823dd97` over the monorepo fixture with a `Cargo.toml` whose dev-dependencies header is
+   written `  [dev-dependencies]` above `  proptest = "1"`, with `stack: [rust]` in
+   `flow.yml` and `**Tests:** proptest` in CLAUDE.md, the row and the closing line read:
+
+   ```
+     [warn] Test framework claim names nothing this project declares: proptest (declared: no dependency)
+   Doctor: 14 check(s): 0 error(s), 1 warning(s), 1 info; measured by beadloom 9.0.0 from <import path>
+   ```
+
+   Measured on 2026-10-27 with the change applied on `9823dd97`, over the same fixture:
+
+   ```
+     [ok] Test framework claim is declared by this project: proptest
+   Doctor: 14 check(s): 0 error(s), 0 warning(s), 1 info; measured by beadloom 9.0.0 from <import path>
+   ```
+
+   A `pyproject.toml` whose group header is written `  [project.optional-dependencies]`
+   above `  test = ["pytest", "pytest-cov"]`, with `**Tests:** pytest`, moved the same way,
+   from the `[warn]` row `(declared: no dependency)` and `1 warning(s), 0 info` to
+   `[ok] Test framework claim is declared by this project: pytest` and
+   `Doctor: 14 check(s) clean`. A header is now found after spaces and tabs, outside every
+   string and every array, and an array of tables ends the table before it, so its keys are
+   no dependencies (the agent-prime SPEC states the reader).
+
 No sub-check returns `ERROR` or `NOT_RUN`. An `INFO` row says `not verified`: a fact the
 project does not declare is not read as drift. Neither `INFO` nor `WARNING` changes the exit
 code.
@@ -386,7 +413,8 @@ Three of the four project facts come from `beadloom.onboarding.scanner.project_f
 `detect_project_version(project_root)`, `detect_source_packages(project_root)` and
 `declared_dependency_names(project_root)`, each `None` or empty when the project declares
 nothing Beadloom can read; a comment in a manifest declares no name, since each manifest is
-read with its comments removed (BDL-UX #475). `unread_manifests(project_root)` names each
+read with its comments removed (BDL-UX #475), and a TOML table header written after
+indentation is a table (BDL-UX #480). `unread_manifests(project_root)` names each
 manifest present that Beadloom could not read, so the test-framework sub-check tells it apart
 from a manifest that declares nothing (BDL-UX #478). The fourth, the stack, comes from
 `beadloom.onboarding.flow_config`.
@@ -598,6 +626,12 @@ Tests should cover the following scenarios:
   (`tests/integration/application/doctor/test_a_manifest_doctor_cannot_read_leaves_a_claim_not_verified.py`,
   `tests/acceptance/application/doctor/a_manifest_beadloom_cannot_read_is_not_verified.feature`,
   BDL-UX #478).
+- **An indented table header declares its names**: a `Cargo.toml` whose `[dev-dependencies]`
+  header is indented and a `pyproject.toml` whose `[project.optional-dependencies]` header is
+  indented each read `OK` for the claim they declare, and an indented `[project]` table
+  reaches the project-info line with its dependencies and version
+  (`tests/acceptance/onboarding/agent-prime/an_indented_table_header_in_a_manifest_is_read.feature`,
+  `tests/unit/onboarding/scanner/test_an_indented_table_header_is_read.py`, BDL-UX #480).
 - **Agent instructions missing files**: Verify that when neither CLAUDE.md nor AGENTS.md exists, `_check_agent_instructions` returns an empty list.
 - **Mixed results**: Combine multiple issues and verify the full result list contains the expected number and types of checks.
 - **Not run and partly run**: A check whose every row is `NOT_RUN` is named by `checks_not_run` and left out of the count; a check with a finding beside a `NOT_RUN` row is named by `checks_partly_run`, counted among the checks that ran, and the closing line ends `; K check(s) not run (…); J check(s) partly run (…)` (`tests/integration/application/doctor/test_a_check_partly_run_is_counted_among_the_checks_that_ran.py`, BDL-UX #387).

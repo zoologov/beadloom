@@ -926,6 +926,25 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **A TOML table header written after indentation is read (BDL-UX #480, `beadloom-jdin`).**
+  TOML ignores the whitespace before a table header, and the reader of the declared
+  dependency names looked for a header at the start of its line only. Measured on 2026-10-27
+  at `9823dd97` over the monorepo fixture with a `Cargo.toml` whose header is written
+  `  [dev-dependencies]`, `doctor` read a `**Tests:** proptest` claim as
+  `[warn] Test framework claim names nothing this project declares: proptest (declared: no dependency)`,
+  and a `pyproject.toml` whose header is written `  [project.optional-dependencies]` read a
+  `pytest` claim the same way. Both rows now read
+  `[ok] Test framework claim is declared by this project: <name>`. Over an indented
+  `[project]` table, `setup-rules --refresh` wrote
+  `- **Stack:** Python` and no version bullet; it now writes
+  `- **Stack:** Python — click, rich` and `- **Current version:** 1.2.3`, and the version
+  reader no longer takes the `version` of an indented table after `[project]` as the
+  project's. A header is found where TOML finds one: a line of a multi-line array or string
+  that begins with `[` is no header, and an array of tables (`[[bin]]`,
+  `[[tool.mypy.overrides]]`) ends the table before it, so its keys are no dependencies. An
+  indented `module` line of `go.mod` now names the project. The other readers of the seven
+  manifests accepted indentation already. A manifest whose headers stand at column one, with
+  no array of tables and no line inside a value that begins with `[`, reads as before.
 - **A dependency manifest Beadloom cannot read is named, not read as declaring nothing
   (BDL-UX #478, `beadloom-atvb`).** JSON has no comments, so a `package.json` holding one does
   not parse, and the reader of the declared dependency names returned no name for it, the

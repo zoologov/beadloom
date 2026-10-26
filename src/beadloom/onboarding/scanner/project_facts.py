@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from beadloom.onboarding.scanner.manifest_comments import (
+    TOML_STRING_PATTERN,
     groovy_without_comments,
     ruby_without_block_comments,
     toml_without_comments,
@@ -52,18 +53,15 @@ _PYPROJECT_TABLES: tuple[str, ...] = ("[project]", "[tool.poetry]")
 
 
 def _table_body(text: str, table: str) -> str | None:
-    """The body of ``table`` in a TOML document, or ``None`` when it is absent."""
-    start = text.find(f"\n{table}")
-    if start == -1 and not text.startswith(table):
-        return None
-    if start == -1:
-        start = 0
-    else:
-        start += 1
-    body_start = start + len(table)
-    next_table = re.search(r"^\[", text[body_start:], re.MULTILINE)
-    end = body_start + next_table.start() if next_table else len(text)
-    return text[body_start:end]
+    """The body of ``table`` (written ``[name]``) in a TOML document, or ``None`` when absent.
+
+    Read through :func:`_toml_tables`, so a header after indentation is found and a later
+    indented header ends the body. Until BDL-UX #480 the header was looked for at the start
+    of a line only: an indented ``[project]`` declared no version, and the ``version`` of an
+    indented table after ``[project]`` was read as the project's.
+    """
+    name = table.removeprefix("[").removesuffix("]")
+    return next((body for header, body in _toml_tables(text) if header == name), None)
 
 
 #: How a manifest is decoded: UTF-8, a leading byte-order mark dropped. The mark is no text of
@@ -346,8 +344,16 @@ _TOML_ARRAY_RE = re.compile(r"^\s*([\w.-]+)\s*=\s*\[", re.MULTILINE)
 #: ``key = ...`` in a TOML table body: the key.
 _TOML_KEY_RE = re.compile(r"^\s*([A-Za-z0-9_][\w.-]*)\s*=", re.MULTILINE)
 
-#: A TOML table header, captured.
-_TOML_HEADER_RE = re.compile(r"^\[([^\[\]]+)\]\s*$", re.MULTILINE)
+#: A TOML table header, matched from the start of its line: the spaces and tabs TOML ignores
+#: before it (TOML 1.0, "Table"), then a table ``[name]`` or an array of tables ``[[name]]``,
+#: then whitespace to the end of the line.
+_TOML_HEADER_RE = re.compile(
+    r"[ \t]*(?:\[\[(?P<array>[^\[\]\n]+)\]\]|\[(?P<name>[^\[\]\n]+)\])[ \t]*\r?(?=\n|\Z)"
+)
+
+#: What decides whether a ``[`` opens a header: a string, in which nothing is structure, or a
+#: bracket of an array or an inline table.
+_TOML_STRUCTURE_RE = re.compile(rf"{TOML_STRING_PATTERN}|(?P<bracket>[\[\]{{}}])")
 
 #: A Poetry table whose keys are dependencies; ``python`` there is the interpreter.
 _POETRY_TABLE_RE = re.compile(
@@ -381,20 +387,52 @@ _POM_DEPENDENCY_RE = re.compile(r"<dependency>(.*?)</dependency>", re.DOTALL)
 _POM_ARTIFACT_RE = re.compile(r"<artifactId>\s*([^<\s]+)\s*</artifactId>")
 
 
+def _toml_headers(text: str) -> list[re.Match[str]]:
+    """Every table header of a comment-free TOML document, where TOML finds one, in order.
+
+    A header is a line holding ``[name]`` or ``[[name]]`` after any spaces and tabs, outside
+    every string and every array. Until BDL-UX #480 (``beadloom-jdin``) a header was looked
+    for at the start of a line only, so ``  [dev-dependencies]`` was no table and a valid
+    manifest declared none of its names, while a line of a multi-line array or string that
+    began with ``[`` was one.
+    """
+    headers: list[re.Match[str]] = []
+    depth, position = 0, 0
+    while (token := _TOML_STRUCTURE_RE.search(text, position)) is not None:
+        position = token.end()
+        bracket = token.group("bracket")
+        if bracket is None:
+            continue
+        if bracket not in "[{":
+            depth = max(depth - 1, 0)
+            continue
+        if depth == 0 and bracket == "[":
+            header = _TOML_HEADER_RE.match(text, text.rfind("\n", 0, token.start()) + 1)
+            if header is not None:
+                headers.append(header)
+                position = header.end()
+                continue
+        depth += 1
+    return headers
+
+
 def _toml_tables(text: str) -> list[tuple[str, str]]:
-    """Every ``(header, body)`` of a TOML document, in order, its comments removed first.
+    """Every ``(header, body)`` of a TOML document's tables, in order, its comments removed.
 
     Removed before anything is read: a quoted word inside a comment was a dependency, and a
-    comment after a header (``[dependencies]  # runtime``) hid the table (BDL-UX #475).
+    comment after a header (``[dependencies]  # runtime``) hid the table (BDL-UX #475). An
+    array of tables (``[[bin]]``, ``[[tool.mypy.overrides]]``) is no table a dependency is
+    declared in: it ends the body before it and contributes none (BDL-UX #480).
     """
     text = toml_without_comments(text)
-    headers = list(_TOML_HEADER_RE.finditer(text))
+    headers = _toml_headers(text)
     return [
         (
-            match.group(1).strip(),
+            name.strip(),
             text[match.end() : headers[i + 1].start() if i + 1 < len(headers) else len(text)],
         )
         for i, match in enumerate(headers)
+        if (name := match.group("name")) is not None
     ]
 
 

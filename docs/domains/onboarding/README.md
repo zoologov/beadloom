@@ -221,6 +221,7 @@ Module `src/beadloom/onboarding/scanner/project_facts.py`:
 - `UnreadManifest(file, reason)` -- frozen dataclass: the manifest's file name and why it was not read
 
 Module `src/beadloom/onboarding/scanner/manifest_comments.py`:
+- `TOML_STRING_PATTERN` -- `str`: the four TOML string forms as one regular-expression source, which the comment remover and `project_facts`' table-header reader both compose, so the two agree on where a string ends (BDL-UX #480)
 - `toml_without_comments(text)` -> `str` -- every `#` comment outside a string removed, its line break kept
 - `groovy_without_comments(text)` -> `str` -- every `//` and `/* */` comment outside a string replaced by one space
 - `xml_without_comments(text)` -> `str` -- every `<!-- -->` comment removed
@@ -229,7 +230,7 @@ Module `src/beadloom/onboarding/scanner/manifest_comments.py`:
 Module `src/beadloom/onboarding/scanner/project_scan.py`:
 - `_cluster_by_dirs(project_root, source_dirs=None) -> dict[str, list[str]]` -- cluster source files by top-level subdirectories
 - `_cluster_with_children(project_root, source_dirs=None) -> dict[str, ClusterEntry]` -- two-level directory scan for preset-aware bootstrap; each entry contains `files`, `children`, and `source_dir`
-- `manifest_project_name(project_root) -> tuple[str, str] | None` -- the name pyproject.toml / package.json / go.mod / Cargo.toml declares, with the manifest's file name; no directory fallback (BDL-UX #334)
+- `manifest_project_name(project_root) -> tuple[str, str] | None` -- the name pyproject.toml / package.json / go.mod / Cargo.toml declares, with the manifest's file name; no directory fallback (BDL-UX #334); a `go.mod` `module` line is read after indentation too (BDL-UX #480)
 - `_detect_project_name(project_root) -> str` -- `manifest_project_name`, then the name of the resolved directory, so `init --project .` names the root after the folder rather than `''` (BDL-080 S3e, BDL-UX #313)
 - `_read_manifest_deps(package_dir) -> list[str]` -- read internal dependency names from package.json workspace/file/link dependencies
 
