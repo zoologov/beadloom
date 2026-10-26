@@ -44,6 +44,16 @@ blockers belong to that blocker's work item and not to this one. Measured on thi
 repository, the bounded rule over ``beadloom-0mdo.14`` returns 31 beads and holds
 all three lost ones; the unbounded walk returns 110 and reaches a different
 epic entirely.
+
+**A candidate work item is a bead the census names as some bead's parent.** The
+blocker step only EXTENDS a closure. Every census bead used to be a candidate, and
+a childless bead's population is its own blockers and nothing else, so a review
+bead blocking on the plan's one bead was the narrowest item holding it: measured on
+this repository, ``beadloom waves beadloom-btyv`` printed ``every ready bead under
+beadloom-d5i5 is in this plan``, and ``beadloom-d5i5`` has no child (BDL-UX #275,
+measured again as #458). The parent is the one ``--parent`` reads — the ``parent``
+field ``bd list`` writes beside every ``parent-child`` edge (1238 of 1238 rows on
+this tracker, bd 1.0.4) — so a plan and ``--parent`` walk one tree.
 """
 
 # beadloom:feature=wave-plan
@@ -180,10 +190,7 @@ def beads_under(work_item: str, beads: Sequence[TrackerBead]) -> frozenset[str]:
     not in the result — an item is not a member of its own population.
     """
     by_id = {bead.bead_id: bead for bead in beads}
-    children: dict[str, list[str]] = {}
-    for bead in beads:
-        if bead.parent:
-            children.setdefault(bead.parent, []).append(bead.bead_id)
+    children = _children(beads)
 
     tree = {work_item}
     pending = [work_item]
@@ -200,17 +207,36 @@ def beads_under(work_item: str, beads: Sequence[TrackerBead]) -> frozenset[str]:
     return frozenset(found)
 
 
+def _children(beads: Sequence[TrackerBead]) -> Mapping[str, list[str]]:
+    """Each parent's children, by the parent each census bead names."""
+    children: dict[str, list[str]] = {}
+    for bead in beads:
+        if bead.parent:
+            children.setdefault(bead.parent, []).append(bead.bead_id)
+    return children
+
+
 def _populations(beads: Sequence[TrackerBead]) -> Mapping[str, frozenset[str]]:
-    """Each candidate work item's population, computed once per census."""
-    return {bead.bead_id: beads_under(bead.bead_id, beads) for bead in beads}
+    """Each candidate work item's population, computed once per census.
+
+    A candidate is a census bead some other bead names as its parent. A bead nobody
+    is under has no closure of its own, and its blockers alone are not a work item.
+    """
+    parents = _children(beads)
+    return {
+        bead.bead_id: beads_under(bead.bead_id, beads)
+        for bead in beads
+        if bead.bead_id in parents
+    }
 
 
 def _narrowest(
     asked: frozenset[str], populations: Mapping[str, frozenset[str]]
 ) -> str:
-    """The smallest work item whose population contains every bead in *asked*.
+    """The smallest candidate whose population contains every bead in *asked*.
 
-    Smallest rather than widest, because the count is only actionable at the
+    *populations* holds the candidates :func:`_populations` admits, which are the
+    beads with children. Smallest rather than widest, because the count is only actionable at the
     unit a wave is planned in: BDL-068's S6 slice holds 31 beads and the epic
     above it holds 94, and a plan of three beads is a subset of both. Ties are
     broken by id so one census yields one answer.

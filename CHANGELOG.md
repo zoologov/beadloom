@@ -926,6 +926,23 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **`beadloom waves` without `--parent` holds a plan against the epic its beads sit under, and
+  never against a bead with no child (BDL-UX #458, `beadloom-btyv`; the class of #275).**
+  Measured on this repository's tracker, bd 1.0.4: `waves gy2n flt2`, `waves gy2n x5jx`,
+  `waves tek4` and `waves tek4 gy2n` printed
+  `no work item in this census contains every bead the plan was asked about` and
+  `running work not compared`, because the plan kept the short ids while `bd show` resolved
+  them. At `26a87656`, `waves beadloom-btyv` printed
+  `every ready bead under beadloom-d5i5 is in this plan (1 of 28 bead(s) under beadloom-d5i5 are ready)`,
+  and `beadloom-d5i5` is a review bead with no child. At `01270602` all of them print
+  `(48 of 275 bead(s) under beadloom-ba9w are ready)` and compare the running work under
+  `beadloom-ba9w`. A candidate work item is now a bead the tracker names as some bead's parent,
+  and the plan names its beads by the id bd answered with: a short id prints in full, one bead
+  typed twice is planned once, and `--parent ba9w` derives the plan `--parent beadloom-ba9w`
+  derives instead of `0 wave(s) for 0 bead(s)`. A plan typed in full ids that was already held
+  against a bead with children prints as before. One exit code can move, from 1 to 0: a plan
+  typed in short ids no longer fails its `focus-document` check, which read the rows by the
+  typed id (`2 of 2 bead(s) … no row of it names — flt2, gy2n`).
 - **The `sync-check --report` note under the status table counts an `exempt` row as read, not
   judged (BDL-UX #461, `beadloom-b4ql`).** Measured at `064aba91` over a project of one `ok`
   and one `exempt` row, the whole-project report and `--staged` printed

@@ -714,12 +714,18 @@ def _add_to_census(
 def given_work_item_with_ready_beads(
     world: dict[str, Any], item: str, members: str
 ) -> None:
+    """The members sit under *item* by their parent, the edge bd writes.
+
+    This step used to make *item* DEPEND on its members, a shape none of the 65
+    parents on this repository's tracker has (measured at 01270602, bd 1.0.4). A
+    bead that only depends on the plan is no work item (BDL-UX #458).
+    """
     ids = tuple(re.findall(r'"([^"]+)"', members))
     _add_to_census(
         world,
         (
-            TrackerBead(bead_id=item, depends_on=frozenset(ids)),
-            *(TrackerBead(bead_id=bead) for bead in ids),
+            TrackerBead(bead_id=item),
+            *(TrackerBead(bead_id=bead, parent=item) for bead in ids),
         ),
         ids,
     )

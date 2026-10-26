@@ -214,6 +214,15 @@ bead back, and `_render_serialisations` prints the rows against running work dir
 plan's own, through the one `_serialisation_row` both blocks use, so a pair reads the same
 whether its second bead is planned or running. The first line counts `WavePlan.wave_count`.
 
+Since BDL-UX #458 `_read_bead` records the id the tracker ANSWERED with (`_tracker_id`), not
+the one typed: bd resolves `gy2n` to `beadloom-gy2n`, and a plan that kept the typed form held
+`gy2n` against a census keyed by the full id, so `waves gy2n flt2` derived no work item and
+printed `running work not compared`. `_read_beads` keeps one record per answered id, so a bead
+typed twice is planned once, and the ids the running records are compared against are the
+records' own. `_work_item_id` resolves a `--parent` through the same `bd show` call form, and an
+id bd cannot show keeps its typed form, so the flag's answer for an id nobody holds is unchanged.
+Which bead is a candidate work item is decided in `application.waves.population`, not here.
+
 It also gathers the work item's `## Axes` at this edge, beside the three machine-observed
 media and for the same reason — the application layer keeps taking its input as data — and
 prints what every bead's declared `refs:` was held against: the work item, the document, how

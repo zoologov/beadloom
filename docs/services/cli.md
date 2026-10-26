@@ -2133,6 +2133,25 @@ A work item's population is its parent-child closure plus every bead any member
 of that closure depends on. The parent link alone is not enough: two of the three
 lost beads had no parent at all and belonged to the slice because they blocked it.
 
+Without `--parent` the work item is the narrowest candidate holding every bead
+asked about, and **a candidate is a bead the tracker names as some bead's
+parent**: the blocker step extends a closure and never names a work item by
+itself (BDL-UX #458). Before, a childless bead was a candidate whose population
+was its blockers alone. Measured at `26a87656`, `beadloom waves beadloom-btyv`
+printed the line below, and `beadloom-d5i5` is a review bead with no child. The
+plan now names `beadloom-ba9w`, the epic both beads sit under:
+
+```
+every ready bead under beadloom-d5i5 is in this plan (1 of 28 bead(s) under beadloom-d5i5 are ready)
+```
+
+The beads are named by the id the tracker answers with. bd resolves a short id,
+so `beadloom waves gy2n flt2` plans `beadloom-gy2n` and `beadloom-flt2` and is
+held against their parent. Before, it kept the typed ids, derived no work item
+and printed `running work not compared`. Two ids bd answers with one bead are
+one bead of the plan, and `--parent ba9w` derives the same plan as
+`--parent beadloom-ba9w`. An id bd cannot show keeps its typed form.
+
 It **decides**, it does not advise. Parallelism follows from the code-level
 independence of the beads' node scopes, which only the architecture graph holds:
 a tracker knows which beads block which, and nothing else knows which code they

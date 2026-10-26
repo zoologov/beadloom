@@ -291,6 +291,29 @@ rather than widest, because the count is only actionable at the unit a wave is
 planned in: BDL-068's S6 slice holds 31 beads and the epic above it holds 94, and
 a plan of three beads is a subset of both.
 
+**A candidate work item is a bead the census names as the parent of another
+bead.** The blocker step extends a closure and never names a work item by itself.
+A bead with no child has no closure of its own: its population would be its
+blockers alone, and it used to win on size. Measured on this repository at
+`26a87656` (BDL-UX #458, the class #275 recorded), `beadloom waves beadloom-btyv`
+printed this line, and `beadloom-d5i5` is a review bead with no child:
+
+```
+every ready bead under beadloom-d5i5 is in this plan (1 of 28 bead(s) under beadloom-d5i5 are ready)
+```
+
+The plan now names `beadloom-ba9w`. The parent is the one `--parent` reads, the
+`parent` field `bd list --all --json` writes beside every `parent-child` edge, so
+a plan and `--parent` walk one tree.
+
+**The beads are named by the id the tracker answers with.** bd resolves a short
+id: `bd show gy2n` answers `beadloom-gy2n`. A plan that kept the typed form held
+`gy2n` against a census keyed by `beadloom-gy2n`, so `beadloom waves gy2n flt2`
+derived no work item and printed `running work not compared` on its first line,
+while the parent of both beads held them (BDL-UX #458). Two ids bd answers with
+one bead are one bead of the plan. A `--parent` id is resolved the same way, and
+an id bd cannot show keeps its typed form.
+
 **One thing here can fail, and it is this report's own population rather than the
 caller's.** A count of ready beads taken from a truncated `bd ready` is a claim
 about the truncation. bd caps that answer at 100 and announces the cap on stderr
@@ -1098,6 +1121,10 @@ comparison against beads already in progress, through a tracker double that answ
 spelling, and read the real tracker where one is installed;
 `tests/acceptance/application/wave-plan/running_work_holds_the_first_wave.feature` reproduces
 the two plans BDL-UX #453 was measured on over `tests/support/running_bead_plans.py`;
+`tests/acceptance/application/wave-plan/a_plan_finds_its_work_item_by_the_parent_edge.feature`
+and `tests/integration/application/waves/test_a_plan_finds_its_work_item_by_the_parent_edge.py`
+reproduce the plans BDL-UX #458 was measured on over `tests/support/work_item_census.py`,
+and read the parent field and the short-id answer off a real bd rig;
 `tests/integration/application/waves/test_the_wave_guarantee_holds_both_its_clauses.py` holds the
 guarantee to both of its clauses and owns the five findings BDL-061.22 measured;
 `tests/test_each_decision_fails_in_its_stated_direction.py` pins the DIRECTION each of the two S6

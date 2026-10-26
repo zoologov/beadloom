@@ -103,12 +103,17 @@ def _blocked_by(record: dict[str, Any]) -> frozenset[str]:
 
 
 def _read_bead(bead_id: str, project_root: Path) -> BeadRecord:
-    """One :class:`BeadRecord`, read through the ``bd`` seam.
+    """One :class:`BeadRecord`, read through the ``bd`` seam, under the tracker's id.
 
     A bead the tracker cannot answer for is an error rather than a bead with an
     empty declaration: an absent answer that reads as "declares nothing" would be
     serialised with a finding pointing at the author, when the thing to fix is the
     id or the tracker.
+
+    The record carries the id bd ANSWERED with, not the one typed. bd resolves a
+    short id (``gy2n`` answers ``beadloom-gy2n``), and a plan that kept the typed
+    form held ``gy2n`` against a census holding ``beadloom-gy2n``: ``waves gy2n
+    flt2`` derived no work item and compared no running work (BDL-UX #458).
     """
     from beadloom.application.waves import BeadRecord, compose_declaration
     from beadloom.services.bd_seam import run_bd
@@ -123,16 +128,56 @@ def _read_bead(bead_id: str, project_root: Path) -> BeadRecord:
         msg = f"the tracker's answer for {bead_id!r} was not a bead record"
         raise LookupError(msg)
     return BeadRecord(
-        bead_id=bead_id,
+        bead_id=_tracker_id(record, bead_id),
         declaration=compose_declaration(record),
         blocked_by=_blocked_by(record),
         title=str(record.get("title", "")),
     )
 
 
+def _tracker_id(record: dict[str, Any], typed: str) -> str:
+    """The id *record* names itself by, or *typed* when the answer names none."""
+    answered = record.get("id")
+    return answered if isinstance(answered, str) and answered else typed
+
+
 def _read_beads(bead_ids: tuple[str, ...], project_root: Path) -> list[BeadRecord]:
-    """One :class:`BeadRecord` per id; the first bead the tracker cannot show raises."""
-    return [_read_bead(bead_id, project_root) for bead_id in bead_ids]
+    """One :class:`BeadRecord` per bead; the first bead the tracker cannot show raises.
+
+    Two ids the tracker answers with one bead (``gy2n`` and ``beadloom-gy2n``, or one
+    id typed twice) are one bead of the plan, not a pair serialised against itself.
+    """
+    records: dict[str, BeadRecord] = {}
+    for bead_id in bead_ids:
+        record = _read_bead(bead_id, project_root)
+        records.setdefault(record.bead_id, record)
+    return list(records.values())
+
+
+def _work_item_id(typed: str | None, project_root: Path) -> str | None:
+    """The tracker's id for the ``--parent`` *typed*, or *typed* when bd cannot say.
+
+    bd resolves a short id, and the census is keyed by the full one: ``--parent
+    ba9w`` derived ``0 wave(s) for 0 bead(s)`` where ``--parent beadloom-ba9w``
+    derived 47 (BDL-UX #458). An id bd cannot show keeps its typed form, so what the
+    flag does with an id nobody holds is unchanged.
+    """
+    from beadloom.services.bd_seam import BdUnavailableError, run_bd
+
+    if not typed:
+        return typed
+    try:
+        result = run_bd(["show", typed, "--json"], cwd=str(project_root))
+    except BdUnavailableError:
+        return typed
+    if not result.ok:
+        return typed
+    try:
+        parsed = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        return typed
+    record = parsed[0] if isinstance(parsed, list) and parsed else parsed
+    return _tracker_id(record, typed) if isinstance(record, dict) else typed
 
 
 def _running_records(
@@ -821,13 +866,15 @@ def waves(
         sys.exit(_EXIT_UNDECIDABLE)
 
     census, landing_slot = _tracker_census(project_root)
+    parent = _work_item_id(parent, project_root)
     try:
-        asked = _bead_ids(beads, parent, census)
+        typed = _bead_ids(beads, parent, census)
         overrides = load_overrides(project_root)
-        records = _read_beads(asked, project_root)
+        records = _read_beads(typed, project_root)
     except (WaveConfigError, LookupError, BdUnavailableError, json.JSONDecodeError) as exc:
         click.echo(f"Error: no wave shape could be decided — {exc}", err=True)
         sys.exit(_EXIT_UNDECIDABLE)
+    asked = tuple(record.bead_id for record in records)
     running = _running_records(census, asked, project_root)
 
     axes = work_item_axes(project_root)
