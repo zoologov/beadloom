@@ -83,6 +83,7 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 477 | 2026-10-26 | medium | three sentences of the doctor SPEC's Invariants and Constraints state behaviour the code does not have: `the connection checks (1 to 10) always execute` / `a failure in one check does not affect others` (a locked index raises out of the first check), `exactly one Check with Severity.OK` (five OK rows), `doctor before reindex will produce misleading results` (the CLI refuses, rc 1); S4 (false words), tech-writer | `beadloom-k2zt` |
 | 476 | 2026-10-26 | low | the CLAUDE.md renderer decides whether to write `Tests: pytest`, ruff and mypy by a substring of the whole manifest text (`"pytest" in dep_lower`, `claude_md.py` ~187–192) — the renderer-side twin of #473; no false line measured yet; S5, dev, after #475 | `beadloom-cjwe` |
 | 475 | 2026-10-26 | medium | a quoted string inside a TOML comment in a pyproject dependency array is read as a declared dependency by both readers — `declared_dependency_names` returns `('click', 'nose')` over `"click",  # replaces 'nose'`, so `**Tests:** nose` reads OK in doctor; the same class wrote the phantom `s` into CLAUDE.md (`beadloom-xx30`); S4 (a false verdict and a false word), dev, one TOML reader that skips comments | `beadloom-8xcv` |
 | 474 | 2026-10-26 | medium | two documents state a severity the code no longer returns: `cli.md` 9 says the CLI sub-check reports OK `unconditionally` (INFO when no CLI group is registered), the doctor SPEC's scenario says a missing `symbols_hash` column `returns OK with skip message` (NOT_RUN since `mgux`); S4 (false words), tech-writer | `beadloom-28xs` |
@@ -274,6 +275,17 @@
 
 ### Entries
 
+477. [2026-10-26] [MEDIUM] three sentences of the doctor SPEC's Invariants and Constraints state behaviour the code does not have
+
+    **Severity:** medium (false words in a SPEC, the owner's rule)
+    **Command:** `docs/domains/application/features/doctor/SPEC.md` lines 461, 463, 464 and 477 at `7ebcfa5f`, read by `beadloom-28xs` (tech-writer, #474) outside its bead against `run_checks`, with three measurements: `run_checks` over an index another connection held under `BEGIN EXCLUSIVE` (the `tests/support/locked_index` shape) printed `raised: OperationalError database is locked` and `checks entered: ['_check_empty_summaries']`; `_check_agent_instructions` with no issues returned five OK rows over `gw8l`'s fixture; `beadloom doctor` over an empty directory printed `Error: database not found. Run `beadloom reindex` first.` with rc 1
+    **Context:** the Invariants section was reworded by `anic` (#470) for the check counts and by `28xs` for one scenario; the sentences about execution order, result shape and the pre-reindex run were never measured. Line ~470 of the same document already says a locked index raises out of the first check.
+    **Issue:** `The connection checks (1 to 10) always execute. There is no mechanism to skip an individual check.` and `A failure in one check does not affect others.` — the first check raised and none of the others ran; `When a check finds no issues, it returns exactly one Check with Severity.OK` — the agent-instructions check returns one OK row per claim (version, CLI, MCP, stack, framework); `Running doctor before beadloom reindex will produce misleading results (e.g., all checks return OK on empty tables)` — the CLI refuses before any check runs (the OK-on-empty-tables half is true: `11 check(s) clean` over an empty file-held schema).
+    **Expected:** each sentence states what the code does at the commit measured, dated, with the command and row quoted; the Invariants and Constraints sections judged sentence by sentence in a population table (sentence, what the code does, kept/changed), so the fix is a measurement over the two sections and not three spot repairs.
+    **Workaround:** read `run_checks`.
+    **Bead:** `beadloom-k2zt` (filed by the coordinator on 2026-10-26 from `28xs`'s F1–F3; S4, tech-writer, before `d5i5` pass 4; wave 2 after `8xcv` by `waves beadloom-x1dl beadloom-8xcv beadloom-k2zt` at `7ebcfa5f`, `shared_node: doctor`)
+    **measured_on:** 2026-10-26 9.0.0 (`7ebcfa5f`)
+
 476. [2026-10-26] [LOW] the CLAUDE.md renderer decides what tool lines to write by a substring of the whole manifest text
 
     **Severity:** low (a weakness of the same shape as #473, on the renderer side; no false line measured yet — S4 under the owner's rule the moment a fixture shows one)
@@ -304,7 +316,7 @@
     **Issue:** `cli.md` 9 says the CLI sub-check `reports the registered names at OK severity unconditionally`; the SPEC scenario says a missing `symbols_hash` column `returns OK with skip message`. The code returns `INFO` in the first case and `NOT_RUN` in the second.
     **Expected:** both sentences state the severity the code returns at the commit measured, dated; the INFO condition stated where `cli.md` describes the leg; the scenario restated over `NOT_RUN` with the closing-line clause quoted, measured over an index without the column; every other `unconditionally` / `always OK` / `skip message` sentence in the two documents judged in a population table.
     **Workaround:** read the code.
-    **Bead:** `beadloom-28xs` (filed by the coordinator on 2026-10-26 from `gw8l`'s F2 and F3; S4, tech-writer, before `d5i5` pass 4; wave 3 after `geso` and `x1dl` by `waves`; re-derived at `d22c1517` after `geso` closed: wave 1 of `waves beadloom-28xs beadloom-x1dl beadloom-8xcv`, claimed 2026-10-26)
+    **Bead:** `beadloom-28xs` (filed by the coordinator on 2026-10-26 from `gw8l`'s F2 and F3; S4, tech-writer, before `d5i5` pass 4; wave 3 after `geso` and `x1dl` by `waves`; re-derived at `d22c1517` after `geso` closed: wave 1 of `waves beadloom-28xs beadloom-x1dl beadloom-8xcv`, claimed 2026-10-26; landed `7ebcfa5f` 2026-10-26 and closed)
     **measured_on:** 2026-10-26 9.0.0 (`401bb164`)
 
 473. [2026-10-26] [MEDIUM] doctor's stack and test-framework sub-checks read OK for a claim the project does not declare
