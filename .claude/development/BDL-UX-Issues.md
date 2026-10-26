@@ -83,6 +83,11 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 486 | 2026-10-27 | low | where `clean-room` builds the room without `--at` is stated nowhere (cli.md and the wave-plan SPEC name `room-<bead>`, not its parent); measured: run from the bead's scratch directory with `--project <root>`, the room was built under TMPDIR, while two earlier beads' rooms landed under their scratch directories; S5 | `beadloom-o9te` |
+| 485 | 2026-10-27 | low | `mypy --python-version 3.14 src/` reports two errors, `importlib.abc` has no attribute `Traversable` (`site/scaffold.py:62`, `pages_workflow.py:56`); 3.14 is not a declared room, so CI is green; S5 | `beadloom-ujhc` |
+| 484 | 2026-10-27 | medium | the go.mod reader takes the lines of an `exclude (` or `replace (` block as requirements: `declared_dependency_names` returns `('excluded', 'old', 'real')`, so a claim naming an excluded module reads OK and CLAUDE.md names it; S4 (a false word and a false verdict), dev | `beadloom-fn16` |
+| 483 | 2026-10-27 | low | `manifest_project_name` raises `UnicodeDecodeError` on a pyproject or Cargo.toml that is not UTF-8 (`b'caf\xe9'`); only its package.json branch catches the error; a crash where #478 taught the dependency readers to name the file unread; S5, dev | `beadloom-tiqr` |
+| 482 | 2026-10-27 | medium | `manifest_project_name` takes the first `name =` line of any table as the project name: `[tool.custom] name` before `[project]` → `not-the-project`, `[[bin]] name` before `[package]` → `tool`; the CLAUDE.md heading and init's name carry it; S4 (a false word), dev | `beadloom-v3os` |
 | 481 | 2026-10-27 | low | a Gradle `/*` or a POM `<!--` comment that never closes is read as text, so the names inside it count as declared (`(guava, junit-jupiter)`, `(junit, testng)` measured); a false verdict only over a file Gradle and Maven refuse; S5 pending the owner's rank, dev | `beadloom-t6bi` |
 | 480 | 2026-10-27 | medium | a TOML table header with leading whitespace is not found: `declared_dependency_names` over `  [dev-dependencies]` (Cargo.toml) or `  [project.optional-dependencies]` (pyproject) returns `()`, so doctor reads `(declared: no dependency)` and a claim the indented group declares reads WARN over a valid manifest; S4 (a false word and a false verdict), dev | `beadloom-jdin` |
 | 479 | 2026-10-27 | medium | the version check reads a `package.json` that does not parse as a project that declares no version: `CLAUDE.md claims version 1.0.0; this project declares none in pyproject.toml, package.json or Cargo.toml — not verified` over the commented manifest of #478, because `_package_json_version` returns `None` on a parse failure; the class of #478 in the version reader; S4 (a false word), dev | `beadloom-k33s` |
@@ -279,6 +284,61 @@
 
 ### Entries
 
+486. [2026-10-27] [LOW] where `clean-room` builds the room without `--at` is stated nowhere, and it moved
+
+    **Severity:** low (a documentation gap with a measured surprise: a 277 MB room with a `.venv` landed in TMPDIR, where no one looks for it)
+    **Command:** `cd <scratch>/jdin/ && beadloom clean-room beadloom-jdin --project /Users/v.zoologov/beadloom --carry …`, run by `beadloom-jdin` (dev, #480) on 2026-10-27: the room was built at `/private/var/folders/ml/…/T/room-beadloom-jdin` (its `.beadloom-room.json` names the bead, the project and the commit `9823dd97`), not under the directory the command ran from
+    **Context:** `beadloom-8xcv` and `beadloom-atvb`, launched with the same prompt text minus `--project`, reported their rooms under `<scratch>/<bead>/room-beadloom-<bead>`. `docs/services/cli.md` (the `clean-room` reference, from line 2371 at `1dbb6666`) and the wave-plan SPEC (`room_for`, from line 548) state the room's NAME and nothing about its parent directory when `--at` is not given; the coordinator's launch prompts assumed the working directory.
+    **Issue:** a reader cannot know where a room lands, and the answer differs between two invocations that differ in `--project`.
+    **Expected:** the rule for the room's parent directory without `--at` stated in the reference and the SPEC, measured, with the effect of `--project` on it; the command's own output naming the absolute path it built (judged whether it already does); if the location depends on `--project`, one rule made or the dependence named as the rule.
+    **Workaround:** pass `--at <dir>`.
+    **Bead:** `beadloom-o9te` (filed by the coordinator on 2026-10-27 from `jdin`'s F5; S5; the S5 queue after the S4 merge)
+    **measured_on:** 2026-10-27 9.0.0 (`9823dd97`'s tree)
+
+485. [2026-10-27] [LOW] `mypy --python-version 3.14` reports `importlib.abc` has no attribute `Traversable` in two site modules
+
+    **Severity:** low (CPython 3.14 is not a declared room, so no CI leg sees it; the floor is 3.10 and `importlib.resources.abc.Traversable` exists since 3.9)
+    **Command:** `uv run mypy --python-version 3.14 src/` at `1dbb6666`, run by `beadloom-jdin` (dev, #480) on 2026-10-27: 2 errors, `Module "importlib.abc" has no attribute "Traversable"`, in `src/beadloom/application/site/scaffold.py:62` and `src/beadloom/application/site/pages_workflow.py:56`
+    **Context:** `importlib.abc.Traversable` was deprecated in 3.12 and removed in 3.14. The 33 declared rooms stop at 3.13.
+    **Issue:** the day 3.14 becomes a room, or an adopter runs the site commands on 3.14, both imports fail.
+    **Expected:** both imports from `importlib.resources.abc`; mypy clean for 3.10 through 3.14, measured; whether 3.14 becomes a declared room judged and put to the owner with its cost.
+    **Workaround:** none needed below 3.14.
+    **Bead:** `beadloom-ujhc` (filed by the coordinator on 2026-10-27 from `jdin`'s F4; S5, dev; the S5 queue after the S4 merge)
+    **measured_on:** 2026-10-27 9.0.0 (`1dbb6666`)
+
+484. [2026-10-27] [MEDIUM] the go.mod reader takes the lines of an `exclude (` or `replace (` block as requirements
+
+    **Severity:** medium (a false word — CLAUDE.md names an excluded module among the dependencies — and a false verdict — a claim naming it reads OK; the owner's rule)
+    **Command:** `declared_dependency_names(root)` (`src/beadloom/onboarding/scanner/project_facts.py`, `_GO_REQUIRE_RE`) over a go.mod that requires `real`, excludes `excluded` and replaces `old`, measured by `beadloom-jdin` (dev, #480) outside its bead on 2026-10-27 at `1dbb6666`: `('excluded', 'old', 'real')`
+    **Context:** the pattern matches the module lines inside an `exclude (` block and a `replace (` block as it matches those of a `require (` block. An excluded module is one the project refuses; a replaced one is a redirection.
+    **Issue:** doctor's test-framework sub-check reads `[ok] Test framework claim is declared by this project: excluded` for a claim naming it, and `setup-rules --refresh` writes the names into the CLAUDE.md project-info line.
+    **Expected:** only `require` lines and the lines of a `require (` block declare; `exclude`, `replace`, `retract` and `tool` lines and blocks do not, and a `replace old => new` line judged; red first with the measured go.mod; the go.mod directive population (single-line and block forms, with and without `// indirect`) judged in a table; doctor's row and the CLAUDE.md project-info line quoted before and after, dated; the agent-prime SPEC where it describes the go.mod reader; CHANGELOG Fixed line.
+    **Workaround:** none.
+    **Bead:** `beadloom-fn16` (filed by the coordinator on 2026-10-27 from `jdin`'s F3; S4, dev, before `d5i5` pass 4; wave 1 by `waves beadloom-k2zt beadloom-x1dl beadloom-k33s beadloom-v3os beadloom-fn16` at `1dbb6666`, `shared_node: doctor` with `k2zt`, `shared_node: agent-prime` with `k33s` and `v3os`)
+    **measured_on:** 2026-10-27 9.0.0 (`1dbb6666`)
+
+483. [2026-10-27] [LOW] `manifest_project_name` raises on a manifest that is not UTF-8
+
+    **Severity:** low (a crash with a traceback, not a false word; the rule gives S5)
+    **Command:** `manifest_project_name(root)` (`src/beadloom/onboarding/scanner/project_facts.py`) over a `pyproject.toml` holding the bytes `b'caf\xe9'`, measured by `beadloom-jdin` (dev, #480) outside its bead on 2026-10-27 at `1dbb6666`: `UnicodeDecodeError`
+    **Context:** only the package.json branch of the function catches the error. #478 (`beadloom-atvb`) gave the dependency readers one walk that names a manifest that is `not UTF-8 text` as unread; the name reader did not follow.
+    **Issue:** `init` and `setup-rules` crash where the dependency readers name the file.
+    **Expected:** the name reader goes through #478's walk, returns `None` (or the next readable manifest's name) for a manifest it cannot decode and never raises; red first for each manifest it reads; the callers judged for what they print when no name is readable; the agent-prime SPEC where it describes the name reader; CHANGELOG Fixed line.
+    **Workaround:** keep manifests UTF-8.
+    **Bead:** `beadloom-tiqr` (filed by the coordinator on 2026-10-27 from `jdin`'s F2; S5, dev; the S5 queue after the S4 merge)
+    **measured_on:** 2026-10-27 9.0.0 (`1dbb6666`)
+
+482. [2026-10-27] [MEDIUM] `manifest_project_name` takes the first `name =` line of any table as the project name
+
+    **Severity:** medium (a false word: the name reaches the CLAUDE.md heading on a first composition and `beadloom init`'s project name; the owner's rule)
+    **Command:** `manifest_project_name(root)` (`src/beadloom/onboarding/scanner/project_facts.py`) over a `pyproject.toml` with `[tool.custom]` / `name = "not-the-project"` before `[project]` / `name = "real"`, and over a `Cargo.toml` with `[[bin]]` / `name = "tool"` before `[package]` / `name = "real"`, measured by `beadloom-jdin` (dev, #480) outside its bead on 2026-10-27 at `1dbb6666`: `('not-the-project', 'pyproject.toml')` and `('tool', 'Cargo.toml')`
+    **Context:** the function matches the first `name =` line in the file, in whatever table it sits. #480 made a header reader that ends a table at the next header or array of tables; the name reader does not use it.
+    **Issue:** a project whose first `name =` belongs to a tool table or a binary is named after it.
+    **Expected:** the name read from the project table only (`[project]`, `[tool.poetry]` where Poetry declares it, `[package]`, go.mod's `module` line) through #480's header reader; red first with the two measured manifests; every manifest the function reads judged for the same class in a population table; the CLAUDE.md heading and init's name quoted before and after, dated; the agent-prime SPEC where it describes the name reader; CHANGELOG Fixed line.
+    **Workaround:** keep `[project]` / `[package]` first in the manifest.
+    **Bead:** `beadloom-v3os` (filed by the coordinator on 2026-10-27 from `jdin`'s F1; S4, dev, before `d5i5` pass 4; wave 4 by `waves beadloom-k2zt beadloom-x1dl beadloom-k33s beadloom-v3os beadloom-fn16` at `1dbb6666`, `shared_node: agent-prime` with `fn16` and `k33s`, `dependency_edge: doctor -> agent-prime` with `k2zt`)
+    **measured_on:** 2026-10-27 9.0.0 (`1dbb6666`)
+
 481. [2026-10-27] [LOW] a Gradle or POM block comment that never closes is read as text, and the names inside it count as declared
 
     **Severity:** low (a false verdict — a `**Tests:** junit-jupiter` claim reads OK from a name inside the unclosed comment — but only over a file Gradle and Maven themselves refuse; filed S5 pending the owner's rank)
@@ -298,7 +358,7 @@
     **Issue:** doctor's test-framework row says `(declared: no dependency)`; a `**Tests:** pytest` claim declared in the indented group reads `[warn] Test framework claim names nothing this project declares: pytest (declared: no dependency)`; `setup-rules --refresh` leaves the names out of the CLAUDE.md project-info line.
     **Expected:** the table reader accepts leading whitespace before a header and before a key as TOML does; red first with the two measured manifests; every line-anchored reader judged for the same class in a population table (the Poetry key reader, go.mod's require lines, Gemfile's gem lines, Gradle, POM — which accept indentation, measured) and fixed where the format allows it; doctor's row and the CLAUDE.md project-info line quoted before and after, dated; the agent-prime SPEC and the doctor SPEC where they describe the reader; CHANGELOG Fixed line.
     **Workaround:** write table headers at column one.
-    **Bead:** `beadloom-jdin` (filed by the coordinator on 2026-10-27 from `atvb`'s F3; S4, dev, before `d5i5` pass 4; wave 1 by `waves beadloom-k2zt beadloom-x1dl beadloom-k33s beadloom-jdin` at `6edafb7f`)
+    **Bead:** `beadloom-jdin` (filed by the coordinator on 2026-10-27 from `atvb`'s F3; S4, dev, before `d5i5` pass 4; wave 1 by `waves beadloom-k2zt beadloom-x1dl beadloom-k33s beadloom-jdin` at `6edafb7f`; landed `1dbb6666` on 2026-10-27, +621 −25 over 10 files, 28 unit tests and 3 scenarios: the row now reads `[ok] Test framework claim is declared by this project: pytest`)
     **measured_on:** 2026-10-26 9.0.0 (`83790382` with `6edafb7f`'s change applied)
 
 479. [2026-10-27] [MEDIUM] the version check reads a manifest that does not parse as a project that declares no version
