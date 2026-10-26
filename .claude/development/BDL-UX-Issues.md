@@ -83,6 +83,7 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 478 | 2026-10-26 | medium | a dependency manifest Beadloom cannot parse (a `package.json` holding a JSONC comment) reads as one that declares no dependency: `declared_dependency_names` returns `()` and doctor's row says `(declared: no dependency)`, where the SPEC's own INFO sentence `no dependency manifest Beadloom can read — not verified` names the case; S4 (a false word), dev | `beadloom-atvb` |
 | 477 | 2026-10-26 | medium | three sentences of the doctor SPEC's Invariants and Constraints state behaviour the code does not have: `the connection checks (1 to 10) always execute` / `a failure in one check does not affect others` (a locked index raises out of the first check), `exactly one Check with Severity.OK` (five OK rows), `doctor before reindex will produce misleading results` (the CLI refuses, rc 1); S4 (false words), tech-writer | `beadloom-k2zt` |
 | 476 | 2026-10-26 | low | the CLAUDE.md renderer decides whether to write `Tests: pytest`, ruff and mypy by a substring of the whole manifest text (`"pytest" in dep_lower`, `claude_md.py` ~187–192) — the renderer-side twin of #473; no false line measured yet; S5, dev, after #475 | `beadloom-cjwe` |
 | 475 | 2026-10-26 | medium | a quoted string inside a TOML comment in a pyproject dependency array is read as a declared dependency by both readers — `declared_dependency_names` returns `('click', 'nose')` over `"click",  # replaces 'nose'`, so `**Tests:** nose` reads OK in doctor; the same class wrote the phantom `s` into CLAUDE.md (`beadloom-xx30`); S4 (a false verdict and a false word), dev, one TOML reader that skips comments | `beadloom-8xcv` |
@@ -275,6 +276,17 @@
 
 ### Entries
 
+478. [2026-10-26] [MEDIUM] a dependency manifest Beadloom cannot parse reads as one that declares no dependency
+
+    **Severity:** medium (a false word in a doctor WARN row — `(declared: no dependency)` over a project whose manifest exists and names dependencies; the owner's rule)
+    **Command:** `declared_dependency_names(root)` (`src/beadloom/onboarding/scanner/project_facts.py`) over a `package.json` that holds a JSONC comment, measured by `beadloom-8xcv` (dev, #475) outside its bead on 2026-10-26 with its change applied on `676f8c9f` (landed `26929dd4`): `()`; `beadloom doctor` then reads `[warn] Test framework claim names nothing this project declares: <claim> (declared: no dependency)`
+    **Context:** since #473 the reader returns `None` when no manifest exists, and doctor renders that as the INFO row `Test framework claim '<claim>'; this project has no dependency manifest Beadloom can read — not verified.` (the doctor SPEC, line 272 at `26929dd4`). JSON has no comments, so the file does not parse; the reader returns the empty declaration `()` for it, and doctor renders the WARN row written for a project that declares none. #475's population table holds the case as "out of class: JSON has no comments".
+    **Issue:** the row states that the project declares no dependency; the project declares them in a file Beadloom could not read. A parse failure reported as an empty declaration is a different class from #475 (a comment read as a name), and the SPEC's own INFO sentence — "no dependency manifest Beadloom can read" — names exactly this case while the code does not route it there.
+    **Expected:** a manifest that is present and unreadable is told apart from one that declares nothing: the reader returns `None` (or a named not-read result) for a parse failure, and doctor renders the INFO `not verified` row naming the file; red first with the JSONC `package.json`; every manifest reader judged for the same class in a population table (which parse failures each can have and what it returns, measured); `detect_declared_dependencies` and the CLAUDE.md project-info line judged the same way, quoted before and after, dated; the doctor SPEC and the agent-prime SPEC where they describe the reader; CHANGELOG Fixed line.
+    **Workaround:** keep comments out of `package.json`.
+    **Bead:** `beadloom-atvb` (filed by the coordinator on 2026-10-26 from `8xcv`'s F2; S4, dev, before `d5i5` pass 4; wave 1 by `waves beadloom-k2zt beadloom-x1dl beadloom-atvb` at `26929dd4`, `shared_node: doctor` with `k2zt`)
+    **measured_on:** 2026-10-26 9.0.0 (`676f8c9f` with `26929dd4`'s change applied)
+
 477. [2026-10-26] [MEDIUM] three sentences of the doctor SPEC's Invariants and Constraints state behaviour the code does not have
 
     **Severity:** medium (false words in a SPEC, the owner's rule)
@@ -305,7 +317,7 @@
     **Issue:** a `**Tests:** nose` claim over that manifest reads `[ok] Test framework claim is declared by this project: nose` (the row shape #473 landed), because the comment's `'nose'` is among the names the reader returns; on the renderer side the comment's `s` is a dependency CLAUDE.md names.
     **Expected:** one reader of the pyproject arrays, parsed with `tomllib` (`tomli` on 3.10) or with comments stripped before any quoted string is collected, used by both functions; red first with the two measured manifests asserting the comment contributes no name; the other six manifests judged for the same class in a population table; doctor's row and the CLAUDE.md project-info line quoted before and after, dated; `beadloom-xx30` closed in the same hand-off with its case as a test.
     **Workaround:** keep quoted strings out of comments inside dependency arrays (what `ujzb.21` did).
-    **Bead:** `beadloom-8xcv` (filed by the coordinator on 2026-10-26 from `geso`'s F1; S4, dev, before `d5i5` pass 4; wave 2 after `28xs` by `waves beadloom-28xs beadloom-x1dl beadloom-8xcv` at `d22c1517`; closes `beadloom-xx30`)
+    **Bead:** `beadloom-8xcv` (filed by the coordinator on 2026-10-26 from `geso`'s F1; S4, dev, before `d5i5` pass 4; wave 2 after `28xs` by `waves beadloom-28xs beadloom-x1dl beadloom-8xcv` at `d22c1517`; closes `beadloom-xx30`; landed `26929dd4` on 2026-10-26, +605 −39 over 10 files, 25 tests added, `xx30` closed with it)
     **measured_on:** 2026-10-26 9.0.0 (`d22c1517`)
 
 474. [2026-10-26] [MEDIUM] two documents state a severity the code no longer returns

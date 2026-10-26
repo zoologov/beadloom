@@ -1,6 +1,6 @@
 {
   "declared_docs": 147,
-  "declared_pairs": 813,
+  "declared_pairs": 815,
   "pairs": [
     ["architecture.md", "src/beadloom/__init__.py"],
     ["architecture.md", "src/beadloom/services/__init__.py"],
@@ -546,6 +546,7 @@
     ["domains/onboarding/README.md", "src/beadloom/onboarding/scanner/import_scan.py"],
     ["domains/onboarding/README.md", "src/beadloom/onboarding/scanner/init_flow.py"],
     ["domains/onboarding/README.md", "src/beadloom/onboarding/scanner/jvm_layout.py"],
+    ["domains/onboarding/README.md", "src/beadloom/onboarding/scanner/manifest_comments.py"],
     ["domains/onboarding/README.md", "src/beadloom/onboarding/scanner/parent_edges.py"],
     ["domains/onboarding/README.md", "src/beadloom/onboarding/scanner/prime.py"],
     ["domains/onboarding/README.md", "src/beadloom/onboarding/scanner/project_facts.py"],
@@ -581,6 +582,7 @@
     ["domains/onboarding/features/agent-prime/SPEC.md", "src/beadloom/onboarding/scanner/import_scan.py"],
     ["domains/onboarding/features/agent-prime/SPEC.md", "src/beadloom/onboarding/scanner/init_flow.py"],
     ["domains/onboarding/features/agent-prime/SPEC.md", "src/beadloom/onboarding/scanner/jvm_layout.py"],
+    ["domains/onboarding/features/agent-prime/SPEC.md", "src/beadloom/onboarding/scanner/manifest_comments.py"],
     ["domains/onboarding/features/agent-prime/SPEC.md", "src/beadloom/onboarding/scanner/parent_edges.py"],
     ["domains/onboarding/features/agent-prime/SPEC.md", "src/beadloom/onboarding/scanner/prime.py"],
     ["domains/onboarding/features/agent-prime/SPEC.md", "src/beadloom/onboarding/scanner/project_facts.py"],
@@ -816,5 +818,5 @@
     ["services/vitepress-site/url-state.md", "src/beadloom/site_scaffold/.vitepress/theme/features/url-state/lib/queryState.js"],
     ["services/vitepress-site/url-state.md", "src/beadloom/site_scaffold/.vitepress/theme/features/url-state/model/useUrlState.js"]
   ],
-  "recorded_at": "2026-10-25T22:18:49.482344+00:00"
+  "recorded_at": "2026-10-26T20:40:06.978333+00:00"
 }
