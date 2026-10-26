@@ -36,7 +36,11 @@ Backed by `enum.Enum` with string values.
 
 ### Validation Checks
 
-The first seven checks are private functions that accept a `sqlite3.Connection` and return `list[Check]`. The eighth check (`_check_agent_instructions`) accepts a `pathlib.Path` project root and returns `list[Check]`.
+Checks 1 to 10 below are private functions that accept a `sqlite3.Connection` and return
+`list[Check]`: the connection checks (`_check_source_coverage` also takes the reads of a
+sync-check of the same run). Checks 11 and 12, `_check_git_root` and
+`_check_agent_instructions`, accept a `pathlib.Path` project root and return `list[Check]`.
+They run only when `run_checks` is given one.
 
 #### 1. `_check_empty_summaries`
 
@@ -179,7 +183,8 @@ pair reads fresh. The layout is refused by name rather than supported. Reads
 - **On a project root at the git root, or in no repository, or when git cannot answer**: Returns `[Check("git_root", Severity.OK, "No git root above the project root.")]`
 - **On a project root below the git root**: Returns `[Check("git_root", Severity.ERROR, "Project root refused: the git root is above the project root: ...")]`, naming both roots and the rule that the project root must be the git root
 
-This is the only built-in check that emits `Severity.ERROR`. An `ERROR` row fails the Gate's
+This check and `_check_docs_inside_docs_dir` (BDL-UX #449) are the two built-in checks that
+emit `Severity.ERROR`. An `ERROR` row fails the Gate's
 `doctor` step and makes `beadloom doctor` exit 1.
 
 #### 12. `_check_agent_instructions`
@@ -226,7 +231,8 @@ Regex patterns used for extraction:
 
 ### Execution Order
 
-`run_checks` executes the ten database checks in a fixed order, then conditionally runs the agent instructions check:
+`run_checks` executes the connection checks in a fixed order, then, when `project_root` is
+provided, the two checks over the project root:
 
 1. `_check_empty_summaries`
 2. `_check_unlinked_docs`
@@ -240,6 +246,15 @@ Regex patterns used for extraction:
 10. `_check_source_coverage`
 11. `_check_git_root` (only when `project_root is not None`)
 12. `_check_agent_instructions` (only when `project_root is not None`)
+
+The closing line counts distinct check names, not the entries of this list (`doctor_summary`,
+below). Measured at `266f552e`, over the monorepo fixture, whose project holds neither
+instruction file, `beadloom doctor` reads `11 check(s) clean`: the ten connection checks and
+`git_root`, because `_check_agent_instructions` returns no row there. On this repository it
+reads `17 check(s)`: the same eleven and the six names `_check_agent_instructions` gives its
+sub-checks, `agent_instructions_version`, `agent_instructions_packages`,
+`agent_instructions_cli_commands`, `agent_instructions_mcp_tools`, `agent_instructions_stack`
+and `agent_instructions_test_framework`.
 
 ### CLI Interface
 
@@ -273,7 +288,7 @@ Run all validation checks against the database and return the combined list of `
 def doctor_summary(checks: list[Check]) -> str
 ```
 
-The one-line count over a `run_checks` result: `N check(s) clean`, `N check(s): 0 error(s), W warning(s), I info`, or `E integrity error(s) across N check(s)`. It counts distinct check names, never findings, and never calls a warning clean (BDL-UX #174). A check whose every row is `NOT_RUN` is not among the `N` that ran; it is named in a closing clause, `; K check(s) not run (<names in name order>)`, so a run with one never reads as only clean (`beadloom-mgux`). A check with a `NOT_RUN` row and a finding row beside it, the separator check over a table it could not read, ran in part: it is among the `N`, its findings are counted with the others, and it is named in a second clause after the first, `; J check(s) partly run (<names in name order>)`, so a warning always belongs to a check that ran (BDL-UX #387, `beadloom-2hd2`, the owner's rule of 2026-10-24). With both, the line ends `; K check(s) not run (…); J check(s) partly run (…)`. The names come from `checks_not_run(checks)` and `checks_partly_run(checks)`, and the clauses from `not_run_clauses`, all three read by the portal's Doctor card too (`beadloom-zw6d`, `beadloom-2hd2`). Until `beadloom-2hd2` any `NOT_RUN` row named its check not run and left it out of `N` while its warnings stayed in the counts: the separator check alone over two backslash paths and one unreadable table read `0 check(s): 0 error(s), 2 warning(s), 0 info; 1 check(s) not run (index_separator)`, and reads `1 check(s): 0 error(s), 2 warning(s), 0 info; 1 check(s) partly run (index_separator)`. Over an index whose `sync_state` reads meet a lock, the line reads `6 check(s): 0 error(s), 1 warning(s), 1 info; 3 check(s) not run (source_coverage, stale_sync, symbol_drift)`. It read `9 check(s): 0 error(s), 1 warning(s), 1 info` before `beadloom-mgux`, and `7 check(s): …; 2 check(s) not run (stale_sync, symbol_drift)` before `beadloom-vvxy`, which brought the source-coverage check under the rule. Moved here from the Gate in BDL-UX #374, because `beadloom doctor` now ends on the same line and one sentence about one run has one home.
+The one-line count over a `run_checks` result: `N check(s) clean`, `N check(s): 0 error(s), W warning(s), I info`, or `E integrity error(s) across N check(s)`. It counts distinct check names, never findings, and never calls a warning clean (BDL-UX #174). A check whose every row is `NOT_RUN` is not among the `N` that ran; it is named in a closing clause, `; K check(s) not run (<names in name order>)`, so a run with one never reads as only clean (`beadloom-mgux`). A check with a `NOT_RUN` row and a finding row beside it, the separator check over a table it could not read, ran in part: it is among the `N`, its findings are counted with the others, and it is named in a second clause after the first, `; J check(s) partly run (<names in name order>)`, so a warning always belongs to a check that ran (BDL-UX #387, `beadloom-2hd2`, the owner's rule of 2026-10-24). With both, the line ends `; K check(s) not run (…); J check(s) partly run (…)`. The names come from `checks_not_run(checks)` and `checks_partly_run(checks)`, and the clauses from `not_run_clauses`, all three read by the portal's Doctor card too (`beadloom-zw6d`, `beadloom-2hd2`). Until `beadloom-2hd2` any `NOT_RUN` row named its check not run and left it out of `N` while its warnings stayed in the counts: the separator check alone over two backslash paths and one unreadable table read `0 check(s): 0 error(s), 2 warning(s), 0 info; 1 check(s) not run (index_separator)`, and reads `1 check(s): 0 error(s), 2 warning(s), 0 info; 1 check(s) partly run (index_separator)`. Over an index whose `sync_state` reads meet a lock, the line reads `7 check(s): 0 error(s), 1 warning(s), 1 info; 3 check(s) not run (source_coverage, stale_sync, symbol_drift)`, measured at `266f552e` (`6 check(s)` before `beadloom-3x0f` added `docs_inside_docs_dir`). It read `9 check(s): 0 error(s), 1 warning(s), 1 info` before `beadloom-mgux`, and `7 check(s): …; 2 check(s) not run (stale_sync, symbol_drift)` before `beadloom-vvxy`, which brought the source-coverage check under the rule. Both are one lower than the same run reads at `266f552e`, for the check `beadloom-3x0f` added. Moved here from the Gate in BDL-UX #374, because `beadloom doctor` now ends on the same line and one sentence about one run has one home.
 
 ```python
 def checks_not_run(checks: Sequence[Check]) -> list[str]
@@ -318,7 +333,8 @@ class Check:
 
 ## Invariants
 
-- The ten database checks always execute; there is no mechanism to skip individual checks.
+- The connection checks (1 to 10) always execute. There is no mechanism to skip an individual
+  check.
 - `_check_git_root` and `_check_agent_instructions` run only when `project_root` is provided to `run_checks`.
 - Each check independently returns its own result list. A failure in one check does not affect others.
 - When a check finds no issues, it returns exactly one `Check` with `Severity.OK`.
@@ -351,7 +367,12 @@ page under `docs/services/` and doctor finds it documented, with 0 errors.
 
 Tests should cover the following scenarios:
 
-- **All-clear**: Verify that a well-formed graph (nodes with summaries, linked docs, edges) produces seven `Severity.OK` results (or eight when `project_root` is provided and instruction files are valid).
+- **All-clear**: Verify that a well-formed graph (nodes with summaries, linked docs, edges)
+  produces one `Severity.OK` result per connection check and no other row: ten, measured at
+  `266f552e` over an empty schema. With `project_root` provided, `_check_git_root` adds one
+  `OK` row, and `_check_agent_instructions` one `OK` row per sub-check whose claim the
+  instruction files carry, up to six, or none when neither file exists: eleven rows over a
+  project without instruction files, up to seventeen with both files, measured at `266f552e`.
 - **Empty summaries**: Insert nodes with `NULL` and `""` summaries; verify `WARNING` checks are returned with correct `ref_id` in the description.
 - **Unlinked docs**: Insert docs with `ref_id IS NULL`; verify `WARNING` checks with correct `path`.
 - **Nodes without docs**: Insert nodes with no corresponding `docs` rows; verify `WARNING` checks.

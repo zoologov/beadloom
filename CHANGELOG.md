@@ -926,6 +926,15 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **The doctor SPEC counts its checks as its own list does (BDL-UX #470, `beadloom-anic`).**
+  It said seven connection checks and an eighth over the project root, seven `OK` rows on an
+  all-clear, or eight with a project root, and that `_check_git_root` alone emits `ERROR`.
+  Measured at `266f552e`, `run_checks` runs ten checks over the connection and two over the
+  project root, and an all-clear produces ten `OK` rows, eleven with a project root and no
+  instruction file. `beadloom doctor` reads `11 check(s) clean` over the monorepo fixture and
+  `17 check(s)` on this repository, because the agent-instructions check gives its six
+  sub-checks names of their own. The locked-index line it quotes reads `7 check(s)`, where
+  it read `6`.
 - **The doctor closing lines the reference documents and these notes quote count the eleventh
   check (BDL-UX #466, `beadloom-voo5`).** `beadloom-3x0f` added `docs_inside_docs_dir`, and the
   CLI reference, the doctor SPEC and the `doctor` entry below still quoted `10 check(s)`.
