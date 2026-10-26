@@ -940,9 +940,11 @@ probes measured below (the owner's ruling of 2026-10-11).
   and the plan names its beads by the id bd answered with: a short id prints in full, one bead
   typed twice is planned once, and `--parent ba9w` derives the plan `--parent beadloom-ba9w`
   derives instead of `0 wave(s) for 0 bead(s)`. A plan typed in full ids that was already held
-  against a bead with children prints as before. One exit code can move, from 1 to 0: a plan
-  typed in short ids no longer fails its `focus-document` check, which read the rows by the
-  typed id (`2 of 2 bead(s) … no row of it names — flt2, gy2n`).
+  against a bead with children prints as before. For a plan that changes, the exit code can
+  move either way: a plan typed in short ids no longer fails its `focus-document` check, which
+  read the rows by the typed id (`2 of 2 bead(s) … no row of it names — flt2, gy2n`), and the
+  running work it is now compared against can add `running_not_compared` when the tracker
+  cannot show a running bead.
 - **The `sync-check --report` note under the status table counts an `exempt` row as read, not
   judged (BDL-UX #461, `beadloom-b4ql`).** Measured at `064aba91` over a project of one `ok`
   and one `exempt` row, the whole-project report and `--staged` printed
