@@ -926,6 +926,19 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **The document-language sentence of CLAUDE.md names where its language came from
+  (BDL-UX #489, `beadloom-byad`).** `setup-rules --refresh` ended the sentence with
+  ``set by `language: en` in `.beadloom/flow.yml` `` whenever it fell back to English: over a
+  `flow.yml` with no `language:` key, over a project with no `flow.yml`, and over a
+  `flow.yml` the loader refuses, a `language: ru` beside an unknown stack included. Measured
+  on 2026-10-27 at `1563cc9c` over 18 `flow.yml` cases, 14 changed. A `flow.yml` that sets a
+  tag reads as before (``Russian — set by `language: ru` in `.beadloom/flow.yml` ``), and
+  the three defaults now name the reason: ``Beadloom's default: `.beadloom/flow.yml` sets no `language:` tag``,
+  ``Beadloom's default: the project has no `.beadloom/flow.yml` file``, or
+  ``Beadloom's default: `.beadloom/flow.yml` is not a valid flow configuration, so no language was read from it``.
+  This repository's own CLAUDE.md moves to the first of them. A project composed by
+  `setup-agentic-flow` records `language: en` and keeps its sentence.
+
 - **The linter and type-checking lines of CLAUDE.md say only what the project configures
   (BDL-UX #488, `beadloom-b0jl`).** `setup-rules --refresh` wrote
   `- **Linter/formatter:** ruff (lint + format)` and `- **Type checking:** mypy --strict`

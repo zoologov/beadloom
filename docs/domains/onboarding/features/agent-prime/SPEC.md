@@ -709,6 +709,34 @@ rendered:
   in another language had to override the shipped default in prose
   (BDL-UX #136).
 
+  The sentence ends with where its language came from, and names a key only when the file
+  carries one. After the language's name, which is `English` for `en`, `Russian` for `ru`,
+  the language part of a tag with a region (`Portuguese` for `pt-BR`) and the tag itself
+  where no name is known (`xx`), it ends with one of four clauses:
+
+  - ``set by `language: <tag>` in `.beadloom/flow.yml` `` — a valid `flow.yml` sets the tag;
+  - ``Beadloom's default: `.beadloom/flow.yml` sets no `language:` tag`` — a valid
+    `flow.yml` with no `language:` key, or with a key holding no value;
+  - ``Beadloom's default: the project has no `.beadloom/flow.yml` file`` — no file at that
+    path, a directory there included;
+  - ``Beadloom's default: `.beadloom/flow.yml` is not a valid flow configuration, so no language was read from it``
+    — a `flow.yml` that `build_flow_config` refuses: not YAML, not UTF-8, empty or not a
+    mapping, a tag of the wrong shape (`""`, `EN`, `42`, `[en]`), or a valid tag beside a
+    field the loader refuses, since the configuration is refused as a whole and its
+    `language:` is not read.
+
+  The three defaults are English. The composer reads the same field to prefer
+  `<name>.<lang>.md.txt` fragments, and the sentence itself is English text for every tag.
+
+  Until BDL-UX #489 (`beadloom-byad`) every case but the first ended with the first clause
+  for `en`, a key the file did not carry or a file the project did not have, and this
+  repository's own `flow.yml`, which carries no `language:` key, held that sentence in its
+  CLAUDE.md. Measured on 2026-10-27 at `1563cc9c` over 18 `flow.yml` cases: the four that set
+  a valid tag in a valid configuration read as before, and the other fourteen changed. The
+  shipped template's body for the region held the same sentence. It now holds a placeholder
+  worded like the `project-info` one, and no composition carries it, because
+  `setup-agentic-flow` renders both regions after it writes the file.
+
 ### `refresh_auto_regions(path, project_root, *, dry_run=False)`
 
 The same refresh for any file holding the markers, and the body `refresh_claude_md` runs

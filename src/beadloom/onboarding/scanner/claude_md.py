@@ -272,27 +272,65 @@ _LANGUAGE_NAMES: dict[str, str] = {
 }
 
 
+#: Why the doc-language region states Beadloom's default, one reason per way the renderer reads
+#: no language from ``flow.yml``. Each names what was found, never a key the file does not carry
+#: (BDL-UX #489).
+_NO_FLOW_FILE = "the project has no `.beadloom/flow.yml` file"
+_NO_LANGUAGE_TAG = "`.beadloom/flow.yml` sets no `language:` tag"
+_NOT_A_VALID_FLOW = (
+    "`.beadloom/flow.yml` is not a valid flow configuration, so no language was read from it"
+)
+
+
+def _doc_language(project_root: Path) -> tuple[str, str]:
+    """The language the ``doc-language`` region states, and the clause naming its source.
+
+    The source is the ``language:`` key when ``flow.yml`` sets one. Otherwise the language is
+    Beadloom's default and the clause says why: no ``flow.yml`` file, a ``flow.yml`` setting
+    no tag (no key, or a key holding no value), or a ``flow.yml`` that is not a valid flow
+    configuration, whose ``language:`` is not read even when it holds a valid tag, since the
+    configuration it belongs to is refused as a whole.
+    """
+    import yaml
+
+    from beadloom.onboarding.flow_config import (
+        DEFAULT_LANGUAGE,
+        FLOW_CONFIG_RELPATH,
+        build_flow_config,
+    )
+
+    def default(reason: str) -> tuple[str, str]:
+        return DEFAULT_LANGUAGE, f"Beadloom's default: {reason}"
+
+    path = project_root / FLOW_CONFIG_RELPATH
+    if not path.is_file():
+        return default(_NO_FLOW_FILE)
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        language = build_flow_config(data).language
+    except (yaml.YAMLError, ValueError):
+        return default(_NOT_A_VALID_FLOW)
+    if data.get("language") is None:
+        return default(_NO_LANGUAGE_TAG)
+    return language, f"set by `language: {language}` in `.beadloom/flow.yml`"
+
+
 def _render_doc_language_section(project_root: Path) -> str:
     """The ``doc-language`` auto-region — derived from ``flow.yml``, not hardcoded.
 
     The scaffolded flow used to state "ALL documents MUST be written in English"
     as an unconditional core rule, so a team documenting in another language had
     to override the shipped default in prose (BDL-UX #136). The language is now a
-    declared field and this sentence follows it.
+    declared field and this sentence follows it, naming where the language came
+    from (:func:`_doc_language`). Until BDL-UX #489 (``beadloom-byad``) every
+    fallback to the default said it was set by ``language: en`` in ``flow.yml``:
+    a key the file did not carry, or a file the project did not have.
     """
-    from beadloom.onboarding.flow_config import DEFAULT_LANGUAGE, load_flow_config
-
-    try:
-        language = load_flow_config(project_root).language
-    except (FileNotFoundError, ValueError):
-        # No flow.yml (or an invalid one, reported by config-check) — state the
-        # default rather than inventing a language for the project.
-        language = DEFAULT_LANGUAGE
+    language, source = _doc_language(project_root)
     name = _LANGUAGE_NAMES.get(language.split("-")[0], language)
     return (
         f"**Document language:** ALL documents (PRD, RFC, CONTEXT, PLAN, ACTIVE, "
-        f"BRIEF) MUST be written in {name} — set by `language: {language}` in "
-        "`.beadloom/flow.yml`.\n"
+        f"BRIEF) MUST be written in {name} — {source}.\n"
     )
 
 
