@@ -4,7 +4,7 @@
 as a substring of the concatenated manifests, so ``jest for this project`` matched the
 ``[project]`` table header. It now asks which names the project DECLARES and looks for those
 in the claim. These tests pin what counts as a declared name: a dependency in any group of
-the seven manifests :func:`manifest_text` reads, and nothing else a manifest holds — not a
+the seven manifests the reader reads, and nothing else a manifest holds — not a
 table header, not the project's own name, not an interpreter constraint.
 """
 

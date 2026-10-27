@@ -926,6 +926,23 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **The tests, linter and type-checking lines of CLAUDE.md name only a tool the project
+  declares (BDL-UX #476, `beadloom-cjwe`).** `setup-rules --refresh` wrote
+  `- **Tests:** pytest`, the ruff line and the mypy line whenever the tool's name occurred in
+  the manifests' text. Measured on 2026-10-27 at `91843ae1` over the monorepo fixture with a
+  root `go.mod` that requires `example.com/real` and excludes `example.com/pytest-shim`, the
+  project-info region read `- **Stack:** TypeScript` and `- **Tests:** pytest`, and `doctor`
+  then read
+  `[warn] Test framework claim names nothing this project declares: pytest (declared: real)`.
+  The region now reads `- **Stack:** TypeScript` alone and `doctor` closes on
+  `14 check(s) clean`. Each line is written when the tool is one of the names the project's
+  manifests declare, the names doctor's test-framework sub-check reads, compared as Python
+  compares distribution names. A name in a comment, inside another name (`pytest-shim`,
+  `ruff-lsp`, `mypy-extensions`), a `[tool.pytest.ini_options]`, `[tool.ruff]` or
+  `[tool.mypy]` table and a `package.json` that does not parse now write no line, and
+  `pytest-cov` alone writes no tests line. `pytest_cov` declared beside `pytest` now adds
+  ` + pytest-cov`. A manifest declaring the tool by name writes the same lines as before.
+
 - **In `go.mod` only a `require` directive declares a dependency (BDL-UX #484,
   `beadloom-fn16`).** The reader of the declared dependency names matched one pattern against
   every line, so the module lines of an `exclude (` and a `replace (` block read as

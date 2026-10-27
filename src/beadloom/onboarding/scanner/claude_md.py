@@ -146,6 +146,44 @@ def _declared_flow(project_root: Path) -> tuple[str | None, tuple[str, ...]]:
     return config.architecture, config.stack
 
 
+#: A run of the characters Python's packaging treats as one separator in a distribution name.
+_NAME_SEPARATORS_RE = re.compile(r"[-_.]+")
+
+#: The tool lines after the tests line, each written when the project declares its tool.
+_TOOL_LINES: tuple[tuple[str, str], ...] = (
+    ("ruff", "- **Linter/formatter:** ruff (lint + format)"),
+    ("mypy", "- **Type checking:** mypy --strict"),
+)
+
+
+def _normalised(name: str) -> str:
+    """*name* as PEP 503 compares distribution names: lower case, one ``-`` per separator run."""
+    return _NAME_SEPARATORS_RE.sub("-", name).lower()
+
+
+def _tool_lines(project_root: Path) -> list[str]:
+    """The tests, linter and type-checking lines, each for a tool the project declares by name.
+
+    The names are :func:`declared_dependency_names`, the reader doctor's test-framework
+    sub-check reads the ``**Tests:**`` line against, so the line this writes is a claim that
+    reads ``OK`` there. A tool is declared when one of the names is the tool's own: a comment,
+    another package whose name holds it (``pytest-shim``, ``pytest-cov``), a module ``go.mod``
+    excludes and a ``[tool.<name>]`` configuration table declare nothing. A manifest Beadloom
+    cannot read contributes no name, and no manifest writes no line. Until BDL-UX #476
+    (``beadloom-cjwe``) the tool's name was looked for as a substring of the concatenated
+    manifest text, so each of those wrote the line.
+    """
+    from beadloom.onboarding.scanner.project_facts import declared_dependency_names
+
+    declared = {_normalised(name) for name in declared_dependency_names(project_root) or ()}
+    lines: list[str] = []
+    if "pytest" in declared:
+        cov = " + pytest-cov" if "pytest-cov" in declared else ""
+        lines.append(f"- **Tests:** pytest{cov}")
+    lines.extend(line for tool, line in _TOOL_LINES if tool in declared)
+    return lines
+
+
 def _render_project_info_section(project_root: Path) -> str:
     """Generate the content for the ``project-info`` section.
 
@@ -164,12 +202,9 @@ def _render_project_info_section(project_root: Path) -> str:
         detect_project_version,
         detect_requires_python,
         detect_source_packages,
-        manifest_text,
     )
 
     architecture, stack = _declared_flow(project_root)
-    manifest = manifest_text(project_root) or ""
-    dep_lower = manifest.lower()
     lines: list[str] = []
 
     stack_parts = [_STACK_NAMES.get(name, name) for name in stack]
@@ -184,13 +219,7 @@ def _render_project_info_section(project_root: Path) -> str:
         detail = f" — {', '.join(dependencies)}" if dependencies else ""
         lines.append(f"- **Stack:** {', '.join(stack_parts)}{detail}")
 
-    if "pytest" in dep_lower:
-        cov = " + pytest-cov" if "pytest-cov" in dep_lower else ""
-        lines.append(f"- **Tests:** pytest{cov}")
-    if "ruff" in dep_lower:
-        lines.append("- **Linter/formatter:** ruff (lint + format)")
-    if "mypy" in dep_lower:
-        lines.append("- **Type checking:** mypy --strict")
+    lines.extend(_tool_lines(project_root))
 
     packages = detect_source_packages(project_root)
     if packages:

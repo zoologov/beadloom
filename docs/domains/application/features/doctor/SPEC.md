@@ -389,6 +389,27 @@ six sub-checks, each returning one row or none:
    excluded module is one the project refuses, and a replaced one is a redirection of a
    module a `require` declares or does not (the agent-prime SPEC states the reader).
 
+   The `**Tests:**` line `setup-rules --refresh` writes into the project-info region is read
+   from the same names since BDL-UX #476 (`beadloom-cjwe`), so a line the renderer wrote is
+   a claim this sub-check finds declared. Until then the renderer wrote `- **Tests:** pytest`
+   whenever `pytest` occurred in the manifests' text. Measured on 2026-10-27 at `91843ae1`
+   over the monorepo fixture with a root `go.mod` that requires `example.com/real` and
+   excludes `example.com/pytest-shim` in an `exclude (` block, with `stack: [typescript]` in
+   `flow.yml`, doctor over the refreshed CLAUDE.md read:
+
+   ```
+     [warn] Test framework claim names nothing this project declares: pytest (declared: real)
+   Doctor: 15 check(s): 0 error(s), 1 warning(s), 0 info; measured by beadloom 9.0.0 from <import path>
+   ```
+
+   With the change applied on `91843ae1` the refresh writes no `**Tests:**` line over that
+   `go.mod`, the sub-check returns no row, and the run closes on
+   `Doctor: 14 check(s) clean; measured by beadloom 9.0.0 from <import path>`. A
+   `pyproject.toml` whose only `pytest` is in a comment moved the same way, from the row
+   `(declared: click)` to no row. Over a `pyproject.toml` declaring `pytest>=8` the refresh
+   writes the same line before and after, and the row reads
+   `[ok] Test framework claim is declared by this project: pytest` before and after.
+
 No sub-check returns `ERROR` or `NOT_RUN`. An `INFO` row says `not verified`: a fact the
 project does not declare is not read as drift. Neither `INFO` nor `WARNING` changes the exit
 code.
@@ -657,6 +678,13 @@ Tests should cover the following scenarios:
   reaches the project-info line with its dependencies and version
   (`tests/acceptance/onboarding/agent-prime/an_indented_table_header_in_a_manifest_is_read.feature`,
   `tests/unit/onboarding/scanner/test_an_indented_table_header_is_read.py`, BDL-UX #480).
+- **A tool line names what the project declares**: `setup-rules --refresh` over a `go.mod`
+  excluding `example.com/pytest-shim` and over a `pyproject.toml` naming `pytest` only in a
+  comment writes no `**Tests:**` line and doctor returns no test-framework row, while a
+  `pyproject.toml` declaring `pytest` keeps its line and its `OK` row
+  (`tests/acceptance/onboarding/agent-prime/a_tool_line_names_only_what_the_manifest_declares.feature`,
+  `tests/unit/onboarding/scanner/test_a_tool_line_names_what_the_project_declares.py`,
+  BDL-UX #476).
 - **Agent instructions missing files**: Verify that when neither CLAUDE.md nor AGENTS.md exists, `_check_agent_instructions` returns an empty list.
 - **Mixed results**: Combine multiple issues and verify the full result list contains the expected number and types of checks.
 - **Not run and partly run**: A check whose every row is `NOT_RUN` is named by `checks_not_run` and left out of the count; a check with a finding beside a `NOT_RUN` row is named by `checks_partly_run`, counted among the checks that ran, and the closing line ends `; K check(s) not run (…); J check(s) partly run (…)` (`tests/integration/application/doctor/test_a_check_partly_run_is_counted_among_the_checks_that_ran.py`, BDL-UX #387).

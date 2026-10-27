@@ -597,6 +597,60 @@ rendered:
   :mod:`beadloom.onboarding.scanner.project_facts` now owns every one of those
   reads, and `tests/support/adopter_project.py` renders non-Beadloom fixtures so a
   coincidence cannot pass for a measurement again.
+
+  The tests, linter and type-checking lines are written for a tool the project declares by
+  name. `- **Tests:** pytest` is written when `pytest` is one of the names
+  `declared_dependency_names(root)` returns, with ` + pytest-cov` when `pytest-cov` is one
+  too. `- **Linter/formatter:** ruff (lint + format)` is written for `ruff`, and
+  `- **Type checking:** mypy --strict` for `mypy`. A name is compared as PEP 503 compares
+  Python distribution names: neither case nor a run of `-`, `_` and `.` tells two names
+  apart. `declared_dependency_names` is the reader doctor's test-framework sub-check reads
+  the `**Tests:**` line against, so the line the renderer writes names a dependency doctor
+  finds declared. Until BDL-UX #476 (`beadloom-cjwe`) the tool's name was looked for as a
+  substring of the manifests' concatenated text, so a comment, another package's name, a
+  module `go.mod` excludes and a `[tool.<name>]` configuration table each wrote the line.
+  Measured on 2026-10-27 at `91843ae1` over the monorepo fixture with a `go.mod` that
+  requires `example.com/real` and excludes `example.com/pytest-shim` in an `exclude (`
+  block, with `stack: [typescript]`, `setup-rules --refresh` wrote `- **Stack:** TypeScript`
+  and `- **Tests:** pytest`, and doctor over the refreshed file read
+  `[warn] Test framework claim names nothing this project declares: pytest (declared: real)`
+  and closed on `15 check(s): 0 error(s), 1 warning(s), 0 info`. With the change applied on
+  `91843ae1` the refresh writes `- **Stack:** TypeScript` alone and doctor closes on
+  `14 check(s) clean`. A `pyproject.toml` declaring `click`, with `pytest` only in a comment,
+  moved the same way: the region lost its `- **Tests:** pytest` line and doctor its warning.
+
+  Each tool line was measured the same day, before and after the change, with a minimal
+  manifest of each format the renderer reads: `pyproject.toml` with a `[project]` table and
+  with Poetry's tables, `package.json`, `Cargo.toml`, `go.mod`, a `Gemfile`, `build.gradle`
+  and `pom.xml`.
+
+  - A manifest declaring the tool writes the line it wrote before, byte for byte. Over the
+    monorepo fixture with a `pyproject.toml` declaring `pytest>=8` at `1.2.3` and
+    `stack: [python]`, the refresh writes `- **Stack:** Python — pytest`,
+    `- **Tests:** pytest` and `- **Current version:** 1.2.3` before and after, and without a
+    manifest or a `flow.yml` it writes the same fallback sentence. This repository's own
+    region is unchanged too.
+  - The tool's name only in a comment, or only in npm's `"//"` comment key of a
+    `package.json`, wrote the line and writes none.
+  - The tool's name inside another name (`pytest-shim`, `ruff-lsp`, `mypy-extensions`)
+    wrote the line and writes none.
+  - `pytest-cov` alone wrote `- **Tests:** pytest + pytest-cov` and writes no tests line.
+    The plugin requires `pytest` itself, which makes `pytest` the plugin's dependency rather
+    than one the project declares, and the line states which tool the project tests with.
+  - A `[tool.pytest.ini_options]`, `[tool.ruff]` or `[tool.mypy]` table in a
+    `pyproject.toml` that does not declare the tool wrote the line and writes none: a
+    table configures a tool the project may install some other way, and declares nothing.
+  - A manifest Beadloom cannot read contributes no name. A `package.json` that does not parse
+    wrote every line its text named, and writes none. A manifest that is not UTF-8 wrote
+    none and writes none. A manifest read beside it still writes its own lines.
+  - No manifest writes no tool line, before and after.
+  - `PyTest` and `pytest_cov` are the distributions `pytest` and `pytest-cov`. Beside each
+    other they wrote `- **Tests:** pytest` and write `- **Tests:** pytest + pytest-cov`.
+
+  A region left with no line falls back to the sentence that says what Beadloom looked for,
+  and a manifest whose only fact was such a tool line now reaches it. The sentence reads
+  `Beadloom found no` followed by `pyproject.toml`, `package.json` or `Cargo.toml`, which is
+  not true when one of them is present and was read.
 - **`doc-language`** — the "ALL documents MUST be written in …" sentence,
   derived from `language:` in `.beadloom/flow.yml` (default `en`). The
   scaffolded flow used to state English unconditionally, so a team documenting
@@ -625,8 +679,7 @@ anything else true of this repository — every value comes from a file under
 | `detect_source_packages(root)` | `src/<pkg>/<child>/__init__.py` under the target | empty set |
 | `detect_requires_python(root)` | `requires-python`, verbatim | `None` |
 | `detect_declared_dependencies(root)` | `[project].dependencies` or `package.json` `dependencies`, first six, declared order | empty tuple |
-| `manifest_text(root)` | every readable dependency manifest, concatenated | `None` — "nothing declares this" and "we could not look" are different answers |
-| `declared_dependency_names(root)` | every dependency name the same seven manifests declare, in any group, sorted (BDL-UX #473) | `None` when no manifest is read; `()` when the manifests read declare none |
+| `declared_dependency_names(root)` | every dependency name the seven manifests `pyproject.toml`, `package.json`, `Cargo.toml`, `go.mod`, `Gemfile`, `build.gradle` and `pom.xml` declare, in any group, sorted (BDL-UX #473); the names the CLAUDE.md tool lines are written from (BDL-UX #476) | `None` when no manifest is read; `()` when the manifests read declare none |
 | `unread_manifests(root)` | each of the seven manifests present that Beadloom could not read, as `UnreadManifest(file, reason)` (BDL-UX #478) | `()` — every manifest present was read, or there is none |
 
 A VCS tag is deliberately **not** consulted: a tag is a release marker on a
@@ -644,7 +697,7 @@ now reads the project, and a fact the project does not declare is reported
 a verdict either*.
 
 The test-framework claim is read against `declared_dependency_names(root)`, not
-against `manifest_text(root)`: until BDL-UX #473 (`beadloom-geso`) each word of the
+against the manifests' text: until BDL-UX #473 (`beadloom-geso`) each word of the
 claim was looked for as a substring of the concatenated manifests, so
 `jest for this project` read `OK` because `project` occurs in `[project]`. A claim
 is now matched by a declared name occurring in it as a whole word.

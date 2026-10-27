@@ -221,10 +221,10 @@ def detect_source_packages(project_root: Path) -> set[str]:
     return packages
 
 
-#: Manifests a project declares itself through. Concatenated (never parsed as a
-#: whole) to answer "does this project mention <tool> anywhere it declares its
-#: dependencies?" — the only honest basis for auditing a toolchain claim in an
-#: adopter's file.
+#: Manifests a project declares its dependencies through, each read by its own declarations
+#: (:data:`_NAME_READERS`). Their text was concatenated once and searched for a tool's name,
+#: until doctor's claim check (BDL-UX #473) and the CLAUDE.md tool lines (BDL-UX #476) moved
+#: to the names the manifests declare and the concatenation had no reader left.
 _MANIFEST_FILES: tuple[str, ...] = (
     "pyproject.toml",
     "package.json",
@@ -234,23 +234,6 @@ _MANIFEST_FILES: tuple[str, ...] = (
     "build.gradle",
     "pom.xml",
 )
-
-
-def manifest_text(project_root: Path) -> str | None:
-    """Every readable dependency manifest under ``project_root``, concatenated.
-
-    ``None`` — not ``""`` — when the project has no manifest Beadloom can read:
-    "nothing declares this" and "we could not look" are different answers and a
-    caller must be able to tell them apart.
-    """
-    parts = [
-        text
-        for name in _MANIFEST_FILES
-        if (text := _read(project_root / name)) is not None
-    ]
-    if not parts:
-        return None
-    return "\n".join(parts)
 
 
 def detect_requires_python(project_root: Path) -> str | None:
@@ -619,7 +602,7 @@ def _gradle_names(text: str) -> list[str]:
     return _GRADLE_RE.findall(groovy_without_comments(text))
 
 
-#: One reader per manifest :func:`manifest_text` reads, each returning the names it declares.
+#: One reader per manifest of :data:`_MANIFEST_FILES`, each returning the names it declares.
 _NAME_READERS: dict[str, Callable[[str], list[str]]] = {
     "pyproject.toml": _pyproject_names,
     "package.json": _package_json_names,
@@ -670,8 +653,8 @@ def _read_declarations(project_root: Path) -> tuple[list[str] | None, tuple[Unre
 def declared_dependency_names(project_root: Path) -> tuple[str, ...] | None:
     """Every dependency name the project's manifests declare, in any group, sorted, once each.
 
-    The manifests are the ones :func:`manifest_text` concatenates, read here by their
-    declarations: a dependency in ``pyproject.toml`` (``[project]``, its optional groups,
+    The manifests are the seven of :data:`_MANIFEST_FILES`, read by their declarations: a
+    dependency in ``pyproject.toml`` (``[project]``, its optional groups,
     ``[dependency-groups]``, ``[tool.uv]`` and Poetry's tables), ``package.json`` (four
     kinds), ``Cargo.toml``, ``go.mod``, a ``Gemfile``, ``build.gradle`` or a ``pom.xml``
     ``<dependency>``. Nothing else a manifest holds is a name: a table header, the project's
