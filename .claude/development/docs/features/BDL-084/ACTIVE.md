@@ -24,7 +24,7 @@
 | `beadloom-55xq` | blocked | BEAD-01, S1 dev: the ledger keys and refusals; blocked by `beadloom-7bi4` |
 | `beadloom-1m7x` | blocked | BEAD-02, S1 dev: the Gate leg `ledger` |
 | `beadloom-7akb` | blocked | BEAD-03, S1 dev: the credo, carried; blocked by `beadloom-7bi4` |
-| `beadloom-ryfg` | ready | the epic |
+| `beadloom-ryfg` | in progress | the epic |
 
 ## Notes
 
