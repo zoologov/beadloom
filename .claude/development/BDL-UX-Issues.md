@@ -83,11 +83,8 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
-| 508 | 2026-10-27 | low | a tool installed through pre-commit and configured only in `pyproject.toml` gets no CLAUDE.md line — `.pre-commit-config.yaml` read as a manifest, a configured-but-undeclared tool given its line with the source named; the owner's ruling on question 14; S5, first among the S5 reader beads | `beadloom-03px` |
-| 507 | 2026-10-27 | low | a go.mod requirement marked `// indirect` supports a `**Tests:**` claim as a direct one does — a Tests claim by a direct requirement only, an indirect-only match INFO; the owner's ruling on question 12; S5 | `beadloom-rv3c` |
-| 506 | 2026-10-27 | medium | doctor's test-framework sub-check reads OK for a claim naming any declared dependency (`**Tests:** click` reads `[ok]`) — one list of known test tools shared by the renderer and doctor, a declared-but-unknown tool INFO; the owner's ruling on question 10; S4 | `beadloom-7dsh` |
-| 505 | 2026-10-27 | low | `owns` means two things: the pre-commit hook's `8 no node owns` over a node's SPEC and tests (scope-check: a call site) against `waves`'s `documents a node owns` — one definition in the scope-check SPEC, bound documents and tests owned; the owner's ruling on question 7; S5 | `beadloom-ayzi` |
-| 504 | 2026-10-27 | low | `waves` does not say which bead of a `Serialised against running work:` row is the running one — the running bead marked in the row; the owner's ruling on question 3 (dgaq U5); S5 | `beadloom-nivo` |
+| 510 | 2026-10-27 | low | `project_facts.py` grew from 761 to 1 014 lines in one day (#479–#502) and holds every manifest reader — split into one module per format behind the same public names, a move without behaviour change; the owner's agreement of 2026-10-27; S5 after `ze7s` | `beadloom-1dno` |
+| 509 | 2026-10-27 | low | the root node's context bundle is 133 772 tokens (`beadloom status` at `753f7852`), more than one agent reads at once — the root split, a bundle-size rule in the graph lint; the owner's agreement of 2026-10-27; S5 | `beadloom-8h3o` |
 | 508 | 2026-10-27 | low | a tool installed through pre-commit and configured only in `pyproject.toml` gets no CLAUDE.md line — `.pre-commit-config.yaml` read as a manifest, a configured-but-undeclared tool given its line with the source named; the owner's ruling on question 14; S5, first among the S5 reader beads | `beadloom-03px` |
 | 507 | 2026-10-27 | low | a go.mod requirement marked `// indirect` supports a `**Tests:**` claim as a direct one does — a Tests claim by a direct requirement only, an indirect-only match INFO; the owner's ruling on question 12; S5 | `beadloom-rv3c` |
 | 506 | 2026-10-27 | medium | doctor's test-framework sub-check reads OK for a claim naming any declared dependency (`**Tests:** click` reads `[ok]`) — one list of known test tools shared by the renderer and doctor, a declared-but-unknown tool INFO; the owner's ruling on question 10; S4 | `beadloom-7dsh` |
@@ -311,6 +308,28 @@
 
 ### Entries
 
+510. [2026-10-27] [LOW] `project_facts.py` grew from 761 to 1 014 lines in one day and holds every manifest reader
+
+    **Severity:** low (size, not a false word; named by the dev agents of #495, #497 and #500 as a split still a candidate)
+    **Command:** `wc -l src/beadloom/onboarding/scanner/project_facts.py` at `b0236144` (761), `75b6d3cd` (895), `fe5868d4` (929), `65c1230c` (1 014)
+    **Context:** the file carries the readers for pyproject (static, hatch, setuptools), package.json, Cargo.toml, go.mod, Gradle, Maven and the Gemfile, plus the comment removal and the header rule; every version and dependency bead of S4 edited it. The owner agreed on 2026-10-27 that the split is due.
+    **Issue:** one module holds nine formats' semantics, so every reader bead serialises on it and its hunks are hard to review.
+    **Expected:** one module per manifest format behind the same public names, re-exported from the current import paths (no public-API move, no MAJOR); a move without behaviour change — the population tables of #495–#502 byte-identical before and after, `git diff -M` showing moves; the whole suite green; `lint --strict` clean; the agent-prime SPEC and the onboarding README where they name the file; CHANGELOG line.
+    **Workaround:** none needed.
+    **Bead:** `beadloom-1dno` (filed by the coordinator on 2026-10-27 from the owner's agreement; S5, after the S4 merge and after `ze7s`)
+    **measured_on:** 2026-10-27 9.0.0 (`65c1230c`)
+
+509. [2026-10-27] [LOW] the root node's context bundle is 133 772 tokens, more than one agent reads at once
+
+    **Severity:** low (a size, not a false word; the graph's shape, not a defect of a check)
+    **Command:** `beadloom status` at `753f7852`: `Avg bundle size ~34,968 tokens`, `Largest bundle beadloom -- 133,772 tokens`, 148 nodes
+    **Context:** `beadloom ctx beadloom` returns the root's bundle; at this size no agent reads it whole, so the root is the one node whose context cannot be used as context. The graph lint has `domain-size-limit` and no rule over bundle size. The owner agreed on 2026-10-27 that the root is split.
+    **Issue:** the entry point of the graph is the one node an agent cannot read.
+    **Expected:** the Explore role derives the split first (which children the bundle is made of, what each owns, what `ctx beadloom` returns afterwards — a map); a bundle-size rule in the graph lint with a stated limit (the owner's number); the split landed as graph YAML and docs, `beadloom status` quoted before and after, dated; `beadloom prime` byte-identical or its change named; CHANGELOG line.
+    **Workaround:** `beadloom ctx <child>` for the area at hand.
+    **Bead:** `beadloom-8h3o` (filed by the coordinator on 2026-10-27 from the owner's agreement; S5, after the S4 merge; the Explore derivation may run earlier, read-only)
+    **measured_on:** 2026-10-27 9.0.0 (`753f7852`)
+
 508. [2026-10-27] [LOW] a tool installed through pre-commit and configured only in `pyproject.toml` gets no CLAUDE.md line
 
     **Severity:** low (a missing line, not a false one; the largest adopter effect of #476's rule, by the owner's word)
@@ -513,7 +532,7 @@
 
     **Severity:** low, rule first (whether a prescription of the shipped flow counts as a statement about the project is the owner's call; if it does, S4: the overlay's `ruff (lint + format)` is false for this repository, where `ruff format --check` would reformat 540 files, and `.claude/CLAUDE.md` §0.1 reads `ruff (lint)` since `4ddb5944`)
     **Command:** `src/beadloom/onboarding/templates/commands/stack/python/templates.md.txt` lines 9–18 at `0b30d7f9`, composed into `.claude/commands/templates.md` lines 428–437: `- **Language:** Python 3.10+`, `- **Package manager:** uv`, `- **Framework:** pytest + pytest-cov`, `- **Linter:** ruff (lint + format)`, `- **Typing:** mypy --strict`; the review overlay says `mypy --strict` clean; `uv run ruff format --check src/ tests/` on this repository: `540 files would be reformatted, 1347 files already formatted` (measured by `beadloom-b0jl`, dev, #488, on 2026-10-27)
-    **Context:** #136 (BDL-061 S3) moved these rows out of the core into `templates/commands/stack/<stack>/` so that the stack chooses them; inside a stack they are still fixed text, this repository's toolchain written for every Python project. #476 and #488 made the §0.1 lines of CLAUDE.md read the project's manifests and configuration, so one composed set now carries a read fact (`ruff (lint)`) and a prescribed one (`ruff (lint + format)`) for the same tool.
+    **Context:** #136 (BDL-061 S3) moved these rows out of the core into `templates/commands/stack/<stack>/` so that the stack chooses them; inside a stack they are still fixed text, this repository's toolchain written for every Python project. #476 and #488 made the §0.1 lines of CLAUDE.md read the project's manifests and configuration, so one composed set now carries a read fact (`ruff (lint)`) and a prescribed one (`ruff (lint + format)`) for the same tool. 2026-10-27, the Explore role's axis (RFC Axes, `beadloom-w2dq`'s notes): the fact rows freeze at compose time in the commands and roles, which carry no auto-region, so the bead must give them a refresh path; the stack-neutral CORE composes Python tooling for every stack (`coordinator.md.txt` 66 and 411) — folded in under the same rule; `uv` has no reader.
     **Issue:** the overlay's rows are prescriptions of the flow written in the grammar of facts (`Framework:`, `Linter:`, `Typing:`); a Python project on pip, black and pyright is told its linter is ruff.
     **Expected:** rule first, the owner's word: (a) the rows are facts about the project, read through the same readers as §0.1 (declared tools, tool configuration) and dropped where the project declares nothing; or (b) they are the flow's prescriptions and say so in words, so the two sections of one composed set cannot disagree; then red first, the composed `templates.md` and the review overlay quoted before and after, dated, with the `measured by` suffix; the other stack overlays and the commands they compose swept for the same grammar, as a table; the agentic-flow-setup SPEC; CHANGELOG line.
     **Workaround:** a project fragment overriding the STACK section.

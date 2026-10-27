@@ -1212,6 +1212,406 @@ The eight seeds below are the modules S4's beads landed in or declare (`beadloom
 | branches | cli-commands | `_render`: 0 branch(es), 0 exit form(s), from a caller's seat | none | yes | S4 work site — #374: every verdict surface names its instrument and `announce_instrument` prints the mismatch line (`beadloom-ub74`) |
 | branches | cli-commands | `waves`: 1 branch(es), 2 exit form(s), from a caller's seat | none | yes | S4 work site — #374: every verdict surface names its instrument and `announce_instrument` prints the mismatch line (`beadloom-ub74`) |
 
+### Derived for `beadloom-w2dq` (#490) on 2026-10-27
+
+Derived by the Explore role at `753f7852`, read-only on the tree, under the owner's ruling of 2026-10-27 (question 16, rule (a): the stack overlay rows are facts read through §0.1's readers and dropped where the project declares nothing). Ten targets: the composer, the setup command, the two §0.1 readers, the `declared_dependency_names` symbol and the five Python overlay templates (which `impact` cannot read — `unreadable-target` — so their reach shows only through `compose`). The `In scope`/`Why` cells are the coordinator's rulings under that rule, confirmed with the owner's blanket acceptance of 2026-10-27; the rest is the verbatim `impact --section` output (it prints no `measured by` suffix). Nodes touched: `flow-composer`, `agent-prime`, `onboarding`, `agentic-flow-setup` (SPEC only) — all in the onboarding bounded context. What the ruling did not foresee is recorded in `beadloom-w2dq`'s notes (E1–E7): the compositions that run with no project root, the fact rows frozen at compose time in carriers without auto-regions, `uv` without a reader, the Python tooling the stack-neutral CORE composes for every stack.
+
+### `src/beadloom/onboarding/agentic_flow_setup.py`
+
+
+> **Derived by:** `beadloom impact src/beadloom/onboarding/agentic_flow_setup.py` over `src/beadloom`
+> **Seed:** `each_graph_file` (effect `reads-a-yaml-directory`), `persist_flow_config` (effect `serialises-yaml`), `write_yaml_atomic` (effect `serialises-yaml`), under rule `reaches-an-effect-sink`
+> **Unresolved:** 4 name-defined-more-than-once, 29 unresolved-terminator-name
+
+| Axis | Node | Sites | Owns unread | In scope | Why |
+|---|---|---|---|---|---|
+| co-writers | agent-prime | 4 — `src/beadloom/onboarding/scanner/bootstrap.py:65` | none | no | co-writer through the YAML sinks the module reaches (`write_yaml_atomic`, `each_graph_file`, `persist_flow_config`); the change writes no YAML |
+| co-writers | agentic-flow-setup | 1 — `src/beadloom/onboarding/agentic_flow_setup.py:432` | none | no | co-writer through the YAML sinks the module reaches (`write_yaml_atomic`, `each_graph_file`, `persist_flow_config`); the change writes no YAML |
+| co-writers | cli-commands | 4 — `src/beadloom/services/commands/index_ops.py:267` | none | no | co-writer through the YAML sinks the module reaches (`write_yaml_atomic`, `each_graph_file`, `persist_flow_config`); the change writes no YAML |
+| co-writers | doc-generator | 2 — `src/beadloom/onboarding/doc_generator.py:31` | none | no | co-writer through the YAML sinks the module reaches (`write_yaml_atomic`, `each_graph_file`, `persist_flow_config`); the change writes no YAML |
+| co-writers | graph-layout | 1 — `src/beadloom/onboarding/graph_layout.py:185` | none | no | co-writer through the YAML sinks the module reaches (`write_yaml_atomic`, `each_graph_file`, `persist_flow_config`); the change writes no YAML |
+| co-writers | graph-loader | 1 — `src/beadloom/graph/loader.py:323` | none | no | co-writer through the YAML sinks the module reaches (`write_yaml_atomic`, `each_graph_file`, `persist_flow_config`); the change writes no YAML |
+| co-writers | reindex | 2 — `src/beadloom/application/reindex/indexing.py:60` | none | no | co-writer through the YAML sinks the module reaches (`write_yaml_atomic`, `each_graph_file`, `persist_flow_config`); the change writes no YAML |
+| callers | ai-techwriter-setup | 6 — `src/beadloom/onboarding/ai_techwriter_setup.py:54` | none | no | the match is the tech-writer's own `templates_root` (`ai_techwriter_setup.py:49`), which reads `templates/ai_techwriter`, no stack overlay |
+| callers | bd-seam | 1 — `src/beadloom/services/bd_seam/population.py:115` | none | no | `shipped_templates` lists the template files for the `bd`-call sweep; the fact rows hold no `bd` call |
+| callers | cli-commands | 2 — `src/beadloom/services/commands/setup.py:265` | none | no | `setup_agentic_flow` forwards to `scaffold`, whose signature does not change |
+| callers | config-check | 5 — `src/beadloom/onboarding/config_sync.py:356` | none | no | compares files against `composed_command`/`composed_claude_md`, whose signatures do not change; the drift a manifest edit then causes is under Not derivable |
+| callers | role-adapters | 1 — `src/beadloom/onboarding/role_adapters.py:76` | none | no | `generate_adapters` composes through `compose_all_roles(config, project_root)`; the facts reach it through `compose` |
+| callers | site-generation | 1 — `src/beadloom/application/site/generate.py:532` | none | no | caller's seat over an unchanged signature |
+| branches | agentic-flow-setup | `templates_root`: 1 branch(es), 1 exit form(s) | none | no | same node, a function the change does not edit |
+| branches | agentic-flow-setup | `_write`: 0 branch(es), 0 exit form(s) | none | no | same node, a function the change does not edit |
+| branches | agentic-flow-setup | `composed_command`: 1 branch(es), 1 exit form(s) | none | no | forwards `project_root` to `compose` already (`agentic_flow_setup.py:195`, `:220`, `:477`, `:482`); the facts are rendered where the stack layer is read, so this function is not edited |
+| branches | agentic-flow-setup | `composed_claude_md`: 1 branch(es), 1 exit form(s) | none | no | forwards `project_root` to `compose` already (`agentic_flow_setup.py:195`, `:220`, `:477`, `:482`); the facts are rendered where the stack layer is read, so this function is not edited |
+| branches | agentic-flow-setup | `cursor_rules`: 1 branch(es), 1 exit form(s) | none | no | forwards `project_root` to `compose` already (`agentic_flow_setup.py:195`, `:220`, `:477`, `:482`); the facts are rendered where the stack layer is read, so this function is not edited |
+| branches | agentic-flow-setup | `_claude_md_base`: 1 branch(es), 1 exit form(s) | none | no | same node, a function the change does not edit |
+| branches | agentic-flow-setup | `_hand_edit_note`: 0 branch(es), 1 exit form(s) | none | no | same node, a function the change does not edit |
+| branches | agentic-flow-setup | `_unverified_note`: 0 branch(es), 1 exit form(s) | none | no | same node, a function the change does not edit |
+| branches | agentic-flow-setup | `_scaffold_composed`: 1 branch(es), 1 exit form(s) | none | no | forwards `project_root` to `compose` already (`agentic_flow_setup.py:195`, `:220`, `:477`, `:482`); the facts are rendered where the stack layer is read, so this function is not edited |
+| branches | agentic-flow-setup | `orphaned_flow_files`: 0 branch(es), 1 exit form(s) | none | no | same node, a function the change does not edit |
+| branches | agentic-flow-setup | `_scaffold_core`: 1 branch(es), 1 exit form(s) | none | no | same node, a function the change does not edit |
+| branches | agentic-flow-setup | `_scaffold_claude_md`: 1 branch(es), 1 exit form(s) | none | no | forwards `project_root` to `compose` already (`agentic_flow_setup.py:195`, `:220`, `:477`, `:482`); the facts are rendered where the stack layer is read, so this function is not edited |
+| branches | agentic-flow-setup | `scaffold`: 2 branch(es), 1 exit form(s) | none | no | forwards `project_root` to `compose` already (`agentic_flow_setup.py:195`, `:220`, `:477`, `:482`); the facts are rendered where the stack layer is read, so this function is not edited |
+| branches | agentic-flow-setup | `_scaffold_cursor_rules`: 1 branch(es), 2 exit form(s) | none | no | same node, a function the change does not edit |
+| branches | site-generation | `generate_site`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | ai-techwriter-setup | `_read_asset`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | ai-techwriter-setup | `_scaffold_github`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | ai-techwriter-setup | `_scaffold_gitlab`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | ai-techwriter-setup | `_scaffold_guide`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | ai-techwriter-setup | `_scaffold_recipe`: 0 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | ai-techwriter-setup | `_scaffold_provision_runner`: 0 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | config-check | `_claude_md_body_drift`: 1 branch(es), 4 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | config-check | `_agentic_flow_drifts`: 3 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | config-check | `_cursor_rule_drifts`: 2 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | config-check | `_composed_corpus`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | config-check | `refresh_agentic_flow_files`: 1 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | role-adapters | `generate_adapters`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | bd-seam | `shipped_templates`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | cli-commands | `setup_ai_techwriter`: 1 branch(es), 0 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | cli-commands | `setup_agentic_flow`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+
+
+
+### `src/beadloom/onboarding/composer.py`
+
+
+> **Derived by:** `beadloom impact src/beadloom/onboarding/composer.py` over `src/beadloom`
+> **Seed:** `each_graph_file` (effect `reads-a-yaml-directory`), `write_yaml_atomic` (effect `serialises-yaml`), under rule `reaches-an-effect-sink`
+> **Unresolved:** 3 name-defined-more-than-once, 4 unresolved-terminator-name
+
+| Axis | Node | Sites | Owns unread | In scope | Why |
+|---|---|---|---|---|---|
+| co-writers | agent-prime | 4 — `src/beadloom/onboarding/scanner/bootstrap.py:65` | none | no | co-writer through the YAML sinks the module reaches (`write_yaml_atomic`, `each_graph_file`); the change writes no YAML |
+| co-writers | cli-commands | 4 — `src/beadloom/services/commands/index_ops.py:267` | none | no | co-writer through the YAML sinks the module reaches (`write_yaml_atomic`, `each_graph_file`); the change writes no YAML |
+| co-writers | doc-generator | 2 — `src/beadloom/onboarding/doc_generator.py:31` | none | no | co-writer through the YAML sinks the module reaches (`write_yaml_atomic`, `each_graph_file`); the change writes no YAML |
+| co-writers | graph-layout | 1 — `src/beadloom/onboarding/graph_layout.py:185` | none | no | co-writer through the YAML sinks the module reaches (`write_yaml_atomic`, `each_graph_file`); the change writes no YAML |
+| co-writers | graph-loader | 1 — `src/beadloom/graph/loader.py:323` | none | no | co-writer through the YAML sinks the module reaches (`write_yaml_atomic`, `each_graph_file`); the change writes no YAML |
+| co-writers | reindex | 2 — `src/beadloom/application/reindex/indexing.py:60` | none | no | co-writer through the YAML sinks the module reaches (`write_yaml_atomic`, `each_graph_file`); the change writes no YAML |
+| callers | agentic-flow-setup | 3 — `src/beadloom/onboarding/agentic_flow_setup.py:183` | none | no | `composed_command`/`composed_claude_md` forward `project_root` already; their signatures do not change |
+| callers | config-check | 2 — `src/beadloom/onboarding/config_sync.py:308` | none | no | `_comparison`/`_project_layer_drift` compare what `compose` returns and are not edited; the drift a manifest edit then causes is under Not derivable |
+| callers | doc-shape-requirements | 1 — `src/beadloom/application/doc_shape.py:161` | none | no | `_composed_templates` reads the fenced blocks of `templates`; the STACK fragment (`templates.md.txt:1-26`) holds none |
+| callers | doc-templates | 2 — `src/beadloom/onboarding/doc_templates.py:100` | none | no | `planning_skeletons` reads fenced blocks only and the STACK fragment holds none; `doc_template` composes the `docs` kind, which ships no stack overlay |
+| callers | review-brief | 2 — `src/beadloom/application/review_brief/reachability.py:124` | none | no | caller's seat over an unchanged signature; the fact rows are prose in the composed text it reads |
+| callers | role-composer | 3 — `src/beadloom/onboarding/role_composer.py:95` | none | no | `compose_role`/`compose_all_roles` forward `project_root` (default `None`); the signatures do not change |
+| callers | role-duties | 3 — `src/beadloom/onboarding/role_duties.py:166` | none | no | caller's seat over an unchanged signature; the fact rows are prose in the composed text it reads |
+| callers | role-map | 3 — `src/beadloom/onboarding/role_map.py:175` | none | no | caller's seat over an unchanged signature; the fact rows are prose in the composed text it reads |
+| callers | tool-reach | 2 — `src/beadloom/onboarding/tool_reach.py:237` | none | no | caller's seat over an unchanged signature; the fact rows are prose in the composed text it reads |
+| callers | work-item-routing | 1 — `src/beadloom/application/work_item_routing.py:299` | none | no | caller's seat over an unchanged signature; the fact rows are prose in the composed text it reads |
+| branches | flow-composer | `templates_dir`: 1 branch(es), 1 exit form(s) | none | no | same node, a function the change does not edit |
+| branches | flow-composer | `_artifact_kinds`: 1 branch(es), 1 exit form(s) | none | no | same node, a function the change does not edit |
+| branches | flow-composer | `_read_layer`: 0 branch(es), 3 exit form(s) | none | no | same node, a function the change does not edit |
+| branches | flow-composer | `project_fragment_path`: 0 branch(es), 1 exit form(s) | none | no | same node, a function the change does not edit |
+| branches | flow-composer | `_project_layer`: 0 branch(es), 2 exit form(s) | none | no | same node, a function the change does not edit |
+| branches | flow-composer | `_project_layer_label`: 0 branch(es), 1 exit form(s) | none | no | same node, a function the change does not edit |
+| branches | flow-composer | `compose`: 1 branch(es), 2 exit form(s) | none | yes | S4 work site — the stack overlay loop (`composer.py:297-304`) is where a stack fragment's fact rows are rendered for `project_root` and dropped where the project declares nothing (#490) |
+| branches | flow-composer | `text`: 0 branch(es), 1 exit form(s) | none | no | same node, a function the change does not edit |
+| branches | doc-shape-requirements | `_composed_templates`: 1 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | review-brief | `_command_names`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | review-brief | `_composed_prompts`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | work-item-routing | `task_init_routing`: 1 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | agentic-flow-setup | `templates_root`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | agentic-flow-setup | `composed_command`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | agentic-flow-setup | `composed_claude_md`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | config-check | `_comparison`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | config-check | `_project_layer_drift`: 0 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | doc-templates | `doc_template`: 1 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | doc-templates | `planning_skeletons`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | role-composer | `roles_templates_root`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | role-composer | `compose_role`: 1 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | role-composer | `compose_all_roles`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | role-duties | `_fragment_label`: 1 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | role-duties | `_compose_all`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | role-duties | `_marked_files`: 2 branch(es), 0 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | role-map | `_claude_map`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | role-map | `_cursor_map`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | role-map | `_fragment_label`: 1 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | tool-reach | `_display`: 1 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | tool-reach | `_layers_read`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+
+
+Not derivable: whether a fact rendered at composition time is refreshed when the manifest changes. The commands and roles carry no auto-region (`render_auto_regions`, `claude_md.py:359`, runs only on the core carriers at `agentic_flow_setup.py:243`, `:406` and `composed_core.py:93`), so `_agentic_flow_drifts` (`config_sync.py:768-777`) and `_adapter_states` (`config_sync.py:1264-1265`) compare a stored rendering against a fresh one, and the shipped-only alternates composed with `project_root=None` (`config_sync.py:407`, `:774`, `:799`, `:1265`) read no project.
+
+
+### `src/beadloom/onboarding/scanner/claude_md.py`
+
+
+> **Derived by:** `beadloom impact src/beadloom/onboarding/scanner/claude_md.py` over `src/beadloom`
+> **Seed:** none — no name the target reaches performs a declared effect under rule `reaches-an-effect-sink`, so every axis below is unresolved and not empty
+> **Unresolved:** 1 name-defined-more-than-once, 1 no-seed, 12 unresolved-terminator-name
+
+| Axis | Node | Sites | Owns unread | In scope | Why |
+|---|---|---|---|---|---|
+| co-writers | — | unresolved — no declared effect rule found a sink this target reaches, so there is no commit point to ask who else writes through | — | no | unresolved: no declared sink is reached, so there is no commit point to co-write; the change adds none |
+| callers | agentic-flow-setup | 2 — `src/beadloom/onboarding/agentic_flow_setup.py:226` | none | no | `cursor_rules`/`_scaffold_core` call `render_auto_regions`/`refresh_auto_regions`, which do not change |
+| callers | composed-core | 3 — `src/beadloom/onboarding/composed_core.py:58` | none | no | `core_digest`/`refresh_core_regions` blank and re-render the §0.1 regions, which do not change |
+| callers | node-source | 1 — `src/beadloom/infrastructure/node_source.py:44` | none | no | the match is infrastructure's own `_normalised` (`node_source.py:44`), a name defined more than once; not this module |
+| branches | agent-prime | `_parse_markers`: 1 branch(es), 1 exit form(s), over every call | none | no | same node, a function the change does not edit |
+| branches | agent-prime | `_auto_insert_markers`: 3 branch(es), 2 exit form(s), over every call | none | no | same node, a function the change does not edit |
+| branches | agent-prime | `_declared_flow`: 1 branch(es), 2 exit form(s), over every call | none | no | same node, a function the change does not edit |
+| branches | agent-prime | `_normalised`: 1 branch(es), 1 exit form(s), over every call | none | no | same node, a function the change does not edit |
+| branches | agent-prime | `_tool_lines`: 4 branch(es), 1 exit form(s), over every call | none | yes | S4 work site — the one place the §0.1 readers become tool rows (`claude_md.py:158-194`); the overlay rows read the same answer, so it is shared rather than copied, and §0.1 stays byte-identical |
+| branches | agent-prime | `_render_project_info_section`: 5 branch(es), 1 exit form(s), over every call | none | no | same node, a function the change does not edit |
+| branches | agent-prime | `_doc_language`: 3 branch(es), 5 exit form(s), over every call | none | no | same node, a function the change does not edit |
+| branches | agent-prime | `_render_doc_language_section`: 1 branch(es), 1 exit form(s), over every call | none | no | same node, a function the change does not edit |
+| branches | agent-prime | `blank_auto_regions`: 1 branch(es), 2 exit form(s), over every call | none | no | same node, a function the change does not edit |
+| branches | agent-prime | `render_auto_regions`: 4 branch(es), 1 exit form(s), over every call | none | no | same node, a function the change does not edit |
+| branches | agent-prime | `refresh_auto_regions`: 2 branch(es), 2 exit form(s), over every call | none | no | same node, a function the change does not edit |
+| branches | agent-prime | `refresh_claude_md`: 1 branch(es), 1 exit form(s), over every call | none | no | same node, a function the change does not edit |
+| branches | agent-prime | `default`: 0 branch(es), 1 exit form(s), over every call | none | no | same node, a function the change does not edit |
+| branches | node-source | `__init__`: 1 branch(es), 0 exit form(s), over every call, from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | agentic-flow-setup | `cursor_rules`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | agentic-flow-setup | `_scaffold_core`: 6 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | composed-core | `core_digest`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | composed-core | `core_state`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | composed-core | `refresh_core_regions`: 1 branch(es), 1 exit form(s), over every call, from a caller's seat | none | no | caller's seat over an unchanged signature |
+
+
+
+### `src/beadloom/onboarding/scanner/tool_configuration.py`
+
+
+> **Derived by:** `beadloom impact src/beadloom/onboarding/scanner/tool_configuration.py` over `src/beadloom`
+> **Seed:** none — no name the target reaches performs a declared effect under rule `reaches-an-effect-sink`, so every axis below is unresolved and not empty
+> **Unresolved:** 1 no-seed, 5 unresolved-terminator-name
+
+| Axis | Node | Sites | Owns unread | In scope | Why |
+|---|---|---|---|---|---|
+| co-writers | — | unresolved — no declared effect rule found a sink this target reaches, so there is no commit point to ask who else writes through | — | no | unresolved: no declared sink is reached, so there is no commit point to co-write; the change adds none |
+| callers | agent-prime | 1 — `src/beadloom/onboarding/scanner/claude_md.py:158` | none | yes | the caller is `_tool_lines` (`claude_md.py:158`), the S4 work site of the `claude_md.py` table |
+| branches | agent-prime | `configured_ruff_modes`: 1 branch(es), 1 exit form(s), over every call | none | no | read, not edited: the overlay rows take the answer #488 already gives (ruff's modes, mypy's `--strict`) |
+| branches | agent-prime | `_modes_in_configuration`: 3 branch(es), 2 exit form(s), over every call | none | no | same node, a function the change does not edit |
+| branches | agent-prime | `_names_mode`: 1 branch(es), 1 exit form(s), over every call | none | no | same node, a function the change does not edit |
+| branches | agent-prime | `_ruff_sections`: 3 branch(es), 4 exit form(s), over every call | none | no | same node, a function the change does not edit |
+| branches | agent-prime | `_toml_preamble`: 1 branch(es), 1 exit form(s), over every call | none | no | same node, a function the change does not edit |
+| branches | agent-prime | `configures_mypy_strict`: 1 branch(es), 1 exit form(s), over every call | none | no | read, not edited: the overlay rows take the answer #488 already gives (ruff's modes, mypy's `--strict`) |
+| branches | agent-prime | `_strict_in_configuration`: 3 branch(es), 3 exit form(s), over every call | none | no | same node, a function the change does not edit |
+| branches | agent-prime | `_holds_mypy_table`: 1 branch(es), 2 exit form(s), over every call | none | no | same node, a function the change does not edit |
+| branches | agent-prime | `_ini`: 1 branch(es), 2 exit form(s), over every call | none | no | same node, a function the change does not edit |
+| branches | agent-prime | `_ini_strict`: 1 branch(es), 2 exit form(s), over every call | none | no | same node, a function the change does not edit |
+| branches | agent-prime | `_is_true`: 1 branch(es), 1 exit form(s), over every call | none | no | same node, a function the change does not edit |
+| branches | agent-prime | `_pre_commit_hooks`: 2 branch(es), 2 exit form(s), over every call | none | no | same node, a function the change does not edit |
+| branches | agent-prime | `_mappings`: 1 branch(es), 2 exit form(s), over every call | none | no | same node, a function the change does not edit |
+| branches | agent-prime | `_tool_lines`: 4 branch(es), 1 exit form(s), over every call, from a caller's seat | none | yes | `_tool_lines` is the S4 work site of the `claude_md.py` table |
+
+
+Not derivable: a reader for `uv` (the `Package manager`, `Virtual environment` and `uv run` rows). None exists in `project_facts.py` or `tool_configuration.py`; the only `uv.lock` reader is `src/beadloom/application/waves/room_distribution.py:48` (wave-plan, application layer), which the onboarding domain may not import under `architecture-layers`.
+
+
+### `declared_dependency_names`
+
+
+> **Derived by:** `beadloom impact declared_dependency_names` over `src/beadloom`
+> **Seed:** `each_graph_file` (effect `reads-a-yaml-directory`), `write_yaml_atomic` (effect `serialises-yaml`), under rule `reaches-an-effect-sink`
+> **Unresolved:** 1 call-through-a-variable, 4 name-defined-more-than-once, 1 node-owns-unread-files, 5 unresolved-terminator-name
+
+| Axis | Node | Sites | Owns unread | In scope | Why |
+|---|---|---|---|---|---|
+| co-writers | agent-prime | 4 — `src/beadloom/onboarding/scanner/bootstrap.py:65` | none | no | co-writer through the YAML sinks the module reaches (`write_yaml_atomic`, `each_graph_file`); the change writes no YAML |
+| co-writers | cli-commands | 4 — `src/beadloom/services/commands/index_ops.py:267` | none | no | co-writer through the YAML sinks the module reaches (`write_yaml_atomic`, `each_graph_file`); the change writes no YAML |
+| co-writers | doc-generator | 2 — `src/beadloom/onboarding/doc_generator.py:31` | none | no | co-writer through the YAML sinks the module reaches (`write_yaml_atomic`, `each_graph_file`); the change writes no YAML |
+| co-writers | graph-layout | 1 — `src/beadloom/onboarding/graph_layout.py:185` | none | no | co-writer through the YAML sinks the module reaches (`write_yaml_atomic`, `each_graph_file`); the change writes no YAML |
+| co-writers | graph-loader | 1 — `src/beadloom/graph/loader.py:323` | none | no | co-writer through the YAML sinks the module reaches (`write_yaml_atomic`, `each_graph_file`); the change writes no YAML |
+| co-writers | reindex | 2 — `src/beadloom/application/reindex/indexing.py:60` | none | no | co-writer through the YAML sinks the module reaches (`write_yaml_atomic`, `each_graph_file`); the change writes no YAML |
+| callers | agent-prime | 9 — `src/beadloom/onboarding/scanner/claude_md.py:158` | none | yes | the first site is `_tool_lines` (`claude_md.py:158`), the S4 work site of the `claude_md.py` table; the reader itself is not edited |
+| callers | bd-seam | 5 — `src/beadloom/services/bd_seam/population.py:85` | none | no | reached through a reader the change calls and does not edit |
+| callers | cli-commands | 3 — `src/beadloom/services/commands/guard.py:87` | none | no | reached through a reader the change calls and does not edit |
+| callers | doc-spaces | 1 — `src/beadloom/application/doc_spaces.py:362` | none | no | reached through a reader the change calls and does not edit |
+| callers | doc-sync | 4 — `src/beadloom/doc_sync/audit_self_surface.py:48` | none | no | reached through a reader the change calls and does not edit |
+| callers | doctor | 5 — `src/beadloom/application/doctor.py:488` | none | no | `_check_test_framework_claim` audits only §0.1's `**Tests:**` line; the change adds no audit |
+| callers | document-pairs | 1 — `src/beadloom/doc_sync/document_pairs.py:561` | none | no | reached through a reader the change calls and does not edit |
+| callers | file-owner | 2 — `src/beadloom/infrastructure/file_owner.py:201` | none | no | reached through a reader the change calls and does not edit |
+| callers | graph | 4 — `src/beadloom/graph/go_modules.py:185` | none | no | reached through a reader the change calls and does not edit |
+| callers | import-resolver | 5 — `src/beadloom/graph/import_resolver.py:863` | none | no | reached through a reader the change calls and does not edit |
+| callers | reindex | 2 — `src/beadloom/application/reindex/test_index.py:135` | none | no | reached through a reader the change calls and does not edit |
+| callers | rule-engine | 2 — `src/beadloom/graph/rules/doc_area.py:522` | none | no | reached through a reader the change calls and does not edit |
+| callers | site-generation | 4 — `src/beadloom/application/site/generate.py:131` | none | no | reached through a reader the change calls and does not edit |
+| callers | sync-check | 3 — `src/beadloom/doc_sync/engine.py:706` | none | no | reached through a reader the change calls and does not edit |
+| callers | tui | 16 — `src/beadloom/tui/app.py:69` | 4 — `src/beadloom/tui/styles/app.tcss` | no | reached through a reader the change calls and does not edit. The TUI's 4 unread stylesheet files style a widget and carry no tool row |
+| branches | agent-prime | `_table_body`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_read`: 0 branch(es), 2 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_manifest_text`: 0 branch(es), 3 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_json_object`: 0 branch(es), 3 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_toml_version`: 0 branch(es), 3 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_pyproject_version`: 1 branch(es), 2 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_package_json_version`: 0 branch(es), 3 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_cargo_version`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_attribute_reader`: 0 branch(es), 2 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_module_version`: 0 branch(es), 4 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_hatch_default_version`: 0 branch(es), 2 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_hatch_own_pattern`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_hatch_code_source`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_hatch_source_reason`: 0 branch(es), 3 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_hatch_pointer`: 0 branch(es), 5 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_version_modules`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_group_version`: 1 branch(es), 5 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_declares_dynamic_version`: 0 branch(es), 2 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_no_pointer_reason`: 0 branch(es), 2 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_dynamic_python_version`: 1 branch(es), 3 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_read_version`: 0 branch(es), 3 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `detect_project_version`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `unread_version_manifests`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `unfollowed_dynamic_version`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `detect_source_packages`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `detect_requires_python`: 0 branch(es), 2 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `detect_declared_dependencies`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_pyproject_dependencies`: 0 branch(es), 2 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_package_json_dependencies`: 0 branch(es), 2 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_package_json_kind`: 0 branch(es), 2 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_toml_headers`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_toml_tables`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_array_strings`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_requirement_names`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_pyproject_arrays`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_declares_dependencies`: 0 branch(es), 2 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_pyproject_names`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_package_json_names`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_cargo_names`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_go_mod_directives`: 0 branch(es), 0 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_go_mod_names`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_pom_names`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_gemfile_names`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_gradle_names`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `_read_declarations`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `declared_dependency_names`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `unread_manifests`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `__init__`: 0 branch(es), 0 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | agent-prime | `read`: 0 branch(es), 1 exit form(s) | none | no | same node, a reader the change calls and does not edit |
+| branches | doc-spaces | `_read_declaration`: 0 branch(es), 3 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | doctor | `_check_file_owner`: 1 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | doctor | `_check_agent_instructions`: 0 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | doctor | `_unknown_version_source`: 0 branch(es), 3 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | doctor | `_check_version_claim`: 0 branch(es), 4 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | doctor | `_check_test_framework_claim`: 0 branch(es), 5 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | reindex | `discover_test_files`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | reindex | `_memoised_resolver`: 2 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | site-generation | `__init__`: 0 branch(es), 0 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | site-generation | `read_markdown`: 1 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | site-generation | `build_published_docs`: 1 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | site-generation | `__init__`: 0 branch(es), 0 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | doc-sync | `declared_project_name`: 0 branch(es), 3 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | document-pairs | `_compare_pair`: 1 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | sync-check | `run_sync_check`: 3 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | sync-check | `_source_coverage`: 1 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | sync-check | `check_doc_coverage`: 1 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | doc-sync | `_project_names`: 0 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | doc-sync | `_from_pyproject`: 0 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | doc-sync | `_from_cargo`: 0 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | graph | `_declarations`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | graph | `_module_texts`: 0 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | import-resolver | `resolve_relative_import`: 1 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | import-resolver | `resolve_import_to_node`: 1 branch(es), 4 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | import-resolver | `resolve_go_import`: 1 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | import-resolver | `_derived_edge_importers`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | import-resolver | `_read_import_tree`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | rule-engine | `_readings`: 0 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | rule-engine | `load_rules`: 1 branch(es), 3 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | graph | `_chain`: 0 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | graph | `_options_of`: 0 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | file-owner | `read_file_claims`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | file-owner | `decided_owners`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | agent-prime | `_tool_lines`: 0 branch(es), 1 exit form(s), from a caller's seat | none | yes | `_tool_lines` is the S4 work site of the `claude_md.py` table |
+| branches | agent-prime | `_render_project_info_section`: 0 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | agent-prime | `expo_router_routes`: 0 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | agent-prime | `_ruff_sections`: 0 branch(es), 4 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | agent-prime | `_toml_preamble`: 0 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | agent-prime | `_strict_in_configuration`: 0 branch(es), 3 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | agent-prime | `_holds_mypy_table`: 0 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | agent-prime | `_ini`: 0 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | agent-prime | `_pre_commit_hooks`: 0 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | bd-seam | `flow_artifacts`: 0 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | bd-seam | `shipped_templates`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | bd-seam | `shell_scripts`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | bd-seam | `hook_scripts`: 0 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | bd-seam | `package_python`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | cli-commands | `_read_stdin`: 2 branch(es), 3 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | cli-commands | `landing_check`: 2 branch(es), 2 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | cli-commands | `_emit_filter`: 1 branch(es), 1 exit form(s), from a caller's seat | none | no | caller's seat over an unchanged signature |
+| branches | tui | `__init__`: 0 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | no | caller's seat over an unchanged signature. The TUI's 4 unread stylesheet files style a widget and carry no tool row |
+| branches | tui | `__init__`: 0 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | no | caller's seat over an unchanged signature. The TUI's 4 unread stylesheet files style a widget and carry no tool row |
+| branches | tui | `__init__`: 0 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | no | caller's seat over an unchanged signature. The TUI's 4 unread stylesheet files style a widget and carry no tool row |
+| branches | tui | `__init__`: 0 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | no | caller's seat over an unchanged signature. The TUI's 4 unread stylesheet files style a widget and carry no tool row |
+| branches | tui | `__init__`: 0 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | no | caller's seat over an unchanged signature. The TUI's 4 unread stylesheet files style a widget and carry no tool row |
+| branches | tui | `__init__`: 0 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | no | caller's seat over an unchanged signature. The TUI's 4 unread stylesheet files style a widget and carry no tool row |
+| branches | tui | `__init__`: 0 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | no | caller's seat over an unchanged signature. The TUI's 4 unread stylesheet files style a widget and carry no tool row |
+| branches | tui | `__init__`: 0 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | no | caller's seat over an unchanged signature. The TUI's 4 unread stylesheet files style a widget and carry no tool row |
+| branches | tui | `__init__`: 0 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | no | caller's seat over an unchanged signature. The TUI's 4 unread stylesheet files style a widget and carry no tool row |
+| branches | tui | `__init__`: 0 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | no | caller's seat over an unchanged signature. The TUI's 4 unread stylesheet files style a widget and carry no tool row |
+| branches | tui | `__init__`: 0 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | no | caller's seat over an unchanged signature. The TUI's 4 unread stylesheet files style a widget and carry no tool row |
+| branches | tui | `__init__`: 0 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | no | caller's seat over an unchanged signature. The TUI's 4 unread stylesheet files style a widget and carry no tool row |
+| branches | tui | `__init__`: 0 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | no | caller's seat over an unchanged signature. The TUI's 4 unread stylesheet files style a widget and carry no tool row |
+| branches | tui | `__init__`: 0 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | no | caller's seat over an unchanged signature. The TUI's 4 unread stylesheet files style a widget and carry no tool row |
+| branches | tui | `__init__`: 0 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | no | caller's seat over an unchanged signature. The TUI's 4 unread stylesheet files style a widget and carry no tool row |
+| branches | tui | `__init__`: 0 branch(es), 0 exit form(s), from a caller's seat | 4 — `src/beadloom/tui/styles/app.tcss` | no | caller's seat over an unchanged signature. The TUI's 4 unread stylesheet files style a widget and carry no tool row |
+
+
+
+### `src/beadloom/onboarding/templates/commands/stack/python/templates.md.txt`
+
+
+> **Derived by:** `beadloom impact src/beadloom/onboarding/templates/commands/stack/python/templates.md.txt` over `src/beadloom`
+> **Seed:** none — no name the target reaches performs a declared effect under rule `reaches-an-effect-sink`, so every axis below is unresolved and not empty
+> **Unresolved:** 1 no-seed, 1 node-owns-unread-files, 1 unreadable-target
+
+| Axis | Node | Sites | Owns unread | In scope | Why |
+|---|---|---|---|---|---|
+| co-writers | — | unresolved — this derivation reads Python source and could not read src/beadloom/onboarding/templates/commands/stack/python/templates.md.txt, so nothing that file defines was read and no caller or writer of it was found | — | no | unresolved: the derivation reads Python only; the fragment is written by no code and read by `_read_layer` through `compose` |
+| callers | — | unresolved — this derivation reads Python source and could not read src/beadloom/onboarding/templates/commands/stack/python/templates.md.txt, so nothing that file defines was read and no caller or writer of it was found | — | yes | unresolved by derivation; this fragment's fixed rows are what #490 turns into facts, and its one reader, `compose` (`composer.py:297-304`), is ruled in the `composer.py` table |
+
+
+
+### `src/beadloom/onboarding/templates/claude/stack/python/CLAUDE.md.txt`
+
+
+> **Derived by:** `beadloom impact src/beadloom/onboarding/templates/claude/stack/python/CLAUDE.md.txt` over `src/beadloom`
+> **Seed:** none — no name the target reaches performs a declared effect under rule `reaches-an-effect-sink`, so every axis below is unresolved and not empty
+> **Unresolved:** 1 no-seed, 1 node-owns-unread-files, 1 unreadable-target
+
+| Axis | Node | Sites | Owns unread | In scope | Why |
+|---|---|---|---|---|---|
+| co-writers | — | unresolved — this derivation reads Python source and could not read src/beadloom/onboarding/templates/claude/stack/python/CLAUDE.md.txt, so nothing that file defines was read and no caller or writer of it was found | — | no | unresolved: the derivation reads Python only; the fragment is written by no code and read by `_read_layer` through `compose` |
+| callers | — | unresolved — this derivation reads Python source and could not read src/beadloom/onboarding/templates/claude/stack/python/CLAUDE.md.txt, so nothing that file defines was read and no caller or writer of it was found | — | yes | unresolved by derivation; this fragment's fixed rows are what #490 turns into facts, and its one reader, `compose` (`composer.py:297-304`), is ruled in the `composer.py` table |
+
+
+
+### `src/beadloom/onboarding/templates/roles/stack/python/dev.md.txt`
+
+
+> **Derived by:** `beadloom impact src/beadloom/onboarding/templates/roles/stack/python/dev.md.txt` over `src/beadloom`
+> **Seed:** none — no name the target reaches performs a declared effect under rule `reaches-an-effect-sink`, so every axis below is unresolved and not empty
+> **Unresolved:** 1 no-seed, 1 node-owns-unread-files, 1 unreadable-target
+
+| Axis | Node | Sites | Owns unread | In scope | Why |
+|---|---|---|---|---|---|
+| co-writers | — | unresolved — this derivation reads Python source and could not read src/beadloom/onboarding/templates/roles/stack/python/dev.md.txt, so nothing that file defines was read and no caller or writer of it was found | — | no | unresolved: the derivation reads Python only; the fragment is written by no code and read by `_read_layer` through `compose` |
+| callers | — | unresolved — this derivation reads Python source and could not read src/beadloom/onboarding/templates/roles/stack/python/dev.md.txt, so nothing that file defines was read and no caller or writer of it was found | — | yes | unresolved by derivation; this fragment's fixed rows are what #490 turns into facts, and its one reader, `compose` (`composer.py:297-304`), is ruled in the `composer.py` table |
+
+
+
+### `src/beadloom/onboarding/templates/roles/stack/python/review.md.txt`
+
+
+> **Derived by:** `beadloom impact src/beadloom/onboarding/templates/roles/stack/python/review.md.txt` over `src/beadloom`
+> **Seed:** none — no name the target reaches performs a declared effect under rule `reaches-an-effect-sink`, so every axis below is unresolved and not empty
+> **Unresolved:** 1 no-seed, 1 node-owns-unread-files, 1 unreadable-target
+
+| Axis | Node | Sites | Owns unread | In scope | Why |
+|---|---|---|---|---|---|
+| co-writers | — | unresolved — this derivation reads Python source and could not read src/beadloom/onboarding/templates/roles/stack/python/review.md.txt, so nothing that file defines was read and no caller or writer of it was found | — | no | unresolved: the derivation reads Python only; the fragment is written by no code and read by `_read_layer` through `compose` |
+| callers | — | unresolved — this derivation reads Python source and could not read src/beadloom/onboarding/templates/roles/stack/python/review.md.txt, so nothing that file defines was read and no caller or writer of it was found | — | yes | unresolved by derivation; this fragment's fixed rows are what #490 turns into facts, and its one reader, `compose` (`composer.py:297-304`), is ruled in the `composer.py` table |
+
+
+
+### `src/beadloom/onboarding/templates/roles/stack/python/test.md.txt`
+
+
+> **Derived by:** `beadloom impact src/beadloom/onboarding/templates/roles/stack/python/test.md.txt` over `src/beadloom`
+> **Seed:** none — no name the target reaches performs a declared effect under rule `reaches-an-effect-sink`, so every axis below is unresolved and not empty
+> **Unresolved:** 1 no-seed, 1 node-owns-unread-files, 1 unreadable-target
+
+| Axis | Node | Sites | Owns unread | In scope | Why |
+|---|---|---|---|---|---|
+| co-writers | — | unresolved — this derivation reads Python source and could not read src/beadloom/onboarding/templates/roles/stack/python/test.md.txt, so nothing that file defines was read and no caller or writer of it was found | — | no | unresolved: the derivation reads Python only; the fragment is written by no code and read by `_read_layer` through `compose` |
+| callers | — | unresolved — this derivation reads Python source and could not read src/beadloom/onboarding/templates/roles/stack/python/test.md.txt, so nothing that file defines was read and no caller or writer of it was found | — | yes | unresolved by derivation; this fragment's fixed rows are what #490 turns into facts, and its one reader, `compose` (`composer.py:297-304`), is ruled in the `composer.py` table |
+
 ## Decisions
 
 ### D1 — A gate that did not run is a failure, in the hook and in the Gate (S1; rulings 3, 2)
