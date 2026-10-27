@@ -124,6 +124,13 @@ probes measured below (the owner's ruling of 2026-10-11).
   them` where this release names the rule and the base. `owners.findings[].verdict` takes `owned`
   and `unattributed`. The same change reaches `beadloom ci`'s `ownership` block in all three
   formats, which the guide does not declare. *Upgrade:* step 3.
+- **The MCP `complete_bead` tool's ownership verdict takes `present_before` and `not_compared`,
+  and `owned` no longer covers a finding that held at the base (`beadloom-5hp4`, BDL-UX #400).**
+  The vocabulary the entry above names grows by two: a finding on a claimed bead's files that
+  holds at the commit `<base>..HEAD` begins at too is `present_before`, and `not_compared` when
+  that commit could not be read. `owners` gains `comparison` and each `claims` entry gains
+  `introduced`, `present_before` and `not_compared`. No exit code moves. The measurement is in
+  the *Fixed* entry of the same bead.
 
 - **The pre-push hook refuses a push whose export still holds the landing slot for a bead the
   push carries (`beadloom-89gm`, BDL-UX #354, RFC D12).** The merge slot is tracker state
@@ -926,6 +933,24 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **The Gate's ownership report no longer names a bead the owner of a finding that held before
+  its commits (BDL-UX #400, with #457 folded in, `beadloom-5hp4`).** A finding was `owned` by
+  every claimed bead whose commits changed one of its files. Measured twice on 9.0.0: the lint
+  warning `features-have-bound-tests` on `doc-shape` was attributed to `beadloom-ky4s` because
+  its commit edited the node's SPEC, and
+  `owned by beadloom-3x0f: 1 finding(s), by the files its commits changed` stood over a
+  `missing_sections: Features` its base carried too. The report now runs the steps over the
+  commit `<base>..HEAD` begins at, in a temporary worktree it removes, and a finding that holds
+  there too, by kind, rule, severity, node, files and message, is `present_before` and owned by
+  no bead. Measured on 2026-10-27 over both shapes rebuilt as a fixture, before on
+  `88da2ea4`'s `src` and after with the change applied, the line moved from
+  `owned by bd-1: 1 finding(s), by the files its commits changed` to
+  `bd-1 owns no finding: 0 introduced, 1 present before this commit, by the files its commits changed`;
+  a finding the commit introduces reads
+  `owned by bd-1: 1 finding(s) introduced, 0 present before this commit, by the files its commits changed`.
+  The JSON `claims` entry carries `introduced`, `present_before` and `not_compared`, and
+  `ownership.comparison` names the commit. A base the Gate cannot read, as in a shallow clone,
+  is named as `not compared against the base: <reason>` and no finding is called owned.
 - **A hatch version source Beadloom does not execute is named, not read as a literal (BDL-UX
   #502, `beadloom-58j7`).** Under `[tool.hatch.version]` `source = "code"` hatch executes the
   module at `path` and builds the `__version__` it leaves, while Beadloom read the module's

@@ -3752,7 +3752,18 @@ the message binds no commit, and a bead's `refs:` attribute no file. `owned` nam
 whose commits changed a file the finding is about. `unattributed` says no claimed bead's commits
 did, or that the finding is about no file. Until BDL-083 a third verdict, `unowned`, said a
 node was derived and no claim covered it. Ownership by node attributed a finding to every bead
-whose node covered the directory, so it was removed (BDL-UX #329). The base is the one the
+whose node covered the directory, so it was removed (BDL-UX #329). A finding on a claimed
+bead's files that holds at the base too is `present_before` and owned by no bead (BDL-083 S4,
+BDL-UX #400 and #457): the Gate runs its steps over the commit `<base>..HEAD` begins at, in a
+temporary checkout it removes, and matches a finding by its kind, rule, severity, node, files
+and message with every run of digits read as one number. The owning bead's line states both
+counts,
+`owned by <bead>: N finding(s) introduced, M present before this commit, by the files its commits changed`,
+and a bead whose findings all held before reads
+`<bead> owns no finding: 0 introduced, M present before this commit, …`. A base the Gate
+cannot read — no commit `HEAD` shares with it, as in a shallow clone, a refused checkout, a
+step that raised there — is named as `not compared against the base: <reason>`, and the
+findings on the beads' files are `not_compared`, never owned. The base is the one the
 `scope-check` step judges against (`scope_base`: the merge-base with the branch this one was cut
 from, else the trunk). A tracker that cannot answer, a project with no index and a git that
 cannot list the branch's commits are a reason on the whole report rather than a page of
@@ -3762,11 +3773,15 @@ reads no trailer, the report says so instead of denying the line. It counts the 
 paragraph, where git reads no trailer, or in a final paragraph git does not read as a trailer
 block. All three shapes print it: a `Findings by owner:` block under the rich verdict, an
 `ownership` object in `--format json` (`reason`, `rule`, `base`, `claimed`, `none_owned`,
-`claims`, `findings`) and one `::notice::` per sentence in `--format github`, the rule first.
-Each `claims` entry is `{bead, commits, unread_bead_lines}`, and each row of
+`comparison`, `claims`, `findings`) and one `::notice::` per sentence in `--format github`,
+the rule first. `comparison` is `{revision, compared, reason}`, or `null` when no finding was
+on a claimed bead's files. Each `claims` entry is
+`{bead, commits, introduced, present_before, not_compared, unread_bead_lines}`, the three
+counts the line states, and each row of
 `unread_bead_lines` is `{placement, stated, count, commits}`, where `placement` is the token
 `outside_final` or `unread_final` and `stated` is the sentence the text report prints for it.
-Each `findings` entry is `{rule, verdict, node, beads, where, files, uncommitted}`. The owner is a BEAD and never the work item: the work item's `## Axes` answer
+Each `findings` entry is `{rule, verdict, node, beads, where, files, uncommitted}`, `verdict`
+one of `owned`, `present_before`, `not_compared` and `unattributed`. The owner is a BEAD and never the work item: the work item's `## Axes` answer
 whether a change is inside the approval, which the `scope-check` step of the same run already
 asks and which every agent on one branch shares. Like the room and the coverage block, it is
 not a step — same verdict, same exit code, same findings — and the tracker is asked only when

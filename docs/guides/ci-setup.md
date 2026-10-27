@@ -215,8 +215,14 @@ nothing asked for that report, which is a different answer from a report that ra
 
 In `ownership`, a finding is `owned` by a claimed bead whose commits on `<base>..HEAD` changed a
 file the finding is about, and `unattributed` otherwise. A commit is a bead's when its message
-carries the git trailer `Bead: <bead-id>` in its final paragraph (BDL-083 D10). Each `claims`
-entry is `{bead, commits, unread_bead_lines}`: `commits` counts the commits the trailer binds,
+carries the git trailer `Bead: <bead-id>` in its final paragraph (BDL-083 D10). A finding on
+such a file that holds at the commit `<base>..HEAD` begins at too is `present_before` and owned
+by no bead, and `not_compared` when that commit could not be read, as in a shallow clone;
+`comparison` names the commit as `{revision, compared, reason}` (BDL-083 S4, BDL-UX #400). Each
+`claims` entry is
+`{bead, commits, introduced, present_before, not_compared, unread_bead_lines}`: the three counts
+are the findings on the files its commits changed, by verdict, `commits` counts the commits the
+trailer binds,
 and `unread_bead_lines` holds one `{placement, stated, count, commits}` row per place a
 `Bead: <id>` line stands where git reads no trailer, `[]` when there is none. `placement` takes
 the vocabulary `outside_final` (outside the message's final paragraph) or `unread_final` (in a

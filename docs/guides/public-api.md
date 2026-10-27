@@ -166,6 +166,12 @@ makes it.
    `owned` now means that a claimed bead's commits, bound by the `Bead: <bead-id>` trailer,
    changed a file the finding is about, where 9.0.0 meant that the bead's `refs:` named a node
    covering it.
+   Changed after 9.0.0, in the next major release (BDL-083 S4, unreleased), under *Breaking*:
+   `owners.findings[].verdict` also takes `present_before` and `not_compared`, and `owned` no
+   longer covers a finding that holds at the commit `<base>..HEAD` begins at, which is
+   `present_before` (BDL-UX #400, `beadloom-5hp4`). `owners` gains `comparison`,
+   `{revision, compared, reason}` or `null`, and each `claims` entry gains `introduced`,
+   `present_before` and `not_compared`.
    Changed after 9.0.0, in the next major release (BDL-083 S4, unreleased). A row of
    `sync_check` carries exactly `status`, `ref_id`, `doc_path`, `code_path`, `reason` and
    `baseline`, then `details` on a row that has any, the keys `sync-check --json` gives its

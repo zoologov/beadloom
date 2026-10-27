@@ -33,11 +33,16 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
+from beadloom.application.gate_base_run import findings_at_base
 from beadloom.application.gate_boundary import crashed_clause, derive_bounded, run_bounded
 from beadloom.application.gate_coverage import GateCoverage, derive_gate_coverage
 from beadloom.application.gate_document_pairs import step_readme_pair
 from beadloom.application.gate_issue_log import step_issue_log
-from beadloom.application.gate_ownership import GateOwnership, derive_gate_ownership
+from beadloom.application.gate_ownership import (
+    BaseFindings,
+    GateOwnership,
+    derive_gate_ownership,
+)
 from beadloom.application.gate_step import Finding, GateStep, gate_step_line
 from beadloom.application.instrument import Instrument, measure_instrument
 from beadloom.application.rooms import RoomCensus, take_census
@@ -260,6 +265,61 @@ def run_ci_gate(
     which this layer must not import. Without it the run makes no ownership claim
     at all, rather than reporting every finding as owned by nobody.
     """
+    steps = _gate_steps(
+        project_root, fail_on=fail_on, hub_exports=hub_exports, no_reindex=no_reindex
+    )
+    performed = tuple(step.name for step in steps) + performed_elsewhere
+    # The three reports below describe the finished run and are derived under the
+    # boundary too: one that raises is absent with a reason, and the steps' verdict
+    # stands (BDL-083 S1 fix 1).
+    room, room_reason = derive_bounded(ROOM_REPORT, lambda: take_census(project_root))
+    coverage, coverage_reason = derive_bounded(
+        COVERAGE_REPORT, lambda: derive_gate_coverage(project_root, performed=performed)
+    )
+    result = GateResult(
+        steps=steps,
+        room=room,
+        room_reason=room_reason,
+        coverage=coverage,
+        coverage_reason=coverage_reason,
+        instrument=measure_instrument(project_root),
+    )
+    if tracker is None:
+        return result
+
+    # The same steps over the commit the branch's work starts from, so a finding that
+    # held there too is not called the bead's (BDL-UX #400, #457). Federation stays out:
+    # its findings name no file and no node, so none is ever attributed.
+    def at_base(base: str) -> BaseFindings:
+        return findings_at_base(
+            project_root,
+            base,
+            run_steps=lambda root: _gate_steps(
+                root, fail_on=fail_on, hub_exports=[], no_reindex=False
+            ),
+        )
+
+    # Built from the finished result rather than beside the steps: the report is
+    # about the findings the run produced, and reading them back off the result
+    # is what makes it impossible for it to describe a different set.
+    ownership, ownership_reason = derive_bounded(
+        OWNERSHIP_REPORT,
+        lambda: derive_gate_ownership(
+            project_root, findings=result.findings, tracker=tracker, findings_at=at_base
+        ),
+    )
+    result.ownership = GateOwnership(reason=ownership_reason) if ownership is None else ownership
+    return result
+
+
+def _gate_steps(
+    project_root: Path,
+    *,
+    fail_on: set[str] | None,
+    hub_exports: list[Path],
+    no_reindex: bool,
+) -> list[GateStep]:
+    """Every step of one run over *project_root*, in order, each under the boundary."""
     # Built in execution order rather than as one literal: `sync-check` needs the
     # index `reindex` writes, and the doc-spaces step needs the excused-pair count
     # `sync-check` measured. Order is behaviour here, not layout. Every step runs
@@ -300,33 +360,7 @@ def run_ci_gate(
                 "federate", lambda: _step_federate(project_root, hub_exports, fail_on)
             )
         )
-    performed = tuple(step.name for step in steps) + performed_elsewhere
-    # The three reports below describe the finished run and are derived under the
-    # boundary too: one that raises is absent with a reason, and the steps' verdict
-    # stands (BDL-083 S1 fix 1).
-    room, room_reason = derive_bounded(ROOM_REPORT, lambda: take_census(project_root))
-    coverage, coverage_reason = derive_bounded(
-        COVERAGE_REPORT, lambda: derive_gate_coverage(project_root, performed=performed)
-    )
-    result = GateResult(
-        steps=steps,
-        room=room,
-        room_reason=room_reason,
-        coverage=coverage,
-        coverage_reason=coverage_reason,
-        instrument=measure_instrument(project_root),
-    )
-    if tracker is None:
-        return result
-    # Built from the finished result rather than beside the steps: the report is
-    # about the findings the run produced, and reading them back off the result
-    # is what makes it impossible for it to describe a different set.
-    ownership, ownership_reason = derive_bounded(
-        OWNERSHIP_REPORT,
-        lambda: derive_gate_ownership(project_root, findings=result.findings, tracker=tracker),
-    )
-    result.ownership = GateOwnership(reason=ownership_reason) if ownership is None else ownership
-    return result
+    return steps
 
 
 def _step_reindex(project_root: Path, *, no_reindex: bool) -> GateStep:

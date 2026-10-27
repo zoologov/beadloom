@@ -560,6 +560,34 @@ it did not commit to. A tracker that cannot answer, a project with no index and 
 cannot list the branch's commits are a reason on the whole report rather than a page of
 `unattributed`, and every surface prints the rule it attributed by and the base.
 
+**A finding that held at the base is present before the commit, and owned by no bead** (BDL-083
+S4, BDL-UX #400 and #457; the owner's rule of 2026-10-25, given again on 2026-10-27). Until
+then a finding was `owned` by every claimed bead whose commits changed one of its files,
+whether or not the finding held before those commits. Measured twice on 9.0.0: `beadloom-ky4s`
+was named the owner of the lint warning `features-have-bound-tests` on `doc-shape` because its
+commit edited the node's SPEC, and `beadloom-3x0f` was told
+`owned by beadloom-3x0f: 1 finding(s), by the files its commits changed` over a
+`missing_sections: Features` that its base `a14872c2` carried too. The report now runs the same
+steps over the commit `<base>..HEAD` begins at — the merge-base of `HEAD` and the base the
+`scope-check` step judges against — in a temporary detached worktree that is removed before the
+report is written (`gate_base_run.findings_at_base`). A finding on a claimed bead's files that
+holds there too, matched by its kind, rule, severity, node, the files its locations name and
+its message with every run of digits read as one number, is `present_before`. Only the rest is
+`owned`. Each owning bead's line states both counts,
+`owned by <bead>: N finding(s) introduced, M present before this commit, by the files its commits changed`,
+and a bead whose findings all held before reads
+`<bead> owns no finding: 0 introduced, M present before this commit, by the files its commits changed`.
+The run over the base happens only when a finding is on a claimed bead's files, and it adds a
+full reindex and the steps once more: measured 14.8 s on this repository (the base `68e8aa8d`,
+from `88da2ea4`) and under 1 s on the fixture.
+
+A base the run cannot read is named, never guessed. When git names no commit `HEAD` shares with
+the base (a shallow clone is named as shallow), refuses the checkout, or a step raises over the
+base, the report says `not compared against the base: <reason>`, every finding on a claimed
+bead's files is `not_compared`, and the bead's line reads
+`<bead>: N finding(s) on the files its commits changed, not compared against the base`. None of
+it is called owned.
+
 **The claim is a bead, not the branch's approval.** The work item's `## Axes` answer whether a
 change is inside the approval, which the `scope-check` step of this same run already asks, and
 which every agent on one branch shares; a wave's plan names beads that have not started and
@@ -775,6 +803,14 @@ Module `src/beadloom/application/gate.py`:
   lives in the services layer this one must not import; a run given none makes no
   ownership claim rather than reporting every finding as owned by nobody.
 
+Module `src/beadloom/application/gate_base_run.py`:
+
+- `findings_at_base(project_root, base, *, run_steps) -> BaseFindings` — `run_steps` over a
+  detached worktree of the merge-base of `HEAD` and `base`, its findings rewritten from the
+  checkout's path to the project's, and the worktree removed. `run_ci_gate` passes the
+  same step list it ran (`_gate_steps`), with a reindex and without federation, whose
+  findings name no file and no node.
+
 Module `src/beadloom/application/gate_coverage.py`:
 
 - `derive_gate_coverage(project_root, *, performed) -> GateCoverage` — the
@@ -783,20 +819,28 @@ Module `src/beadloom/application/gate_coverage.py`:
 
 Module `src/beadloom/application/gate_ownership.py`:
 
-- `derive_gate_ownership(project_root, *, findings, tracker, base=None) -> GateOwnership` —
-  one verdict per finding, held against the files the claimed beads' commits changed on
+- `derive_gate_ownership(project_root, *, findings, tracker, base=None, findings_at=None) -> GateOwnership`
+  — one verdict per finding, held against the files the claimed beads' commits changed on
   `base..HEAD` (`None` takes `scope_base(project_root).ref`, the base the `scope-check` step
-  judges against, so both lines name one base).
+  judges against, so both lines name one base). `findings_at(base) -> BaseFindings` runs the
+  steps over the commit `base..HEAD` begins at; it is called once, only when a finding is on a
+  claimed bead's files, and `None` compares nothing, so those findings are `not_compared`.
+- `OWNED`, `PRESENT_BEFORE`, `NOT_COMPARED`, `UNATTRIBUTED` — the verdict tokens, `owned`,
+  `present_before`, `not_compared` and `unattributed`.
+- `BaseFindings` — `revision` (the commit, short), `findings`, and `reason` when the base
+  could not be read. `finding_key(finding)` is what matches a finding across the two runs.
 - `ownership_sentences(ownership) -> list[str]` — the sentences every surface prints, the
   rule first; `gate_ownership_lines(ownership)` is the rich block built from them.
 - `ownership_payload(ownership) -> dict` — the JSON report's `ownership`, and the MCP
-  `complete_bead` tool's `owners`. Each `claims` entry is `{bead, commits,
-  unread_bead_lines}`: `commits` counts the commits bound by the `Bead:` trailer, and
-  `unread_bead_lines` lists the commits whose `Bead: <id>` line git reads no trailer from,
-  one row `{placement, stated, count, commits}` per placement with the commit hashes newest
-  first, `[]` when there are none (BDL-083 S1 fix 6, the owner's ruling of 2026-10-19).
-  `placement` is a token, `outside_final` or `unread_final`, and `stated` is the text
-  surface's sentence for it (S1 fix 7).
+  `complete_bead` tool's `owners`. `comparison` is `{revision, compared, reason}`, or `null`
+  when no finding was on a claimed bead's files. Each `claims` entry is
+  `{bead, commits, introduced, present_before, not_compared, unread_bead_lines}`: the three
+  counts are the findings on the files its commits changed, by verdict; `commits` counts the
+  commits bound by the `Bead:` trailer, and `unread_bead_lines` lists the commits whose
+  `Bead: <id>` line git reads no trailer from, one row `{placement, stated, count, commits}`
+  per placement with the commit hashes newest first, `[]` when there are none (BDL-083 S1 fix
+  6, the owner's ruling of 2026-10-19). `placement` is a token, `outside_final` or
+  `unread_final`, and `stated` is the text surface's sentence for it (S1 fix 7).
 
 ## Testing
 
@@ -806,6 +850,9 @@ fault injected in each step in turn, and the scenarios in
 `tests/acceptance/application/ci-gate/a_step_that_raises.feature`),
 `tests/test_gate_not_run.py`, `tests/test_gate_finding_owner.py` (and the scenarios in
 `tests/acceptance/application/gate-ownership/ownership_by_changed_files.feature`),
+`tests/integration/application/gate_ownership/test_a_finding_present_before_the_commit.py`
+(and the scenarios in
+`tests/acceptance/application/gate-ownership/present_before_this_commit.feature`),
 `tests/test_f3_gate_coverage.py`, `tests/test_the_gate_blocks_each_break_class.py`,
 `tests/test_a_remediation_can_be_followed.py`, `tests/test_a_stale_line_names_its_pair.py`,
 `tests/integration/services/commands/test_every_verdict_names_its_instrument.py` (and the

@@ -87,19 +87,59 @@ wave's plan loses because it names beads that have not started and beads whose w
 
 Everything is read **through the index**, never by opening a graph file by name.
 
-## Two verdicts, and the reason is on every one
+## A finding that held at the base is present before the commit
+
+A bead's commits changing a finding's file does not make the bead the finding's cause. Measured
+twice on 9.0.0 (BDL-UX #400 and #457): `beadloom-ky4s` was named the owner of the lint warning
+`features-have-bound-tests` on `doc-shape` because its commit edited one caller list in the
+node's SPEC, and the warning count was 62 before and after; `beadloom-3x0f` was told
+`owned by beadloom-3x0f: 1 finding(s), by the files its commits changed` over
+`missing_sections: Features` on the infrastructure README, a heading absent at its base
+`a14872c2` and at `8d46c1de` alike, because the commit added two lines to that README.
+
+So since BDL-083 S4 (`beadloom-5hp4`, the owner's rule of 2026-10-25, given again on
+2026-10-27) the findings on a claimed bead's files are held against the findings the same
+steps produce over the commit `<base>..HEAD` begins at:
+
+- **The base** is the merge-base of `HEAD` and the base the commits are listed against
+  (`scope_base`, the one the `scope-check` step judges against). The Gate checks it out as a
+  detached worktree in a temporary directory, runs the steps there over a fresh index
+  (`application/gate_base_run.findings_at_base`), and removes the worktree before the report
+  is written. Uncommitted changes are not part of it, because the base is a commit.
+- **The match** (`finding_key`) is the finding's kind, rule, severity and node, the files its
+  locations name without their lines, and its message with every run of digits read as one
+  number. A line that moved or a count that grew is the same finding; a different list of
+  missing sections is a new one. Findings are matched one for one, so two alike findings
+  after the commit against one at the base are one of each.
+- **When it runs:** only when a finding is on a claimed bead's files, so a green run and a run
+  whose findings are all unattributed check nothing out. It costs a full reindex and the steps
+  once more — measured 14.8 s on this repository (the base `68e8aa8d`, from `88da2ea4`) and
+  under 1 s on the test fixture.
+- **A base that cannot be read is named, never guessed.** No commit `HEAD` shares with the base
+  (`git names no commit HEAD shares with <base>`, followed by `, and this clone is shallow`
+  when it is), a checkout git refused, and a step that raised over the base each become the
+  report's comparison reason, and every finding on a claimed bead's files is `not_compared`.
+
+The comparison is one rule over every finding the report attributes, whatever step produced
+it. Federation is not run over the base: its findings locate no file and name no node, so none
+is ever attributed.
+
+## Four verdicts, and the reason is on every one
 
 | Verdict | What it says |
 |---------|--------------|
-| `owned` | a claimed bead's commits changed a file the finding is about — the beads are named, with the file that decided it |
+| `owned` | a claimed bead's commits changed a file the finding is about, and the finding does not hold at the base — the beads are named, with the file that decided it |
+| `present_before` | a claimed bead's commits changed such a file, and the finding holds at the base too — the beads are named, and no bead owns it |
+| `not_compared` | a claimed bead's commits changed such a file, and the base could not be read — no bead is called its owner |
 | `unattributed` | no claimed bead's commits changed such a file, or the finding is about no file at all |
 
 `unattributed` is the honest answer, never "owned by the neighbour whose node covers the
 directory". Two qualifications are counted beside it, because a reader acts on them: how many
 of those findings sit on files the working tree changes and no commit holds yet, and how many
 are about no file a commit could have changed. A claimed bead that owns nothing is named with
-its reason: no commit on the branch carries `Bead: <its id>`, or its commits changed none of
-the files the findings are about.
+its reason: no commit on the branch carries `Bead: <its id>`, its commits changed none of the
+files the findings are about, every finding on those files was present before its commits, or
+the base was not read.
 
 A bead with no bound commit whose id stands on a whole `Bead: <its id>` line that git read no
 trailer from is not told "no commit carries" it: the report counts those commits by where the
@@ -143,12 +183,24 @@ Every surface prints the rule it attributed by and the base, from one wording
 (`ownership_sentences`) and one payload (`ownership_payload`):
 
 - `beadloom ci --format rich` — a block under the verdict, beside the room and coverage lines:
-  the rule over `<base>..HEAD`, then one line per owning bead,
-  `owned by <bead>: N finding(s), by the files its commits changed`, the claimed beads that
-  own nothing, and the `unattributed` count.
-- `--format json` — `ownership: {reason, rule, base, claimed, none_owned, claims[],
-  findings[]}`, each claim carrying `bead`, `commits` and `unread_bead_lines`, each finding
-  carrying `verdict`, `beads`, `where`, `files` and `uncommitted`.
+  the rule over `<base>..HEAD`; the comparison,
+  `compared against <commit>, where <base>..HEAD begins: a finding that holds there too, by its kind, rule, severity, node, files and message, is present before this commit and owned by no bead`,
+  or
+  `not compared against the base: <reason>; a finding on a claimed bead's files may be present before this commit`;
+  then one line per owning bead,
+  `owned by <bead>: N finding(s) introduced, M present before this commit, by the files its commits changed`;
+  the claimed beads that own nothing —
+  `<bead> owns no finding: 0 introduced, M present before this commit, by the files its commits changed`
+  when every finding on its files held before,
+  `<bead>: N finding(s) on the files its commits changed, not compared against the base` when
+  the base was not read — and the `unattributed` count. The comparison line is absent when no
+  finding was on a claimed bead's files.
+- `--format json` —
+  `ownership: {reason, rule, base, claimed, none_owned, comparison, claims[], findings[]}`;
+  `comparison` is `{revision, compared, reason}`, or `null` when no finding was on a claimed
+  bead's files; each claim carries `bead`, `commits`, `introduced`, `present_before`,
+  `not_compared` and `unread_bead_lines`, each finding `verdict`, `beads`, `where`, `files` and
+  `uncommitted`.
 - `--format github` — the same sentences, one `::notice::` each.
 - the MCP `complete_bead` tool — `owners` on the FAIL payload, the JSON report's payload,
   where the agent reading it holds one of the claimed beads and needs to know whether the
@@ -161,6 +213,7 @@ attribute, and shelling out to `bd` on every push to say nothing is a cost with 
 
 - `gate-coverage` — the same move one layer under: what a run did *not* do, from its step list.
 - `verdict-room` — which rooms a verdict is true of.
-- `ci-gate` — the run this component qualifies.
+- `ci-gate` — the run this component qualifies, and `gate_base_run`, its run over the base
+  the findings are held against.
 - `sync-check` — `git_baseline`, the one reader of git the commits are listed by.
 - `declared-scope` — the base the branch's commits are listed against.
