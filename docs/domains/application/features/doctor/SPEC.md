@@ -250,8 +250,17 @@ six sub-checks, each returning one row or none:
      chained assignment, a number, a call, an f-string and an empty string among them. A table
      that sets a `pattern` other than the empty string reads
      `[tool.hatch.version] sets its own pattern, and Beadloom reads a hatch path only by hatch's default pattern`.
-     Under a hatch `source` other than `regex`, hatch's default, the module is read for
-     `__version__` by the attribute rule below. For a `[tool.setuptools.dynamic]` `attr` the
+     Only hatch's `regex` source, its default when the table names none, is read by the
+     pattern. Under `source = "code"` hatch executes the module and evaluates its
+     `expression`, `__version__` by default, and Beadloom executes no project code, so a
+     module present reads
+     `[tool.hatch.version] sets source "code", which executes the module for its version, and Beadloom does not execute project code`,
+     and a missing one `<path> does not exist` first, as hatch checks the file first. An
+     empty `source`, which hatchling 1.32.4 refuses, reads
+     `[tool.hatch.version] sets an empty source, which hatch refuses`, and any other source
+     (`env`, `vcs`, a plugin) reads
+     `[tool.hatch.version] sets source "<source>", and Beadloom follows only hatch's regex source`,
+     with or without a `path`. For a `[tool.setuptools.dynamic]` `attr` the
      reasons are `<path> assigns no <attribute>`, `<attribute> in <path> is not a string literal`
      (a number, a call or an f-string) and `<attribute> in <path> is an empty string`. The
      attribute is the attr's last dotted component, as setuptools splits it: `VERSION` for
@@ -262,7 +271,7 @@ six sub-checks, each returning one row or none:
      With neither pointer the reason names the build backend
      of `[build-system]`, or `no build backend named` when it names none:
      `build backend <backend>, and Beadloom follows only a [tool.hatch.version] path or a [tool.setuptools.dynamic] attr`
-     (setuptools-scm, flit, pdm, hatch-vcs, a setuptools `file`). A pointer in a
+     (setuptools-scm, flit, pdm, a setuptools `file`). A pointer in a
      `pyproject.toml` whose `[project]` declares no dynamic version, and gives no version,
      still declares none.
 
@@ -327,6 +336,25 @@ six sub-checks, each returning one row or none:
    `<path> assigns no __version__`, `__version__ in <path> is an empty string`) give way to
    it: a module they described is read when another line matches the pattern, and is named
    for the pattern when no line does.
+
+   Until BDL-UX #502 (`beadloom-58j7`) a hatch `source` other than `regex` with a `path` kept
+   the attribute rule's reading, the module's first `__version__` string literal, while
+   hatch's `code` source executes the module and the others never read it. Measured on
+   2026-10-27 on `65c1230c`'s `src` over a `pyproject.toml` declaring `dynamic = ["version"]`
+   and a `[tool.hatch.version]` with `source = "code"` and a `path` naming
+   `src/app/__init__.py`, a module holding `__version__ = "1.0.0"` and then
+   `__version__ = "2.0.0"` and a claim of `1.0.0` read `[ok] Version claim matches: 1.0.0`,
+   and a claim of `2.0.0` read
+   `[warn] Version drift: CLAUDE.md claims 2.0.0, this project declares 1.0.0`, where
+   hatchling 1.32.4 executes the module and builds `2.0.0`. A computed
+   `__version__ = ".".join(["1", "0", str(1 + 1)])` read
+   `[warn] Version drift: CLAUDE.md claims 1.0.0, this project declares .` where hatch
+   builds `1.0.2`, and `source = "env"`, `"vcs"` or a plugin name with a `path` read the
+   module's `1.0.0` where hatch builds the variable's or the tag's version or fails on an
+   unknown source. `source = ""` read the attribute rule's `9.9.9` over a table hatch
+   refuses. With the change applied each reads `INFO` naming the source. Without a `path`
+   these sources read the no-pointer reason naming the build backend, and they now read the
+   same source reasons.
 2. **Package claims** (`agent_instructions_packages`): Extracts backtick-wrapped directory
    names (e.g., `` `infrastructure/` ``) from the CLAUDE.md lines that contain
    `Architecture` or `DDD`, or `packages` in any case, and compares them with
@@ -879,6 +907,15 @@ Tests should cover the following scenarios:
   `tests/unit/onboarding/scanner/test_a_hatch_path_is_read_by_hatchs_default_pattern.py`,
   `tests/acceptance/application/doctor/a_hatch_path_version_is_read_by_hatchs_default_pattern.feature`,
   BDL-UX #500).
+- **A hatch source Beadloom does not execute is named, never compared**: under
+  `source = "code"` a module holding `__version__ = "1.0.0"` and then `__version__ = "2.0.0"`
+  reads `INFO` naming the code source for a claim of `1.0.0`; `source = "vcs"` with a `path`
+  and an empty `source` read `INFO` naming them; hatch's `regex` source, named or absent,
+  keeps comparing the version its default pattern reads
+  (`tests/integration/application/doctor/test_a_hatch_code_source_doctor_leaves_the_claim_not_verified.py`,
+  `tests/unit/onboarding/scanner/test_a_hatch_source_beadloom_does_not_execute_is_named.py`,
+  `tests/acceptance/application/doctor/a_hatch_code_source_is_named_not_read.feature`,
+  BDL-UX #502).
 - **An indented table header declares its names**: a `Cargo.toml` whose `[dev-dependencies]`
   header is indented and a `pyproject.toml` whose `[project.optional-dependencies]` header is
   indented each read `OK` for the claim they declare, and an indented `[project]` table

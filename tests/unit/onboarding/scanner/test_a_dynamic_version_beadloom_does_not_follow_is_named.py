@@ -208,14 +208,6 @@ class TestABackendBeadloomDoesNotFollow:
                 id="pdm",
             ),
             pytest.param(
-                '[build-system]\nrequires = ["hatchling", "hatch-vcs"]\n'
-                'build-backend = "hatchling.build"\n\n'
-                '[project]\nname = "app"\ndynamic = ["version"]\n\n'
-                '[tool.hatch.version]\nsource = "vcs"\n',
-                f"build backend hatchling.build, and {_FOLLOWS_ONLY}",
-                id="hatch-vcs",
-            ),
-            pytest.param(
                 '[project]\nname = "app"\ndynamic = ["version"]\n\n'
                 '[tool.setuptools.dynamic]\nversion = {file = "VERSION"}\n',
                 f"no build backend named, and {_FOLLOWS_ONLY}",
@@ -232,6 +224,21 @@ class TestABackendBeadloomDoesNotFollow:
         root = _write(tmp_path, {"pyproject.toml": pyproject, "VERSION": "1.0.0\n"})
 
         assert _reading(root) == _unfollowed(reason)
+
+    def test_a_hatch_vcs_source_is_named_by_its_source(self, tmp_path: Path) -> None:
+        """Since #502 a hatch ``source`` other than ``regex`` is named, not the backend."""
+        pyproject = (
+            '[build-system]\nrequires = ["hatchling", "hatch-vcs"]\n'
+            'build-backend = "hatchling.build"\n\n'
+            '[project]\nname = "app"\ndynamic = ["version"]\n\n'
+            '[tool.hatch.version]\nsource = "vcs"\n'
+        )
+        root = _write(tmp_path, {"pyproject.toml": pyproject, "VERSION": "1.0.0\n"})
+
+        assert _reading(root) == _unfollowed(
+            '[tool.hatch.version] sets source "vcs", and Beadloom follows only hatch\'s regex '
+            "source"
+        )
 
     def test_a_dynamic_array_over_several_lines_is_read(self, tmp_path: Path) -> None:
         pyproject = _HATCH.replace(

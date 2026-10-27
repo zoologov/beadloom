@@ -207,14 +207,17 @@ class TestTheHatchTable:
 
         assert _reading(root) == ("1.0.0", 0, None)
 
-    def test_the_code_source_keeps_the_dunder_reading(self, tmp_path: Path) -> None:
-        """hatch's ``code`` source evaluates the module; it is not read by the pattern."""
+    def test_the_code_source_is_named_not_read(self, tmp_path: Path) -> None:
+        """hatch's ``code`` source executes the module; since #502 it is named, not read."""
         pyproject = _HATCH.replace(
             "[tool.hatch.version]\n", '[tool.hatch.version]\nsource = "code"\n'
         )
         root = _hatch(tmp_path, '__version__: str = "1.0.0"\n', pyproject)
 
-        assert _reading(root) == ("1.0.0", 0, None)
+        assert _reading(root) == _unfollowed(
+            '[tool.hatch.version] sets source "code", which executes the module for its '
+            "version, and Beadloom does not execute project code"
+        )
 
     def test_without_a_dynamic_declaration_no_match_declares_none(self, tmp_path: Path) -> None:
         root = _hatch(

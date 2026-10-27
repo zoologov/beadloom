@@ -926,6 +926,21 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **A hatch version source Beadloom does not execute is named, not read as a literal (BDL-UX
+  #502, `beadloom-58j7`).** Under `[tool.hatch.version]` `source = "code"` hatch executes the
+  module at `path` and builds the `__version__` it leaves, while Beadloom read the module's
+  first `__version__` string literal. Over `__version__ = "1.0.0"` and then
+  `__version__ = "2.0.0"`, a claim of `1.0.0` read `[ok] Version claim matches: 1.0.0` and a
+  claim of `2.0.0` read
+  `[warn] Version drift: CLAUDE.md claims 2.0.0, this project declares 1.0.0`, which
+  `setup-rules --refresh` rewrote to `- **Current version:** 1.0.0`, where hatchling 1.32.4
+  builds `2.0.0`. Measured on 2026-10-27, before on `65c1230c`'s `src` and after with the
+  change applied, both claims read
+  `[info] CLAUDE.md claims version <claim>; pyproject.toml declares a dynamic version Beadloom did not follow ([tool.hatch.version] sets source "code", which executes the module for its version, and Beadloom does not execute project code) — not verified.`
+  and the refresh writes no version line. An empty `source`, which hatch refuses, and any
+  other source (`env`, `vcs`, a plugin) are named the same way with or without a `path`;
+  hatch's `regex` source, a table that sets its own `pattern` and a setuptools `attr` read as
+  before. 16 of 23 measured cases changed.
 - **A `[tool.hatch.version]` `path` is read as hatch's default pattern reads it (BDL-UX #500,
   `beadloom-9uia`).** Beadloom read the module for its first `__version__` assignment, while
   hatchling builds the version from the first line its default pattern

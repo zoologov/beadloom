@@ -212,9 +212,21 @@ _ASSIGNMENT_PATTERN = (
 #: The other targets of a chained assignment, ``a = b = "1.0.0"``.
 _CHAIN_TARGETS = r"(?:[A-Za-z_]\w*[ \t]*=(?!=)[ \t]*)*"
 
-#: The attribute a ``[tool.hatch.version] path`` is read for under a source other than hatch's
-#: ``regex`` one (``code`` evaluates the module): the reading it had before BDL-UX #500.
-_HATCH_ATTRIBUTE = "__version__"
+#: Hatch's version source when ``[tool.hatch.version]`` names none, and the only one Beadloom
+#: follows: hatchling 1.32.4 reads ``source`` with this default (``HatchVersionConfig`` in
+#: ``hatchling/metadata/core.py``).
+_HATCH_DEFAULT_SOURCE = "regex"
+
+#: Hatch's version source that executes the module at ``path``: hatchling 1.32.4's
+#: ``CodeSource`` (``hatchling/version/source/code.py``) runs it and evaluates ``expression``,
+#: ``__version__`` by default, in what it leaves.
+_HATCH_CODE_SOURCE = "code"
+
+#: Why a ``[tool.hatch.version]`` with the ``code`` source is not followed.
+_HATCH_CODE_REASON = (
+    '[tool.hatch.version] sets source "code", which executes the module for its version, and '
+    "Beadloom does not execute project code"
+)
 
 #: Hatch's default version pattern, as hatchling 1.32.4 declares it (``DEFAULT_PATTERN`` in
 #: ``hatchling/version/core.py``) and searches a ``[tool.hatch.version] path`` with it, under
@@ -253,23 +265,20 @@ _MODULE_ENCODING = "utf-8"
 _BYTE_ORDER_MARK = "\ufeff"
 
 
-def _attribute_reader(attribute: str, *, chained: bool) -> Callable[[str, str], str]:
+def _attribute_reader(attribute: str) -> Callable[[str, str], str]:
     """A reader of the string literal a module assigns first to ``attribute``.
 
-    ``chained`` says whether every target of a chained assignment counts: setuptools' static
-    reader takes each one. A leading byte-order mark is no text of the module, as Python reads
-    it.
+    Every target of a chained assignment counts, as setuptools' static reader takes each one. A
+    leading byte-order mark is no text of the module, as Python reads it.
     """
 
     def read(text: str, relative: str) -> str:
-        return _module_version(
-            text.removeprefix(_BYTE_ORDER_MARK), relative, attribute, chained=chained
-        )
+        return _module_version(text.removeprefix(_BYTE_ORDER_MARK), relative, attribute)
 
     return read
 
 
-def _module_version(text: str, relative: str, attribute: str, *, chained: bool) -> str:
+def _module_version(text: str, relative: str, attribute: str) -> str:
     """The string literal the module at ``relative`` assigns first to ``attribute``.
 
     Until BDL-UX #495 (``beadloom-eeje``) the first quoted string after ``__version__ =`` was
@@ -278,11 +287,11 @@ def _module_version(text: str, relative: str, attribute: str, *, chained: bool) 
     number, a call, an f-string) is not followed: the module computes the version. Until
     BDL-UX #497 (``beadloom-acev``) the attribute was ``__version__`` whatever a setuptools
     ``attr`` named, so ``attr = "app.VERSION"`` gave the module's ``__version__``. A chained
-    assignment is read for a setuptools ``attr`` only, as setuptools reads every target.
+    assignment is read, as setuptools reads every target. Until BDL-UX #502 (``beadloom-58j7``)
+    a hatch ``source`` other than ``regex`` read ``__version__`` here too, with no chain.
     """
-    chain = _CHAIN_TARGETS if chained else ""
     pattern = re.compile(
-        _ASSIGNMENT_PATTERN.format(chain=chain, name=re.escape(attribute)), re.MULTILINE
+        _ASSIGNMENT_PATTERN.format(chain=_CHAIN_TARGETS, name=re.escape(attribute)), re.MULTILINE
     )
     assignment = pattern.search(text)
     if assignment is None:
@@ -318,36 +327,71 @@ def _hatch_own_pattern(_text: str, _relative: str) -> str:
     )
 
 
-def _hatch_pointer(body: str) -> _VersionPointer | None:
+def _hatch_code_source(_text: str, _relative: str) -> str:
+    """A module hatch's ``code`` source executes is not read: Beadloom executes no project code."""
+    raise _NotFollowedError(_HATCH_CODE_REASON)
+
+
+def _hatch_source_reason(source: str) -> str:
+    """Why a ``[tool.hatch.version]`` naming ``source`` other than ``regex`` is not followed.
+
+    Hatchling 1.32.4 refuses an empty ``source``; ``env`` reads an environment variable, ``vcs``
+    (the hatch-vcs plugin) a tag, and a plugin whatever it reads, none of them the module.
+    """
+    if not source:
+        return "[tool.hatch.version] sets an empty source, which hatch refuses"
+    if source == _HATCH_CODE_SOURCE:
+        return _HATCH_CODE_REASON
+    return (
+        f'[tool.hatch.version] sets source "{source}", and Beadloom follows only hatch\'s '
+        f"{_HATCH_DEFAULT_SOURCE} source"
+    )
+
+
+class _UnfollowedSource(NamedTuple):
+    """A version source a table declares and Beadloom does not follow, whatever file it names."""
+
+    reason: str
+
+
+def _hatch_pointer(body: str) -> _VersionPointer | _UnfollowedSource | None:
     """The module a ``[tool.hatch.version]`` table's ``path`` names, and how it is read.
 
     Under hatch's ``regex`` source, its default, the module is read by hatch's default pattern;
     a ``pattern`` other than the empty string replaces that pattern in hatch, and is named
-    rather than read by the default one. Under another source (``code`` evaluates the module)
-    the module is read for ``__version__``, as before BDL-UX #500.
+    rather than read by the default one. Under the ``code`` source the module is named, not
+    read, after the check that it exists, which hatch makes first; any other ``source`` is
+    named whether a ``path`` is set or not. Until BDL-UX #502 (``beadloom-58j7``) a ``source``
+    other than ``regex`` with a ``path`` read the module's first ``__version__`` literal: over
+    ``__version__ = "1.0.0"`` then ``__version__ = "2.0.0"`` it gave ``1.0.0`` where hatch
+    executes the module and builds ``2.0.0``.
     """
     path = _HATCH_PATH_RE.search(body)
+    source = _HATCH_SOURCE_RE.search(body)
+    name = _HATCH_DEFAULT_SOURCE if source is None else source.group(1)
+    if name == _HATCH_CODE_SOURCE and path is not None:
+        return _VersionPointer((path.group(1),), _hatch_code_source)
+    if name != _HATCH_DEFAULT_SOURCE:
+        return _UnfollowedSource(_hatch_source_reason(name))
     if path is None:
         return None
     paths = (path.group(1),)
-    source = _HATCH_SOURCE_RE.search(body)
-    if source is not None and source.group(1) != "regex":
-        return _VersionPointer(paths, _attribute_reader(_HATCH_ATTRIBUTE, chained=False))
     pattern = _HATCH_PATTERN_RE.search(body)
     if pattern is not None and pattern.group("value").strip() not in ('""', "''"):
         return _VersionPointer(paths, _hatch_own_pattern)
     return _VersionPointer(paths, _hatch_default_version)
 
 
-def _version_modules(text: str) -> list[_VersionPointer]:
+def _version_modules(text: str) -> list[_VersionPointer | _UnfollowedSource]:
     """The modules a ``dynamic`` version points to, one pointer per table that declares one.
 
-    A ``[tool.hatch.version] path`` names one file, read as :func:`_hatch_pointer` says. A
+    A ``[tool.hatch.version] path`` names one file, read as :func:`_hatch_pointer` says, and a
+    hatch ``source`` Beadloom does not follow is named in the pointer's place. A
     ``[tool.setuptools.dynamic]`` ``attr`` names a module, looked for in the ``src/`` layout
     and then the flat one, and the attribute: its last dotted component, as setuptools'
     ``read_attr`` splits it.
     """
-    pointers: list[_VersionPointer] = []
+    pointers: list[_VersionPointer | _UnfollowedSource] = []
     hatch = _table_body(text, "[tool.hatch.version]")
     if hatch is not None:
         pointer = _hatch_pointer(hatch)
@@ -360,7 +404,7 @@ def _version_modules(text: str) -> list[_VersionPointer]:
             dotted, _, attribute = match.group(1).rpartition(".")
             module = (dotted or attribute).replace(".", "/")
             paths = (f"src/{module}/__init__.py", f"{module}/__init__.py")
-            pointers.append(_VersionPointer(paths, _attribute_reader(attribute, chained=True)))
+            pointers.append(_VersionPointer(paths, _attribute_reader(attribute)))
     return pointers
 
 
@@ -438,14 +482,17 @@ def _dynamic_python_version(text: str, project_root: Path) -> str | None:
     When ``[project]`` declares ``dynamic = ["version"]`` and no pointer gives a string
     literal, the declaration is not followed and :class:`_NotFollowedError` says why: the
     module is missing, hatch's default pattern matches no line of a hatch ``path``'s module or
-    the hatch table sets its own ``pattern``, the attribute a setuptools ``attr`` names is
-    absent or no string literal, or no pointer Beadloom reads is declared and the build
-    backend is named. Until BDL-UX #495 (``beadloom-eeje``) every
+    the hatch table sets its own ``pattern`` or a ``source`` other than ``regex``, the attribute
+    a setuptools ``attr`` names is absent or no string literal, or no pointer Beadloom reads is
+    declared and the build backend is named. Until BDL-UX #495 (``beadloom-eeje``) every
     such outcome read as a project that declares no version. Without the ``dynamic``
     declaration a pointer not followed still declares none.
     """
     reasons: list[str] = []
     for pointer in _version_modules(text):
+        if isinstance(pointer, _UnfollowedSource):
+            reasons.append(pointer.reason)
+            continue
         try:
             return _group_version(pointer, project_root)
         except _NotFollowedError as exc:
@@ -543,9 +590,10 @@ def unfollowed_dynamic_version(project_root: Path) -> UnfollowedVersion | None:
 
     ``pyproject.toml`` declaring ``dynamic = ["version"]`` whose module is missing, whose hatch
     ``path`` module hatch's default pattern matches nowhere or whose hatch table sets its own
-    ``pattern`` (BDL-UX #500), whose setuptools ``attr`` attribute is no string literal or
-    absent, or whose build backend computes the version through no pointer Beadloom reads
-    (setuptools-scm, flit, pdm, hatch-vcs). ``None`` when the version was read, when a file was
+    ``pattern`` (BDL-UX #500) or a ``source`` other than ``regex`` (hatch-vcs among them,
+    BDL-UX #502), whose setuptools ``attr`` attribute is no string literal or absent, or whose
+    build backend computes the version through no pointer Beadloom reads (setuptools-scm,
+    flit, pdm). ``None`` when the version was read, when a file was
     not read (:func:`unread_version_manifests`), and when no manifest declares a dynamic
     version: a caller tells "the project declares no version" from "a declaration Beadloom did
     not follow" by this answer (BDL-UX #495).
