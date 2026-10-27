@@ -926,6 +926,19 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **A setuptools `attr` version is read from the attribute it names (BDL-UX #497,
+  `beadloom-acev`).** Over a `pyproject.toml` declaring `dynamic = ["version"]` and
+  `version = { attr = "app.VERSION" }`, with `src/app/__init__.py` holding
+  `__version__ = "9.9.9"` and `VERSION = "1.0.0"`, the project's version read `9.9.9`: a claim
+  of `1.0.0` was reported as
+  `[warn] Version drift: CLAUDE.md claims 1.0.0, this project declares 9.9.9`, a claim of
+  `9.9.9` as a match, and `setup-rules --refresh` wrote `- **Current version:** 9.9.9`.
+  Measured on 2026-10-27, before on `75b6d3cd`'s `src` and after with the change applied, the
+  row now reads `[ok] Version claim matches: 1.0.0` and the line
+  `- **Current version:** 1.0.0`. The attribute is the `attr`'s last dotted component. A
+  module that does not assign it is named `<path> assigns no VERSION`, and a chained
+  `__version__ = VERSION = "1.0.0"` is read under an `attr`. A `[tool.hatch.version]` `path`
+  keeps reading `__version__`. 23 of 35 measured cases changed.
 - **Doctor's version row names a dynamic version Beadloom did not follow (BDL-UX #495,
   `beadloom-eeje`).** Over a `pyproject.toml` declaring `dynamic = ["version"]` whose
   `[tool.hatch.version]` `path` names a missing file, a claim of `1.0.0` read

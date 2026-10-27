@@ -239,10 +239,16 @@ six sub-checks, each returning one row or none:
      The reason names where Beadloom looked: `<path> does not exist` for a
      `[tool.hatch.version]` `path`, `neither src/<module>/__init__.py nor <module>/__init__.py exists`
      for a `[tool.setuptools.dynamic]` `attr`, `<path> is outside the project`,
-     `<path> assigns no __version__`, `__version__ in <path> is not a string literal` (a
-     number, a call or an f-string) and `__version__ in <path> is an empty string`. The first
-     `__version__` assignment of the module decides, and an annotation is allowed
-     (`__version__: str = "1.0.0"`). With neither pointer the reason names the build backend
+     `<path> assigns no <attribute>`, `<attribute> in <path> is not a string literal` (a
+     number, a call or an f-string) and `<attribute> in <path> is an empty string`. The
+     attribute is `__version__` for a `[tool.hatch.version]` `path`. For a
+     `[tool.setuptools.dynamic]` `attr` it is the attr's last dotted component, as setuptools
+     splits it: `VERSION` for `attr = "app.VERSION"`. The first assignment of that attribute
+     in the module decides, and an annotation is allowed (`__version__: str = "1.0.0"`). Under
+     a setuptools `attr` a chained assignment assigns each of its targets, so
+     `__version__ = VERSION = "1.0.0"` gives `1.0.0` for either name. Under a hatch `path` it
+     reads `__version__ in <path> is not a string literal`, as #495 left it. With neither
+     pointer the reason names the build backend
      of `[build-system]`, or `no build backend named` when it names none:
      `build backend <backend>, and Beadloom follows only a [tool.hatch.version] path or a [tool.setuptools.dynamic] attr`
      (setuptools-scm, flit, pdm, hatch-vcs, a setuptools `file`). A pointer in a
@@ -276,6 +282,22 @@ six sub-checks, each returning one row or none:
    `Version drift: CLAUDE.md claims 1.0.0, this project declares app`, and an annotated
    `__version__: str = "1.0.0"` read as declaring none. The first now reads the row that
    names the dynamic version, the second `Version claim matches: 1.0.0`.
+
+   Until BDL-UX #497 (`beadloom-acev`) the module was read for `__version__` whatever
+   attribute a setuptools `attr` named. Measured on 2026-10-27 on `75b6d3cd`'s `src` over a
+   `pyproject.toml` declaring `dynamic = ["version"]` and, under `[tool.setuptools.dynamic]`,
+   `version = { attr = "app.VERSION" }`, with `src/app/__init__.py` holding
+   `__version__ = "9.9.9"` and `VERSION = "1.0.0"`, a claim of `1.0.0` read
+   `[warn] Version drift: CLAUDE.md claims 1.0.0, this project declares 9.9.9`, and a claim
+   of `9.9.9` read `[ok] Version claim matches: 9.9.9`. Both compared the claim with a number
+   the manifest never named. With the change applied they read
+   `[ok] Version claim matches: 1.0.0` and
+   `[warn] Version drift: CLAUDE.md claims 9.9.9, this project declares 1.0.0`. A module
+   holding only `__version__ = "9.9.9"` read the same drift, and it now reads the row that
+   names the dynamic version, with the reason `src/app/__init__.py assigns no VERSION`.
+   `VERSION = __version__` beside `__version__ = "1.0.0"` read
+   `Version claim matches: 1.0.0` by reading the other attribute, and it now reads that row
+   with the reason `VERSION in src/app/__init__.py is not a string literal`.
 2. **Package claims** (`agent_instructions_packages`): Extracts backtick-wrapped directory
    names (e.g., `` `infrastructure/` ``) from the CLAUDE.md lines that contain
    `Architecture` or `DDD`, or `packages` in any case, and compares them with
@@ -810,6 +832,15 @@ Tests should cover the following scenarios:
   `tests/unit/onboarding/scanner/test_a_dynamic_version_beadloom_does_not_follow_is_named.py`,
   `tests/acceptance/application/doctor/a_dynamic_version_beadloom_does_not_follow_is_not_verified.feature`,
   BDL-UX #495).
+- **A setuptools attr version is compared through the attribute it names**: under
+  `attr = "app.VERSION"` a module holding `__version__ = "9.9.9"` and `VERSION = "1.0.0"`, in
+  either order, reads `OK` for a claim of `1.0.0` and `WARNING` for `9.9.9`; a module that
+  does not assign `VERSION` reads `INFO` naming it; a hatch `path` keeps comparing
+  `__version__`
+  (`tests/integration/application/doctor/test_a_setuptools_attr_doctor_compares_the_attribute_it_names.py`,
+  `tests/unit/onboarding/scanner/test_a_setuptools_attr_reads_the_attribute_it_names.py`,
+  `tests/acceptance/application/doctor/a_setuptools_attr_version_is_read_for_the_attribute_it_names.feature`,
+  BDL-UX #497).
 - **An indented table header declares its names**: a `Cargo.toml` whose `[dev-dependencies]`
   header is indented and a `pyproject.toml` whose `[project.optional-dependencies]` header is
   indented each read `OK` for the claim they declare, and an indented `[project]` table

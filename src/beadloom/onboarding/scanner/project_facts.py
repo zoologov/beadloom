@@ -200,64 +200,96 @@ class _NotFollowedError(Exception):
     """A ``dynamic`` version is declared and was not followed; the message says why."""
 
 
-#: A ``__version__`` assignment in a Python module, an annotation allowed, its value up to the
-#: end of the line. ``==`` is a comparison, not an assignment.
-_DUNDER_VERSION_RE = re.compile(
-    r"^[ \t]*__version__[ \t]*(?::[^=\n]*)?=(?!=)[ \t]*(?P<value>[^\n]*)", re.MULTILINE
+#: An assignment to the attribute ``{name}`` in a Python module, an annotation allowed, its
+#: value up to the end of the line. ``==`` is a comparison, not an assignment. ``{chain}`` is
+#: where the other targets of a chained assignment may stand, or nothing.
+_ASSIGNMENT_PATTERN = (
+    r"^[ \t]*{chain}{name}[ \t]*(?::[^=\n]*)?=(?!=)[ \t]*{chain}(?P<value>[^\n]*)"
 )
+
+#: The other targets of a chained assignment, ``a = b = "1.0.0"``.
+_CHAIN_TARGETS = r"(?:[A-Za-z_]\w*[ \t]*=(?!=)[ \t]*)*"
+
+#: The attribute a ``[tool.hatch.version] path`` is read for: hatch's own default.
+_HATCH_ATTRIBUTE = "__version__"
 
 #: A Python string literal at the start of an assignment's value: the text between its quotes.
 _STRING_LITERAL_RE = re.compile(r"(?P<quote>\"\"\"|'''|\"|')(?P<text>.*?)(?P=quote)")
 
 
-def _module_version(text: str, relative: str) -> str:
-    """The ``__version__`` string literal the module at ``relative`` assigns first.
+class _VersionPointer(NamedTuple):
+    """Where a ``dynamic`` version points: the candidate module paths and the attribute read.
+
+    ``chained`` says whether every target of a chained assignment counts: setuptools' static
+    reader takes each one, while hatch's default pattern wants a string right after the first.
+    """
+
+    paths: tuple[str, ...]
+    attribute: str
+    chained: bool
+
+
+def _module_version(text: str, relative: str, pointer: _VersionPointer) -> str:
+    """The string literal the module at ``relative`` assigns first to the pointer's attribute.
 
     Until BDL-UX #495 (``beadloom-eeje``) the first quoted string after ``__version__ =`` was
     read, so ``version("app")`` gave the version ``app``, and an annotated
     ``__version__: str = "1.0.0"`` was no assignment. A value that is no string literal (a
-    number, a call, an f-string) is not followed: the module computes the version.
+    number, a call, an f-string) is not followed: the module computes the version. Until
+    BDL-UX #497 (``beadloom-acev``) the attribute was ``__version__`` whatever a setuptools
+    ``attr`` named, so ``attr = "app.VERSION"`` gave the module's ``__version__``. A chained
+    assignment is read for a setuptools ``attr`` only, as setuptools reads every target.
     """
-    assignment = _DUNDER_VERSION_RE.search(text)
+    attribute = pointer.attribute
+    chain = _CHAIN_TARGETS if pointer.chained else ""
+    pattern = re.compile(
+        _ASSIGNMENT_PATTERN.format(chain=chain, name=re.escape(attribute)), re.MULTILINE
+    )
+    assignment = pattern.search(text)
     if assignment is None:
-        raise _NotFollowedError(f"{relative} assigns no __version__")
+        raise _NotFollowedError(f"{relative} assigns no {attribute}")
     literal = _STRING_LITERAL_RE.match(assignment.group("value"))
     if literal is None:
-        raise _NotFollowedError(f"__version__ in {relative} is not a string literal")
+        raise _NotFollowedError(f"{attribute} in {relative} is not a string literal")
     if not literal.group("text"):
-        raise _NotFollowedError(f"__version__ in {relative} is an empty string")
+        raise _NotFollowedError(f"{attribute} in {relative} is an empty string")
     return literal.group("text")
 
 
-def _version_modules(text: str) -> list[tuple[str, ...]]:
-    """The modules a ``dynamic`` version points to, one group of candidate paths per pointer.
+def _version_modules(text: str) -> list[_VersionPointer]:
+    """The modules a ``dynamic`` version points to, one pointer per table that declares one.
 
-    A ``[tool.hatch.version] path`` names one file; a ``[tool.setuptools.dynamic]`` ``attr``
-    names a module, looked for in the ``src/`` layout and then the flat one.
+    A ``[tool.hatch.version] path`` names one file, read for ``__version__``. A
+    ``[tool.setuptools.dynamic]`` ``attr`` names a module, looked for in the ``src/`` layout
+    and then the flat one, and the attribute: its last dotted component, as setuptools'
+    ``read_attr`` splits it.
     """
-    groups: list[tuple[str, ...]] = []
+    pointers: list[_VersionPointer] = []
     hatch = _table_body(text, "[tool.hatch.version]")
     if hatch is not None:
         match = re.search(r'^\s*path\s*=\s*["\']([^"\']+)["\']', hatch, re.MULTILINE)
         if match is not None:
-            groups.append((match.group(1),))
+            pointers.append(_VersionPointer((match.group(1),), _HATCH_ATTRIBUTE, chained=False))
     setuptools = _table_body(text, "[tool.setuptools.dynamic]")
     if setuptools is not None:
         match = re.search(r'attr\s*=\s*["\']([\w.]+)["\']', setuptools)
         if match is not None:
-            module = match.group(1).rsplit(".", 1)[0].replace(".", "/")
-            groups.append((f"src/{module}/__init__.py", f"{module}/__init__.py"))
-    return groups
+            dotted, _, attribute = match.group(1).rpartition(".")
+            module = (dotted or attribute).replace(".", "/")
+            paths = (f"src/{module}/__init__.py", f"{module}/__init__.py")
+            pointers.append(_VersionPointer(paths, attribute, chained=True))
+    return pointers
 
 
-def _group_version(paths: tuple[str, ...], project_root: Path) -> str:
-    """The version the first present module of ``paths`` declares, or why none was followed.
+def _group_version(pointer: _VersionPointer, project_root: Path) -> str:
+    """The version the first present module of ``pointer`` declares, or why none was followed.
 
     The path is resolved **under** ``project_root`` and a traversal out of the tree is refused:
     the manifest is the target project's own text, and reading an arbitrary path it names is
     not something this module does. A module present that is not read stops the search and is
     named, since it may hold the version (BDL-UX #479).
     """
+    paths = pointer.paths
     reasons: list[str] = []
     root = project_root.resolve()
     for relative in paths:
@@ -271,7 +303,7 @@ def _group_version(paths: tuple[str, ...], project_root: Path) -> str:
         if isinstance(module_text, UnreadManifest):
             raise _VersionFileNotReadError(module_text)
         try:
-            return _module_version(module_text, relative)
+            return _module_version(module_text, relative, pointer)
         except _NotFollowedError as exc:
             reasons.append(str(exc))
     if reasons:
@@ -322,15 +354,16 @@ def _dynamic_python_version(text: str, project_root: Path) -> str | None:
 
     When ``[project]`` declares ``dynamic = ["version"]`` and no pointer gives a string
     literal, the declaration is not followed and :class:`_NotFollowedError` says why: the
-    module is missing, its ``__version__`` is no string literal, or no pointer Beadloom reads
-    is declared and the build backend is named. Until BDL-UX #495 (``beadloom-eeje``) every
+    module is missing, the attribute the pointer is read for (``__version__``, or the one a
+    setuptools ``attr`` names) is absent or no string literal, or no pointer Beadloom reads is
+    declared and the build backend is named. Until BDL-UX #495 (``beadloom-eeje``) every
     such outcome read as a project that declares no version. Without the ``dynamic``
     declaration a pointer not followed still declares none.
     """
     reasons: list[str] = []
-    for paths in _version_modules(text):
+    for pointer in _version_modules(text):
         try:
-            return _group_version(paths, project_root)
+            return _group_version(pointer, project_root)
         except _NotFollowedError as exc:
             reasons.append(str(exc))
     if not _declares_dynamic_version(text):
@@ -425,11 +458,12 @@ def unfollowed_dynamic_version(project_root: Path) -> UnfollowedVersion | None:
     """The ``dynamic`` version a manifest declares and the version reader did not follow.
 
     ``pyproject.toml`` declaring ``dynamic = ["version"]`` whose module is missing, whose
-    ``__version__`` is no string literal or absent, or whose build backend computes the version
-    through no pointer Beadloom reads (setuptools-scm, flit, pdm, hatch-vcs). ``None`` when the
-    version was read, when a file was not read (:func:`unread_version_manifests`), and when no
-    manifest declares a dynamic version: a caller tells "the project declares no version" from
-    "a declaration Beadloom did not follow" by this answer (BDL-UX #495).
+    ``__version__`` (or the attribute a setuptools ``attr`` names) is no string literal or
+    absent, or whose build backend computes the version through no pointer Beadloom reads
+    (setuptools-scm, flit, pdm, hatch-vcs). ``None`` when the version was read, when a file was
+    not read (:func:`unread_version_manifests`), and when no manifest declares a dynamic
+    version: a caller tells "the project declares no version" from "a declaration Beadloom did
+    not follow" by this answer (BDL-UX #495).
     """
     return _read_version(project_root).unfollowed
 
