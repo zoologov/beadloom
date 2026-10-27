@@ -933,6 +933,19 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **Doctor no longer confirms a test framework a project does not have, and the CLAUDE.md tests
+  line names the test tools of every ecosystem (BDL-UX #506, `beadloom-7dsh`).** Any declared
+  dependency counted as a test framework to doctor's test-framework sub-check, while the
+  renderer knew one name, `pytest`. Measured on 9.0.0 at `2f5ee3cd`: `**Tests:** click` over a
+  `pyproject.toml` declaring `click` read
+  `[ok] Test framework claim is declared by this project: click`, and the same claim shape read
+  `[ok]` over each of the seven manifests. One list of known test tools,
+  `onboarding/scanner/known_test_tools.py`, is now read by both, and the agent-prime SPEC
+  enumerates it. A declared name off the list reads
+  `[info] Test framework claim 'click' names click, which this project declares and Beadloom does not know as a test framework — not verified.`,
+  and `setup-rules --refresh` writes `- **Tests:** jest`, `rstest`, `testify`, `rspec` or
+  `junit-jupiter` where it wrote no line. This repository's doctor row and composed CLAUDE.md
+  are byte-identical.
 - **The Gate's ownership report no longer names a bead the owner of a finding that held before
   its commits (BDL-UX #400, with #457 folded in, `beadloom-5hp4`).** A finding was `owned` by
   every claimed bead whose commits changed one of its files. Measured twice on 9.0.0: the lint

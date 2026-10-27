@@ -146,24 +146,36 @@ def _declared_flow(project_root: Path) -> tuple[str | None, tuple[str, ...]]:
     return config.architecture, config.stack
 
 
-#: A run of the characters Python's packaging treats as one separator in a distribution name.
-_NAME_SEPARATORS_RE = re.compile(r"[-_.]+")
+def _tests_line(declared: set[str]) -> str | None:
+    """The ``**Tests:**`` line for the known test tools among the *declared* names, or ``None``.
 
+    Each framework the project declares is named in the list's order, followed by `` + `` and
+    each of its declared plugins; a plugin whose framework is not declared names nothing. Until
+    BDL-UX #506 (``beadloom-7dsh``) the line was written for ``pytest`` alone, so a project
+    testing with jest, testify or RSpec got none.
+    """
+    from beadloom.onboarding.scanner.known_test_tools import declared_test_tools
 
-def _normalised(name: str) -> str:
-    """*name* as PEP 503 compares distribution names: lower case, one ``-`` per separator run."""
-    return _NAME_SEPARATORS_RE.sub("-", name).lower()
+    tools = declared_test_tools(declared)
+    frameworks = [
+        " + ".join([tool.name, *(p.name for p in tools if p.plugin_of == tool.name)])
+        for tool in tools
+        if tool.plugin_of is None
+    ]
+    return f"- **Tests:** {', '.join(frameworks)}" if frameworks else None
 
 
 def _tool_lines(project_root: Path) -> list[str]:
     """The tests, linter and type-checking lines, each for a tool the project declares by name.
 
     The names are :func:`declared_dependency_names`, the reader doctor's test-framework
-    sub-check reads the ``**Tests:**`` line against, so the line this writes is a claim that
-    reads ``OK`` there. A tool is declared when one of the names is the tool's own: a comment,
-    another package whose name holds it (``pytest-shim``, ``pytest-cov``), a module ``go.mod``
-    excludes and a ``[tool.<name>]`` configuration table declare nothing. A manifest Beadloom
-    cannot read contributes no name, and no manifest writes no line. Until BDL-UX #476
+    sub-check reads the ``**Tests:**`` line against, and the test tools are the ones
+    :data:`~beadloom.onboarding.scanner.known_test_tools.KNOWN_TEST_TOOLS` lists, the list that
+    sub-check reads too, so the line this writes is a claim that reads ``OK`` there. A tool is
+    declared when one of the names is the tool's own: a comment, another package whose name
+    holds it (``pytest-shim``, ``pytest-cov``), a module ``go.mod`` excludes and a
+    ``[tool.<name>]`` configuration table declare nothing. A manifest Beadloom cannot read
+    contributes no name, and no manifest writes no line. Until BDL-UX #476
     (``beadloom-cjwe``) the tool's name was looked for as a substring of the concatenated
     manifest text, so each of those wrote the line.
 
@@ -173,17 +185,16 @@ def _tool_lines(project_root: Path) -> list[str]:
     (``beadloom-b0jl``) the two lines carried ``(lint + format)`` and ``--strict`` for every
     project, Beadloom's own toolchain written as the adopter's.
     """
+    from beadloom.onboarding.scanner.known_test_tools import comparable_name
     from beadloom.onboarding.scanner.project_facts import declared_dependency_names
     from beadloom.onboarding.scanner.tool_configuration import (
         configured_ruff_modes,
         configures_mypy_strict,
     )
 
-    declared = {_normalised(name) for name in declared_dependency_names(project_root) or ()}
-    lines: list[str] = []
-    if "pytest" in declared:
-        cov = " + pytest-cov" if "pytest-cov" in declared else ""
-        lines.append(f"- **Tests:** pytest{cov}")
+    declared = {comparable_name(name) for name in declared_dependency_names(project_root) or ()}
+    tests = _tests_line(declared)
+    lines: list[str] = [tests] if tests is not None else []
     if "ruff" in declared:
         modes = configured_ruff_modes(project_root)
         qualifier = f" ({' + '.join(modes)})" if modes else ""

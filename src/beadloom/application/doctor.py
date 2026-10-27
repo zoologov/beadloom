@@ -26,6 +26,7 @@ from beadloom.infrastructure.file_owner import FileClaim, FileOwnership
 from beadloom.infrastructure.git_root import nested_root
 from beadloom.infrastructure.mcp_tools import MCP_TOOL_CATALOG
 from beadloom.infrastructure.surface_registry import get_cli_group
+from beadloom.onboarding.scanner.known_test_tools import known_test_tool
 from beadloom.onboarding.scanner.project_facts import (
     declared_dependency_names,
     detect_project_version,
@@ -960,7 +961,11 @@ def _check_test_framework_claim(claude_text: str, project_root: Path) -> list[Ch
     The old check asserted the literal string ``pytest``, so every non-Python
     adopter's correct claim was a warning. A framework is now verified the only
     way that generalises: the claim must name a dependency the project declares
-    (:func:`declared_dependency_names`), matched by :func:`_names_in`.
+    (:func:`declared_dependency_names`), matched by :func:`_names_in`, that is a test tool
+    Beadloom knows (:func:`known_test_tool`, the list the CLAUDE.md renderer writes its
+    ``**Tests:**`` line from). A declared name Beadloom does not know as a test tool is not
+    verified: until BDL-UX #506 (``beadloom-7dsh``) any declared dependency was a test
+    framework, so ``**Tests:** click`` over a manifest declaring click read ``OK``.
 
     A claim no manifest read declares is not verified while a manifest is present and
     unread (:func:`unread_manifests`): the row names the file and why, since that file may
@@ -983,14 +988,17 @@ def _check_test_framework_claim(claude_text: str, project_root: Path) -> list[Ch
             )
         ]
     named = _names_in(claim, declared or ())
-    if named:
+    known = [name for name in named if known_test_tool(name) is not None]
+    if known:
         return [
             Check(
                 "agent_instructions_test_framework",
                 Severity.OK,
-                f"Test framework claim is declared by this project: {', '.join(named)}",
+                f"Test framework claim is declared by this project: {', '.join(known)}",
             )
         ]
+    if named:
+        return [_not_a_known_test_tool(claim, named)]
     if unread:
         return [
             Check(
@@ -1008,6 +1016,17 @@ def _check_test_framework_claim(claude_text: str, project_root: Path) -> list[Ch
             f"(declared: {', '.join(declared or ()) or 'no dependency'})",
         )
     ]
+
+
+def _not_a_known_test_tool(claim: str, named: list[str]) -> Check:
+    """The row for a claim naming declared dependencies none of which is a known test tool."""
+    frameworks = "a test framework" if len(named) == 1 else "test frameworks"
+    return Check(
+        "agent_instructions_test_framework",
+        Severity.INFO,
+        f"Test framework claim {claim!r} names {', '.join(named)}, which this project declares "
+        f"and Beadloom does not know as {frameworks} — not verified.",
+    )
 
 
 def _declared_stack(project_root: Path) -> tuple[str, ...]:

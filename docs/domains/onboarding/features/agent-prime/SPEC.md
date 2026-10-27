@@ -599,14 +599,19 @@ rendered:
   coincidence cannot pass for a measurement again.
 
   The tests, linter and type-checking lines are written for a tool the project declares by
-  name. `- **Tests:** pytest` is written when `pytest` is one of the names
-  `declared_dependency_names(root)` returns, with ` + pytest-cov` when `pytest-cov` is one
-  too. `- **Linter/formatter:** ruff` is written for `ruff`, and `- **Type checking:** mypy`
-  for `mypy`, each with the qualifier described below. A name is compared as PEP 503 compares
-  Python distribution names: neither case nor a run of `-`, `_` and `.` tells two names
-  apart. `declared_dependency_names` is the reader doctor's test-framework sub-check reads
-  the `**Tests:**` line against, so the line the renderer writes names a dependency doctor
-  finds declared. Until BDL-UX #476 (`beadloom-cjwe`) the tool's name was looked for as a
+  name. `- **Tests:**` names each framework on the list of test tools Beadloom knows (the
+  `known_test_tools` section below) that is one of the names
+  `declared_dependency_names(root)` returns, in the list's order and joined by
+  `, `, each followed by ` + ` and each of its plugins the project declares:
+  `- **Tests:** pytest + pytest-cov` for `pytest` and `pytest-cov`, `- **Tests:** jest` for
+  `jest`. A plugin whose framework is not declared writes nothing, and no known framework
+  writes no tests line. `- **Linter/formatter:** ruff` is written for `ruff`, and
+  `- **Type checking:** mypy` for `mypy`, each with the qualifier described below. A name is
+  compared as PEP 503 compares Python distribution names: neither case nor a run of `-`, `_`
+  and `.` tells two names apart. `declared_dependency_names` is the reader doctor's
+  test-framework sub-check reads the `**Tests:**` line against, and the list of known test
+  tools is the one that sub-check reads, so the line the renderer writes names a test tool
+  doctor finds declared and reads `OK`. Until BDL-UX #476 (`beadloom-cjwe`) the tool's name was looked for as a
   substring of the manifests' concatenated text, so a comment, another package's name, a
   module `go.mod` excludes and a `[tool.<name>]` configuration table each wrote the line.
   Measured on 2026-10-27 at `91843ae1` over the monorepo fixture with a `go.mod` that
@@ -746,6 +751,75 @@ through. Since BDL-083 S2R pass 1 Major 1 it is how
 release re-renders `project-info` in both and `setup-rules --refresh` leaves the two tools
 one text. An absent or unreadable file returns `[]` and nothing is written.
 
+### `known_test_tools` — the test tools Beadloom knows
+
+`scanner/known_test_tools.py` holds the one list of test tools Beadloom knows by name,
+`KNOWN_TEST_TOOLS`, and two readers read it: the project-info region's `**Tests:**` line and
+doctor's test-framework sub-check (`known_test_tool(name)`). A line the renderer writes is
+therefore a claim the sub-check reads `OK`, and a claim naming a declared dependency that is
+not on the list reads `INFO … not verified` there. Until BDL-UX #506 (`beadloom-7dsh`) the
+list existed on the renderer's side only, as the name `pytest` and its plugin `pytest-cov`,
+while doctor counted any declared dependency as a test framework, so `**Tests:** click` over a
+manifest declaring `click` read `OK`.
+
+A name is compared as PEP 503 compares distribution names (`comparable_name`), and matched in
+whichever manifest declares it. The ecosystem column says which manifests the tool's own
+ecosystem declares it in: Python in `pyproject.toml`, JavaScript in `package.json`, Rust in
+`Cargo.toml`, Go in `go.mod` (the module path's last segment that is not a major-version
+suffix), Ruby in a `Gemfile`, and the JVM in `build.gradle` and `pom.xml` (the artifact). A
+plugin is written after its framework and never alone.
+
+| Name | Ecosystem | Plugin of | What it is |
+|------|-----------|-----------|------------|
+| `pytest` | Python | — | the test framework; the renderer's name before #506 |
+| `pytest-cov` | Python | `pytest` | pytest's coverage plugin; the renderer's name before #506 |
+| `hypothesis` | Python | — | property-based testing |
+| `nose` | Python | — | the test runner nose2 replaced |
+| `nose2` | Python | — | a unittest-based test runner |
+| `behave` | Python | — | behaviour-driven testing in Gherkin |
+| `jest` | JavaScript | — | the test framework |
+| `vitest` | JavaScript | — | the Vite test framework |
+| `mocha` | JavaScript | — | the test framework |
+| `jasmine` | JavaScript | — | the test framework |
+| `ava` | JavaScript | — | the test runner |
+| `cypress` | JavaScript | — | end-to-end and component testing |
+| `@playwright/test` | JavaScript | — | Playwright's test runner |
+| `rstest` | Rust | — | fixture-based testing |
+| `proptest` | Rust | — | property-based testing |
+| `testify` | Go | — | the assertion, mock and suite toolkit |
+| `ginkgo` | Go | — | behaviour-driven testing |
+| `rspec` | Ruby | — | the test framework |
+| `rspec-rails` | Ruby | — | RSpec for Rails, the gem a Rails project declares |
+| `minitest` | Ruby | — | the test framework |
+| `cucumber` | Ruby | — | behaviour-driven testing in Gherkin |
+| `junit` | JVM | — | JUnit 4 |
+| `junit-jupiter` | JVM | — | JUnit 5, the aggregate artifact |
+| `junit-jupiter-api` | JVM | — | JUnit 5, the API artifact a Maven project declares |
+| `testng` | JVM | — | the test framework |
+| `spock-core` | JVM | — | Spock, testing in Groovy |
+
+Not on the list, and why:
+
+- A runner built into a language, `unittest`, `go test` and `cargo test`, which no manifest
+  declares.
+- Plugins of a framework other than `pytest-cov`, among them `pytest-bdd`, `pytest-asyncio`
+  and `pytest-xdist`. A plugin is written after its framework, so each would lengthen every
+  adopter's tests line, this repository's included, without changing a verdict.
+- Tools that run or measure tests without being a framework: `tox`, `nox`, `coverage` and
+  `mutmut`.
+- Assertion, mocking and benchmark libraries: `gomega`, `assertj-core`, `mockito-core`,
+  `mockall` and `criterion`.
+
+Measured on 2026-10-28 at `2f5ee3cd` over the monorepo fixture with one root manifest of each
+of the seven, each declaring a known test tool and a dependency that is none,
+`setup-rules --refresh` wrote `- **Tests:** pytest` over the `pyproject.toml` and no tests line
+over the other six. With the change applied on `2f5ee3cd` it writes `- **Tests:** pytest`,
+`- **Tests:** jest`, `- **Tests:** rstest`, `- **Tests:** testify`, `- **Tests:** rspec`, and
+`- **Tests:** junit-jupiter` over `build.gradle` and over `pom.xml`. This repository's
+composed CLAUDE.md, regenerated by `setup-agentic-flow` and `setup-rules --refresh` into an
+export of `2f5ee3cd`, is byte-identical before and after, its region reading
+`- **Tests:** pytest + pytest-cov`.
+
 ### `project_facts` — what the TARGET project declares about itself
 
 One module, one responsibility: read a fact out of somebody else's project.
@@ -782,7 +856,11 @@ The test-framework claim is read against `declared_dependency_names(root)`, not
 against the manifests' text: until BDL-UX #473 (`beadloom-geso`) each word of the
 claim was looked for as a substring of the concatenated manifests, so
 `jest for this project` read `OK` because `project` occurs in `[project]`. A claim
-is now matched by a declared name occurring in it as a whole word.
+is now matched by a declared name occurring in it as a whole word. A declared name it holds
+is a test framework when it is on the list of test tools Beadloom knows (the
+`known_test_tools` section above), the list the renderer writes its `**Tests:**` line from: a
+claim naming only declared dependencies off the list reads `INFO … not verified`
+(BDL-UX #506).
 
 A comment in a manifest declares no dependency. Until BDL-UX #475 (`beadloom-8xcv`, closing
 `beadloom-xx30`) both readers of the `pyproject.toml` arrays collected every quoted string of

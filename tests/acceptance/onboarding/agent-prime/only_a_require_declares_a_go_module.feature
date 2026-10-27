@@ -6,7 +6,9 @@
 # doctor read `[ok] Test framework claim is declared by this project: excluded`, and
 # `**Tests:** old` read the same. The go.mod reader matched a module line inside any block as
 # a requirement; an excluded module is one the project refuses and a replaced one is a
-# redirection, so neither is a dependency the project declares.
+# redirection, so neither is a dependency the project declares. Since BDL-UX #506
+# (`beadloom-7dsh`) a required module that is no test tool Beadloom knows, `real` here, reads as
+# declared and not verified rather than `ok`.
 
 @bead:beadloom-fn16 @node:agent-prime
 Feature: only a require directive declares a Go module
@@ -24,4 +26,4 @@ Feature: only a require directive declares a Go module
   Scenario: a test framework claim naming a module go.mod requires is declared
     Given the monorepo fixture with the go.mod that requires "real", excludes "excluded" and replaces "old", and CLAUDE.md claiming "real", indexed
     When beadloom doctor runs over the go.mod
-    Then the go.mod's test framework row reads "[ok] Test framework claim is declared by this project: real"
+    Then the go.mod's test framework row reads "[info] Test framework claim 'real' names real, which this project declares and Beadloom does not know as a test framework — not verified."

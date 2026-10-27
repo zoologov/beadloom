@@ -403,9 +403,16 @@ six sub-checks, each returning one row or none:
    `pyproject.toml`, `package.json`, `Cargo.toml`, `go.mod`, `Gemfile`, `build.gradle` and
    `pom.xml`, whichever exist: a dependency in any group of each, and nothing else a
    manifest holds, neither a table header nor the project's own name. A name is matched as in
-   the stack sub-check, by `_names_in`. No row when CLAUDE.md has no `**Tests:**` line.
-   - `OK` when the claim names a declared dependency, naming the declared names it holds:
-     `Test framework claim is declared by this project: <names>`.
+   the stack sub-check, by `_names_in`. A declared name the claim holds is a test framework
+   when it is on the list of test tools Beadloom knows, read by `known_test_tool(name)` from
+   `beadloom.onboarding.scanner.known_test_tools`. The CLAUDE.md renderer writes its
+   `**Tests:**` line from the same list, and the agent-prime SPEC enumerates it. No row when
+   CLAUDE.md has no `**Tests:**` line.
+   - `OK` when the claim names a declared dependency on that list, naming the declared names
+     on the list it holds: `Test framework claim is declared by this project: <names>`.
+   - `INFO` when the claim names declared dependencies and none of them is on the list,
+     naming them, with `as test frameworks` when there are two or more:
+     `Test framework claim '<claim>' names <names>, which this project declares and Beadloom does not know as a test framework — not verified.`
    - `WARNING` when it names none and every manifest present was read, naming the claim and
      what the project declares:
      `Test framework claim names nothing this project declares: <claim> (declared: <names>)`,
@@ -551,6 +558,37 @@ six sub-checks, each returning one row or none:
    writes the same line before and after, and the row reads
    `[ok] Test framework claim is declared by this project: pytest` before and after.
 
+   Until BDL-UX #506 (`beadloom-7dsh`) any declared dependency was a test framework to this
+   sub-check, while the renderer knew one, `pytest`. Measured on 2026-10-28 at `2f5ee3cd`
+   over the monorepo fixture with a root `pyproject.toml` declaring `click` and, in an
+   optional group, `pytest`, with `stack: [python]` in `flow.yml` and `**Tests:** click` in
+   CLAUDE.md, the row and the closing line read:
+
+   ```
+     [ok] Test framework claim is declared by this project: click
+   Doctor: 14 check(s) clean; measured by beadloom 9.0.0 from <import path>
+   ```
+
+   Measured on 2026-10-28 with the change applied on `2f5ee3cd`, over the same fixture:
+
+   ```
+     [info] Test framework claim 'click' names click, which this project declares and Beadloom does not know as a test framework — not verified.
+   Doctor: 14 check(s): 0 error(s), 0 warning(s), 1 info; measured by beadloom 9.0.0 from <import path>
+   ```
+
+   The same claim moved the same way over each of the other six manifests, each declaring a
+   known test tool and a dependency that is none: `express` beside `jest` in `package.json`,
+   `serde` beside `rstest` in `Cargo.toml`, `cobra` beside `testify` in `go.mod`, `rails`
+   beside `rspec` in a `Gemfile`, and `guava` beside `junit-jupiter` in `build.gradle` and in
+   `pom.xml`. Over the seven, a claim naming the known tool read `[ok]`, a claim naming a
+   tool the manifest does not declare read the `[warn]` row, and a CLAUDE.md with no
+   `**Tests:**` line gave no row, each before and after. A claim naming a known tool beside
+   another declared name, `pytest + click` over `click` and `pytest`, read
+   `[ok] Test framework claim is declared by this project: click, pytest` and reads the same
+   row naming `pytest` alone. Over this repository the row reads
+   `[ok] Test framework claim is declared by this project: pytest, pytest-cov` before and
+   after.
+
 No sub-check returns `ERROR` or `NOT_RUN`. An `INFO` row says `not verified`: a fact the
 project does not declare is not read as drift. Neither `INFO` nor `WARNING` changes the exit
 code.
@@ -595,6 +633,7 @@ Helper functions supporting `_check_agent_instructions`:
 | `_get_actual_mcp_tool_count()` | private | `len(MCP_TOOL_CATALOG)` from `beadloom.infrastructure.mcp_tools` |
 | `_check_stack_claim(claude_text, project_root)` | private | The stack sub-check |
 | `_check_test_framework_claim(claude_text, project_root)` | private | The test-framework sub-check |
+| `_not_a_known_test_tool(claim, named)` | private | The `INFO` row for a claim naming declared dependencies none of which is a known test tool (BDL-UX #506) |
 | `_declared_stack(project_root)` | private | The `stack:` of `.beadloom/flow.yml`, or `()` when the file is absent or `load_flow_config` refuses it |
 | `_names_in(claim, names)` | private | The declared names that occur in the claim as whole words, case-insensitively, sorted: the one matching rule of the stack and test-framework sub-checks (BDL-UX #473) |
 | `get_actual_version()` | **public** | Read `beadloom.__version__` (in-tree), fallback to `importlib.metadata`. The check does not call it |
@@ -810,6 +849,7 @@ class Check:
 - `_check_source_coverage` depends on `doc_sync.engine.check_source_coverage` and derives `project_root` from the database path via `PRAGMA database_list`; it does not read the `project_root` handed to `run_checks`.
 - `_check_agent_instructions` depends on `beadloom.onboarding.scanner.project_facts` and
   `beadloom.onboarding.flow_config` for the four project claims, on
+  `beadloom.onboarding.scanner.known_test_tools` for the test tools Beadloom knows, on
   `beadloom.infrastructure.mcp_tools.MCP_TOOL_CATALOG` for the MCP tool count, and on a CLI
   group registered through `beadloom.infrastructure.surface_registry` for the command count.
   Without a registered group its CLI row is `INFO`. It depended on `beadloom.__version__`
@@ -861,6 +901,14 @@ Tests should cover the following scenarios:
   (`tests/integration/application/doctor/test_a_claim_is_matched_by_the_name_the_project_declares.py`,
   `tests/acceptance/application/doctor/a_project_claim_is_matched_by_the_name_it_declares.feature`,
   BDL-UX #473).
+- **A test framework claim is verified by a known test tool**: over each of the seven
+  manifests, a claim naming a declared known test tool reads `OK`, a claim naming a declared
+  dependency that is no known test tool reads `INFO`, a claim naming an undeclared tool
+  reads `WARNING`, and no claim gives no row; `**Tests:** click` over a `pyproject.toml`
+  declaring only `click` reads `INFO`; the `OK` row names the known tools only
+  (`tests/integration/application/doctor/test_a_test_framework_claim_is_verified_by_a_known_test_tool.py`,
+  `tests/acceptance/application/doctor/a_test_framework_claim_is_verified_by_a_known_test_tool.feature`,
+  BDL-UX #506).
 - **A manifest doctor cannot read leaves a claim not verified**: a `package.json` holding a
   `//` comment reads `INFO` naming the file and the `json` message; beside a
   `pyproject.toml` declaring `pytest`, a `pytest` claim still reads `OK` and a `jest` claim
