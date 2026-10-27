@@ -926,6 +926,24 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **In `go.mod` only a `require` directive declares a dependency (BDL-UX #484,
+  `beadloom-fn16`).** The reader of the declared dependency names matched one pattern against
+  every line, so the module lines of an `exclude (` and a `replace (` block read as
+  requirements. Measured on 2026-10-27 at `e8afb6bf` over the monorepo fixture with a root
+  `go.mod` that requires `example.com/real`, excludes `example.com/excluded` and replaces
+  `example.com/old` in blocks, `doctor` read a `**Tests:** excluded` claim as
+  `[ok] Test framework claim is declared by this project: excluded` and closed on
+  `14 check(s) clean`. The row now reads
+  `[warn] Test framework claim names nothing this project declares: excluded (declared: real)`
+  and the run closes on `1 warning(s)`; a claim naming `old` moves the same way. The file is
+  read by its directives, as the `go` command reads it: a `require` line and the lines of a
+  `require (` block declare, and `exclude`, `replace`, `retract`, `tool`, `godebug` and the
+  other directives declare nothing in either form. A quoted module path and a path of one
+  segment in a `require` are now declared, and a block that never closes runs to the end of
+  the file. A requirement marked `// indirect` is declared as before. The project-info line
+  of CLAUDE.md reads no `go.mod` and is unchanged. A `go.mod` with no `exclude (` or
+  `replace (` block, no quoted or one-segment requirement and no unclosed block reads as
+  before.
 - **A TOML table header written after indentation is read (BDL-UX #480, `beadloom-jdin`).**
   TOML ignores the whitespace before a table header, and the reader of the declared
   dependency names looked for a header at the start of its line only. Measured on 2026-10-27

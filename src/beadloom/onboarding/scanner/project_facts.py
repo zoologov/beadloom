@@ -38,7 +38,7 @@ from beadloom.onboarding.scanner.manifest_comments import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
     from pathlib import Path
 
 #: ``version = "1.2.3"`` in a TOML table, captured. Deliberately a regex rather
@@ -372,8 +372,16 @@ _PACKAGE_JSON_KINDS = (
     "optionalDependencies",
 )
 
-#: A module path in ``go.mod``'s ``require``, one per line or in a block.
-_GO_REQUIRE_RE = re.compile(r"^\s*(?:require\s+)?([\w.~-]+(?:/[\w.~-]+)+)\s+v\S+", re.MULTILINE)
+#: One token of a ``go.mod`` line, as the ``go`` command's lexer reads it: a quoted string, a
+#: block parenthesis, or a run of anything else that is not white space.
+_GO_TOKEN_RE = re.compile(r'"(?:[^"\\\n]|\\.)*"|`[^`]*`|[()]|[^\s"`()]+')
+_GO_COMMENT = "//"
+_GO_BLOCK_OPEN = "("
+_GO_BLOCK_CLOSE = ")"
+
+#: The one ``go.mod`` directive that declares a dependency: ``require <module path> <version>``.
+_GO_REQUIRE = "require"
+_GO_VERSION_PREFIX = "v"
 _GO_MAJOR_RE = re.compile(r"^v\d+$")
 
 #: ``gem "name"`` in a ``Gemfile``.
@@ -552,12 +560,46 @@ def _cargo_names(text: str) -> list[str]:
     return names
 
 
+def _go_mod_directives(text: str) -> Iterator[tuple[str, list[str]]]:
+    """Each ``(verb, arguments)`` of a ``go.mod``, the lines of a ``verb (`` block unfolded.
+
+    A line is a verb and its arguments after any spaces and tabs, its ``//`` comment dropped
+    and its quotes removed. A ``verb (`` line opens a block whose lines take that verb, to the
+    line holding ``)`` alone; a block that never closes runs to the end of the file.
+    """
+    block: str | None = None
+    for line in text.splitlines():
+        code = line.split(_GO_COMMENT, 1)[0]
+        tokens = [token.strip('"`') for token in _GO_TOKEN_RE.findall(code)]
+        if not tokens:
+            continue
+        if block is not None:
+            if tokens == [_GO_BLOCK_CLOSE]:
+                block = None
+            else:
+                yield block, tokens
+        elif tokens[1:] == [_GO_BLOCK_OPEN]:
+            block = tokens[0]
+        else:
+            yield tokens[0], tokens[1:]
+
+
 def _go_mod_names(text: str) -> list[str]:
-    """Each required module's last path segment that is not a major-version suffix."""
+    """Each required module's last path segment that is not a major-version suffix.
+
+    Only a ``require`` line and the lines of a ``require (`` block declare. Until BDL-UX #484
+    (``beadloom-fn16``) one pattern was matched against every line, so a module line of an
+    ``exclude (`` or a ``replace (`` block read as a requirement: an excluded module is one
+    the project refuses and a replaced one is a redirection of a module required elsewhere.
+    """
     names: list[str] = []
-    for path in _GO_REQUIRE_RE.findall(text):
+    for verb, arguments in _go_mod_directives(text):
+        if verb != _GO_REQUIRE or len(arguments) < 2:
+            continue
+        path, version = arguments[0], arguments[1]
         segments = [s for s in path.split("/") if not _GO_MAJOR_RE.match(s)]
-        names.append(segments[-1])
+        if segments and version.startswith(_GO_VERSION_PREFIX):
+            names.append(segments[-1])
     return names
 
 

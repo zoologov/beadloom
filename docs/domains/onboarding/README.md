@@ -216,7 +216,7 @@ Module `src/beadloom/onboarding/scanner/project_facts.py`:
 - `detect_requires_python(project_root)` -> `str | None` -- the declared constraint, verbatim
 - `detect_declared_dependencies(project_root)` -> `tuple[str, ...]` -- first six runtime dependencies, declared order
 - `manifest_text(project_root)` -> `str | None` -- every readable dependency manifest concatenated; `None` distinguishes "we could not look" from "nothing declares this"
-- `declared_dependency_names(project_root)` -> `tuple[str, ...] | None` -- every dependency name the same manifests declare, in any group, sorted, once each; `None` when no manifest is read, `()` when the manifests read declare none; what doctor's test-framework sub-check matches a claim against (BDL-UX #473)
+- `declared_dependency_names(project_root)` -> `tuple[str, ...] | None` -- every dependency name the same manifests declare, in any group, sorted, once each; `None` when no manifest is read, `()` when the manifests read declare none; what doctor's test-framework sub-check matches a claim against (BDL-UX #473); in `go.mod` only a `require` line or a `require (` block declares, never an `exclude`, `replace`, `retract` or `tool` directive (BDL-UX #484)
 - `unread_manifests(project_root)` -> `tuple[UnreadManifest, ...]` -- each manifest present that Beadloom could not read (not UTF-8, cannot be opened, a `package.json` that is no JSON object), in reading order; `()` when every manifest present was read; what tells doctor's not-verified row from `(declared: no dependency)` (BDL-UX #478)
 - `UnreadManifest(file, reason)` -- frozen dataclass: the manifest's file name and why it was not read
 

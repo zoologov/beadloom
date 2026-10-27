@@ -731,6 +731,45 @@ does now, since the `go.mod` lexer skips the spaces and tabs before a directive.
 `=begin` is read at column one only, because Ruby reads it there only: `ruby -c` refuses an
 indented `=begin` as a syntax error.
 
+In `go.mod` only a `require` directive declares a dependency. Until BDL-UX #484
+(`beadloom-fn16`) the reader was one pattern matched against every line, a module path and a
+version after optional indentation and an optional `require`, so the module lines of an
+`exclude (` and a `replace (` block read as requirements. Measured on 2026-10-27 at
+`e8afb6bf`, a `go.mod` that requires `example.com/real`, excludes `example.com/excluded` in
+an `exclude (` block and replaces `example.com/old` in a `replace (` block declared
+`('excluded', 'old', 'real')`. With the change applied on `e8afb6bf` it declares `('real',)`.
+
+`_go_mod_names` now reads the file by its directives, through `_go_mod_directives`, as the
+`go` command reads it. A line is a verb and its arguments after any spaces and tabs, with its
+`//` comment dropped and its quotes removed. A `verb (` line opens a block whose lines take
+that verb, to the line holding `)` alone. A `require` line and each line of a `require (`
+block name a module path and a version starting with `v`, and declare the path's last
+segment that is not a major-version suffix (`example.com/real/v2` declares `real`). Each
+directive was measured on 2026-10-27 at `e8afb6bf` and with the change applied, with a
+minimal manifest each:
+
+- `exclude` names a module version the project refuses, and `replace` substitutes another
+  module or a directory for one. Neither declares a name, in either form. A single-line
+  `replace old => new` or `replace old => ../local` declared none before the change either,
+  because the pattern required the module path to begin the line. A module that is required
+  and also replaced is declared by its `require`.
+- `retract` names versions of this module, `tool` names a package of a module a `require`
+  declares, and `module`, `go`, `toolchain`, `godebug` and `ignore` name no dependency. None
+  declared a name before the change, and none declares one now.
+- A requirement marked `// indirect` is declared, before and after: the `go` command writes
+  it into the manifest as a requirement of the module.
+- Two requirements declare a name that the pattern did not read: a quoted module path
+  (`require "example.com/real" v1.0.0`) and a path of one segment (`require real v1.0.0`),
+  both of which the `go` command accepts.
+- A block that never closes runs to the end of the file, so a `require` after an unclosed
+  `exclude (` declares nothing. Until the change the lines of that block were read as
+  requirements and the `require` after it was read too. The `go` command refuses such a file.
+
+`detect_declared_dependencies` reads no `go.mod`, so the project-info line names no module
+of it before or after the change. Measured on 2026-10-27 over the monorepo fixture with the
+measured `go.mod` and `stack: [typescript]`, `setup-rules --refresh` wrote
+`- **Stack:** TypeScript` at `e8afb6bf` and writes the same line with the change applied.
+
 ### `blank_auto_regions(text)`
 
 Replaces every auto-region BODY with a fixed token. `config-check` compares the

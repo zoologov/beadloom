@@ -364,6 +364,31 @@ six sub-checks, each returning one row or none:
    string and every array, and an array of tables ends the table before it, so its keys are
    no dependencies (the agent-prime SPEC states the reader).
 
+   Until BDL-UX #484 (`beadloom-fn16`) a module line inside an `exclude (` or a `replace (`
+   block of `go.mod` was a declared name, as the lines of a `require (` block are. Measured on
+   2026-10-27 at `e8afb6bf` over the monorepo fixture with a root `go.mod` that requires
+   `example.com/real`, excludes `example.com/excluded` in an `exclude (` block and replaces
+   `example.com/old` in a `replace (` block, with `stack: [typescript]` in `flow.yml` and
+   `**Tests:** excluded` in CLAUDE.md, the row and the closing line read:
+
+   ```
+     [ok] Test framework claim is declared by this project: excluded
+   Doctor: 14 check(s) clean; measured by beadloom 9.0.0 from <import path>
+   ```
+
+   Measured on 2026-10-27 with the change applied on `e8afb6bf`, over the same fixture:
+
+   ```
+     [warn] Test framework claim names nothing this project declares: excluded (declared: real)
+   Doctor: 14 check(s): 0 error(s), 1 warning(s), 0 info; measured by beadloom 9.0.0 from <import path>
+   ```
+
+   A `**Tests:** old` claim moved the same way, from `[ok]` to the `[warn]` row
+   `old (declared: real)`, and `**Tests:** real` reads `[ok]` before and after. Every other
+   row of the run is byte-identical. Only a `require` directive declares a module: an
+   excluded module is one the project refuses, and a replaced one is a redirection of a
+   module a `require` declares or does not (the agent-prime SPEC states the reader).
+
 No sub-check returns `ERROR` or `NOT_RUN`. An `INFO` row says `not verified`: a fact the
 project does not declare is not read as drift. Neither `INFO` nor `WARNING` changes the exit
 code.
