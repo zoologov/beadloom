@@ -595,24 +595,73 @@ class Check:
 
 ## Invariants
 
-- The connection checks (1 to 10) always execute. There is no mechanism to skip an individual
-  check.
+- `run_checks` calls the connection checks (1 to 10) on every run, in the order the Execution
+  Order section lists, and has no parameter that skips one of them. A check that raises ends
+  the run: the exception leaves `run_checks`, no later check is called, and the rows of the
+  checks before it are not returned. Measured at `c311f6ca` on 2026-10-27, `run_checks` over
+  an index another connection held under `BEGIN EXCLUSIVE` (the `tests/support/locked_index`
+  shape, each `_check_*` function wrapped to record its call) raised
+  `OperationalError: database is locked`, and the only check called was
+  `_check_empty_summaries`.
 - `_check_git_root` and `_check_agent_instructions` run only when `project_root` is provided to `run_checks`.
-- Each check independently returns its own result list. A failure in one check does not affect others.
-- When a check finds no issues, it returns exactly one `Check` with `Severity.OK`.
-- When a check finds N issues, it returns exactly N `Check` objects (one per affected entity).
-- `run_checks` never modifies the database. All operations are `SELECT` queries (plus the `check_source_coverage` call which is also read-only).
+- Each check returns its own result list, and `run_checks` returns the lists joined in call
+  order. An exception a check does not catch stops the checks after it, as the first invariant
+  states. Four checks catch `sqlite3.OperationalError` and answer it with a `NOT_RUN` row
+  instead, and the invariant on `_check_symbol_drift` below names them.
+- When one of checks 1 to 11 runs to its end and finds nothing, it returns exactly one `Check`
+  with `Severity.OK`. `_check_agent_instructions` returns one row for each of its sub-checks
+  that applies, up to six, each under the sub-check's own name. A run in which no sub-check
+  finds drift or leaves its claim unverified returns one `OK` row per sub-check, and a run
+  over a project with neither instruction file returns no row at all. Measured at `c311f6ca`
+  on 2026-10-27 over the monorepo fixture (`tests.support.shipped_monorepo`) with a
+  `pyproject.toml` declaring version `1.2.3` and `pytest`, a `CLAUDE.md` claiming both and
+  the Python stack, an `AGENTS.md` without a tool table and a `flow.yml` declaring `python`,
+  it returned five `OK` rows, `agent_instructions_version`, `agent_instructions_cli_commands`,
+  `agent_instructions_mcp_tools`, `agent_instructions_stack` and
+  `agent_instructions_test_framework`, and `beadloom doctor` closed on `16 check(s) clean`.
+- When one of checks 1 to 6 and 9 to 11 finds N things to report, it returns exactly N `Check`
+  objects, one per node, document, pair, `docs:` entry or file it names (`_check_git_root`:
+  one for the project root it refuses). Three checks return rows beside their findings.
+  `_check_stale_sync` adds one `INFO` row after its warnings, naming `beadloom sync-check` as
+  the command that computes the current verdict: over an index recording two stale pairs it
+  returned three rows. `_check_index_separator` returns one row per table holding a backslash
+  path, and beside a table it could not read the `OK` and `NOT_RUN` rows described below.
+  `_check_agent_instructions` returns a row for every sub-check that applies, whatever the
+  others found: over the fixture above with `CLAUDE.md` claiming version `9.9.9` it returned
+  one `WARNING` row, `Version drift: CLAUDE.md claims 9.9.9, this project declares 1.2.3`, and
+  four `OK` rows. Both measured at `c311f6ca` on 2026-10-27.
+- `run_checks` never modifies the database. Every statement it issues is a `SELECT`, except
+  the `PRAGMA database_list` from which `_check_source_coverage` takes the index's file, and
+  the `check_source_coverage` call it makes is read-only as well.
 - `_check_agent_instructions` never modifies any files. It reads `.claude/CLAUDE.md`,
-  `.beadloom/AGENTS.md`, the project's dependency manifests, `.beadloom/flow.yml` and the
-  directories under `src/`. Until BDL-UX #183 it read only the two instruction files.
-- `_check_symbol_drift`, `_check_stale_sync`, `_check_index_separator` and `_check_source_coverage` read a table the index does not hold as the empty index, and every other `sqlite3.OperationalError`, a locked index or a missing column among them, as a `NOT_RUN` row naming the error (`beadloom-mgux`, `beadloom-vvxy`). None of them answers an unread index with `OK`. A check that read part of what it judges states that part in a row of its own beside the `NOT_RUN` row, so its rows make it partly run: the separator check names the tables it read clean (`beadloom-2w8u`). The other three answer `NOT_RUN` only from a read made before they judge anything, so that row is the whole of their outcome: `_check_stale_sync` issues one query, `_check_symbol_drift`'s row comes from its `sync_state` query, and `_check_source_coverage` reads every table it needs before it judges any node. Six checks guard no read beyond the missing table: `_check_empty_summaries`, `_check_unlinked_docs`, `_check_nodes_without_docs`, `_check_docs_inside_docs_dir`, `_check_isolated_nodes` and `_check_file_owner`. The two that read `declared_docs` or `refused_docs` answer an index without those tables as holding none (BDL-UX #449). A locked index raises out of the first of them, and an index whose `code_symbols` lacks its `annotations` column raises out of `_check_file_owner`, so `beadloom doctor` exits 1. The read of `code_symbols` that `_check_symbol_drift` makes for each pair, after its guarded `sync_state` query, is guarded by no handler either.
+  `.beadloom/AGENTS.md`, the project's dependency manifests, `.beadloom/flow.yml`, the
+  directories under `src/` and, for a `pyproject.toml` whose version is `dynamic`, the file
+  that `[tool.hatch.version]`'s `path` names or the `__init__.py` of the module that
+  `[tool.setuptools.dynamic]`'s `attr` names, inside the project root. Measured at `c311f6ca`
+  on 2026-10-27, `path = "about/version.py"`, a file outside `src/`, gave the version row
+  `Version claim matches: 4.5.6`. Until BDL-UX #183 it read only the two instruction files.
+- `_check_symbol_drift`, `_check_stale_sync`, `_check_index_separator` and `_check_source_coverage` read a table the index does not hold as the empty index, and every other `sqlite3.OperationalError`, a locked index or a missing column among them, as a `NOT_RUN` row naming the error (`beadloom-mgux`, `beadloom-vvxy`). None of them answers an unread index with `OK`. A check that read part of what it judges states that part in a row of its own beside the `NOT_RUN` row, so its rows make it partly run: the separator check names the tables it read clean (`beadloom-2w8u`). The other three answer `NOT_RUN` only from a read made before they judge anything, so that row is the whole of their outcome: `_check_stale_sync` issues one query, `_check_symbol_drift`'s row comes from its `sync_state` query, and `_check_source_coverage` reads every table it needs before it judges any node. Six checks guard no read beyond the missing table: `_check_empty_summaries`, `_check_unlinked_docs`, `_check_nodes_without_docs`, `_check_docs_inside_docs_dir`, `_check_isolated_nodes` and `_check_file_owner`. The two that read `declared_docs` or `refused_docs` answer an index without those tables as holding none (BDL-UX #449). `run_checks` over a locked index raises out of the first of them, and over an index whose `code_symbols` lacks its `annotations` column out of `_check_file_owner`. `beadloom doctor` exits 1 over both and prints no row: over the index without the column its traceback ends in `_check_file_owner`, and over the locked index it ends earlier, in `open_db`'s `PRAGMA journal_mode=WAL`, before `run_checks` is called (both measured at `c311f6ca` on 2026-10-27, the lock held under `BEGIN EXCLUSIVE` over a rollback journal). The read of `code_symbols` that `_check_symbol_drift` makes for each pair, after its guarded `sync_state` query, is guarded by no handler either.
 - `_check_source_coverage` reads an index held in no file as a `NOT_RUN` row, since no project root holds the sources it judges.
 - `_check_agent_instructions` returns an empty list (not an OK check) when neither instruction file exists.
 
 ## Constraints
 
-- Requires a populated SQLite database. Running doctor before `beadloom reindex` will produce misleading results (e.g., all checks return OK on empty tables).
-- No auto-fix capability. Doctor is strictly read-only and diagnostic.
+- `run_checks` reads the index `beadloom reindex` writes, and `beadloom doctor` refuses to run
+  without one. Over a directory with no `.beadloom/beadloom.db` it prints
+  ``Error: database not found. Run `beadloom reindex` first.`` to stderr and exits 1 before
+  any check runs. An index whose tables hold no row reads as an index with nothing wrong:
+  over the schema `create_schema` writes, with no row in it, every row reads `OK` and
+  `beadloom doctor` closes on `11 check(s) clean`, exit 0. A database file without the
+  tables raises out of the first check, `no such table: nodes`, exit 1. All three measured
+  at `c311f6ca` on 2026-10-27.
+- No auto-fix capability. `run_checks` writes nothing, but `beadloom doctor` opens the index
+  through `open_db`, which sets `PRAGMA journal_mode=WAL`, so it rewrites an index kept in
+  another journal mode. Measured at `c311f6ca` on 2026-10-27 over the schema `create_schema`
+  writes, kept with a rollback journal, `beadloom doctor` closed on `11 check(s) clean`, the
+  file's sha256 moved from `d896e63d` to `82345c8c` and its journal mode from `delete` to
+  `wal`. An index `beadloom reindex` wrote is in WAL mode already, since the reindex opens it
+  through `open_db` too, and over the reindexed monorepo fixture of the Invariants section
+  the file's sha256 was the same before and after `beadloom doctor`.
 - No check prioritization or filtering. The caller receives all results and must decide how to present or act on them.
 - `ERROR` is emitted by two built-in checks: `_check_git_root`, for a project root below the git root (BDL-083 S2e), and `_check_docs_inside_docs_dir`, for a `docs:` entry outside the docs directory (BDL-UX #449).
 - `_check_symbol_drift` depends on `doc_sync.engine._compute_symbols_hash` being available; it imports the function at call time.

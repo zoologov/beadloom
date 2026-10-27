@@ -926,6 +926,21 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **The doctor SPEC's Invariants and Constraints state what `run_checks` and
+  `beadloom doctor` do (BDL-UX #477, `beadloom-k2zt`).** Judged sentence by sentence and
+  measured at `c311f6ca` on 2026-10-27, nine of their 35 sentences were false. A check that
+  raises ends the run, so the connection checks do not always execute and a failure in one
+  does affect the others: over a locked index `run_checks` raised `database is locked` out of
+  `_check_empty_summaries` and called no other check. `_check_agent_instructions` returns one
+  row per sub-check that applies, five `OK` rows over a project whose claims all hold rather
+  than exactly one, and `_check_stale_sync` adds an `INFO` row after its N warnings.
+  `beadloom doctor` before any reindex refuses with exit 1 rather than reading misleading `OK`
+  rows, which an index with no row does read (`11 check(s) clean`). `beadloom doctor` is not
+  strictly read-only: it opens the index through `open_db`, which switched a rollback-journal
+  index to WAL and changed its sha256.
+  The other three: `run_checks` also issues a `PRAGMA database_list`, not only `SELECT`s,
+  `_check_agent_instructions` also reads the file a `dynamic` version names, and over a
+  locked index `beadloom doctor` stops in `open_db`, before the first check.
 - **The document-language sentence of CLAUDE.md names where its language came from
   (BDL-UX #489, `beadloom-byad`).** `setup-rules --refresh` ended the sentence with
   ``set by `language: en` in `.beadloom/flow.yml` `` whenever it fell back to English: over a
