@@ -119,7 +119,7 @@ bd close <bead-id> --suggest-next
 <!-- beadloom:auto-start project-info -->
 - **Stack:** Python (>=3.10) — click, rich, pyyaml, tree-sitter, tree-sitter-python, mcp
 - **Tests:** pytest + pytest-cov
-- **Linter/formatter:** ruff (lint + format)
+- **Linter/formatter:** ruff (lint)
 - **Type checking:** mypy --strict
 - **Architecture:** DDD packages -- `ai_agents/`, `application/`, `context_oracle/`, `doc_sync/`, `graph/`, `infrastructure/`, `onboarding/`, `services/`, `tui/`
 - **Current version:** 9.0.0

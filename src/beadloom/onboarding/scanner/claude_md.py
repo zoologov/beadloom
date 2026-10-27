@@ -149,12 +149,6 @@ def _declared_flow(project_root: Path) -> tuple[str | None, tuple[str, ...]]:
 #: A run of the characters Python's packaging treats as one separator in a distribution name.
 _NAME_SEPARATORS_RE = re.compile(r"[-_.]+")
 
-#: The tool lines after the tests line, each written when the project declares its tool.
-_TOOL_LINES: tuple[tuple[str, str], ...] = (
-    ("ruff", "- **Linter/formatter:** ruff (lint + format)"),
-    ("mypy", "- **Type checking:** mypy --strict"),
-)
-
 
 def _normalised(name: str) -> str:
     """*name* as PEP 503 compares distribution names: lower case, one ``-`` per separator run."""
@@ -172,15 +166,31 @@ def _tool_lines(project_root: Path) -> list[str]:
     cannot read contributes no name, and no manifest writes no line. Until BDL-UX #476
     (``beadloom-cjwe``) the tool's name was looked for as a substring of the concatenated
     manifest text, so each of those wrote the line.
+
+    What follows a tool's name is read from how the project configures it
+    (:mod:`~beadloom.onboarding.scanner.tool_configuration`): ruff's modes in parentheses,
+    ``--strict`` after mypy, and nothing the project does not say. Until BDL-UX #488
+    (``beadloom-b0jl``) the two lines carried ``(lint + format)`` and ``--strict`` for every
+    project, Beadloom's own toolchain written as the adopter's.
     """
     from beadloom.onboarding.scanner.project_facts import declared_dependency_names
+    from beadloom.onboarding.scanner.tool_configuration import (
+        configured_ruff_modes,
+        configures_mypy_strict,
+    )
 
     declared = {_normalised(name) for name in declared_dependency_names(project_root) or ()}
     lines: list[str] = []
     if "pytest" in declared:
         cov = " + pytest-cov" if "pytest-cov" in declared else ""
         lines.append(f"- **Tests:** pytest{cov}")
-    lines.extend(line for tool, line in _TOOL_LINES if tool in declared)
+    if "ruff" in declared:
+        modes = configured_ruff_modes(project_root)
+        qualifier = f" ({' + '.join(modes)})" if modes else ""
+        lines.append(f"- **Linter/formatter:** ruff{qualifier}")
+    if "mypy" in declared:
+        strict = " --strict" if configures_mypy_strict(project_root) else ""
+        lines.append(f"- **Type checking:** mypy{strict}")
     return lines
 
 

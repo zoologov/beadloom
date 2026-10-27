@@ -200,6 +200,12 @@ Beadloom's own surface, the CLI commands and the MCP tools. Until BDL-UX #183 (B
 with `beadloom.__version__`, the packages with a scan of `src/beadloom/`, the stack with the
 keywords `python` and `sqlite`, and the test framework with the string `pytest`.
 
+The linter and type-checking lines of the project-info region are no claim this check reads.
+Since BDL-UX #488 (`beadloom-b0jl`) their qualifiers, `(lint + format)` and `--strict`, are
+read from the project's configuration of ruff and mypy (the agent-prime SPEC says how), and
+doctor's rows and closing line over a refreshed region are the same before and after that
+change, measured on 2026-10-27 at `0b30d7f9` over the monorepo fixture and this repository.
+
 This check runs **only when `project_root` is provided** to `run_checks`. It returns no row
 when neither file holds any text (absent, unreadable or empty). Otherwise it performs up to
 six sub-checks, each returning one row or none:

@@ -601,8 +601,8 @@ rendered:
   The tests, linter and type-checking lines are written for a tool the project declares by
   name. `- **Tests:** pytest` is written when `pytest` is one of the names
   `declared_dependency_names(root)` returns, with ` + pytest-cov` when `pytest-cov` is one
-  too. `- **Linter/formatter:** ruff (lint + format)` is written for `ruff`, and
-  `- **Type checking:** mypy --strict` for `mypy`. A name is compared as PEP 503 compares
+  too. `- **Linter/formatter:** ruff` is written for `ruff`, and `- **Type checking:** mypy`
+  for `mypy`, each with the qualifier described below. A name is compared as PEP 503 compares
   Python distribution names: neither case nor a run of `-`, `_` and `.` tells two names
   apart. `declared_dependency_names` is the reader doctor's test-framework sub-check reads
   the `**Tests:**` line against, so the line the renderer writes names a dependency doctor
@@ -646,6 +646,58 @@ rendered:
   - No manifest writes no tool line, before and after.
   - `PyTest` and `pytest_cov` are the distributions `pytest` and `pytest-cov`. Beside each
     other they wrote `- **Tests:** pytest` and write `- **Tests:** pytest + pytest-cov`.
+
+  What follows `ruff` and `mypy` is read from how the project configures the tool, through
+  `scanner/tool_configuration.py`, and a word that is not read is dropped. ruff's modes are
+  written in parentheses, `lint` before `format`: `ruff (lint)`, `ruff (format)` or
+  `ruff (lint + format)`, and `ruff` alone when no mode is read. mypy is followed by `--strict`
+  when the project sets it, and stands alone otherwise. Two sources are read:
+
+  - **The configuration file the tool reads, in the tool's own lookup order.** mypy takes the
+    first of `mypy.ini`, `.mypy.ini`, a `pyproject.toml` holding `[tool.mypy]` (or a table or
+    an overrides array below it) and a `setup.cfg` holding `[mypy]`, passes over an INI file
+    that does not parse, and reads its global `strict` as mypy converts a boolean (`true`,
+    `"True"`, `yes`, `1`, `on`). ruff takes the first of `.ruff.toml`, `ruff.toml` and a
+    `pyproject.toml` holding `[tool.ruff]`. `lint` is read from a `lint` section (a
+    `[tool.ruff.lint]` table, a table below it, a dotted `lint.` key or an inline `lint`
+    table, and `[lint]` in `ruff.toml`) and from the top-level rule settings ruff kept from
+    before that section (`select`, `extend-select`, `ignore`, `extend-ignore`,
+    `per-file-ignores`, `extend-per-file-ignores`). `format` is read from a `format`
+    section in the same forms. A file later in the order is not read once an earlier one is
+    the tool's, because the tool does not read it either.
+  - **A hook in `.pre-commit-config.yaml`**: the ids `ruff` and `ruff-check` read as `lint`,
+    `ruff-format` as `format`, and `--strict` among the `args` of the hook `mypy`.
+
+  A command line in a script is not read: a Makefile, `tox.ini` or a CI workflow running
+  `mypy --strict` or `ruff format` leaves the word out. Finding it would mean reading a command
+  as text, the substring reading BDL-UX #476 removed, where a target that never runs reads the
+  same as one that does. A configuration names no tool the project does not declare: with
+  `ruff` and `mypy` undeclared, `[tool.mypy] strict = true` and a `ruff-format` hook write no
+  line.
+
+  Until BDL-UX #488 (`beadloom-b0jl`) the two lines were constants of the renderer,
+  `ruff (lint + format)` and `mypy --strict`, which is this repository's toolchain. Measured
+  on 2026-10-27 at `0b30d7f9` over the monorepo fixture with a `pyproject.toml` declaring
+  `click`, with `ruff` and `mypy` in a dev group and `[tool.mypy] strict = false`,
+  `setup-rules --refresh` wrote `- **Linter/formatter:** ruff (lint + format)` and
+  `- **Type checking:** mypy --strict`. With the change applied on `0b30d7f9` it writes
+  `- **Linter/formatter:** ruff` and `- **Type checking:** mypy`. Doctor reads neither line,
+  so its rows and its closing line, `15 check(s) clean`, are the same before and after. This
+  repository's region now reads `- **Linter/formatter:** ruff (lint)`, from
+  `[tool.ruff.lint]`: it declares no `format` section and runs no formatter hook, and
+  `ruff format --check src/ tests/` reported 540 files it would reformat that day.
+  `- **Type checking:** mypy --strict` is kept, read from `[tool.mypy] strict = true`.
+
+  The two lines were measured the same day over 38 configurations, each with the tool declared
+  in seven ways: `[project]` dependencies, `[dependency-groups]`,
+  `[project.optional-dependencies]`, `[tool.uv] dev-dependencies`, Poetry's
+  `dev-dependencies` and `group.dev.dependencies` tables, and a `package.json`, its tool
+  tables in a `pyproject.toml` that declares nothing. Each configuration rendered the same
+  line in all seven, so the qualifier follows the configuration and not the manifest that
+  declares the tool. 168 of the 266 rows changed: every configuration that leaves a word
+  unsaid lost that word, and the configurations saying both words of ruff, or setting
+  `strict`, kept the line byte for byte. The adopter fixtures of `tests/support/adopter_project.py` and the three
+  doctor fixtures declare neither tool, and their regions are byte-identical.
 
   A region left with no line falls back to the sentence that says what Beadloom looked for,
   and a manifest whose only fact was such a tool line now reaches it. The sentence reads

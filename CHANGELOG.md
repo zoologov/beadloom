@@ -926,6 +926,21 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **The linter and type-checking lines of CLAUDE.md say only what the project configures
+  (BDL-UX #488, `beadloom-b0jl`).** `setup-rules --refresh` wrote
+  `- **Linter/formatter:** ruff (lint + format)` and `- **Type checking:** mypy --strict`
+  for every project declaring the tool: this repository's toolchain, written as the
+  adopter's. Measured on 2026-10-27 at `0b30d7f9` over the monorepo fixture with a
+  `pyproject.toml` declaring `ruff` and `mypy` and holding `[tool.mypy] strict = false`, the
+  region now reads `- **Linter/formatter:** ruff` and `- **Type checking:** mypy`. Each word
+  after the tool's name is read from the configuration the tool itself reads, in the tool's
+  lookup order (`mypy.ini`, `.mypy.ini`, `[tool.mypy]`, `setup.cfg`; `.ruff.toml`,
+  `ruff.toml`, `[tool.ruff]`), or from a `.pre-commit-config.yaml` hook, and dropped when
+  neither says it: ruff is followed by `(lint)`, `(format)`, `(lint + format)` or nothing,
+  and mypy by `--strict` or nothing. A Makefile, `tox.ini` or CI workflow is not read. This
+  repository's own line moves to `- **Linter/formatter:** ruff (lint)`: it configures
+  `[tool.ruff.lint]` and no formatter. Doctor reads neither line, and its rows are unchanged.
+
 - **The tests, linter and type-checking lines of CLAUDE.md name only a tool the project
   declares (BDL-UX #476, `beadloom-cjwe`).** `setup-rules --refresh` wrote
   `- **Tests:** pytest`, the ruff line and the mypy line whenever the tool's name occurred in

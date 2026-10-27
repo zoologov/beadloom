@@ -25,8 +25,10 @@ if TYPE_CHECKING:
 
 _TESTS = "- **Tests:** pytest"
 _TESTS_WITH_COV = "- **Tests:** pytest + pytest-cov"
-_RUFF = "- **Linter/formatter:** ruff (lint + format)"
-_MYPY = "- **Type checking:** mypy --strict"
+#: The linter and type-checking lines of a manifest that configures neither tool: since
+#: BDL-UX #488 (``beadloom-b0jl``) a qualifier is written only when the project configures it.
+_RUFF = "- **Linter/formatter:** ruff"
+_MYPY = "- **Type checking:** mypy"
 _LINE_OF = {"pytest": _TESTS, "ruff": _RUFF, "mypy": _MYPY}
 _TOOL_PREFIXES = ("- **Tests:**", "- **Linter/formatter:**", "- **Type checking:**")
 
