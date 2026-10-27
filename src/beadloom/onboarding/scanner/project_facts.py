@@ -81,43 +81,107 @@ def _read(path: Path) -> str | None:
         return None
 
 
-def _pyproject_version(project_root: Path) -> str | None:
-    text = _read(project_root / "pyproject.toml")
-    if text is None:
+@dataclass(frozen=True)
+class UnreadManifest:
+    """A file a project fact is read from, present and not read by Beadloom, and why.
+
+    The file is a manifest, or the module a ``dynamic`` version is read from, named by its
+    path relative to the project root.
+    """
+
+    file: str
+    reason: str
+
+
+class _NotParsedError(ValueError):
+    """A manifest that does not parse in its own syntax, or holds a value of the wrong type.
+
+    The message says why, and is the reason an :class:`UnreadManifest` carries.
+    """
+
+
+def _manifest_text(path: Path, file: str) -> str | UnreadManifest:
+    """The text of the present file at ``path``, or why it was not read, naming it ``file``."""
+    try:
+        return path.read_text(encoding=_MANIFEST_ENCODING)
+    except UnicodeDecodeError:
+        return UnreadManifest(file, "not UTF-8 text")
+    except OSError as exc:
+        return UnreadManifest(file, f"cannot be opened: {exc.strerror or exc}")
+
+
+def _json_object(text: str) -> dict[str, object]:
+    """A ``package.json``'s top level; a file that is no JSON object does not parse.
+
+    JSON has no comments, so a ``//`` line makes the file fail to parse, as do a trailing
+    comma and an empty file (BDL-UX #478).
+    """
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as exc:
+        reason = f"not JSON: {exc.msg} at line {exc.lineno}, column {exc.colno}"
+        raise _NotParsedError(reason) from exc
+    if not isinstance(data, dict):
+        raise _NotParsedError("not a JSON object")
+    return data
+
+
+class _VersionFileNotReadError(Exception):
+    """The module a ``dynamic`` version is read from is present and was not read."""
+
+    def __init__(self, unread: UnreadManifest) -> None:
+        super().__init__(unread.reason)
+        self.unread = unread
+
+
+#: Why a ``version`` the manifest holds is not read: its value is a number, a table or ``null``.
+_NOT_A_STRING = "version is not a string"
+
+#: A ``version`` key in a TOML table, its value up to the end of the line. A dotted key
+#: (``version.workspace = true``) makes the version a table.
+_TOML_VERSION_KEY_RE = re.compile(r"^\s*version\s*(?:=\s*(?P<value>.*)|\.)", re.MULTILINE)
+
+
+def _toml_version(body: str) -> str | None:
+    """The ``version`` string of one TOML table body, or ``None`` when it holds none.
+
+    A ``version`` whose value is not a string does not declare one and is not read. An empty
+    string declares no version.
+    """
+    key = _TOML_VERSION_KEY_RE.search(body)
+    if key is None:
         return None
+    value = key.group("value")
+    if value is None or not value.startswith(('"', "'")):
+        raise _NotParsedError(_NOT_A_STRING)
+    match = _TOML_VERSION_RE.match(body, key.start())
+    return match.group(1) if match is not None else None
+
+
+def _pyproject_version(text: str, project_root: Path) -> str | None:
     for table in _PYPROJECT_TABLES:
         body = _table_body(text, table)
         if body is None:
             continue
-        match = _TOML_VERSION_RE.search(body)
-        if match is not None:
-            return match.group(1)
-    return None
+        version = _toml_version(body)
+        if version is not None:
+            return version
+    return _dynamic_python_version(text, project_root)
 
 
-def _package_json_version(project_root: Path) -> str | None:
-    text = _read(project_root / "package.json")
-    if text is None:
+def _package_json_version(text: str, _project_root: Path) -> str | None:
+    data = _json_object(text)
+    if "version" not in data:
         return None
-    try:
-        data = json.loads(text)
-    except json.JSONDecodeError:
-        return None
-    if not isinstance(data, dict):
-        return None
-    version = data.get("version")
-    return version if isinstance(version, str) and version else None
+    version = data["version"]
+    if not isinstance(version, str):
+        raise _NotParsedError(_NOT_A_STRING)
+    return version or None
 
 
-def _cargo_version(project_root: Path) -> str | None:
-    text = _read(project_root / "Cargo.toml")
-    if text is None:
-        return None
+def _cargo_version(text: str, _project_root: Path) -> str | None:
     body = _table_body(text, "[package]")
-    if body is None:
-        return None
-    match = _TOML_VERSION_RE.search(body)
-    return match.group(1) if match is not None else None
+    return None if body is None else _toml_version(body)
 
 
 #: ``__version__ = "1.2.3"`` in a Python module, captured.
@@ -126,7 +190,7 @@ _DUNDER_VERSION_RE = re.compile(
 )
 
 
-def _dynamic_python_version(project_root: Path) -> str | None:
+def _dynamic_python_version(text: str, project_root: Path) -> str | None:
     """A ``dynamic = ["version"]`` project's version, read from where it points.
 
     ``[tool.hatch.version] path`` and ``[tool.setuptools.dynamic] version =
@@ -137,11 +201,10 @@ def _dynamic_python_version(project_root: Path) -> str | None:
 
     The path is resolved **under** ``project_root`` and a traversal out of the
     tree is refused: the manifest is the target project's own text, and reading
-    an arbitrary absolute path it names is not something this module does.
+    an arbitrary absolute path it names is not something this module does. A
+    module present that is not read stops the search and is named, since it may
+    hold the version (BDL-UX #479).
     """
-    text = _read(project_root / "pyproject.toml")
-    if text is None:
-        return None
     candidates: list[str] = []
     hatch = _table_body(text, "[tool.hatch.version]")
     if hatch is not None:
@@ -156,26 +219,54 @@ def _dynamic_python_version(project_root: Path) -> str | None:
             candidates.extend([f"src/{module}/__init__.py", f"{module}/__init__.py"])
     for relative in candidates:
         target = (project_root / relative).resolve()
-        if not target.is_relative_to(project_root.resolve()):
+        if not target.is_relative_to(project_root.resolve()) or not target.is_file():
             continue
-        module_text = _read(target)
-        if module_text is None:
-            continue
+        module_text = _manifest_text(target, relative)
+        if isinstance(module_text, UnreadManifest):
+            raise _VersionFileNotReadError(module_text)
         match = _DUNDER_VERSION_RE.search(module_text)
         if match is not None:
             return match.group(1)
     return None
 
 
-#: Manifest readers, tried in order. The order is the ecosystems' own
-#: precedence in a polyglot repo (a Python package that also ships a JS client
-#: declares the shipped artifact's version in ``pyproject.toml``).
-_VERSION_READERS = (
-    _pyproject_version,
-    _dynamic_python_version,
-    _package_json_version,
-    _cargo_version,
+#: The manifests a version is read from, each with its reader, in reading order. The order is
+#: the ecosystems' own precedence in a polyglot repo (a Python package that also ships a JS
+#: client declares the shipped artifact's version in ``pyproject.toml``).
+_VERSION_MANIFESTS: tuple[tuple[str, Callable[[str, Path], str | None]], ...] = (
+    ("pyproject.toml", _pyproject_version),
+    ("package.json", _package_json_version),
+    ("Cargo.toml", _cargo_version),
 )
+
+
+def _read_version(project_root: Path) -> tuple[str | None, tuple[UnreadManifest, ...]]:
+    """The version the reading order declares, and the files not read on the way to it.
+
+    The first manifest declaring a version gives it, unless a file ahead of it was present and
+    not read: that file may declare the version that wins, so the version is unknown. Until
+    BDL-UX #479 (``beadloom-k33s``) a file not read counted as one declaring no version, so
+    the project read as declaring none, or a later manifest's version stood for it.
+    """
+    unread: list[UnreadManifest] = []
+    for file, reader in _VERSION_MANIFESTS:
+        path = project_root / file
+        if not path.is_file():
+            continue
+        text = _manifest_text(path, file)
+        if isinstance(text, UnreadManifest):
+            unread.append(text)
+            continue
+        try:
+            version = reader(text, project_root)
+        except _NotParsedError as exc:
+            unread.append(UnreadManifest(file, str(exc)))
+        except _VersionFileNotReadError as exc:
+            unread.append(exc.unread)
+        else:
+            if version is not None:
+                return (None if unread else version), tuple(unread)
+    return None, tuple(unread)
 
 
 def detect_project_version(project_root: Path) -> str | None:
@@ -187,16 +278,26 @@ def detect_project_version(project_root: Path) -> str | None:
     order.
 
     Returns ``None`` — never a guess, and never Beadloom's own version — when
-    the project declares no version Beadloom can read. A VCS tag is
-    deliberately *not* consulted: a tag is a release marker on a commit rather
-    than a statement the project makes about itself, and reading one would need
-    the infrastructure layer that ``onboarding`` is forbidden to import.
+    the project declares no version Beadloom can read, and when a file ahead of
+    the one declaring it was not read (:func:`unread_version_manifests` names
+    it). A VCS tag is deliberately *not* consulted: a tag is a release marker on
+    a commit rather than a statement the project makes about itself, and reading
+    one would need the infrastructure layer that ``onboarding`` is forbidden to
+    import.
     """
-    for reader in _VERSION_READERS:
-        version = reader(project_root)
-        if version is not None:
-            return version
-    return None
+    return _read_version(project_root)[0]
+
+
+def unread_version_manifests(project_root: Path) -> tuple[UnreadManifest, ...]:
+    """The files present that :func:`detect_project_version` could not read, in reading order.
+
+    A manifest that does not parse, is not UTF-8, cannot be opened or holds a ``version`` that
+    is not a string, or the module a ``dynamic`` version points to that is not UTF-8 or cannot
+    be opened. Empty when the version was read, when every file present declares none, and
+    when there is none: a caller tells "the project declares no version" from "a declaration
+    Beadloom could not see" by this answer (BDL-UX #479).
+    """
+    return _read_version(project_root)[1]
 
 
 def detect_source_packages(project_root: Path) -> set[str]:
@@ -511,24 +612,13 @@ def _pyproject_names(text: str) -> list[str]:
     return names
 
 
-class _NotParsedError(ValueError):
-    """A name reader's manifest does not parse in its own syntax; the message says why."""
-
-
 def _package_json_names(text: str) -> list[str]:
     """The names of every dependency kind; a file that is no JSON object is not read.
 
-    JSON has no comments, so a ``//`` line makes the file fail to parse, as do a trailing
-    comma and an empty file. Each used to return no name, the answer for a manifest that
-    declares none (BDL-UX #478).
+    Each failure to parse (:func:`_json_object`) used to return no name, the answer for a
+    manifest that declares none (BDL-UX #478).
     """
-    try:
-        data = json.loads(text)
-    except json.JSONDecodeError as exc:
-        reason = f"not JSON: {exc.msg} at line {exc.lineno}, column {exc.colno}"
-        raise _NotParsedError(reason) from exc
-    if not isinstance(data, dict):
-        raise _NotParsedError("not a JSON object")
+    data = _json_object(text)
     return [name for kind in _PACKAGE_JSON_KINDS for name in _package_json_kind(data, kind)]
 
 
@@ -614,14 +704,6 @@ _NAME_READERS: dict[str, Callable[[str], list[str]]] = {
 }
 
 
-@dataclass(frozen=True)
-class UnreadManifest:
-    """A dependency manifest that is present and that Beadloom could not read, and why."""
-
-    file: str
-    reason: str
-
-
 def _read_declarations(project_root: Path) -> tuple[list[str] | None, tuple[UnreadManifest, ...]]:
     """The names the manifests read declare, ``None`` when none was read, and those not read.
 
@@ -636,12 +718,12 @@ def _read_declarations(project_root: Path) -> tuple[list[str] | None, tuple[Unre
         path = project_root / file
         if not path.is_file():
             continue
+        text = _manifest_text(path, file)
+        if isinstance(text, UnreadManifest):
+            unread.append(text)
+            continue
         try:
-            read = _NAME_READERS[file](path.read_text(encoding=_MANIFEST_ENCODING))
-        except UnicodeDecodeError:
-            unread.append(UnreadManifest(file, "not UTF-8 text"))
-        except OSError as exc:
-            unread.append(UnreadManifest(file, f"cannot be opened: {exc.strerror or exc}"))
+            read = _NAME_READERS[file](text)
         except _NotParsedError as exc:
             unread.append(UnreadManifest(file, str(exc)))
         else:

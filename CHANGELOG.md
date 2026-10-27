@@ -926,6 +926,21 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **Doctor's version row names a manifest Beadloom could not read (BDL-UX #479,
+  `beadloom-k33s`).** Over a `package.json` holding a `//` comment and declaring `1.0.0`, a
+  claim of `1.0.0` read
+  `[info] CLAUDE.md claims version 1.0.0; this project declares none in pyproject.toml, package.json or Cargo.toml — not verified.`
+  The project declares its version in a file that does not parse. Measured on 2026-10-27 at
+  `b0236144` over the monorepo fixture, the row now reads
+  `[info] CLAUDE.md claims version 1.0.0; Beadloom could not read package.json (not JSON: Expecting property name enclosed in double quotes at line 2, column 3) — not verified.`
+  A manifest that is not UTF-8, an empty or non-object `package.json`, a `version` that is not
+  a string and a `dynamic` version module that is not UTF-8 are named the same way; 20 of 46
+  measured cases changed. A manifest not read ahead of the one declaring a version, in the
+  reading order `pyproject.toml`, `package.json`, `Cargo.toml`, leaves the version unknown:
+  beside a commented `package.json` declaring `1.0.0`, a `Cargo.toml` declaring `2.0.0` no
+  longer turns a claim of `1.0.0` into version drift, and `setup-rules --refresh` no longer
+  writes `- **Current version:** 2.0.0` into CLAUDE.md. A project whose manifests are read keeps
+  its row and its line.
 - **The doctor SPEC's Invariants and Constraints state what `run_checks` and
   `beadloom doctor` do (BDL-UX #477, `beadloom-k2zt`).** Judged sentence by sentence and
   measured at `c311f6ca` on 2026-10-27, nine of their 35 sentences were false. A check that

@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from beadloom.doc_sync.source_reach import SourceRead
+    from beadloom.onboarding.scanner.project_facts import UnreadManifest
 
 from beadloom.infrastructure.db import is_missing_table_error
 from beadloom.infrastructure.declared_doc_path import read_refused_docs
@@ -30,6 +31,7 @@ from beadloom.onboarding.scanner.project_facts import (
     detect_project_version,
     detect_source_packages,
     unread_manifests,
+    unread_version_manifests,
 )
 
 logger = logging.getLogger(__name__)
@@ -753,39 +755,7 @@ def _check_agent_instructions(project_root: Path) -> list[Check]:
         return results
 
     # --- 1. Version check (from CLAUDE.md) ---
-    # Against the version THIS project declares — not `get_actual_version()`,
-    # which returns Beadloom's own `__version__` and is right about Beadloom
-    # (BDL-UX #92) and about nobody else (BDL-UX #183).
-    claimed_version = _extract_version_claim(claude_text)
-    if claimed_version is not None:
-        actual_version = detect_project_version(project_root)
-        if actual_version is None:
-            results.append(
-                Check(
-                    "agent_instructions_version",
-                    Severity.INFO,
-                    f"CLAUDE.md claims version {claimed_version}; this project "
-                    "declares none in pyproject.toml, package.json or Cargo.toml "
-                    "— not verified.",
-                )
-            )
-        elif claimed_version == actual_version:
-            results.append(
-                Check(
-                    "agent_instructions_version",
-                    Severity.OK,
-                    f"Version claim matches: {actual_version}",
-                )
-            )
-        else:
-            results.append(
-                Check(
-                    "agent_instructions_version",
-                    Severity.WARNING,
-                    f"Version drift: CLAUDE.md claims {claimed_version}, "
-                    f"this project declares {actual_version}",
-                )
-            )
+    results.extend(_check_version_claim(claude_text, project_root))
 
     # --- 2. Packages check (from CLAUDE.md) ---
     claimed_packages = _extract_package_claims(claude_text)
@@ -918,6 +888,56 @@ def _check_stack_claim(claude_text: str, project_root: Path) -> list[Check]:
     ]
 
 
+def _not_read(unread: tuple[UnreadManifest, ...]) -> str:
+    """Each file not read and why, as a row names them: ``<file> (<reason>)``, joined by ``; ``."""
+    return "; ".join(f"{manifest.file} ({manifest.reason})" for manifest in unread)
+
+
+def _check_version_claim(claude_text: str, project_root: Path) -> list[Check]:
+    """Audit the ``**Current version:**`` bullet against the version the project declares.
+
+    Against the version THIS project declares — not :func:`get_actual_version`, which returns
+    Beadloom's own ``__version__`` and is right about Beadloom (BDL-UX #92) and about nobody
+    else (BDL-UX #183). A version that is unknown because a file was present and not read
+    (:func:`unread_version_manifests`) is not verified, and the row names the file and why.
+    Until BDL-UX #479 (``beadloom-k33s``) the row said the project declares none.
+    """
+    claimed_version = _extract_version_claim(claude_text)
+    if claimed_version is None:
+        return []
+    actual_version = detect_project_version(project_root)
+    if actual_version is None:
+        unread = unread_version_manifests(project_root)
+        source = (
+            f"Beadloom could not read {_not_read(unread)}"
+            if unread
+            else "this project declares none in pyproject.toml, package.json or Cargo.toml"
+        )
+        return [
+            Check(
+                "agent_instructions_version",
+                Severity.INFO,
+                f"CLAUDE.md claims version {claimed_version}; {source} — not verified.",
+            )
+        ]
+    if claimed_version == actual_version:
+        return [
+            Check(
+                "agent_instructions_version",
+                Severity.OK,
+                f"Version claim matches: {actual_version}",
+            )
+        ]
+    return [
+        Check(
+            "agent_instructions_version",
+            Severity.WARNING,
+            f"Version drift: CLAUDE.md claims {claimed_version}, "
+            f"this project declares {actual_version}",
+        )
+    ]
+
+
 def _check_test_framework_claim(claude_text: str, project_root: Path) -> list[Check]:
     """Audit the ``**Tests:**`` bullet against the project's own manifests.
 
@@ -956,12 +976,11 @@ def _check_test_framework_claim(claude_text: str, project_root: Path) -> list[Ch
             )
         ]
     if unread:
-        not_read = "; ".join(f"{manifest.file} ({manifest.reason})" for manifest in unread)
         return [
             Check(
                 "agent_instructions_test_framework",
                 Severity.INFO,
-                f"Test framework claim {claim!r}; Beadloom could not read {not_read} "
+                f"Test framework claim {claim!r}; Beadloom could not read {_not_read(unread)} "
                 "— not verified.",
             )
         ]

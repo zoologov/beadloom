@@ -210,16 +210,39 @@ This check runs **only when `project_root` is provided** to `run_checks`. It ret
 when neither file holds any text (absent, unreadable or empty). Otherwise it performs up to
 six sub-checks, each returning one row or none:
 
-1. **Version claim** (`agent_instructions_version`): Extracts `**Current version:** X.Y.Z`
-   from CLAUDE.md and compares it with `detect_project_version(project_root)`, the version
-   the project declares in `pyproject.toml` (`[project]`, `[tool.poetry]`, or a `dynamic`
-   version through `[tool.hatch.version]` or `[tool.setuptools.dynamic]`), `package.json` or
-   `Cargo.toml`, read in that order. No row when CLAUDE.md claims no version.
+1. **Version claim** (`agent_instructions_version`, `_check_version_claim`): Extracts
+   `**Current version:** X.Y.Z` from CLAUDE.md and compares it with
+   `detect_project_version(project_root)`, the version the project declares in
+   `pyproject.toml` (`[project]`, `[tool.poetry]`, or a `dynamic` version through
+   `[tool.hatch.version]` or `[tool.setuptools.dynamic]`), `package.json` or `Cargo.toml`,
+   read in that order. The first of them that declares a version gives it, unless a file
+   ahead of it is present and was not read: that file may declare the version that wins, so
+   the version is unknown. No row when CLAUDE.md claims no version.
    - `OK` when the two are equal: `Version claim matches: <version>`.
    - `WARNING` when they differ:
      `Version drift: CLAUDE.md claims <claim>, this project declares <version>`.
-   - `INFO` when the project declares no version Beadloom can read:
+   - `INFO` when every file present was read and none declares a version:
      `CLAUDE.md claims version <claim>; this project declares none in pyproject.toml, package.json or Cargo.toml — not verified.`
+   - `INFO` when the version is unknown because a file present was not read, naming each
+     file not read and why, joined by `; ` (`unread_version_manifests(project_root)`):
+     `CLAUDE.md claims version <claim>; Beadloom could not read <file> (<reason>) — not verified.`
+     The reasons are the test-framework sub-check's below, and `version is not a string`
+     for a `version` whose value is a number, a table or `null`, `version.workspace = true`
+     in a `Cargo.toml` among them. An empty string declares no version. The file is the
+     manifest, or the module a `dynamic` version points to when that module is not UTF-8 or
+     cannot be opened.
+
+   Until BDL-UX #479 (`beadloom-k33s`) a file not read counted as one declaring no version.
+   Measured on 2026-10-27 at `b0236144` over the monorepo fixture with a root `package.json`
+   whose first line inside the object is `// the web client` and which declares `1.0.0`,
+   and a claim of `1.0.0`, the row read
+   `[info] CLAUDE.md claims version 1.0.0; this project declares none in pyproject.toml, package.json or Cargo.toml — not verified.`
+   With the change applied on `b0236144` it reads
+   `[info] CLAUDE.md claims version 1.0.0; Beadloom could not read package.json (not JSON: Expecting property name enclosed in double quotes at line 2, column 3) — not verified.`
+   A version a later manifest declared stood for the project's as well: beside the same
+   `package.json` a `Cargo.toml` declaring `2.0.0` read
+   `Version drift: CLAUDE.md claims 1.0.0, this project declares 2.0.0`, and it now reads the
+   row that names `package.json`.
 2. **Package claims** (`agent_instructions_packages`): Extracts backtick-wrapped directory
    names (e.g., `` `infrastructure/` ``) from the CLAUDE.md lines that contain
    `Architecture` or `DDD`, or `packages` in any case, and compares them with
@@ -452,6 +475,8 @@ Helper functions supporting `_check_agent_instructions`:
 | Function | Visibility | Purpose |
 |----------|------------|---------|
 | `_extract_version_claim(text)` | private | Extract version from `**Current version:** X.Y.Z` pattern |
+| `_check_version_claim(claude_text, project_root)` | private | The version sub-check (BDL-UX #479) |
+| `_not_read(unread)` | private | Each file not read and why, `<file> (<reason>)` joined by `; `: the wording of the version and test-framework rows that name a file not read |
 | `_extract_package_claims(text)` | private | Extract backtick-wrapped package names from the lines containing `Architecture`, `DDD` or `packages` |
 | `_get_actual_cli_commands()` | private | The command names of the CLI group registered through `surface_registry.get_cli_group()`, or `None` when none is registered |
 | `_get_actual_mcp_tool_count()` | private | `len(MCP_TOOL_CATALOG)` from `beadloom.infrastructure.mcp_tools` |
@@ -468,8 +493,10 @@ nothing Beadloom can read; a comment in a manifest declares no name, since each 
 read with its comments removed (BDL-UX #475), and a TOML table header written after
 indentation is a table (BDL-UX #480). `unread_manifests(project_root)` names each
 manifest present that Beadloom could not read, so the test-framework sub-check tells it apart
-from a manifest that declares nothing (BDL-UX #478). The fourth, the stack, comes from
-`beadloom.onboarding.flow_config`.
+from a manifest that declares nothing (BDL-UX #478). `unread_version_manifests(project_root)`
+names each file present that the version reader could not read, so the version sub-check
+tells it apart from a project that declares no version (BDL-UX #479). The fourth, the
+stack, comes from `beadloom.onboarding.flow_config`.
 `_get_actual_packages(project_root)`, which scanned `src/beadloom/` inside whatever project it
 was given, was removed by BDL-UX #183 and replaced by `detect_source_packages`.
 
@@ -727,6 +754,15 @@ Tests should cover the following scenarios:
   (`tests/integration/application/doctor/test_a_manifest_doctor_cannot_read_leaves_a_claim_not_verified.py`,
   `tests/acceptance/application/doctor/a_manifest_beadloom_cannot_read_is_not_verified.feature`,
   BDL-UX #478).
+- **A version manifest doctor cannot read leaves the claim not verified**: a `package.json`
+  holding a `//` comment and declaring `1.0.0` reads `INFO` naming the file and the `json`
+  message; every file not read is named; a `version` that is not a string is named; beside
+  it a `Cargo.toml` declaring another version is no drift; a manifest that parses and
+  declares no version keeps the row saying the project declares none
+  (`tests/integration/application/doctor/test_a_version_manifest_doctor_cannot_read_leaves_the_claim_not_verified.py`,
+  `tests/unit/onboarding/scanner/test_a_version_manifest_beadloom_cannot_read_is_named.py`,
+  `tests/acceptance/application/doctor/a_version_manifest_beadloom_cannot_read_is_not_verified.feature`,
+  BDL-UX #479).
 - **An indented table header declares its names**: a `Cargo.toml` whose `[dev-dependencies]`
   header is indented and a `pyproject.toml` whose `[project.optional-dependencies]` header is
   indented each read `OK` for the claim they declare, and an indented `[project]` table

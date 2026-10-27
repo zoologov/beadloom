@@ -755,12 +755,13 @@ anything else true of this repository — every value comes from a file under
 
 | Function | Reads | Unknown |
 |----------|-------|---------|
-| `detect_project_version(root)` | `pyproject.toml` (`[project]`, `[tool.poetry]`, then a `dynamic` version via `[tool.hatch.version]` / `[tool.setuptools.dynamic]`), `package.json`, `Cargo.toml` | `None` — the bullet is not rendered |
+| `detect_project_version(root)` | `pyproject.toml` (`[project]`, `[tool.poetry]`, then a `dynamic` version via `[tool.hatch.version]` / `[tool.setuptools.dynamic]`), `package.json`, `Cargo.toml`; the first that declares a version, unless a file ahead of it was not read (BDL-UX #479) | `None` — the bullet is not rendered |
 | `detect_source_packages(root)` | `src/<pkg>/<child>/__init__.py` under the target | empty set |
 | `detect_requires_python(root)` | `requires-python`, verbatim | `None` |
 | `detect_declared_dependencies(root)` | `[project].dependencies` or `package.json` `dependencies`, first six, declared order | empty tuple |
 | `declared_dependency_names(root)` | every dependency name the seven manifests `pyproject.toml`, `package.json`, `Cargo.toml`, `go.mod`, `Gemfile`, `build.gradle` and `pom.xml` declare, in any group, sorted (BDL-UX #473); the names the CLAUDE.md tool lines are written from (BDL-UX #476) | `None` when no manifest is read; `()` when the manifests read declare none |
 | `unread_manifests(root)` | each of the seven manifests present that Beadloom could not read, as `UnreadManifest(file, reason)` (BDL-UX #478) | `()` — every manifest present was read, or there is none |
+| `unread_version_manifests(root)` | each file present that `detect_project_version` could not read on its way to a version, as `UnreadManifest(file, reason)`: one of the three manifests, or the module a `dynamic` version points to (BDL-UX #479) | `()` — the version was read, or every file present was read and declares none, or there is none |
 
 A VCS tag is deliberately **not** consulted: a tag is a release marker on a
 commit rather than a statement the project makes about itself, and reading one
@@ -822,6 +823,23 @@ the project-info line omits a fact it cannot read rather than writing one. Measu
 `setup-rules --refresh` over the monorepo fixture with the commented `package.json` and
 `stack: [typescript]` writes the same line, `- **Stack:** TypeScript`, with no dependency
 named and no version bullet.
+
+The version reader tells a file it could not read from one that declares no version too.
+Until BDL-UX #479 (`beadloom-k33s`) `detect_project_version` read a `package.json` that does
+not parse, a manifest that is not UTF-8 and a `version` that is not a string as declaring no
+version, and went on to the next manifest. Doctor's row then said the project declares none,
+and a later manifest's version stood for the project's: measured on 2026-10-27 at `b0236144`,
+`setup-rules --refresh` over the monorepo fixture with a commented `package.json` declaring
+`1.0.0` and a `Cargo.toml` declaring `2.0.0` wrote `- **Current version:** 2.0.0`. A file
+present that is not read is now named by `unread_version_manifests` with its reason, and the
+version is unknown when such a file comes ahead of the one declaring a version in the reading
+order, since the file not read may declare the version that wins. With the change applied on
+`b0236144` the same refresh writes no version bullet. Over that fixture the region's only
+line is then the fallback sentence, which says Beadloom found no manifest and is the open
+entry BDL-UX #487 (`beadloom-y06r`). A version file a `dynamic`
+version points to is named when it is not UTF-8 or cannot be opened. A `__version__` in it
+that is no string literal still declares none. A manifest that comes after the one declaring
+the version is not read for it, so it cannot change the version.
 
 A TOML table header written after indentation is a header. TOML ignores the spaces and tabs
 before a header and before a key (TOML 1.0, "Table" and "Keys"). Until BDL-UX #480
