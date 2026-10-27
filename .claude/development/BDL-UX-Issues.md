@@ -83,6 +83,9 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 494 | 2026-10-27 | low | the doctor refusal `Error: database not found. Run beadloom reindex first.` carries no `measured by` suffix, unlike every other doctor verdict; the class of #374; S5 | `beadloom-4hwm` |
+| 493 | 2026-10-27 | low | `beadloom doctor` dies in `open_db` with a raw traceback over a locked index, a zero-byte index file and an index missing the `annotations` column — no row, no closing line, `mgux`'s NOT_RUN rows never reach the CLI; S5 | `beadloom-pult` |
+| 492 | 2026-10-27 | low | `beadloom doctor` opens the index with `open_db`, not the read-only opener, and rewrites a rollback-journal index (`journal_mode` delete → wal, sha256 changed) while reporting it clean; the class of #147; S5 | `beadloom-n4fe` |
 | 491 | 2026-10-27 | medium | the project layer's README-pair paragraph says the flow documents are English set by `language: en` in `.beadloom/flow.yml`, a key this repository's `flow.yml` does not carry; hand-written prose carrying the sentence #489 removed from the rendered region; S4 rule first (owner question 17: reword, or write the key) | `beadloom-dx3h` |
 | 490 | 2026-10-27 | low | the Python STACK overlay states `uv`, `ruff (lint + format)` and `mypy --strict` as fixed text for every Python project; this repository's composed `templates.md` disagrees with its CLAUDE.md §0.1 (`ruff (lint)` since `4ddb5944`); S5 rule first (owner question 16), S4 if the rows are facts | `beadloom-w2dq` |
 | 489 | 2026-10-27 | medium | the CLAUDE.md `doc-language` region says the language is set by `language: en` in `.beadloom/flow.yml` over a `flow.yml` with no `language:` key and over a project with no `flow.yml`; a rendered default named as the project's setting, the class of #183/#487/#488; S4 (a false word), dev | `beadloom-byad` |
@@ -289,6 +292,39 @@
 
 ### Entries
 
+494. [2026-10-27] [LOW] the doctor refusal over a missing index carries no `measured by` suffix
+
+    **Severity:** low (the class of #374: a verdict that does not name the instrument that produced it; two beadloom binaries share this machine and a refusal from the wrong one reads the same)
+    **Command:** `beadloom doctor` over an empty directory, run by `beadloom-k2zt` (tech-writer, #477) on 2026-10-27 at `c311f6ca`: stderr `Error: database not found. Run `beadloom reindex` first.`, rc 1, stdout empty — no `measured by beadloom 9.0.0 from …` suffix; after an index exists every doctor verdict carries one (`Doctor: 11 check(s) clean; measured by beadloom 9.0.0 from /Users/v.zoologov/beadloom/src/beadloom` over an empty `create_schema` index, same run)
+    **Context:** #374 made the suffix the rule for every verdict after a day of measurements taken with the released binary instead of the tree's. The refusal is printed in `index_ops.py` (lines 167–169 at `c311f6ca`) before the instrument line is built. #477 wrote the refusal into the doctor SPEC as the code prints it.
+    **Issue:** the one doctor line a user sees on a fresh clone is the one that does not say which beadloom printed it.
+    **Expected:** the refusal ends with the suffix, measured on this machine's two binaries; red first over an empty directory; the early refusals of the other index-reading commands (status, ctx, why, search, graph, `lint --no-reindex`, sync-check) measured for the suffix as a table and fixed where the same opener prints them; the doctor SPEC sentence about the refusal restated with the suffix; CHANGELOG line
+    **Workaround:** run `beadloom --version` beside it.
+    **Bead:** `beadloom-4hwm` (filed by the coordinator on 2026-10-27 from `k2zt`'s F3; S5, dev; the S5 queue after the S4 merge; wave shape by `waves`)
+    **measured_on:** 2026-10-27 9.0.0 (`c311f6ca`)
+
+493. [2026-10-27] [LOW] `beadloom doctor` dies in `open_db` with a raw traceback over a locked, empty or old-schema index
+
+    **Severity:** low (no verdict rather than a false one: a traceback, no check row, no closing line; the NOT_RUN rows `mgux` added inside `run_checks` are never reached from the CLI)
+    **Command:** `beadloom doctor` over a rollback-journal index another process holds under `BEGIN EXCLUSIVE`, run by `beadloom-k2zt` (tech-writer, #477) on 2026-10-27 at `c311f6ca`: rc 1, a raw traceback ending `db.py line 348, in open_db` / `sqlite3.OperationalError: database is locked`, no row, no `Doctor:` line (`scratchpad/k2zt/m9-locked-cli.txt`); over a zero-byte `.beadloom/beadloom.db`: `sqlite3.OperationalError: no such table: nodes` (`m5-zero.txt`); over an index whose `code_symbols` table lacks the `annotations` column: a traceback out of `_check_file_owner` (`m10-noann.txt`)
+    **Context:** `beadloom-mgux` (S4R, closed) made `run_checks` read a locked index as `not read` and return NOT_RUN rows; the CLI opens the index in `open_db` before `run_checks` and dies there. #477 wrote the three shapes into the doctor SPEC as what the code does, so the document is true and the behaviour is the defect.
+    **Issue:** three ways an index can fail to answer end in a Python traceback instead of a doctor row.
+    **Expected:** every way the index fails to open or to answer a check ends in one verdict line naming the index path and the reason, with the `measured by` suffix, rc 1, no traceback — the locked index as `not read`, the empty file and the missing column as an index that needs `beadloom reindex`; red first with the three fixtures; the Gate's doctor leg measured the same way; the doctor SPEC sentences #477 wrote restated; CHANGELOG line
+    **Workaround:** `beadloom reindex` first; wait out the lock.
+    **Bead:** `beadloom-pult` (filed by the coordinator on 2026-10-27 from `k2zt`'s F2; S5, dev; the S5 queue after the S4 merge; wave shape by `waves`)
+    **measured_on:** 2026-10-27 9.0.0 (`c311f6ca`)
+
+492. [2026-10-27] [LOW] `beadloom doctor` rewrites a rollback-journal index while reporting it clean
+
+    **Severity:** low (a verb that checks the artifact writes to it — the class of #147, where `lint` did; no false word remains, because #477 restated the SPEC's `strictly read-only` sentence over what the CLI does)
+    **Command:** `beadloom doctor` over a rollback-journal index, run by `beadloom-k2zt` (tech-writer, #477) on 2026-10-27 at `c311f6ca`: the file's sha256 `d896e63d…` → `82345c8c…`, `journal_mode` `delete` → `wal`, while doctor printed `11 check(s) clean` (`scratchpad/k2zt/m8-ro.txt`); a reindexed WAL index stayed byte-identical (`bd091e18` before and after)
+    **Context:** doctor opens the index through `open_db` (`index_ops.py` line 171 at `c311f6ca`), which sets the journal mode, not through `open_db_readonly`. #147 (BDL-061 S2) made `lint --no-reindex` leave the file byte-identical; its residue, the `-wal`/`-shm` pair beside a WAL index, is `beadloom-tlzl` (S7).
+    **Issue:** a read-only integration that trusts the verb gets a changed file and a clean verdict.
+    **Expected:** doctor opens the index through the read-only opener and the file is byte-identical after a run under both journal modes, measured by sha256; the locked and missing index keep their verdicts; red first with a rollback-journal index; the other read-only verbs swept for the opener they use, as a table; the SPEC Constraints sentence restated as `read-only`; CHANGELOG line
+    **Workaround:** copy the index before running doctor on a tree that must not change.
+    **Bead:** `beadloom-n4fe` (filed by the coordinator on 2026-10-27 from `k2zt`'s F1; S5, dev; the S5 queue after the S4 merge; wave shape by `waves`)
+    **measured_on:** 2026-10-27 9.0.0 (`c311f6ca`)
+
 491. [2026-10-27] [MEDIUM] the project layer's README-pair paragraph says the flow documents are English set by `language: en` in a `flow.yml` that carries no `language:` key
 
     **Severity:** medium (a false word in the file an agent treats as authoritative: hand-written prose of this repository's project layer, composed into `.claude/CLAUDE.md`, names a setting its `flow.yml` does not hold — the sentence #489 removed from the rendered region; S4 under the owner's rule; rule first on the direction of the fix)
@@ -451,8 +487,8 @@
     **Issue:** `The connection checks (1 to 10) always execute. There is no mechanism to skip an individual check.` and `A failure in one check does not affect others.` — the first check raised and none of the others ran; `When a check finds no issues, it returns exactly one Check with Severity.OK` — the agent-instructions check returns one OK row per claim (version, CLI, MCP, stack, framework); `Running doctor before beadloom reindex will produce misleading results (e.g., all checks return OK on empty tables)` — the CLI refuses before any check runs (the OK-on-empty-tables half is true: `11 check(s) clean` over an empty file-held schema).
     **Expected:** each sentence states what the code does at the commit measured, dated, with the command and row quoted; the Invariants and Constraints sections judged sentence by sentence in a population table (sentence, what the code does, kept/changed), so the fix is a measurement over the two sections and not three spot repairs.
     **Workaround:** read `run_checks`.
-    **Bead:** `beadloom-k2zt` (filed by the coordinator on 2026-10-26 from `28xs`'s F1–F3; S4, tech-writer, before `d5i5` pass 4; wave 2 after `8xcv` by `waves beadloom-x1dl beadloom-8xcv beadloom-k2zt` at `7ebcfa5f`, `shared_node: doctor`)
-    **measured_on:** 2026-10-26 9.0.0 (`7ebcfa5f`)
+    **Bead:** `beadloom-k2zt` (filed by the coordinator on 2026-10-26 from `28xs`'s F1–F3; S4, tech-writer, before `d5i5` pass 4; wave 2 after `8xcv` by `waves beadloom-x1dl beadloom-8xcv beadloom-k2zt` at `7ebcfa5f`, `shared_node: doctor`; wave 1 of the five at `2d718aa6`, claimed 2026-10-27; landed `77b97d1d` — the two sections judged sentence by sentence, 35 sentences, 9 changed, 3 reworded, 23 byte-identical (I7 exactly-N rows, I9 all-SELECT, I11 the read list, I19 the CLI half of `3x0f`'s line and C4 `strictly read-only` measured false beside the bead's four), every measurement dated `c311f6ca`; no pair attested (none stale); 16 913 passed in nine parts in the gate worktree; closed 2026-10-27; its F1–F3 are #492–#494)
+    **measured_on:** 2026-10-26 9.0.0 (`7ebcfa5f`), 2026-10-27 (`c311f6ca`)
 
 476. [2026-10-26] [MEDIUM] the CLAUDE.md renderer decides what tool lines to write by a substring of the whole manifest text
 
