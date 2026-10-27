@@ -238,17 +238,28 @@ six sub-checks, each returning one row or none:
      `CLAUDE.md claims version <claim>; pyproject.toml declares a dynamic version Beadloom did not follow (<reason>) — not verified.`
      The reason names where Beadloom looked: `<path> does not exist` for a
      `[tool.hatch.version]` `path`, `neither src/<module>/__init__.py nor <module>/__init__.py exists`
-     for a `[tool.setuptools.dynamic]` `attr`, `<path> is outside the project`,
-     `<path> assigns no <attribute>`, `<attribute> in <path> is not a string literal` (a
-     number, a call or an f-string) and `<attribute> in <path> is an empty string`. The
-     attribute is `__version__` for a `[tool.hatch.version]` `path`. For a
-     `[tool.setuptools.dynamic]` `attr` it is the attr's last dotted component, as setuptools
-     splits it: `VERSION` for `attr = "app.VERSION"`. The first assignment of that attribute
-     in the module decides, and an annotation is allowed (`__version__: str = "1.0.0"`). Under
-     a setuptools `attr` a chained assignment assigns each of its targets, so
-     `__version__ = VERSION = "1.0.0"` gives `1.0.0` for either name. Under a hatch `path` it
-     reads `__version__ in <path> is not a string literal`, as #495 left it. With neither
-     pointer the reason names the build backend
+     for a `[tool.setuptools.dynamic]` `attr`, `<path> is outside the project`, and what it
+     found there. A hatch `path` is read as hatch's default pattern reads it, hatchling
+     1.32.4's `DEFAULT_PATTERN` searched line by line:
+     `(?i)^(__version__|VERSION) *= *(['"])v?(?P<version>.+?)\2`. The first line in file
+     order that assigns `__version__` or `VERSION`, in any case, at the start of the line and
+     without an annotation, gives the quoted string after it, at least one character long,
+     with a leading `v` stripped. The module is decoded as UTF-8 with a byte-order mark kept, as
+     hatch decodes it. A module the pattern matches nowhere reads
+     `no line of <path> matches hatch's default version pattern`: an annotated, indented or
+     chained assignment, a number, a call, an f-string and an empty string among them. A table
+     that sets a `pattern` other than the empty string reads
+     `[tool.hatch.version] sets its own pattern, and Beadloom reads a hatch path only by hatch's default pattern`.
+     Under a hatch `source` other than `regex`, hatch's default, the module is read for
+     `__version__` by the attribute rule below. For a `[tool.setuptools.dynamic]` `attr` the
+     reasons are `<path> assigns no <attribute>`, `<attribute> in <path> is not a string literal`
+     (a number, a call or an f-string) and `<attribute> in <path> is an empty string`. The
+     attribute is the attr's last dotted component, as setuptools splits it: `VERSION` for
+     `attr = "app.VERSION"`. The first assignment of that attribute in the module decides, and
+     an annotation is allowed (`__version__: str = "1.0.0"`). Under a setuptools `attr` a
+     chained assignment assigns each of its targets, so `__version__ = VERSION = "1.0.0"`
+     gives `1.0.0` for either name.
+     With neither pointer the reason names the build backend
      of `[build-system]`, or `no build backend named` when it names none:
      `build backend <backend>, and Beadloom follows only a [tool.hatch.version] path or a [tool.setuptools.dynamic] attr`
      (setuptools-scm, flit, pdm, hatch-vcs, a setuptools `file`). A pointer in a
@@ -298,6 +309,24 @@ six sub-checks, each returning one row or none:
    `VERSION = __version__` beside `__version__ = "1.0.0"` read
    `Version claim matches: 1.0.0` by reading the other attribute, and it now reads that row
    with the reason `VERSION in src/app/__init__.py is not a string literal`.
+
+   Until BDL-UX #500 (`beadloom-9uia`) a hatch `path` was read by the attribute rule, for its
+   first `__version__` assignment, while hatch builds the version its default pattern reads.
+   Measured on 2026-10-27 on `fe5868d4`'s `src` over a `pyproject.toml` declaring
+   `dynamic = ["version"]` and a `[tool.hatch.version]` `path` naming `src/app/__init__.py`,
+   a module holding `VERSION = "1.0.0"` and then `__version__ = "9.9.9"` and a claim of
+   `1.0.0` read
+   `[warn] Version drift: CLAUDE.md claims 1.0.0, this project declares 9.9.9`, where
+   hatchling 1.32.4 builds `1.0.0`. `__version__ = "v1.0.0"` read
+   `[warn] Version drift: CLAUDE.md claims 1.0.0, this project declares v1.0.0`, and
+   `__version__: str = "1.0.0"` read `[ok] Version claim matches: 1.0.0` for a module hatch
+   cannot build a version from. With the change applied the first two read
+   `[ok] Version claim matches: 1.0.0` and the third
+   `[info] CLAUDE.md claims version 1.0.0; pyproject.toml declares a dynamic version Beadloom did not follow (no line of src/app/__init__.py matches hatch's default version pattern) — not verified.`
+   The reasons #495 named under a hatch `path` (`__version__ in <path> is not a string literal`,
+   `<path> assigns no __version__`, `__version__ in <path> is an empty string`) give way to
+   it: a module they described is read when another line matches the pattern, and is named
+   for the pattern when no line does.
 2. **Package claims** (`agent_instructions_packages`): Extracts backtick-wrapped directory
    names (e.g., `` `infrastructure/` ``) from the CLAUDE.md lines that contain
    `Architecture` or `DDD`, or `packages` in any case, and compares them with
@@ -835,12 +864,21 @@ Tests should cover the following scenarios:
 - **A setuptools attr version is compared through the attribute it names**: under
   `attr = "app.VERSION"` a module holding `__version__ = "9.9.9"` and `VERSION = "1.0.0"`, in
   either order, reads `OK` for a claim of `1.0.0` and `WARNING` for `9.9.9`; a module that
-  does not assign `VERSION` reads `INFO` naming it; a hatch `path` keeps comparing
-  `__version__`
+  does not assign `VERSION` reads `INFO` naming it; a hatch `path` compares the first name
+  in file order (BDL-UX #500)
   (`tests/integration/application/doctor/test_a_setuptools_attr_doctor_compares_the_attribute_it_names.py`,
   `tests/unit/onboarding/scanner/test_a_setuptools_attr_reads_the_attribute_it_names.py`,
   `tests/acceptance/application/doctor/a_setuptools_attr_version_is_read_for_the_attribute_it_names.feature`,
   BDL-UX #497).
+- **A hatch path version is compared through hatch's default pattern**: a module holding
+  `VERSION = "1.0.0"` and then `__version__ = "9.9.9"` reads `OK` for a claim of `1.0.0` and
+  `WARNING` for `9.9.9`; `__version__ = "v1.0.0"` reads `OK` for `1.0.0`; an annotated or
+  indented `__version__` reads `INFO` naming the pattern; a table with its own `pattern`
+  reads `INFO` naming it
+  (`tests/integration/application/doctor/test_a_hatch_path_doctor_compares_the_version_hatch_builds.py`,
+  `tests/unit/onboarding/scanner/test_a_hatch_path_is_read_by_hatchs_default_pattern.py`,
+  `tests/acceptance/application/doctor/a_hatch_path_version_is_read_by_hatchs_default_pattern.feature`,
+  BDL-UX #500).
 - **An indented table header declares its names**: a `Cargo.toml` whose `[dev-dependencies]`
   header is indented and a `pyproject.toml` whose `[project.optional-dependencies]` header is
   indented each read `OK` for the claim they declare, and an indented `[project]` table

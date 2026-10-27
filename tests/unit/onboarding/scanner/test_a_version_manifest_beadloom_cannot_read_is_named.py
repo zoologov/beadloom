@@ -202,9 +202,11 @@ class TestADynamicVersionFile:
             pytest.param({_VERSION_FILE: '__version__ = "1.0.0"\n'}, "1.0.0", id="declared"),
             pytest.param({_VERSION_FILE: ""}, None, id="empty-file"),
             pytest.param({}, None, id="absent"),
+            # Hatch keeps the mark, so its default pattern matches no line (BDL-UX #500);
+            # under a setuptools attr the mark is dropped and the version read.
             pytest.param(
                 {_VERSION_FILE: _BYTE_ORDER_MARK + b'__version__ = "1.0.0"\n'},
-                "1.0.0",
+                None,
                 id="byte-order-mark",
             ),
         ],

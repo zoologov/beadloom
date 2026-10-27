@@ -12,6 +12,10 @@ version("app")`` read as the version ``app``.
 The declaration is now named by :func:`unfollowed_dynamic_version` with the reason, and it
 stops the reading order: ``pyproject.toml`` declares the version, so no later manifest's
 version stands for it.
+
+Since BDL-UX #500 (``beadloom-9uia``) a hatch ``path`` module is read by hatch's default
+pattern, so the hatch shapes below carry its reading: a module it matches nowhere is named
+``no line of <path> matches hatch's default version pattern``.
 """
 
 from __future__ import annotations
@@ -43,6 +47,7 @@ _FOLLOWS_ONLY = (
     "Beadloom follows only a [tool.hatch.version] path or a [tool.setuptools.dynamic] attr"
 )
 _PACKAGE_JSON = '{\n  "name": "w",\n  "version": "2.0.0"\n}\n'
+_NO_MATCH = "no line of src/app/__init__.py matches hatch's default version pattern"
 
 
 def _write(root: Path, files: dict[str, str]) -> Path:
@@ -74,64 +79,43 @@ class TestTheMeasuredHatchFixtures:
     def test_a_dunder_version_that_is_a_number_is_named(self, tmp_path: Path) -> None:
         root = _write(tmp_path, {"pyproject.toml": _HATCH, _MODULE: "__version__ = 1\n"})
 
-        assert _reading(root) == _unfollowed(
-            "__version__ in src/app/__init__.py is not a string literal"
-        )
+        assert _reading(root) == _unfollowed(_NO_MATCH)
 
 
 class TestTheModuleAHatchPathNames:
     @pytest.mark.parametrize(
-        ("module", "reason"),
+        "module",
         [
             pytest.param(
                 'from importlib.metadata import version\n__version__ = version("app")\n',
-                "__version__ in src/app/__init__.py is not a string literal",
                 id="a-call-is-no-version-app",
             ),
-            pytest.param(
-                '__version__ = f"1.0.0"\n',
-                "__version__ in src/app/__init__.py is not a string literal",
-                id="an-f-string",
-            ),
-            pytest.param(
-                '__version__ = ""\n',
-                "__version__ in src/app/__init__.py is an empty string",
-                id="an-empty-string",
-            ),
-            pytest.param(
-                "X = 1\n", "src/app/__init__.py assigns no __version__", id="no-dunder-line"
-            ),
-            pytest.param("", "src/app/__init__.py assigns no __version__", id="empty-file"),
-            pytest.param(
-                'VERSION = "1.0.0"\n',
-                "src/app/__init__.py assigns no __version__",
-                id="only-a-VERSION-line",
-            ),
-            pytest.param(
-                '# __version__ = "1.0.0"\n',
-                "src/app/__init__.py assigns no __version__",
-                id="only-in-a-comment",
-            ),
+            pytest.param('__version__ = f"1.0.0"\n', id="an-f-string"),
+            pytest.param('__version__ = ""\n', id="an-empty-string"),
+            pytest.param("X = 1\n", id="no-dunder-line"),
+            pytest.param("", id="empty-file"),
+            pytest.param('# __version__ = "1.0.0"\n', id="only-in-a-comment"),
+            pytest.param('__version__: str = "1.0.0"\n', id="annotated"),
+            pytest.param('__version__: Final[str] = "1.0.0"\n', id="annotated-final"),
+            pytest.param('    __version__ = "1.0.0"\n', id="indented"),
         ],
     )
     def test_a_module_holding_no_string_version_is_named(
-        self, tmp_path: Path, module: str, reason: str
+        self, tmp_path: Path, module: str
     ) -> None:
         root = _write(tmp_path, {"pyproject.toml": _HATCH, _MODULE: module})
 
-        assert _reading(root) == _unfollowed(reason)
+        assert _reading(root) == _unfollowed(_NO_MATCH)
 
     @pytest.mark.parametrize(
         "module",
         [
             pytest.param('__version__ = "1.0.0"\n', id="double-quoted"),
             pytest.param("__version__ = '1.0.0'\n", id="single-quoted"),
-            pytest.param('__version__: str = "1.0.0"\n', id="annotated"),
-            pytest.param('__version__: Final[str] = "1.0.0"\n', id="annotated-final"),
             pytest.param(
                 '"""An app."""\n\n__version__ = "1.0.0"  # bumped\n', id="after-a-docstring"
             ),
-            pytest.param('    __version__ = "1.0.0"\n', id="indented"),
+            pytest.param('VERSION = "1.0.0"\n', id="only-a-VERSION-line"),
         ],
     )
     def test_a_string_literal_is_read(self, tmp_path: Path, module: str) -> None:
@@ -147,9 +131,7 @@ class TestTheModuleAHatchPathNames:
         )
         root = _write(tmp_path, {"pyproject.toml": _HATCH, _MODULE: module})
 
-        assert _reading(root) == _unfollowed(
-            "__version__ in src/app/__init__.py is not a string literal"
-        )
+        assert _reading(root) == _unfollowed(_NO_MATCH)
 
     def test_a_path_outside_the_project_is_named(self, tmp_path: Path) -> None:
         pyproject = _HATCH.replace("src/app/__init__.py", "../outside.py")

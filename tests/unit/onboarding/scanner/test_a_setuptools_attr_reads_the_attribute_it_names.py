@@ -10,7 +10,8 @@ its number for ``app.VERSION`` too, and a module holding only ``VERSION = "1.0.0
 
 The attribute is the ``attr``'s last dotted component, as setuptools' ``read_attr`` splits it,
 and a module that does not assign it is named for that attribute. A ``[tool.hatch.version]
-path`` keeps reading ``__version__``.
+path`` is read by hatch's default pattern since BDL-UX #500 (``beadloom-9uia``): the first line
+assigning ``__version__`` or ``VERSION``.
 """
 
 from __future__ import annotations
@@ -210,18 +211,17 @@ class TestANamedAttributeNotFollowed:
         assert _reading(root) == _unfollowed("src/app/about/__init__.py assigns no VERSION")
 
 
-class TestAHatchPathKeepsReadingDunderVersion:
-    def test_a_hatch_path_reads_dunder_version_beside_version(self, tmp_path: Path) -> None:
+class TestAHatchPathReadsTheFirstNameInFileOrder:
+    def test_a_hatch_path_reads_dunder_version_before_version(self, tmp_path: Path) -> None:
         root = _write(tmp_path, {"pyproject.toml": _HATCH, _MODULE: _BOTH})
 
         assert _reading(root) == ("9.9.9", 0, None)
 
-    def test_a_hatch_path_module_holding_only_version_is_named_for_dunder_version(
-        self, tmp_path: Path
-    ) -> None:
+    def test_a_hatch_path_module_holding_only_version_reads_it(self, tmp_path: Path) -> None:
+        """Hatch's default pattern reads ``VERSION`` too (BDL-UX #500)."""
         root = _write(tmp_path, {"pyproject.toml": _HATCH, _MODULE: 'VERSION = "1.0.0"\n'})
 
-        assert _reading(root) == _unfollowed("src/app/__init__.py assigns no __version__")
+        assert _reading(root) == ("1.0.0", 0, None)
 
 
 class TestAChainedAssignment:
@@ -244,12 +244,12 @@ class TestAChainedAssignment:
 
         assert _reading(root) == ("1.0.0", 0, None)
 
-    def test_a_hatch_path_keeps_the_495_reading_of_a_chain(self, tmp_path: Path) -> None:
+    def test_a_hatch_path_does_not_read_a_chain(self, tmp_path: Path) -> None:
         """hatch's default pattern wants a quote after ``__version__ =``; a chain is not read."""
         root = _write(
             tmp_path, {"pyproject.toml": _HATCH, _MODULE: '__version__ = VERSION = "1.0.0"\n'}
         )
 
         assert _reading(root) == _unfollowed(
-            "__version__ in src/app/__init__.py is not a string literal"
+            "no line of src/app/__init__.py matches hatch's default version pattern"
         )

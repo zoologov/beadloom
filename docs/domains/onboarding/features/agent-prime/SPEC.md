@@ -762,7 +762,7 @@ anything else true of this repository — every value comes from a file under
 | `declared_dependency_names(root)` | every dependency name the seven manifests `pyproject.toml`, `package.json`, `Cargo.toml`, `go.mod`, `Gemfile`, `build.gradle` and `pom.xml` declare, in any group, sorted (BDL-UX #473); the names the CLAUDE.md tool lines are written from (BDL-UX #476) | `None` when no manifest is read; `()` when the manifests read declare none |
 | `unread_manifests(root)` | each of the seven manifests present that Beadloom could not read, as `UnreadManifest(file, reason)` (BDL-UX #478) | `()` — every manifest present was read, or there is none |
 | `unread_version_manifests(root)` | each file present that `detect_project_version` could not read on its way to a version, as `UnreadManifest(file, reason)`: one of the three manifests, or the module a `dynamic` version points to (BDL-UX #479) | `()` — the version was read, or every file present was read and declares none, or there is none |
-| `unfollowed_dynamic_version(root)` | the `dynamic` version `pyproject.toml` declares in `[project]` and `detect_project_version` did not follow, as `UnfollowedVersion(manifest, reason)`: the module missing, the attribute it is read for absent, no string literal or empty (`__version__` under a hatch `path`, the `attr`'s last dotted component under a setuptools `attr`, BDL-UX #497), or a build backend computing it through no pointer Beadloom reads (BDL-UX #495) | `None` — the version was read, a file was not read, or no manifest declares a dynamic version |
+| `unfollowed_dynamic_version(root)` | the `dynamic` version `pyproject.toml` declares in `[project]` and `detect_project_version` did not follow, as `UnfollowedVersion(manifest, reason)`: the module missing, hatch's default pattern matching no line of a hatch `path`'s module or the hatch table setting its own `pattern` (BDL-UX #500), the attribute a setuptools `attr` names absent, no string literal or empty (its last dotted component, BDL-UX #497), or a build backend computing it through no pointer Beadloom reads (BDL-UX #495) | `None` — the version was read, a file was not read, or no manifest declares a dynamic version |
 
 A VCS tag is deliberately **not** consulted: a tag is a release marker on a
 commit rather than a statement the project makes about itself, and reading one
@@ -851,13 +851,14 @@ identical to `177ef466`), `setup-rules --refresh` over a hatch `path` naming a m
 beside a `package.json` declaring `2.0.0` wrote `- **Current version:** 2.0.0`. The
 declaration is now named by `unfollowed_dynamic_version` with its reason, the reading order
 stops at it, and with the change applied on `38d1abcf` the same refresh writes no version
-bullet. Under a hatch `path` the module is read for its first `__version__` assignment, an
-annotation allowed, and only a string literal at the start of the value gives the version:
-before,
+bullet. From BDL-UX #495 until BDL-UX #500 a hatch `path` module was read for its first
+`__version__` assignment, an annotation allowed, and only a string literal at the start of the
+value gave the version: before #495,
 `__version__ = version("app")` wrote `- **Current version:** app` and an annotated
-`__version__: str = "1.0.0"` wrote no bullet. Now the first writes none and the second writes
-`- **Current version:** 1.0.0`. An f-string is no string literal, so `__version__ = f"1.0.0"`
-no longer writes its bullet.
+`__version__: str = "1.0.0"` wrote no bullet. With #495 the first wrote none and the second
+wrote `- **Current version:** 1.0.0`. An f-string is no string literal, so
+`__version__ = f"1.0.0"` no longer wrote its bullet. Since #500 none of the three writes a
+bullet, because hatch's default pattern matches none of those lines.
 
 A setuptools `attr` is read for the attribute it names. Until BDL-UX #497 (`beadloom-acev`)
 the module it resolves to was read for `__version__` whatever the `attr` named: measured on
@@ -871,8 +872,28 @@ annotation is allowed, and only a string literal gives the version. A module tha
 assign it is named `<path> assigns no VERSION` and writes no bullet. Setuptools reads every
 target of a chained assignment, so under an `attr` `__version__ = VERSION = "1.0.0"` gives
 `1.0.0` for either name, where it read as no string literal before. Under a hatch `path` the
-chain still reads as no string literal, since hatch's default pattern wants a string right
-after the first `=`.
+chain is named for hatch's default pattern, which wants a string right after the first `=`
+(BDL-UX #500).
+
+A hatch `path` is read as hatch's default pattern reads it. Until BDL-UX #500
+(`beadloom-9uia`) the module was read for its first `__version__` assignment by the rules
+above, while hatchling builds the version from the first line its default pattern
+`(?i)^(__version__|VERSION) *= *(['"])v?(?P<version>.+?)\2` matches. Measured on 2026-10-27
+on `fe5868d4`'s `src`, `setup-rules --refresh` over a `src/app/__init__.py` holding
+`VERSION = "1.0.0"` and then `__version__ = "9.9.9"` rewrote `- **Current version:** 1.0.0`
+to `- **Current version:** 9.9.9`, where hatchling 1.32.4 builds `1.0.0`. It rewrote a claim of
+`1.0.0` to `- **Current version:** v1.0.0` over `__version__ = "v1.0.0"`, and it left
+`- **Current version:** 1.0.0` over `__version__: str = "1.0.0"` and over an indented
+assignment, two modules hatch's build cannot read a version from. With the change applied the
+first two refreshes leave `- **Current version:** 1.0.0`, and the last two write no version
+bullet. The pattern takes the first line in file order assigning `__version__` or `VERSION`,
+in any case, at the start of the line and without an annotation, and a quoted string of at
+least one character with a leading `v` stripped. A module it matches nowhere is named
+`no line of <path> matches hatch's default version pattern`. The module is decoded as UTF-8
+with a byte-order mark kept, as hatch decodes it, so a first line behind a mark matches
+nothing. A `[tool.hatch.version]` that sets its own `pattern` is named and not read by the
+default one, and under a hatch `source` other than `regex` the module is read for
+`__version__` as before. A setuptools `attr` keeps the rules above.
 
 A TOML table header written after indentation is a header. TOML ignores the spaces and tabs
 before a header and before a key (TOML 1.0, "Table" and "Keys"). Until BDL-UX #480

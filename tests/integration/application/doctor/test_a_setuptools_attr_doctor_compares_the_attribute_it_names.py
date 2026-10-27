@@ -79,7 +79,8 @@ def test_a_module_that_does_not_assign_the_named_attribute_is_named(tmp_path: Pa
     )
 
 
-def test_a_hatch_path_keeps_comparing_dunder_version(tmp_path: Path) -> None:
+def test_a_hatch_path_compares_the_first_name_in_file_order(tmp_path: Path) -> None:
+    """``__version__`` comes first in the module; hatch's default pattern reads it (#500)."""
     row = _row(tmp_path, {"pyproject.toml": _HATCH, _MODULE: _BOTH}, "9.9.9")
 
     assert (row.severity, row.description) == (Severity.OK, "Version claim matches: 9.9.9")

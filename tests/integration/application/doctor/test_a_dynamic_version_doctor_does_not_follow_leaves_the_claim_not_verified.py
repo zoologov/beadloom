@@ -53,12 +53,12 @@ def _row(root: Path, files: dict[str, str | bytes]) -> Check:
         pytest.param({}, "src/app/__init__.py does not exist", id="hatch-file-absent"),
         pytest.param(
             {"src/app/__init__.py": "__version__ = 1\n"},
-            "__version__ in src/app/__init__.py is not a string literal",
+            "no line of src/app/__init__.py matches hatch's default version pattern",
             id="hatch-version-1",
         ),
         pytest.param(
             {"src/app/__init__.py": "X = 1\n"},
-            "src/app/__init__.py assigns no __version__",
+            "no line of src/app/__init__.py matches hatch's default version pattern",
             id="hatch-no-dunder-line",
         ),
     ],
@@ -108,7 +108,9 @@ def test_a_computed_dunder_version_is_no_drift(tmp_path: Path) -> None:
 
     assert (row.severity, row.description) == (
         Severity.INFO,
-        _NOT_FOLLOWED.format(reason="__version__ in src/app/__init__.py is not a string literal"),
+        _NOT_FOLLOWED.format(
+            reason="no line of src/app/__init__.py matches hatch's default version pattern"
+        ),
     )
 
 
@@ -120,12 +122,6 @@ def test_a_computed_dunder_version_is_no_drift(tmp_path: Path) -> None:
             Severity.OK,
             "Version claim matches: 1.0.0",
             id="hatch-matches",
-        ),
-        pytest.param(
-            {"src/app/__init__.py": '__version__: str = "1.0.0"\n'},
-            Severity.OK,
-            "Version claim matches: 1.0.0",
-            id="hatch-annotated-matches",
         ),
         pytest.param(
             {"src/app/__init__.py": '__version__ = "2.0.0"\n'},
