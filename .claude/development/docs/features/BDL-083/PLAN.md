@@ -182,6 +182,8 @@ records each.
 
 ## S4 — the false-stale family (Approved 2026-10-20)
 
+**Boundary (frozen 2026-10-27 by the owner's word, BDL-UX #511).** S4's members are the open S4 beads at the freeze — `58j7` (verifying `b657d60d`), `5hp4`, `7dsh`, `dx3h`, `gy2n`, `ihbb`, `uhbd`, `v3os`, `w2dq`, `x1dl`, `y06r`, `ycv8` — plus `d5i5` pass 4 and `7bi4`, plus a regression of S4 work (a false word or number that S4's own commits introduced, measured against `940715cc`). A finding from a hand-off that is not a regression is filed with the same rigour (entry, rank, bead, notes) and goes to the ledger by default: this epic's S5 queue, or BDL-084 when it concerns the flow. Entering S4 after the freeze is the owner's explicit decision, recorded in CONTEXT. Exit: two consecutive landings without an in-boundary finding open `d5i5` pass 4 over the frozen list; then `7bi4`. `waves` decides the order of the members; the review pass reads the final shape of each reader, not its steps.
+
 PRD goal 4: a file owned by another node is not an untracked file of the directory's node,
 incremental `reindex` opens pairs for new files, `symbols_changed` names what clears it, the
 test mirror requires the module file, a test file's import is a test edge, an annotation
