@@ -926,6 +926,20 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **Doctor's version row names a dynamic version Beadloom did not follow (BDL-UX #495,
+  `beadloom-eeje`).** Over a `pyproject.toml` declaring `dynamic = ["version"]` whose
+  `[tool.hatch.version]` `path` names a missing file, a claim of `1.0.0` read
+  `[info] CLAUDE.md claims version 1.0.0; this project declares none in pyproject.toml, package.json or Cargo.toml — not verified.`
+  The project declares its version, dynamically. Measured on 2026-10-27 at `38d1abcf`, the
+  row now reads
+  `[info] CLAUDE.md claims version 1.0.0; pyproject.toml declares a dynamic version Beadloom did not follow (src/app/__init__.py does not exist) — not verified.`
+  A `__version__` that is a number, a call or an f-string, a module with no `__version__`, a
+  setuptools `attr` module that is missing, and a backend Beadloom does not follow
+  (setuptools-scm, flit, pdm, hatch-vcs) are named the same way; 28 of 38 measured cases
+  changed. The declaration stops the reading order, so a `package.json` beside it no longer
+  turns the claim into version drift and `setup-rules --refresh` no longer writes its version
+  into CLAUDE.md. `__version__ = version("app")` no longer reads as the version `app`, and an
+  annotated `__version__: str = "1.0.0"` is now read.
 - **Doctor's version row names a manifest Beadloom could not read (BDL-UX #479,
   `beadloom-k33s`).** Over a `package.json` holding a `//` comment and declaring `1.0.0`, a
   claim of `1.0.0` read

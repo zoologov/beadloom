@@ -231,6 +231,23 @@ six sub-checks, each returning one row or none:
      in a `Cargo.toml` among them. An empty string declares no version. The file is the
      manifest, or the module a `dynamic` version points to when that module is not UTF-8 or
      cannot be opened.
+   - `INFO` when `[project]` of `pyproject.toml` lists `version` in its `dynamic` array and
+     Beadloom did not follow it (`unfollowed_dynamic_version(project_root)`). The manifest
+     declares the version, so the reading order stops there and no later manifest's version
+     stands for it:
+     `CLAUDE.md claims version <claim>; pyproject.toml declares a dynamic version Beadloom did not follow (<reason>) — not verified.`
+     The reason names where Beadloom looked: `<path> does not exist` for a
+     `[tool.hatch.version]` `path`, `neither src/<module>/__init__.py nor <module>/__init__.py exists`
+     for a `[tool.setuptools.dynamic]` `attr`, `<path> is outside the project`,
+     `<path> assigns no __version__`, `__version__ in <path> is not a string literal` (a
+     number, a call or an f-string) and `__version__ in <path> is an empty string`. The first
+     `__version__` assignment of the module decides, and an annotation is allowed
+     (`__version__: str = "1.0.0"`). With neither pointer the reason names the build backend
+     of `[build-system]`, or `no build backend named` when it names none:
+     `build backend <backend>, and Beadloom follows only a [tool.hatch.version] path or a [tool.setuptools.dynamic] attr`
+     (setuptools-scm, flit, pdm, hatch-vcs, a setuptools `file`). A pointer in a
+     `pyproject.toml` whose `[project]` declares no dynamic version, and gives no version,
+     still declares none.
 
    Until BDL-UX #479 (`beadloom-k33s`) a file not read counted as one declaring no version.
    Measured on 2026-10-27 at `b0236144` over the monorepo fixture with a root `package.json`
@@ -243,6 +260,22 @@ six sub-checks, each returning one row or none:
    `package.json` a `Cargo.toml` declaring `2.0.0` read
    `Version drift: CLAUDE.md claims 1.0.0, this project declares 2.0.0`, and it now reads the
    row that names `package.json`.
+
+   Until BDL-UX #495 (`beadloom-eeje`) a `dynamic` version Beadloom did not follow counted as
+   no version. Measured on 2026-10-27 at `38d1abcf` (its `src` identical to `177ef466`) over
+   a `pyproject.toml` declaring `dynamic = ["version"]` and a `[tool.hatch.version]` `path`
+   naming `src/app/__init__.py`, the file absent, and a claim of `1.0.0`, the row read
+   `[info] CLAUDE.md claims version 1.0.0; this project declares none in pyproject.toml, package.json or Cargo.toml — not verified.`
+   With the change applied on `38d1abcf` it reads
+   `[info] CLAUDE.md claims version 1.0.0; pyproject.toml declares a dynamic version Beadloom did not follow (src/app/__init__.py does not exist) — not verified.`
+   Over the module holding `__version__ = 1` the reason is
+   `__version__ in src/app/__init__.py is not a string literal`. Beside a `package.json`
+   declaring `2.0.0` the first fixture read
+   `Version drift: CLAUDE.md claims 1.0.0, this project declares 2.0.0`, and it now reads the
+   row that names the dynamic version. `__version__ = version("app")` read
+   `Version drift: CLAUDE.md claims 1.0.0, this project declares app`, and an annotated
+   `__version__: str = "1.0.0"` read as declaring none. The first now reads the row that
+   names the dynamic version, the second `Version claim matches: 1.0.0`.
 2. **Package claims** (`agent_instructions_packages`): Extracts backtick-wrapped directory
    names (e.g., `` `infrastructure/` ``) from the CLAUDE.md lines that contain
    `Architecture` or `DDD`, or `packages` in any case, and compares them with
@@ -476,6 +509,7 @@ Helper functions supporting `_check_agent_instructions`:
 |----------|------------|---------|
 | `_extract_version_claim(text)` | private | Extract version from `**Current version:** X.Y.Z` pattern |
 | `_check_version_claim(claude_text, project_root)` | private | The version sub-check (BDL-UX #479) |
+| `_unknown_version_source(project_root)` | private | Why the version is unknown, as the version row says it: a file not read, a `dynamic` version not followed (BDL-UX #495), or a project that declares none |
 | `_not_read(unread)` | private | Each file not read and why, `<file> (<reason>)` joined by `; `: the wording of the version and test-framework rows that name a file not read |
 | `_extract_package_claims(text)` | private | Extract backtick-wrapped package names from the lines containing `Architecture`, `DDD` or `packages` |
 | `_get_actual_cli_commands()` | private | The command names of the CLI group registered through `surface_registry.get_cli_group()`, or `None` when none is registered |
@@ -495,8 +529,10 @@ indentation is a table (BDL-UX #480). `unread_manifests(project_root)` names eac
 manifest present that Beadloom could not read, so the test-framework sub-check tells it apart
 from a manifest that declares nothing (BDL-UX #478). `unread_version_manifests(project_root)`
 names each file present that the version reader could not read, so the version sub-check
-tells it apart from a project that declares no version (BDL-UX #479). The fourth, the
-stack, comes from `beadloom.onboarding.flow_config`.
+tells it apart from a project that declares no version (BDL-UX #479).
+`unfollowed_dynamic_version(project_root)` names a `dynamic` version `pyproject.toml`
+declares and the version reader did not follow, as `UnfollowedVersion(manifest, reason)`
+(BDL-UX #495). The fourth, the stack, comes from `beadloom.onboarding.flow_config`.
 `_get_actual_packages(project_root)`, which scanned `src/beadloom/` inside whatever project it
 was given, was removed by BDL-UX #183 and replaced by `detect_source_packages`.
 
@@ -763,6 +799,17 @@ Tests should cover the following scenarios:
   `tests/unit/onboarding/scanner/test_a_version_manifest_beadloom_cannot_read_is_named.py`,
   `tests/acceptance/application/doctor/a_version_manifest_beadloom_cannot_read_is_not_verified.feature`,
   BDL-UX #479).
+- **A dynamic version doctor does not follow leaves the claim not verified**: a hatch
+  `path` naming a missing file, a module holding `__version__ = 1` or no `__version__` and a
+  `dynamic` version with no pointer Beadloom reads each read `INFO` naming the declaration
+  and the reason; beside a `package.json` declaring another version the row is no drift; a
+  string-literal `__version__`, annotated or not, keeps `OK` and `WARNING`; a module that is
+  not UTF-8 keeps the row that names it not read; a `pyproject.toml` declaring no dynamic
+  version keeps the row saying the project declares none
+  (`tests/integration/application/doctor/test_a_dynamic_version_doctor_does_not_follow_leaves_the_claim_not_verified.py`,
+  `tests/unit/onboarding/scanner/test_a_dynamic_version_beadloom_does_not_follow_is_named.py`,
+  `tests/acceptance/application/doctor/a_dynamic_version_beadloom_does_not_follow_is_not_verified.feature`,
+  BDL-UX #495).
 - **An indented table header declares its names**: a `Cargo.toml` whose `[dev-dependencies]`
   header is indented and a `pyproject.toml` whose `[project.optional-dependencies]` header is
   indented each read `OK` for the claim they declare, and an indented `[project]` table

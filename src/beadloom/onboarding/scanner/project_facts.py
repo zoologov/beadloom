@@ -27,7 +27,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from beadloom.onboarding.scanner.manifest_comments import (
     TOML_STRING_PATTERN,
@@ -184,10 +184,131 @@ def _cargo_version(text: str, _project_root: Path) -> str | None:
     return None if body is None else _toml_version(body)
 
 
-#: ``__version__ = "1.2.3"`` in a Python module, captured.
+@dataclass(frozen=True)
+class UnfollowedVersion:
+    """A version a manifest declares ``dynamic`` and Beadloom did not follow, and why.
+
+    The manifest is read and declares that its version is computed elsewhere; the reason says
+    where Beadloom looked and what it found there, or which build backend computes it.
+    """
+
+    manifest: str
+    reason: str
+
+
+class _NotFollowedError(Exception):
+    """A ``dynamic`` version is declared and was not followed; the message says why."""
+
+
+#: A ``__version__`` assignment in a Python module, an annotation allowed, its value up to the
+#: end of the line. ``==`` is a comparison, not an assignment.
 _DUNDER_VERSION_RE = re.compile(
-    r'^\s*__version__\s*[:=][^=]*?["\']([^"\']+)["\']', re.MULTILINE
+    r"^[ \t]*__version__[ \t]*(?::[^=\n]*)?=(?!=)[ \t]*(?P<value>[^\n]*)", re.MULTILINE
 )
+
+#: A Python string literal at the start of an assignment's value: the text between its quotes.
+_STRING_LITERAL_RE = re.compile(r"(?P<quote>\"\"\"|'''|\"|')(?P<text>.*?)(?P=quote)")
+
+
+def _module_version(text: str, relative: str) -> str:
+    """The ``__version__`` string literal the module at ``relative`` assigns first.
+
+    Until BDL-UX #495 (``beadloom-eeje``) the first quoted string after ``__version__ =`` was
+    read, so ``version("app")`` gave the version ``app``, and an annotated
+    ``__version__: str = "1.0.0"`` was no assignment. A value that is no string literal (a
+    number, a call, an f-string) is not followed: the module computes the version.
+    """
+    assignment = _DUNDER_VERSION_RE.search(text)
+    if assignment is None:
+        raise _NotFollowedError(f"{relative} assigns no __version__")
+    literal = _STRING_LITERAL_RE.match(assignment.group("value"))
+    if literal is None:
+        raise _NotFollowedError(f"__version__ in {relative} is not a string literal")
+    if not literal.group("text"):
+        raise _NotFollowedError(f"__version__ in {relative} is an empty string")
+    return literal.group("text")
+
+
+def _version_modules(text: str) -> list[tuple[str, ...]]:
+    """The modules a ``dynamic`` version points to, one group of candidate paths per pointer.
+
+    A ``[tool.hatch.version] path`` names one file; a ``[tool.setuptools.dynamic]`` ``attr``
+    names a module, looked for in the ``src/`` layout and then the flat one.
+    """
+    groups: list[tuple[str, ...]] = []
+    hatch = _table_body(text, "[tool.hatch.version]")
+    if hatch is not None:
+        match = re.search(r'^\s*path\s*=\s*["\']([^"\']+)["\']', hatch, re.MULTILINE)
+        if match is not None:
+            groups.append((match.group(1),))
+    setuptools = _table_body(text, "[tool.setuptools.dynamic]")
+    if setuptools is not None:
+        match = re.search(r'attr\s*=\s*["\']([\w.]+)["\']', setuptools)
+        if match is not None:
+            module = match.group(1).rsplit(".", 1)[0].replace(".", "/")
+            groups.append((f"src/{module}/__init__.py", f"{module}/__init__.py"))
+    return groups
+
+
+def _group_version(paths: tuple[str, ...], project_root: Path) -> str:
+    """The version the first present module of ``paths`` declares, or why none was followed.
+
+    The path is resolved **under** ``project_root`` and a traversal out of the tree is refused:
+    the manifest is the target project's own text, and reading an arbitrary path it names is
+    not something this module does. A module present that is not read stops the search and is
+    named, since it may hold the version (BDL-UX #479).
+    """
+    reasons: list[str] = []
+    root = project_root.resolve()
+    for relative in paths:
+        target = (project_root / relative).resolve()
+        if not target.is_relative_to(root):
+            reasons.append(f"{relative} is outside the project")
+            continue
+        if not target.is_file():
+            continue
+        module_text = _manifest_text(target, relative)
+        if isinstance(module_text, UnreadManifest):
+            raise _VersionFileNotReadError(module_text)
+        try:
+            return _module_version(module_text, relative)
+        except _NotFollowedError as exc:
+            reasons.append(str(exc))
+    if reasons:
+        raise _NotFollowedError(reasons[0])
+    if len(paths) == 1:
+        raise _NotFollowedError(f"{paths[0]} does not exist")
+    raise _NotFollowedError(f"neither {' nor '.join(paths)} exists")
+
+
+#: Why a ``dynamic`` version with no pointer Beadloom reads was not followed.
+_FOLLOWS_ONLY = (
+    "Beadloom follows only a [tool.hatch.version] path or a [tool.setuptools.dynamic] attr"
+)
+
+
+def _declares_dynamic_version(text: str) -> bool:
+    """Whether ``[project]`` lists ``version`` in its ``dynamic`` array."""
+    for table, body in _toml_tables(text):
+        if table != "project":
+            continue
+        for array in _TOML_ARRAY_RE.finditer(body):
+            if array.group(1) == "dynamic" and "version" in _array_strings(body, array.end()):
+                return True
+    return False
+
+
+def _no_pointer_reason(text: str) -> str:
+    """The build backend a ``dynamic`` version with no pointer Beadloom reads is computed by."""
+    build_system = _table_body(text, "[build-system]")
+    backend = None
+    if build_system is not None:
+        backend = re.search(
+            r'^\s*build-backend\s*=\s*["\']([^"\']+)["\']', build_system, re.MULTILINE
+        )
+    if backend is None:
+        return f"no build backend named, and {_FOLLOWS_ONLY}"
+    return f"build backend {backend.group(1)}, and {_FOLLOWS_ONLY}"
 
 
 def _dynamic_python_version(text: str, project_root: Path) -> str | None:
@@ -199,35 +320,22 @@ def _dynamic_python_version(text: str, project_root: Path) -> str | None:
     ``pyproject.toml`` is this shape — so treating it as unknown would make the
     common modern Python layout unreadable for no gain in honesty.
 
-    The path is resolved **under** ``project_root`` and a traversal out of the
-    tree is refused: the manifest is the target project's own text, and reading
-    an arbitrary absolute path it names is not something this module does. A
-    module present that is not read stops the search and is named, since it may
-    hold the version (BDL-UX #479).
+    When ``[project]`` declares ``dynamic = ["version"]`` and no pointer gives a string
+    literal, the declaration is not followed and :class:`_NotFollowedError` says why: the
+    module is missing, its ``__version__`` is no string literal, or no pointer Beadloom reads
+    is declared and the build backend is named. Until BDL-UX #495 (``beadloom-eeje``) every
+    such outcome read as a project that declares no version. Without the ``dynamic``
+    declaration a pointer not followed still declares none.
     """
-    candidates: list[str] = []
-    hatch = _table_body(text, "[tool.hatch.version]")
-    if hatch is not None:
-        match = re.search(r'^\s*path\s*=\s*["\']([^"\']+)["\']', hatch, re.MULTILINE)
-        if match is not None:
-            candidates.append(match.group(1))
-    setuptools = _table_body(text, "[tool.setuptools.dynamic]")
-    if setuptools is not None:
-        match = re.search(r'attr\s*=\s*["\']([\w.]+)["\']', setuptools)
-        if match is not None:
-            module = match.group(1).rsplit(".", 1)[0].replace(".", "/")
-            candidates.extend([f"src/{module}/__init__.py", f"{module}/__init__.py"])
-    for relative in candidates:
-        target = (project_root / relative).resolve()
-        if not target.is_relative_to(project_root.resolve()) or not target.is_file():
-            continue
-        module_text = _manifest_text(target, relative)
-        if isinstance(module_text, UnreadManifest):
-            raise _VersionFileNotReadError(module_text)
-        match = _DUNDER_VERSION_RE.search(module_text)
-        if match is not None:
-            return match.group(1)
-    return None
+    reasons: list[str] = []
+    for paths in _version_modules(text):
+        try:
+            return _group_version(paths, project_root)
+        except _NotFollowedError as exc:
+            reasons.append(str(exc))
+    if not _declares_dynamic_version(text):
+        return None
+    raise _NotFollowedError(reasons[0] if reasons else _no_pointer_reason(text))
 
 
 #: The manifests a version is read from, each with its reader, in reading order. The order is
@@ -240,13 +348,24 @@ _VERSION_MANIFESTS: tuple[tuple[str, Callable[[str, Path], str | None]], ...] = 
 )
 
 
-def _read_version(project_root: Path) -> tuple[str | None, tuple[UnreadManifest, ...]]:
+class _VersionReading(NamedTuple):
+    """The reading order's answer: the version, the files not read, a dynamic one not followed."""
+
+    version: str | None
+    unread: tuple[UnreadManifest, ...]
+    unfollowed: UnfollowedVersion | None
+
+
+def _read_version(project_root: Path) -> _VersionReading:
     """The version the reading order declares, and the files not read on the way to it.
 
     The first manifest declaring a version gives it, unless a file ahead of it was present and
     not read: that file may declare the version that wins, so the version is unknown. Until
     BDL-UX #479 (``beadloom-k33s``) a file not read counted as one declaring no version, so
     the project read as declaring none, or a later manifest's version stood for it.
+
+    A manifest declaring a ``dynamic`` version Beadloom did not follow declares the version
+    too, so the walk stops there and the version is unknown (BDL-UX #495).
     """
     unread: list[UnreadManifest] = []
     for file, reader in _VERSION_MANIFESTS:
@@ -263,10 +382,12 @@ def _read_version(project_root: Path) -> tuple[str | None, tuple[UnreadManifest,
             unread.append(UnreadManifest(file, str(exc)))
         except _VersionFileNotReadError as exc:
             unread.append(exc.unread)
+        except _NotFollowedError as exc:
+            return _VersionReading(None, tuple(unread), UnfollowedVersion(file, str(exc)))
         else:
             if version is not None:
-                return (None if unread else version), tuple(unread)
-    return None, tuple(unread)
+                return _VersionReading(None if unread else version, tuple(unread), None)
+    return _VersionReading(None, tuple(unread), None)
 
 
 def detect_project_version(project_root: Path) -> str | None:
@@ -285,7 +406,7 @@ def detect_project_version(project_root: Path) -> str | None:
     one would need the infrastructure layer that ``onboarding`` is forbidden to
     import.
     """
-    return _read_version(project_root)[0]
+    return _read_version(project_root).version
 
 
 def unread_version_manifests(project_root: Path) -> tuple[UnreadManifest, ...]:
@@ -297,7 +418,20 @@ def unread_version_manifests(project_root: Path) -> tuple[UnreadManifest, ...]:
     when there is none: a caller tells "the project declares no version" from "a declaration
     Beadloom could not see" by this answer (BDL-UX #479).
     """
-    return _read_version(project_root)[1]
+    return _read_version(project_root).unread
+
+
+def unfollowed_dynamic_version(project_root: Path) -> UnfollowedVersion | None:
+    """The ``dynamic`` version a manifest declares and the version reader did not follow.
+
+    ``pyproject.toml`` declaring ``dynamic = ["version"]`` whose module is missing, whose
+    ``__version__`` is no string literal or absent, or whose build backend computes the version
+    through no pointer Beadloom reads (setuptools-scm, flit, pdm, hatch-vcs). ``None`` when the
+    version was read, when a file was not read (:func:`unread_version_manifests`), and when no
+    manifest declares a dynamic version: a caller tells "the project declares no version" from
+    "a declaration Beadloom did not follow" by this answer (BDL-UX #495).
+    """
+    return _read_version(project_root).unfollowed
 
 
 def detect_source_packages(project_root: Path) -> set[str]:

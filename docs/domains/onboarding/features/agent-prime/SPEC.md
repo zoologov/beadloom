@@ -755,13 +755,14 @@ anything else true of this repository — every value comes from a file under
 
 | Function | Reads | Unknown |
 |----------|-------|---------|
-| `detect_project_version(root)` | `pyproject.toml` (`[project]`, `[tool.poetry]`, then a `dynamic` version via `[tool.hatch.version]` / `[tool.setuptools.dynamic]`), `package.json`, `Cargo.toml`; the first that declares a version, unless a file ahead of it was not read (BDL-UX #479) | `None` — the bullet is not rendered |
+| `detect_project_version(root)` | `pyproject.toml` (`[project]`, `[tool.poetry]`, then a `dynamic` version via `[tool.hatch.version]` / `[tool.setuptools.dynamic]`), `package.json`, `Cargo.toml`; the first that declares a version, unless a file ahead of it was not read (BDL-UX #479); a `dynamic` version not followed stops the reading order (BDL-UX #495) | `None` — the bullet is not rendered |
 | `detect_source_packages(root)` | `src/<pkg>/<child>/__init__.py` under the target | empty set |
 | `detect_requires_python(root)` | `requires-python`, verbatim | `None` |
 | `detect_declared_dependencies(root)` | `[project].dependencies` or `package.json` `dependencies`, first six, declared order | empty tuple |
 | `declared_dependency_names(root)` | every dependency name the seven manifests `pyproject.toml`, `package.json`, `Cargo.toml`, `go.mod`, `Gemfile`, `build.gradle` and `pom.xml` declare, in any group, sorted (BDL-UX #473); the names the CLAUDE.md tool lines are written from (BDL-UX #476) | `None` when no manifest is read; `()` when the manifests read declare none |
 | `unread_manifests(root)` | each of the seven manifests present that Beadloom could not read, as `UnreadManifest(file, reason)` (BDL-UX #478) | `()` — every manifest present was read, or there is none |
 | `unread_version_manifests(root)` | each file present that `detect_project_version` could not read on its way to a version, as `UnreadManifest(file, reason)`: one of the three manifests, or the module a `dynamic` version points to (BDL-UX #479) | `()` — the version was read, or every file present was read and declares none, or there is none |
+| `unfollowed_dynamic_version(root)` | the `dynamic` version `pyproject.toml` declares in `[project]` and `detect_project_version` did not follow, as `UnfollowedVersion(manifest, reason)`: the module missing, its `__version__` absent, no string literal or empty, or a build backend computing it through no pointer Beadloom reads (BDL-UX #495) | `None` — the version was read, a file was not read, or no manifest declares a dynamic version |
 
 A VCS tag is deliberately **not** consulted: a tag is a release marker on a
 commit rather than a statement the project makes about itself, and reading one
@@ -837,9 +838,25 @@ order, since the file not read may declare the version that wins. With the chang
 `b0236144` the same refresh writes no version bullet. Over that fixture the region's only
 line is then the fallback sentence, which says Beadloom found no manifest and is the open
 entry BDL-UX #487 (`beadloom-y06r`). A version file a `dynamic`
-version points to is named when it is not UTF-8 or cannot be opened. A `__version__` in it
-that is no string literal still declares none. A manifest that comes after the one declaring
-the version is not read for it, so it cannot change the version.
+version points to is named when it is not UTF-8 or cannot be opened. A manifest that comes
+after the one declaring the version is not read for it, so it cannot change the version.
+
+A `dynamic` version Beadloom does not follow is a declaration too. Until BDL-UX #495
+(`beadloom-eeje`) a `pyproject.toml` listing `version` in `[project]`'s `dynamic` array read
+as declaring none when its `[tool.hatch.version]` `path` named a missing file, when the
+module's `__version__` was no string literal or absent, and when the build backend computes
+the version through no pointer Beadloom reads (setuptools-scm, flit, pdm, hatch-vcs). The
+reading order went on to the next manifest: measured on 2026-10-27 at `38d1abcf` (its `src`
+identical to `177ef466`), `setup-rules --refresh` over a hatch `path` naming a missing file
+beside a `package.json` declaring `2.0.0` wrote `- **Current version:** 2.0.0`. The
+declaration is now named by `unfollowed_dynamic_version` with its reason, the reading order
+stops at it, and with the change applied on `38d1abcf` the same refresh writes no version
+bullet. The module is read for its first `__version__` assignment, an annotation allowed,
+and only a string literal at the start of the value gives the version: before,
+`__version__ = version("app")` wrote `- **Current version:** app` and an annotated
+`__version__: str = "1.0.0"` wrote no bullet. Now the first writes none and the second writes
+`- **Current version:** 1.0.0`. An f-string is no string literal, so `__version__ = f"1.0.0"`
+no longer writes its bullet.
 
 A TOML table header written after indentation is a header. TOML ignores the spaces and tabs
 before a header and before a key (TOML 1.0, "Table" and "Keys"). Until BDL-UX #480

@@ -30,6 +30,7 @@ from beadloom.onboarding.scanner.project_facts import (
     declared_dependency_names,
     detect_project_version,
     detect_source_packages,
+    unfollowed_dynamic_version,
     unread_manifests,
     unread_version_manifests,
 )
@@ -893,26 +894,41 @@ def _not_read(unread: tuple[UnreadManifest, ...]) -> str:
     return "; ".join(f"{manifest.file} ({manifest.reason})" for manifest in unread)
 
 
+def _unknown_version_source(project_root: Path) -> str:
+    """Why the project's version is unknown, as the version row says it.
+
+    A file present and not read (BDL-UX #479), a ``dynamic`` version not followed (BDL-UX
+    #495), or a project whose manifests declare none.
+    """
+    unread = unread_version_manifests(project_root)
+    if unread:
+        return f"Beadloom could not read {_not_read(unread)}"
+    unfollowed = unfollowed_dynamic_version(project_root)
+    if unfollowed is not None:
+        return (
+            f"{unfollowed.manifest} declares a dynamic version Beadloom did not follow "
+            f"({unfollowed.reason})"
+        )
+    return "this project declares none in pyproject.toml, package.json or Cargo.toml"
+
+
 def _check_version_claim(claude_text: str, project_root: Path) -> list[Check]:
     """Audit the ``**Current version:**`` bullet against the version the project declares.
 
     Against the version THIS project declares — not :func:`get_actual_version`, which returns
     Beadloom's own ``__version__`` and is right about Beadloom (BDL-UX #92) and about nobody
     else (BDL-UX #183). A version that is unknown because a file was present and not read
-    (:func:`unread_version_manifests`) is not verified, and the row names the file and why.
-    Until BDL-UX #479 (``beadloom-k33s``) the row said the project declares none.
+    (:func:`unread_version_manifests`) or a ``dynamic`` version was not followed
+    (:func:`unfollowed_dynamic_version`) is not verified, and the row names the file and why.
+    Until BDL-UX #479 (``beadloom-k33s``) and #495 (``beadloom-eeje``) the row said the
+    project declares none.
     """
     claimed_version = _extract_version_claim(claude_text)
     if claimed_version is None:
         return []
     actual_version = detect_project_version(project_root)
     if actual_version is None:
-        unread = unread_version_manifests(project_root)
-        source = (
-            f"Beadloom could not read {_not_read(unread)}"
-            if unread
-            else "this project declares none in pyproject.toml, package.json or Cargo.toml"
-        )
+        source = _unknown_version_source(project_root)
         return [
             Check(
                 "agent_instructions_version",
