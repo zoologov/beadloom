@@ -8,6 +8,11 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
+from beadloom.onboarding.scanner.stack_commands import (
+    STACK_COMMANDS_REGION,
+    render_stack_commands_section,
+)
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -184,23 +189,23 @@ def _tool_lines(project_root: Path) -> list[str]:
     ``--strict`` after mypy, and nothing the project does not say. Until BDL-UX #488
     (``beadloom-b0jl``) the two lines carried ``(lint + format)`` and ``--strict`` for every
     project, Beadloom's own toolchain written as the adopter's.
-    """
-    from beadloom.onboarding.scanner.known_test_tools import comparable_name
-    from beadloom.onboarding.scanner.project_facts import declared_dependency_names
-    from beadloom.onboarding.scanner.tool_configuration import (
-        configured_ruff_modes,
-        configures_mypy_strict,
-    )
 
-    declared = {comparable_name(name) for name in declared_dependency_names(project_root) or ()}
-    tests = _tests_line(declared)
+    The names and the qualifiers are one reading,
+    :func:`~beadloom.onboarding.scanner.declared_tooling.read_declared_tooling`, which the
+    ``stack-commands`` region renders its commands from too, so the two regions of one file
+    name the same tools the same way (BDL-UX #490, ``beadloom-w2dq``).
+    """
+    from beadloom.onboarding.scanner.declared_tooling import read_declared_tooling
+
+    tooling = read_declared_tooling(project_root)
+    tests = _tests_line(set(tooling.names))
     lines: list[str] = [tests] if tests is not None else []
-    if "ruff" in declared:
-        modes = configured_ruff_modes(project_root)
+    if tooling.declares("ruff"):
+        modes = tooling.ruff_modes
         qualifier = f" ({' + '.join(modes)})" if modes else ""
         lines.append(f"- **Linter/formatter:** ruff{qualifier}")
-    if "mypy" in declared:
-        strict = " --strict" if configures_mypy_strict(project_root) else ""
+    if tooling.declares("mypy"):
+        strict = " --strict" if tooling.mypy_strict else ""
         lines.append(f"- **Type checking:** mypy{strict}")
     return lines
 
@@ -387,6 +392,8 @@ def render_auto_regions(text: str, project_root: Path) -> tuple[str, list[str]]:
             renderers[section_name] = _render_project_info_section(project_root)
         elif section_name == "doc-language":
             renderers[section_name] = _render_doc_language_section(project_root)
+        elif section_name == STACK_COMMANDS_REGION:
+            renderers[section_name] = render_stack_commands_section(project_root)
 
     changed: list[str] = []
     # Process markers in reverse order so positions remain valid.

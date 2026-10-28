@@ -7,9 +7,9 @@
 - No `console.log` left in shipped code (use the project logger); no secrets in source.
 
 ### Tooling commands
+The install, lint and test commands are the project's own: the scripts its `package.json`
+declares, run with the package manager its lockfile belongs to. This composition reads neither,
+so it writes none of those commands here. The Beadloom commands are the same in every stack:
 ```bash
-npm install            # or pnpm / yarn — match the repo's lockfile
-npm run lint           # eslint
-npm test               # the project's test runner (jest / vitest)
 beadloom reindex && beadloom sync-check && beadloom lint --strict
 ```

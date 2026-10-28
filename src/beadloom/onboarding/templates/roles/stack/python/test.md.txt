@@ -34,12 +34,11 @@ tests/
   test is the working-directory default itself.
 
 ### Tools + commands
-```bash
-uv run pytest                                                   # all tests
-uv run pytest --cov=src --cov-report=term-missing               # with coverage
-uv run pytest --cov=src --cov-fail-under=80                     # enforce the floor
-uv run pytest tests/unit/<package>/test_<module>.py -v          # single file, verbose
-```
+The test command is the one the `stack-commands` region of the composed core's STACK section
+writes for the test tool the project declares; run a single file by appending its path and
+`-v` to it. Where the project declares `pytest-cov`, `--cov` measures coverage, and the floor
+a run enforces is the `fail_under` of the project's coverage configuration rather than a
+number written on the command line.
 
 ### Python patterns
 - Fixtures in `conftest.py` using `tmp_path`; real SQLite (in-memory or `tmp_path`) for integration, `monkeypatch`/`MagicMock` only at the IO boundary.

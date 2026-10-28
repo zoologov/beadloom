@@ -1,4 +1,4 @@
-<!-- overlay:typescript — TypeScript idioms + eslint/tsc/vitest. -->
+<!-- overlay:typescript — TypeScript idioms + where the tooling commands are. -->
 ## STACK (TypeScript)
 
 - **`strict` mode on** (`strict: true` in `tsconfig`); no `any` without a documented reason (prefer `unknown` + narrowing); avoid non-null `!` assertions.
@@ -7,10 +7,10 @@
 - Errors: typed error classes; never `throw` a bare string; narrow caught `unknown` before use.
 
 ### Tooling commands
+The install, type-check, lint and test commands are the project's own: the scripts its
+`package.json` declares, run with the package manager its lockfile belongs to. This composition
+reads neither, so it writes none of those commands here. The Beadloom commands are the same in
+every stack:
 ```bash
-npm install
-npx tsc --noEmit       # type-check (strict)
-npm run lint           # eslint (@typescript-eslint)
-npx vitest run         # tests (vitest)
 beadloom reindex && beadloom sync-check && beadloom lint --strict
 ```

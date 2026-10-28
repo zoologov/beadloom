@@ -294,4 +294,4 @@ Beadloom validation to run (read-only): `beadloom sync-check`, `beadloom lint --
 - `dataclass(frozen=True)` for immutable models; context managers for resources (`with`).
 - `pathlib.Path` not `os.path`; `str | None` not `Optional[str]`.
 - Parameterized SQL (`?`, never f-strings); `yaml.safe_load` not `yaml.load`; no bare `except:`; custom exceptions inherit the project base error.
-- `mypy --strict` clean; `ruff check src/ tests/` clean; no unjustified `Any` / `# type: ignore`.
+- The lint and type-check commands of the composed core's `stack-commands` region clean, for the tools the project declares; no unjustified `Any` / `# type: ignore`.

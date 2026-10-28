@@ -424,12 +424,20 @@ the anti-patterns that only mean something in Python.
 
 ### Commands the completion checklist refers to
 
+Each command is written for a tool the project declares, with what its configuration says,
+and a tool with no command is named with the reason. They are read from the project's
+manifest and tool configuration, and `beadloom setup-rules --refresh` renders them again
+when those change.
+
+<!-- beadloom:auto-start stack-commands -->
 ```bash
 uv run pytest                      # 1. tests pass
-uv run ruff check src/ tests/      # 2. lint (same check as CI)
+uv run ruff check src/ tests/      # 2. lint
 uv run mypy src/                   # 2. types (strict)
+for v in $(beadloom rooms --dimension python); do uv run mypy --python-version "$v" src/; done
 beadloom ci                        # the full pre-push Gate (rc 0 required)
 ```
+<!-- beadloom:auto-end -->
 
 ### Anti-patterns (Python)
 

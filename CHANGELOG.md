@@ -936,6 +936,26 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **A composed command or role names no tool as the project's, and the STACK commands of
+  `CLAUDE.md` are the ones the project declares (BDL-UX #490, `beadloom-w2dq`).** The stack
+  overlays composed one toolchain into every project of a stack. Measured on 2026-10-28 at
+  `599c4980` over a Python project whose `pyproject.toml` declares nothing but `[project]`:
+  `setup-agentic-flow` wrote `uv run pytest`, `uv run ruff check src/ tests/` and
+  `uv run mypy src/` into the STACK section of `.claude/CLAUDE.md` and of the Cursor core
+  rule, `Package manager: uv`, `Linter: ruff (lint + format)` and `Typing: mypy --strict` into
+  `templates.md`, and `--cov-fail-under=80` into the test role, while section 0.1 of the same
+  file read `- **Stack:** Python` alone. The coordinator command carried `Bash(uv:*)`,
+  `Bash(pytest:*)`, `Bash(ruff:*)` and `Bash(mypy:*)` for a JavaScript project too, and this
+  repository's composed set read `ruff (lint)` in section 0.1 and `ruff (lint + format)` in
+  `templates.md`. Under the owner's rule of 2026-10-27, the commands are now the
+  `stack-commands` auto-region, rendered from the reading section 0.1's tool lines take and
+  re-rendered by `setup-rules --refresh`: a command per declared tool with what its
+  configuration says, `uv run` only over a `uv.lock` or a `[tool.uv]` table, and a comment
+  naming each tool given no command. The commands and roles, which no refresh reaches, state
+  no tool and point at that region. Over the same project the first composition now writes
+  three comments and `beadloom ci`. A flow composed before this change reads in
+  `config-check` as a composition that moved, and `setup-agentic-flow` recomposes it.
+
 - **The project's name is read from the manifest's project table only (BDL-UX #482,
   `beadloom-v3os`).** The reader took the first `name =` line of a `pyproject.toml` or a
   `Cargo.toml`, whichever table held it. Measured on 2026-10-28 at `36b07a02`: a

@@ -120,6 +120,66 @@ output, while a change to a shipped fragment still differs from it and is
 reported. The three-way classification that makes this safe lives in
 `flow-manifest`.
 
+### What a stack overlay states about the project (BDL-UX #490)
+
+A stack overlay states no fact about the project as fixed text. A row that names the
+project's tooling (its language version, package manager, test framework, linter, type
+checker, or a command that runs one of them) is read from the project, and a tool the
+project does not declare is not named. This is the owner's rule of 2026-10-27 (BDL-083
+question 16, rule (a)): the overlay rows are facts about the project, read through the
+readers section 0.1 of `CLAUDE.md` reads, and dropped where the project declares nothing.
+
+The facts live only in the files that refresh. A command and a role carry no auto-region,
+so a fact rendered into them when they are composed would stay there until the next
+`setup-agentic-flow`, while `config-check` reported the file stale against the edited
+manifest. The composed core carries regions, and `setup-rules --refresh` re-renders them.
+So the Python overlay of the core (`templates/claude/stack/python/CLAUDE.md.txt`) holds the
+`stack-commands` region, which the agent-prime renderer fills from the reading the
+project-info tool lines take. The commands and roles name no tool and point at that region
+and at section 0.1. `compose` itself renders nothing: it concatenates the layers as before,
+and a composition that read no project (`project_root=None`) carries the region's shipped
+body, a sentence saying the region is generated on the next `setup-agentic-flow` or
+`config-check --fix`, and no command. `config-check` compares the core with every region
+body blanked, and checks each region against its rendering for the project, so that body
+reads as a stale region on disk and never as the project's commands.
+
+Measured on 2026-10-28, before at `599c4980` and after with the change applied, over eight
+fixtures each declaring Claude and Cursor and composed by `setup-agentic-flow`. Each command
+exited 0 in every case, and `config-check` read `Agent-config in sync — no blocking drift`
+before and after.
+
+| Carrier | Row | Before | After |
+|---|---|---|---|
+| The core, Python overlay (`.claude/CLAUDE.md`, `.cursor/rules/beadloom-flow.mdc`) | test command | `uv run pytest` | `stack-commands`: `pytest` where pytest is declared, else a comment saying it is not among the names read |
+| same | lint command | `uv run ruff check src/ tests/` with `(same check as CI)` | `ruff check` for ruff's lint mode, `ruff format --check` for its format mode, the `src/` and `tests/` directories the project has, else a comment |
+| same | type-check command | `uv run mypy src/` with `(strict)` | `mypy src/` where mypy is declared and `src/` exists, `(strict)` only where configured, then the loop over `beadloom rooms --dimension python`, else a comment |
+| same | runner prefix | `uv run` | `uv run` where a `uv.lock` or a `[tool.uv]` table is present, else none |
+| `templates` command, Python overlay | language, package manager, environment, framework, linter, typing | `Python 3.10+`, `uv`, `uv venv`, `pytest + pytest-cov`, `ruff (lint + format)`, `mypy --strict` | none; a paragraph naming section 0.1 and the `stack-commands` region as the source |
+| `dev` role, Python overlay | language, commands | `Python 3.10+.`, `uv run pytest`, `uv run ruff check src/ tests/`, `uv run mypy src/`, the rooms loop | none; a paragraph naming the region, the Beadloom commands kept |
+| `test` role, Python overlay | commands, coverage floor | `uv run pytest`, `--cov=src`, `--cov-fail-under=80`, a single file | none; the region's test command, `--cov` where `pytest-cov` is declared, the floor read from the project's own `fail_under` |
+| `review` role, Python overlay | checks | `mypy --strict` clean, `ruff check src/ tests/` clean | the region's lint and type-check commands clean |
+| `coordinator` command, core, every stack | permissions, checklist | `Bash(uv:*)`, `Bash(pytest:*)`, `Bash(ruff:*)`, `Bash(mypy:*)`, `□ uv run pytest — all pass` | one `Bash(<tool>:*)` per tool the project's commands run; `□ The project's test suite — all pass` |
+| `dev` role, JavaScript, TypeScript and Vue overlays | commands | `npm install`, `npm run lint # eslint`, `npm test`, `npx tsc --noEmit # type-check (strict)`, `npx vue-tsc --noEmit`, `npx vitest run` | none; the project's own `package.json` scripts named as the source, the Beadloom commands kept |
+| `dev` role, FastAPI overlay; `explore` and `tech-writer` roles, Python overlay | none | no tooling row | unchanged |
+
+The `stack-commands` region over the eight fixtures, after:
+
+| Fixture | Region |
+|---|---|
+| `pytest` in Poetry's dev group, a `poetry.lock` | `pytest`, a lint comment, a type-check comment, `beadloom ci` |
+| `pytest`, `pytest-cov`, `ruff`, `mypy`; `[tool.ruff.lint]`, `[tool.ruff.format]`, `[tool.mypy] strict = true`; `src/`, `tests/`; no uv | `pytest`, `ruff check src/ tests/`, `ruff format --check src/ tests/`, `mypy src/` with `(strict)`, the rooms loop, `beadloom ci` |
+| `pytest`, `ruff`, `mypy`; `[tool.ruff.lint]`; `uv.lock` and `[tool.uv]`; `src/`, `tests/` | `uv run pytest`, `uv run ruff check src/ tests/`, `uv run mypy src/` with no `(strict)`, the loop, `beadloom ci` |
+| nothing but `[project]` | three comments, `beadloom ci` |
+| `fastapi`, `pytest` (Python and FastAPI overlays) | `pytest`, two comments, `beadloom ci` |
+| JavaScript (`jest`, `eslint`), TypeScript (`typescript`, `vitest`, `eslint`), Vue (`vue`, `vitest`, `vue-tsc`) | no region: these stacks ship no overlay of the core |
+
+Three kinds of text the rule leaves alone, because each is the flow's prescription rather than
+a fact about the project. The coverage floor of the core's CONTEXT template (`minimum 80%`)
+and of the `test` and `review` cores (`coverage >= 80%`) is a target the flow sets. The
+core's sentence that `uv run pytest` is not every project's suite names the command to say it
+is not the project's. The FSD overlay's `npm run lint:fsd` names a script `beadloom init`
+writes itself.
+
 ### Invariants
 
 - Deterministic: same `(kind, name, config, project layer)` → same bytes.
@@ -142,4 +202,7 @@ Module `src/beadloom/onboarding/composer.py`:
 ## Testing
 
 Tests: `tests/test_flow_composition.py`, `tests/test_role_configurator.py`,
-`tests/test_role_configurator_hardening.py`.
+`tests/test_role_configurator_hardening.py`,
+`tests/unit/onboarding/composer/test_no_composed_command_or_role_states_a_tool_as_the_projects.py`
+and the scenarios of
+`tests/acceptance/onboarding/flow-composer/no_command_or_role_names_a_tool_as_the_projects.feature`.

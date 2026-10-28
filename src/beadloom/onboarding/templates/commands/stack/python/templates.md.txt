@@ -5,17 +5,13 @@
 
 Fill the placeholders above from this section; it replaces nothing, it supplies.
 
-### Language and Environment
-- **Language:** Python 3.10+ (type hints, `str | None` syntax)
-- **Package manager:** uv
-- **Virtual environment:** uv venv
-
-### Testing
-- **Framework:** pytest + pytest-cov
-
-### Code Quality
-- **Linter:** ruff (lint + format)
-- **Typing:** mypy --strict
+### Language, tools and commands
+The language version, the test framework, the linter and the type checker are the lines of
+the `## 0.1 Project` section of the composed core (`.claude/CLAUDE.md`, and the Cursor core
+rule where the flow declares Cursor), and the commands that run them are the `stack-commands`
+region of its STACK section. Both are read from the project's manifest and tool
+configuration, and `beadloom setup-rules --refresh` renders them again when those change.
+Copy a tool from there, and name none that they do not name.
 
 ### Restrictions (Python)
 - No `Any` without justification

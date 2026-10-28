@@ -192,6 +192,20 @@ The composed `task-init` text names the plan file for `bd create --graph` as
 `task_init` tool already does. The relative `plan.json` it named three times was written
 into the document folder and left there (BDL-UX #356 g).
 
+### What a composed file states about the project (BDL-UX #490)
+
+A composed file names the project's tools only where they are read from the project and
+refreshed when the project changes. The two files that carry the composed core hold them in
+auto-regions: section 0.1's `project-info` lines and, for a Python flow, the `stack-commands`
+region of the STACK section, which `setup-rules --refresh` re-renders with the others. The
+slash commands and the role files carry no auto-region, so they state no tool: they point at
+those regions, and the coordinator's permission posture names one `Bash(<tool>:*)` per tool
+the project's own commands run. This module is not edited by that: `scaffold` already renders
+the regions of both core files after it writes them, and `composed_command` and
+`compose_all_roles` already receive the project root. See the
+[flow-composer SPEC](../flow-composer/SPEC.md) for the rule, the rows it moved and the
+measured population.
+
 ### The configuration is recorded, not just resolved (BDL-UX #187)
 
 A first scaffold writes `.beadloom/flow.yml` — the selection every composed

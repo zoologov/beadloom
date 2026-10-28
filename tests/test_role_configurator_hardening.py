@@ -178,7 +178,8 @@ class TestAllOverlaysCompose:
         assert _overlay_markers(text) == ["ddd", "fastapi", "python"]
         # Both stack idioms are present.
         assert "FastAPI" in text
-        assert "ruff" in text or "pytest" in text
+        # Since BDL-UX #490 the Python overlay names no tool; its idioms are what marks it.
+        assert "## STACK (Python)" in text
 
     def test_stack_order_independent_byte_identical(self) -> None:
         a = compose_role(

@@ -63,8 +63,8 @@ command permission.
 
 **Permission posture (one-time, per operator — `.claude/settings.local.json`, gitignored):**
 - A broad `allow` for project tooling families (`Bash(git:*)`, `Bash(bd:*)`,
-  `Bash(beadloom:*)`, `Bash(uv:*)`, `Bash(pytest:*)`, `Bash(ruff:*)`, `Bash(mypy:*)`,
-  read-only text utils `grep/awk/sed/sort/jq/...`, `Read`), plus
+  `Bash(beadloom:*)`, one `Bash(<tool>:*)` per tool the project's own test, lint and
+  type-check commands run, read-only text utils `grep/awk/sed/sort/jq/...`, `Read`), plus
   `defaultMode: "dontAsk"` for genuinely frictionless operation.
 - A small **destructive deny-net that always wins over dontAsk**: `rm -rf /`/`~`
   variants, force-push to `main`. Server-side branch protection backs the latter.
@@ -408,7 +408,7 @@ BEFORE WAVE COMMIT:
 □ All wave beads closed (`bd ready` / `bd dep tree`; `bd swarm status` if epic)
 □ bd comments show checkpoints for every wave bead
 □ CONTEXT.md current (phase, new files, last-updated); ACTIVE.md reflects results
-□ uv run pytest — all pass
+□ The project's test suite — all pass (its command is the STACK section's, where one is composed)
 □ beadloom reindex && sync-check && lint --strict && doctor — clean
 □ beadloom snapshot save <label>  (per-wave architecture record)
 □ Landings serialized via the merge slot, acquired and released `--holder <bead-id>`

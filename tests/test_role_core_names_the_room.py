@@ -27,6 +27,7 @@ from beadloom.onboarding.role_composer import (
     roles_templates_root,
 )
 from beadloom.onboarding.role_duties import CARRIES_MARKER
+from beadloom.onboarding.scanner.stack_commands import render_stack_commands_section
 
 # The whole CLI, because the check below asks whether a command a role is
 # offered is one the root group holds: importing one command module would make
@@ -173,9 +174,23 @@ class TestThePythonChecklistNamesItsInterpretersWithoutSpellingThem:
         ).read_text(encoding="utf-8")
 
     def test_the_type_check_no_longer_stands_as_an_unattributed_command(
-        self, overlay: str
+        self, tmp_path: Path
     ) -> None:
-        assert "beadloom rooms --dimension python" in overlay
+        """Since BDL-UX #490 the type check is rendered for the project that declares mypy.
+
+        The command moved from the dev overlay into the ``stack-commands`` region, so the
+        loop over the rooms is asserted where the command is written now: beside it, in the
+        same rendering.
+        """
+        (tmp_path / "pyproject.toml").write_text(
+            '[project]\nname = "app"\n\n[dependency-groups]\ndev = ["mypy"]\n',
+            encoding="utf-8",
+        )
+        (tmp_path / "src").mkdir()
+        commands = render_stack_commands_section(tmp_path)
+        assert "mypy src/" in commands
+        assert "beadloom rooms --dimension python" in commands
+        assert _VERSION_RE.search(commands) is None
 
     def test_no_line_beside_the_type_checker_spells_a_version(
         self, overlay: str

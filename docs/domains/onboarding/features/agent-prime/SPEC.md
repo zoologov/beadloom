@@ -625,7 +625,7 @@ one its author wrote.
 
 Regenerates the auto-managed regions of `.claude/CLAUDE.md` between
 `<!-- beadloom:auto-start SECTION -->` / `<!-- beadloom:auto-end -->` markers and
-returns the names of the regions whose content changed. Two regions are
+returns the names of the regions whose content changed. Three regions are
 rendered:
 
 - **`project-info`** — stack, dependencies, tests, linter, typing, packages and
@@ -757,6 +757,48 @@ rendered:
   and a manifest whose only fact was such a tool line now reaches it. The sentence reads
   `Beadloom found no` followed by `pyproject.toml`, `package.json` or `Cargo.toml`, which is
   not true when one of them is present and was read.
+- **`stack-commands`** — the commands of the Python STACK section, which the Python overlay of
+  the composed core (`templates/claude/stack/python/CLAUDE.md.txt`) carries and
+  `scanner/stack_commands.py` renders (`render_stack_commands_section`). The region is one
+  fenced shell block, with a command for each tool the project declares:
+
+  - `pytest`, for a declared `pytest`, commented `1. tests pass`;
+  - `ruff check` when ruff's lint mode is read and `ruff format --check` when its format mode
+    is, each naming `src/` and `tests/` where the project has a `src/` directory, and naming
+    no directory otherwise, so ruff checks from the project root;
+  - `mypy src/`, for a declared `mypy` in a project with a `src/` directory, commented
+    `2. types (strict)` only when mypy's configuration sets `strict`, and followed by the loop
+    `for v in $(beadloom rooms --dimension python); do mypy --python-version "$v" src/; done`;
+  - `uv run` before each of them only when the project has a `uv.lock` or a `[tool.uv]` table
+    (`declares_uv`), never because `uv` is named as a dependency;
+  - `beadloom ci`, the Gate's command, for every project.
+
+  A tool that gets no command is named in a comment saying why: pytest, ruff or mypy not
+  among the names Beadloom read from the project's manifests, a ruff declared with no lint or
+  format configuration read, or a mypy declared in a project with no `src/` directory. A
+  region with no tool command therefore reads as what was looked for.
+
+  The names and the qualifiers come from `scanner/declared_tooling.py`
+  (`read_declared_tooling`, `DeclaredTooling`), the one reading both regions take: the names
+  `declared_dependency_names` returns, ruff's modes and mypy's `strict` from
+  `tool_configuration`, read only for a declared tool, and `declares_uv`. `_tool_lines`
+  renders the project-info tool lines from the same reading, so the two regions of one file
+  name the same tools with the same qualifiers, and the project-info lines are byte for byte
+  what they were.
+
+  Until BDL-UX #490 (`beadloom-w2dq`) the commands were fixed text of the overlay, outside
+  every region: `uv run pytest`, `uv run ruff check src/ tests/` and `uv run mypy src/` for
+  every Python project. Measured on 2026-10-28 at `599c4980` over a project whose
+  `pyproject.toml` declares nothing but `[project]`, `setup-agentic-flow` wrote all three into
+  `.claude/CLAUDE.md` and the Cursor core rule while the project-info region of the same file
+  read `- **Stack:** Python` alone. When the same project then declared `pytest` and `ruff`
+  with `[tool.ruff.lint]`, `config-check` exited 1 on `project-info` alone, and
+  `setup-rules --refresh` left the three commands as they were. With the change applied the
+  first composition writes three comments and `beadloom ci`, `config-check` exits 1 naming
+  `project-info, stack-commands` in both files, and the refresh writes `pytest`,
+  `ruff check` and a comment for mypy. This repository's region reads the commands it read
+  before, without `(same check as CI)`, which no reader reads, and with the rooms loop the dev
+  role carried until then.
 - **`doc-language`** — the "ALL documents MUST be written in …" sentence,
   derived from `language:` in `.beadloom/flow.yml` (default `en`). The
   scaffolded flow used to state English unconditionally, so a team documenting
@@ -1271,7 +1313,7 @@ fails at the call site instead.
 
 ## Source
 
-- `src/beadloom/onboarding/scanner/` — cohesion-split package; `prime.py` (`prime_context()`), `agents_md.py` (`setup_rules_auto()`, `generate_agents_md()`, `setup_mcp_auto()`), `types.py` (`ScanResult`, `ClusterEntry`), plus `bootstrap.py` / `init_flow.py` / `project_scan.py` / `summary.py` / `entry_points.py` / `import_scan.py` / `readme.py` / `doc_classify.py` / `rules_gen.py` / `claude_md.py` / `constants.py` / `reindex_port.py`, and the stack layouts `jvm_layout.py` (`read_jvm_layout()`, `JvmLayout`, `SourceRoot`, `is_test_set()`, `cluster_packages()`, `jvm_package_directory()`; `JvmLayout.read_folders`) and `swift_layout.py` (`read_swift_layout()`, `SwiftLayout`, `TargetRoot`, `cluster_targets()`, `unread_swift()`, `UnreadSwift`; `SwiftLayout.read_folders`); `project_scan.py` also holds `unclaimed_code()`, `UnclaimedCode`, `CodeBesideModules`, `generated_portals()` and `unscanned_portals_sentence()`; since BDL-080 S3 the frontend readers `fsd_layout.py` (`read_fsd_layout()`, `FsdLayout`, `FsdUnit`, `fsd_nodes()`, `FsdGraph`, `fsd_tag()`, `FSD_LEGACY_TAG`, `ROUTES_UNIT`), `expo_layout.py` (`read_expo_layout()`, `ExpoLayout`, `ExpoModuleUnit`, `NativePart`, `expo_nodes()`, `NATIVE_FOLDERS`), `expo_router.py` (`expo_router_routes()`, `EXPO_ROUTER_PACKAGE`), `steiger_script.py` (`ensure_steiger_script()`, `SteigerScript`, `SCRIPT_NAME`) and `alias_scan.py` (`scan_bundler_aliases()`, `AliasScan`), and in `rules_gen.py` `generate_fsd_rules()`, `fsd_rules_text()` and `FSD_COHESION_LIMITS`; the package `__init__.py` re-exports the full public surface
+- `src/beadloom/onboarding/scanner/` — cohesion-split package; `prime.py` (`prime_context()`), `agents_md.py` (`setup_rules_auto()`, `generate_agents_md()`, `setup_mcp_auto()`), `types.py` (`ScanResult`, `ClusterEntry`), plus `bootstrap.py` / `init_flow.py` / `project_scan.py` / `summary.py` / `entry_points.py` / `import_scan.py` / `readme.py` / `doc_classify.py` / `rules_gen.py` / `claude_md.py` / `constants.py` / `reindex_port.py`, and the stack layouts `jvm_layout.py` (`read_jvm_layout()`, `JvmLayout`, `SourceRoot`, `is_test_set()`, `cluster_packages()`, `jvm_package_directory()`; `JvmLayout.read_folders`) and `swift_layout.py` (`read_swift_layout()`, `SwiftLayout`, `TargetRoot`, `cluster_targets()`, `unread_swift()`, `UnreadSwift`; `SwiftLayout.read_folders`); `declared_tooling.py` (`read_declared_tooling()`, `DeclaredTooling`, `declares_uv()`) and `stack_commands.py` (`render_stack_commands_section()`, `STACK_COMMANDS_REGION`) since BDL-UX #490; `project_scan.py` also holds `unclaimed_code()`, `UnclaimedCode`, `CodeBesideModules`, `generated_portals()` and `unscanned_portals_sentence()`; since BDL-080 S3 the frontend readers `fsd_layout.py` (`read_fsd_layout()`, `FsdLayout`, `FsdUnit`, `fsd_nodes()`, `FsdGraph`, `fsd_tag()`, `FSD_LEGACY_TAG`, `ROUTES_UNIT`), `expo_layout.py` (`read_expo_layout()`, `ExpoLayout`, `ExpoModuleUnit`, `NativePart`, `expo_nodes()`, `NATIVE_FOLDERS`), `expo_router.py` (`expo_router_routes()`, `EXPO_ROUTER_PACKAGE`), `steiger_script.py` (`ensure_steiger_script()`, `SteigerScript`, `SCRIPT_NAME`) and `alias_scan.py` (`scan_bundler_aliases()`, `AliasScan`), and in `rules_gen.py` `generate_fsd_rules()`, `fsd_rules_text()` and `FSD_COHESION_LIMITS`; the package `__init__.py` re-exports the full public surface
 - `src/beadloom/onboarding/presets.py` — `FSD`, `FSD_LAYERS`, `fsd_root()` and the `fsd` branch of `detect_preset()`
 - `src/beadloom/services/commands/query.py` — `prime` CLI command
 - `src/beadloom/services/commands/setup.py` — `setup-rules` and `setup-mcp` CLI commands

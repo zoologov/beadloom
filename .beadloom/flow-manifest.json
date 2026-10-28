@@ -1,15 +1,15 @@
 {
   "version": 1,
   "written": {
-    ".claude/CLAUDE.md": "e7a2c677ea1da19173dd92596cde0ae0241a4afe7a8c9360faae80cb0f51c300",
-    ".claude/agents/dev.md": "74fde1e5d6dbddeffa791fc038b22a3d5b9f7b0ed84620c29e2085bf170a5388",
+    ".claude/CLAUDE.md": "91a5d7447e7fcc61a9b64e0ac11a7e6b3f18496e48759b9d57551610d6455efa",
+    ".claude/agents/dev.md": "2870b599a88c3b03f8d2dd44b9bea74ae368586350e9d526cd45b4b1b48657a1",
     ".claude/agents/explore.md": "6072d1f102563ff76f1250bdf33cd6d50a58a3843099f689da20c6cbd8ff2ec3",
-    ".claude/agents/review.md": "d411b17f115e931de69b7136d75be9ef8a876328497005a12b6b45bccb055de7",
+    ".claude/agents/review.md": "ae5361c7a5d7d1011fee248f8db3448b34c6e3e91bebe12972abc936c241c1d7",
     ".claude/agents/tech-writer.md": "2ac3c224e16e9b6840e3154674c0ebcf082093dc6c7e61219325d7a9ad393002",
-    ".claude/agents/test.md": "feb28a8eb9c1f864f546e3ea63f434cccfe6128a1e889e59da9e14a6f14535f2",
+    ".claude/agents/test.md": "2aa71e80176d2024cedf132bbafd70ba4d83cf97f61a9be085af615be9be2efc",
     ".claude/commands/checkpoint.md": "d6019d0b91d01f6243b749bf9d8beb61426aa8e190d2660110942c6c2468e900",
-    ".claude/commands/coordinator.md": "4cddcec5bc1cb3fa2799a724741a9e433a8833e6ac98dadef939637f4bdfe6f7",
+    ".claude/commands/coordinator.md": "e19b2f4e465e39a44a105f50d8b4552decd12af62a26f0df7379c14a38e2ec52",
     ".claude/commands/task-init.md": "d3c694f94a8f9d4ce129c6ff364aa0bfe5b3f2f5b73f354d353b7dc7dbbe870f",
-    ".claude/commands/templates.md": "e7d0a300bbaee8327bae0bcda9f36707f4a8540f14d49b0939392f38e34540d8"
+    ".claude/commands/templates.md": "70fb0a222e53727a0f5e173924cf33e31d81dfd22e2fa1445925d0cd9dda4134"
   }
 }

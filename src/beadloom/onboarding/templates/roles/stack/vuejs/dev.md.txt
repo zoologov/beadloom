@@ -8,10 +8,10 @@
 - Scoped styles (`<style scoped>`); no business logic in templates.
 
 ### Tooling commands
+The install, type-check, lint and test commands are the project's own: the scripts its
+`package.json` declares, run with the package manager its lockfile belongs to. This composition
+reads neither, so it writes none of those commands here. The Beadloom commands are the same in
+every stack:
 ```bash
-npm install
-npx vue-tsc --noEmit   # type-check SFCs (strict)
-npm run lint           # eslint (eslint-plugin-vue)
-npx vitest run         # component/unit tests (@vue/test-utils + vitest)
 beadloom reindex && beadloom sync-check && beadloom lint --strict
 ```
