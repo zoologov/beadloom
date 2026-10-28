@@ -181,9 +181,77 @@ def _package_json_version(text: str, _project_root: Path) -> str | None:
     return version or None
 
 
+#: A ``[package]`` ``version`` inherited from the workspace, as Cargo declares it: the dotted
+#: key ``version.workspace = true`` or the inline table ``version = { workspace = true }``.
+_CARGO_INHERITS_RE = re.compile(
+    r"\s*version\s*(?:\.\s*workspace\s*=\s*true|=\s*\{\s*workspace\s*=\s*true\s*\})\s*$",
+    re.MULTILINE,
+)
+
+#: Why a version inherited from the workspace was not followed: each is the clause completing
+#: ``<manifest> inherits its version from the workspace, <reason>``.
+_WORKSPACE_NOT_FOUND = (
+    "which Beadloom did not find (no [workspace.package] table in Cargo.toml, "
+    "and Beadloom reads no Cargo.toml above the project root)"
+)
+_WORKSPACE_DECLARES_NONE = "whose [workspace.package] table in Cargo.toml declares no version"
+_WORKSPACE_NOT_A_STRING = "whose [workspace.package] version in Cargo.toml is not a string"
+
+
+@dataclass(frozen=True)
+class InheritedVersion:
+    """A version a ``Cargo.toml`` inherits from its workspace and Beadloom did not follow.
+
+    ``reason`` is the clause that completes ``<manifest> inherits its version from the
+    workspace, <reason>``: the workspace table was not found, declares no version, or declares
+    one that is not a string.
+    """
+
+    manifest: str
+    reason: str
+
+
+class _InheritanceNotFollowedError(Exception):
+    """A ``[package]`` version inherited from the workspace was not followed.
+
+    The message says why, and is the reason an :class:`InheritedVersion` carries.
+    """
+
+
+def _inherits_workspace_version(body: str) -> bool:
+    """Whether the first ``version`` key of a ``[package]`` body inherits it from the workspace."""
+    key = _TOML_VERSION_KEY_RE.search(body)
+    return key is not None and _CARGO_INHERITS_RE.match(body, key.start()) is not None
+
+
+def _workspace_version(text: str) -> str:
+    """The ``[workspace.package]`` version of the manifest whose ``[package]`` inherits it.
+
+    Cargo looks for the workspace root in the package's own directory and then above it. The
+    package read here is the project root's own ``Cargo.toml``, so every directory above it is
+    above the project root, which bounds the search: the same file is read and no other. Until
+    BDL-UX #496 (``beadloom-ihbb``) the inheritance was a version that is not a string, and
+    the file was named as not read.
+    """
+    workspace = _table_body(text, "[workspace.package]")
+    if workspace is None:
+        raise _InheritanceNotFollowedError(_WORKSPACE_NOT_FOUND)
+    try:
+        version = _toml_version(workspace)
+    except _NotParsedError as exc:
+        raise _InheritanceNotFollowedError(_WORKSPACE_NOT_A_STRING) from exc
+    if version is None:
+        raise _InheritanceNotFollowedError(_WORKSPACE_DECLARES_NONE)
+    return version
+
+
 def _cargo_version(text: str, _project_root: Path) -> str | None:
     body = _table_body(text, "[package]")
-    return None if body is None else _toml_version(body)
+    if body is None:
+        return None
+    if _inherits_workspace_version(body):
+        return _workspace_version(text)
+    return _toml_version(body)
 
 
 @dataclass(frozen=True)
@@ -513,11 +581,16 @@ _VERSION_MANIFESTS: tuple[tuple[str, Callable[[str, Path], str | None]], ...] = 
 
 
 class _VersionReading(NamedTuple):
-    """The reading order's answer: the version, the files not read, a dynamic one not followed."""
+    """The reading order's answer: the version, the files not read, a declaration not followed.
+
+    ``unfollowed`` is a ``dynamic`` version, ``inherited`` a version inherited from a Cargo
+    workspace; at most one of the two is set.
+    """
 
     version: str | None
     unread: tuple[UnreadManifest, ...]
     unfollowed: UnfollowedVersion | None
+    inherited: InheritedVersion | None = None
 
 
 def _read_version(project_root: Path) -> _VersionReading:
@@ -529,7 +602,9 @@ def _read_version(project_root: Path) -> _VersionReading:
     the project read as declaring none, or a later manifest's version stood for it.
 
     A manifest declaring a ``dynamic`` version Beadloom did not follow declares the version
-    too, so the walk stops there and the version is unknown (BDL-UX #495).
+    too, so the walk stops there and the version is unknown (BDL-UX #495). So does a
+    ``Cargo.toml`` whose ``[package]`` inherits its version from a workspace Beadloom did not
+    follow (BDL-UX #496).
     """
     unread: list[UnreadManifest] = []
     for file, reader in _VERSION_MANIFESTS:
@@ -548,6 +623,8 @@ def _read_version(project_root: Path) -> _VersionReading:
             unread.append(exc.unread)
         except _NotFollowedError as exc:
             return _VersionReading(None, tuple(unread), UnfollowedVersion(file, str(exc)))
+        except _InheritanceNotFollowedError as exc:
+            return _VersionReading(None, tuple(unread), None, InheritedVersion(file, str(exc)))
         else:
             if version is not None:
                 return _VersionReading(None if unread else version, tuple(unread), None)
@@ -560,7 +637,8 @@ def detect_project_version(project_root: Path) -> str | None:
     Reads ``pyproject.toml`` (``[project]``, ``[tool.poetry]``, then a
     ``dynamic`` version through ``[tool.hatch.version]`` /
     ``[tool.setuptools.dynamic]``), ``package.json`` and ``Cargo.toml``, in that
-    order.
+    order. A ``Cargo.toml`` whose ``[package]`` inherits its version from the
+    workspace gives the ``[workspace.package]`` version of the same file.
 
     Returns ``None`` — never a guess, and never Beadloom's own version — when
     the project declares no version Beadloom can read, and when a file ahead of
@@ -599,6 +677,21 @@ def unfollowed_dynamic_version(project_root: Path) -> UnfollowedVersion | None:
     not follow" by this answer (BDL-UX #495).
     """
     return _read_version(project_root).unfollowed
+
+
+def unfollowed_workspace_version(project_root: Path) -> InheritedVersion | None:
+    """The version ``Cargo.toml`` inherits from its workspace and the reader did not follow.
+
+    ``[package]`` declaring ``version.workspace = true`` or ``version = { workspace = true }``
+    in a ``Cargo.toml`` with no ``[workspace.package]`` table, or one that declares no version
+    or a version that is not a string. No ``Cargo.toml`` above the project root is read.
+    ``None`` when the version was read, when a dynamic version was not followed
+    (:func:`unfollowed_dynamic_version`), and when nothing inherits: a caller tells "a file
+    Beadloom could not read" from "an inheritance Beadloom did not follow" by this answer
+    (BDL-UX #496). A file ahead that was not read is named by
+    :func:`unread_version_manifests` beside this answer, not instead of it.
+    """
+    return _read_version(project_root).inherited
 
 
 def detect_source_packages(project_root: Path) -> set[str]:

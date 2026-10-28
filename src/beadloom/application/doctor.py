@@ -32,6 +32,7 @@ from beadloom.onboarding.scanner.project_facts import (
     detect_project_version,
     detect_source_packages,
     unfollowed_dynamic_version,
+    unfollowed_workspace_version,
     unread_manifests,
     unread_version_manifests,
 )
@@ -899,7 +900,8 @@ def _unknown_version_source(project_root: Path) -> str:
     """Why the project's version is unknown, as the version row says it.
 
     A file present and not read (BDL-UX #479), a ``dynamic`` version not followed (BDL-UX
-    #495), or a project whose manifests declare none.
+    #495), a version a ``Cargo.toml`` inherits from a workspace Beadloom did not follow (BDL-UX
+    #496), or a project whose manifests declare none.
     """
     unread = unread_version_manifests(project_root)
     if unread:
@@ -910,6 +912,9 @@ def _unknown_version_source(project_root: Path) -> str:
             f"{unfollowed.manifest} declares a dynamic version Beadloom did not follow "
             f"({unfollowed.reason})"
         )
+    inherited = unfollowed_workspace_version(project_root)
+    if inherited is not None:
+        return f"{inherited.manifest} inherits its version from the workspace, {inherited.reason}"
     return "this project declares none in pyproject.toml, package.json or Cargo.toml"
 
 
@@ -919,10 +924,12 @@ def _check_version_claim(claude_text: str, project_root: Path) -> list[Check]:
     Against the version THIS project declares — not :func:`get_actual_version`, which returns
     Beadloom's own ``__version__`` and is right about Beadloom (BDL-UX #92) and about nobody
     else (BDL-UX #183). A version that is unknown because a file was present and not read
-    (:func:`unread_version_manifests`) or a ``dynamic`` version was not followed
-    (:func:`unfollowed_dynamic_version`) is not verified, and the row names the file and why.
-    Until BDL-UX #479 (``beadloom-k33s``) and #495 (``beadloom-eeje``) the row said the
-    project declares none.
+    (:func:`unread_version_manifests`), a ``dynamic`` version was not followed
+    (:func:`unfollowed_dynamic_version`) or a version inherited from a Cargo workspace was not
+    followed (:func:`unfollowed_workspace_version`) is not verified, and the row names the file
+    and why. Until BDL-UX #479 (``beadloom-k33s``) and #495 (``beadloom-eeje``) the row said
+    the project declares none; until #496 (``beadloom-ihbb``) it said Beadloom could not read a
+    ``Cargo.toml`` whose version it had not followed to the workspace.
     """
     claimed_version = _extract_version_claim(claude_text)
     if claimed_version is None:

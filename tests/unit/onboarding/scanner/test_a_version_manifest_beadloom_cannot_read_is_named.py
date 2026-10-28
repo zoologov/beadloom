@@ -129,17 +129,14 @@ class TestATomlManifestThatCannotBeRead:
             pytest.param(
                 "Cargo.toml", _PACKAGE + "version = 1\n", _NOT_A_STRING, id="cargo-integer"
             ),
+            # A version inherited from the workspace is no value of the wrong type: it is
+            # followed, or named as an inheritance not followed (BDL-UX #496), in
+            # test_a_workspace_inherited_cargo_version_is_followed.py.
             pytest.param(
                 "Cargo.toml",
-                _PACKAGE + "version = { workspace = true }\n",
+                _PACKAGE + 'version = { path = "x" }\n',
                 _NOT_A_STRING,
                 id="cargo-inline-table",
-            ),
-            pytest.param(
-                "Cargo.toml",
-                _PACKAGE + "version.workspace = true\n",
-                _NOT_A_STRING,
-                id="cargo-dotted-key",
             ),
         ],
     )

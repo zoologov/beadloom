@@ -227,8 +227,9 @@ six sub-checks, each returning one row or none:
      file not read and why, joined by `; ` (`unread_version_manifests(project_root)`):
      `CLAUDE.md claims version <claim>; Beadloom could not read <file> (<reason>) — not verified.`
      The reasons are the test-framework sub-check's below, and `version is not a string`
-     for a `version` whose value is a number, a table or `null`, `version.workspace = true`
-     in a `Cargo.toml` among them. An empty string declares no version. The file is the
+     for a `version` whose value is a number, a table or `null`. A `Cargo.toml` version
+     inherited from the workspace is no such value: it reads the row below. An empty string
+     declares no version. The file is the
      manifest, or the module a `dynamic` version points to when that module is not UTF-8 or
      cannot be opened.
    - `INFO` when `[project]` of `pyproject.toml` lists `version` in its `dynamic` array and
@@ -274,6 +275,21 @@ six sub-checks, each returning one row or none:
      (setuptools-scm, flit, pdm, a setuptools `file`). A pointer in a
      `pyproject.toml` whose `[project]` declares no dynamic version, and gives no version,
      still declares none.
+   - A `Cargo.toml` whose `[package]` inherits its version from the workspace, by
+     `version.workspace = true` or `version = { workspace = true }`, gives the
+     `[workspace.package]` version of the same file, compared as any other version. The
+     package Beadloom reads is the project root's own `Cargo.toml`, so every directory above
+     it is above the project root: the project root bounds the search, and no `Cargo.toml`
+     above it is read. When the inheritance is not followed the row is `INFO`
+     (`unfollowed_workspace_version(project_root)`), and no file is named as not read:
+     `CLAUDE.md claims version <claim>; Cargo.toml inherits its version from the workspace, <reason> — not verified.`
+     The reason is
+     `which Beadloom did not find (no [workspace.package] table in Cargo.toml, and Beadloom reads no Cargo.toml above the project root)`,
+     `whose [workspace.package] table in Cargo.toml declares no version` (an empty string
+     among them) or
+     `whose [workspace.package] version in Cargo.toml is not a string`. A `[package]` version
+     that is a number or a table other than the workspace one keeps the reason
+     `version is not a string`.
 
    Until BDL-UX #479 (`beadloom-k33s`) a file not read counted as one declaring no version.
    Measured on 2026-10-27 at `b0236144` over the monorepo fixture with a root `package.json`
@@ -355,6 +371,28 @@ six sub-checks, each returning one row or none:
    refuses. With the change applied each reads `INFO` naming the source. Without a `path`
    these sources read the no-pointer reason naming the build backend, and they now read the
    same source reasons.
+
+   Until BDL-UX #496 (`beadloom-ihbb`) a version inherited from the workspace was a version
+   that is not a string. Measured on 2026-10-28 at `195706d6` over a `Cargo.toml` whose
+   `[package]` declares `version.workspace = true` and whose `[workspace.package]` declares
+   `1.0.0`, and a claim of `1.0.0`, the row read
+   `[info] CLAUDE.md claims version 1.0.0; Beadloom could not read Cargo.toml (version is not a string) — not verified.`
+   over a file Beadloom had read, and the CLAUDE.md renderer wrote no version line. With the
+   change applied on `195706d6` it reads `[ok] Version claim matches: 1.0.0`, and
+   `setup-rules --refresh` writes `- **Current version:** 1.0.0`. Doctor exits 0 over every
+   shape below, before and after.
+
+   | Shape (`[package]` inherits; claim `1.0.0`) | Row before | Row after |
+   |---|---|---|
+   | `[workspace.package]` `version = "1.0.0"` in the same file, dotted key or inline table | `INFO` could not read Cargo.toml (version is not a string) | `OK` Version claim matches: 1.0.0 |
+   | the same, the table after `[package]` | `INFO` could not read | `OK` |
+   | the same, `version = "2.0.0"` | `INFO` could not read | `WARNING` Version drift: CLAUDE.md claims 1.0.0, this project declares 2.0.0 |
+   | no `[workspace.package]` table, dotted key or inline table | `INFO` could not read | `INFO` inherits …, which Beadloom did not find (…) |
+   | the workspace root one directory above the project root, which is the package's directory | `INFO` could not read | `INFO` inherits …, which Beadloom did not find (…) |
+   | `[workspace.package]` declaring no version | `INFO` could not read | `INFO` inherits …, whose [workspace.package] table in Cargo.toml declares no version |
+   | `[workspace.package]` `version = 1` or `version = { a = 1 }` | `INFO` could not read | `INFO` inherits …, whose [workspace.package] version in Cargo.toml is not a string |
+   | a virtual workspace at the project root, its member in `app/` | `INFO` this project declares none | unchanged: no member is read |
+   | `[package]` `version = 1`, `1.0`, `{ path = "x" }` or `version.workspace = false` | `INFO` could not read Cargo.toml (version is not a string) | unchanged |
 2. **Package claims** (`agent_instructions_packages`): Extracts backtick-wrapped directory
    names (e.g., `` `infrastructure/` ``) from the CLAUDE.md lines that contain
    `Architecture` or `DDD`, or `packages` in any case, and compares them with
@@ -626,7 +664,7 @@ Helper functions supporting `_check_agent_instructions`:
 |----------|------------|---------|
 | `_extract_version_claim(text)` | private | Extract version from `**Current version:** X.Y.Z` pattern |
 | `_check_version_claim(claude_text, project_root)` | private | The version sub-check (BDL-UX #479) |
-| `_unknown_version_source(project_root)` | private | Why the version is unknown, as the version row says it: a file not read, a `dynamic` version not followed (BDL-UX #495), or a project that declares none |
+| `_unknown_version_source(project_root)` | private | Why the version is unknown, as the version row says it: a file not read, a `dynamic` version not followed (BDL-UX #495), a version a `Cargo.toml` inherits from a workspace Beadloom did not follow (BDL-UX #496), or a project that declares none |
 | `_not_read(unread)` | private | Each file not read and why, `<file> (<reason>)` joined by `; `: the wording of the version and test-framework rows that name a file not read |
 | `_extract_package_claims(text)` | private | Extract backtick-wrapped package names from the lines containing `Architecture`, `DDD` or `packages` |
 | `_get_actual_cli_commands()` | private | The command names of the CLI group registered through `surface_registry.get_cli_group()`, or `None` when none is registered |
@@ -650,7 +688,9 @@ names each file present that the version reader could not read, so the version s
 tells it apart from a project that declares no version (BDL-UX #479).
 `unfollowed_dynamic_version(project_root)` names a `dynamic` version `pyproject.toml`
 declares and the version reader did not follow, as `UnfollowedVersion(manifest, reason)`
-(BDL-UX #495). The fourth, the stack, comes from `beadloom.onboarding.flow_config`.
+(BDL-UX #495). `unfollowed_workspace_version(project_root)` names a version a `Cargo.toml`
+inherits from its workspace and the version reader did not follow, as
+`InheritedVersion(manifest, reason)` (BDL-UX #496). The fourth, the stack, comes from `beadloom.onboarding.flow_config`.
 `_get_actual_packages(project_root)`, which scanned `src/beadloom/` inside whatever project it
 was given, was removed by BDL-UX #183 and replaced by `detect_source_packages`.
 
@@ -964,6 +1004,16 @@ Tests should cover the following scenarios:
   `tests/unit/onboarding/scanner/test_a_hatch_source_beadloom_does_not_execute_is_named.py`,
   `tests/acceptance/application/doctor/a_hatch_code_source_is_named_not_read.feature`,
   BDL-UX #502).
+- **A Cargo version inherited from the workspace is followed, or named as not followed**:
+  `[workspace.package]` declaring the claimed version in the same file reads `OK` and another
+  version `WARNING`, and `setup-rules --refresh` writes that version's line; no
+  `[workspace.package]` table, a workspace root above the project root, a table declaring no
+  version and a version that is not a string each read `INFO` naming the inheritance, with no
+  version line; a `[package]` version that is a number keeps `version is not a string`
+  (`tests/integration/application/doctor/test_a_workspace_inherited_cargo_version_doctor_follows.py`,
+  `tests/unit/onboarding/scanner/test_a_workspace_inherited_cargo_version_is_followed.py`,
+  `tests/acceptance/application/doctor/a_cargo_version_inherited_from_the_workspace_is_followed.feature`,
+  BDL-UX #496).
 - **An indented table header declares its names**: a `Cargo.toml` whose `[dev-dependencies]`
   header is indented and a `pyproject.toml` whose `[project.optional-dependencies]` header is
   indented each read `OK` for the claim they declare, and an indented `[project]` table

@@ -933,6 +933,21 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **Doctor follows a Cargo version inherited from the workspace (BDL-UX #496,
+  `beadloom-ihbb`).** Over a `Cargo.toml` whose `[package]` declares
+  `version.workspace = true` and whose `[workspace.package]` declares `1.0.0`, a claim of
+  `1.0.0` read
+  `[info] CLAUDE.md claims version 1.0.0; Beadloom could not read Cargo.toml (version is not a string) — not verified.`
+  over a file Beadloom had read, and `setup-rules --refresh` wrote no version line. Measured
+  on 2026-10-28 at `195706d6`, the row now reads `[ok] Version claim matches: 1.0.0` and the
+  refresh writes `- **Current version:** 1.0.0`; `version = { workspace = true }` reads the
+  same. No `Cargo.toml` above the project root is read. An inheritance not followed is named
+  as one:
+  `[info] CLAUDE.md claims version 1.0.0; Cargo.toml inherits its version from the workspace, which Beadloom did not find (no [workspace.package] table in Cargo.toml, and Beadloom reads no Cargo.toml above the project root) — not verified.`,
+  or `whose [workspace.package] table in Cargo.toml declares no version`, or
+  `whose [workspace.package] version in Cargo.toml is not a string`. A `[package]` version
+  that is a number or another table keeps `version is not a string`. 10 of 16 measured cases
+  changed; doctor exits 0 over all of them, before and after.
 - **`sync-check` names every declared document its count holds and no row shows (BDL-UX #455,
   `beadloom-gy2n`).** `summary.declared_docs` counted entries no output named. Measured at
   `af7019d6`: a node declaring `[../NOTES.md, README.md]` printed
