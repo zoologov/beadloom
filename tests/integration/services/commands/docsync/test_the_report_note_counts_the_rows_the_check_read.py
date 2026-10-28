@@ -4,7 +4,11 @@ BDL-083 S4, BDL-UX #461, ``beadloom-b4ql``, by the owner's ruling of 2026-10-25 
 said of the ok rows only: the note said ``the other verdicts count the N row(s) the check
 judged`` over a population whose exempt rows the closing sentence two lines below names as not
 judged. The note reads its count from :class:`ClosingSentence`, the object the sentence is decided
-by, so the two say one thing in one vocabulary. Where no row is exempt the note keeps its bytes.
+by, so the two say one thing in one vocabulary. Where no row is exempt the note said its #442
+words until the owner's ruling of 2026-10-27 (question 6, landed by ``beadloom-x1dl``): the
+note counts the rows the check read over every population. What 'judged' covers was ruled on
+2026-10-26 (BDL-UX #465): every row the check reached a verdict on, so an unverified row is
+named apart as well.
 These tests hold what the scenarios do not reach: the rows that need attention beside exempt
 ones, the shape of the object's count, and the words the note and the sentence share.
 """
@@ -44,9 +48,9 @@ def _note(report: str) -> str:
 @pytest.mark.parametrize(
     ("statuses", "counted"),
     [
-        ((), "the 0 row(s) the check judged"),
-        (("ok",), "the 1 row(s) the check judged"),
-        (("ok", "stale", "missing"), "the 3 row(s) the check judged"),
+        ((), "the 0 row(s) the check read"),
+        (("ok",), "the 1 row(s) the check read"),
+        (("ok", "stale", "missing"), "the 3 row(s) the check read"),
         (("ok", "exempt"), "the 2 row(s) the check read: 1 judged, 1 exempt by declaration"),
         (("exempt",), "the 1 row(s) the check read: 0 judged, 1 exempt by declaration"),
         (
@@ -87,12 +91,12 @@ def test_the_object_counts_the_rows_read_and_names_the_exempt_ones_apart(
         (
             ("ok", "ok"),
             CheckPopulation(),
-            "the other verdicts count the 2 row(s) the check judged.",
+            "the other verdicts count the 2 row(s) the check read.",
         ),
         (
             (),
             CheckPopulation(ref_id="NOPE"),
-            "the other verdicts count the 0 row(s) the check judged.",
+            "the other verdicts count the 0 row(s) the check read.",
         ),
     ],
 )

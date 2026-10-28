@@ -440,10 +440,10 @@ The report follows the #395 ruling, as `sync-update` does:
   `stale`, `incomplete`, `unchecked`, `unverified`, `doc_changed`, `exempt`, `ok`. Each row is
   labelled with the token the closing line and `--json` count it under. `unchecked` counts
   nodes, the ones that declare a document and contribute no pair, and the line under the table
-  says so: `` `unchecked` counts the nodes that declare a document and contribute no pair; the other verdicts count the N row(s) the check judged. ``
-  Since BDL-UX #461 a report whose rows include `exempt` ones counts them as rows the check
-  read and names them apart: `` … the other verdicts count the N row(s) the check read: M judged, K exempt by declaration. ``;
-  see the section on it below.
+  says so. #442 wrote it `` … the other verdicts count the N row(s) the check judged. ``;
+  since BDL-UX #461 and #465 it reads `` `unchecked` counts the nodes that declare a document and contribute no pair; the other verdicts count the N row(s) the check read. ``
+  and names the `unverified` and the `exempt` rows apart from the judged ones when there are
+  any. What 'judged' covers is stated once, in the section on the note below.
   Under `--since` the table counts `stale` and `ok` alone (`SINCE_VERDICTS`), because that
   mode compares the code and the document at a git ref with the tree and judges no section, no
   exemption, no baseline and no node without a pair.
@@ -651,9 +651,9 @@ retired the pair of the gone code file, `--ref` of a node the graph does not hol
 `--staged` — ended with its zero-count table and said nothing in place of the sentence it
 withheld (BDL-UX #440).
 
-The owner's ruling of 2026-10-25: 'up to date' is said only of what was judged, the `ok`
-rows, and never of an `exempt` row; the report states what it did not judge; one rule across
-`sync-check --report` and `sync-update`.
+The owner's ruling of 2026-10-25: 'up to date' is said only of the `ok` rows, and never of an
+`exempt` row; the report states what it did not judge; one rule across `sync-check --report`
+and `sync-update`. What 'judged' covers is stated once, in the section on the note below.
 
 - **The report closes with one of four sentences, each naming its rows** with
   `CheckPopulation.of_clause`:
@@ -691,7 +691,7 @@ report is the one printed before, byte for byte. `sync-update`'s output, the pla
 table kept #442's words here and called the `exempt` rows judged; BDL-UX #461 moved it, in the
 next section.
 
-### The report's note counts the rows the check read (BDL-UX #461)
+### The report's note counts the rows the check read (BDL-UX #461, #465)
 
 The note under the status table counted every pair row as judged. Measured at `064aba91` by
 `beadloom-b4ql` over a project of one `ok` and one `exempt` row, the whole-project report
@@ -703,22 +703,10 @@ page said 'judged' of two rows and 'not judged' of one of them. `--staged` over 
 printed the same note above the staged sentence, and `--report --ref excused` printed
 `the 1 row(s) the check judged` above `No pair judged of excused`.
 
-By the owner's ruling of 2026-10-25, 'judged' is said of the `ok` rows only, so the note counts
-what the check read and names the judged and the `exempt` rows apart:
+The owner's ruling of 2026-10-25 was then read as 'judged' being said of the `ok` rows only, and
+the note counted what the check read and named the judged and the `exempt` rows apart.
 
-- **A report whose rows include `exempt` ones** says
-  `the other verdicts count the N row(s) the check read: M judged, K exempt by declaration.`,
-  where `M` is every row read but the `exempt` ones — `stale`, `missing` and the other verdicts
-  the check reached count as judged — and `K` the `exempt` ones.
-- **A report with no `exempt` row** keeps #442's words byte for byte:
-  `the other verdicts count the N row(s) the check judged.`. Every row read was judged there.
-  Whether this note's verb also becomes 'read' is open to the owner.
-- **One object counts both.** `ClosingSentence.counted` gives the note's count from the rows
-  the closing sentence is decided by, in the sentence's words (`exempt by declaration`), so the
-  note and the sentence cannot count the rows two ways. `_build_sync_report` builds the object
-  once and reads `counted` for the note and `text` for the sentence.
-
-The same fixtures after the change: the whole project of one `ok` and one `exempt` row and
+The same fixtures after #461's change: the whole project of one `ok` and one `exempt` row and
 `--staged` over those two pairs print
 `the other verdicts count the 2 row(s) the check read: 1 judged, 1 exempt by declaration.` above
 their unchanged sentences; `--report --ref excused` prints
@@ -727,6 +715,59 @@ whole-project report prints `the 8 row(s) the check read: 7 judged, 1 exempt by 
 and moves by that line alone. `--report --ref steady`, `--ref NOPE` and a project of `ok` rows
 alone print the note they printed before. The closing sentences, `sync-update`, the plain run,
 `--porcelain` and `--json` are unchanged, and no exit code moves.
+
+`beadloom-d5i5`'s third review pass found the note counting a row the check did not verify,
+and this page, before this change, stating 'judged' two ways: of the `ok` rows only, and four
+lines below of `stale`, `missing` and every other verdict the check reached. Measured at
+`6b62889c` by the review and at `0a5324a8` by `beadloom-x1dl` over the every-verdict fixture,
+the whole-project report printed
+`the other verdicts count the 8 row(s) the check read: 7 judged, 1 exempt by declaration.`
+while its table named
+`[not verified] unsure: unsure.md <-> src/unsure/unsure.py (not checked: no baseline — the index was rebuilt and git could not supply one)`,
+and `--report --ref unsure` printed `the other verdicts count the 1 row(s) the check judged.`
+over that one row, exit code 0. On this repository the report printed
+`the other verdicts count the 829 row(s) the check judged.` over 825 `ok` and 4 `incomplete`
+rows.
+
+**What 'judged' covers (BDL-UX #465).** This paragraph is the rule's one statement; the note,
+the closing sentences, their tests and their goldens follow it. A row is judged when the check
+reached a verdict on it: `ok`, `stale`, `missing`, `incomplete` or `doc_changed`. An
+`unverified` row has no baseline to be compared with and an `exempt` row is excused by
+declaration, so neither is judged: each is named apart, the first as `not verified`, the row
+line's own marker, and the second as `exempt by declaration`. 'Read' is the population, every
+pair row the run counted whatever its verdict. 'Up to date' is said only when every judged row
+is `ok`. The rulings, in order: 2026-10-25 (BDL-UX #450), 'up to date' is said of the `ok`
+rows only and never of an `exempt` row; 2026-10-26 (BDL-UX #465, option (a)), 'judged' covers
+every row with a verdict, and the `unverified` and the `exempt` rows are named apart, never
+counted as judged; 2026-10-27 (question 6, #461's variant B), the note says 'read' over every
+population.
+
+- **The note** says `the other verdicts count the N row(s) the check read.`. Where an
+  `unverified` or an `exempt` row is among them it goes on with the judged, the `unverified`
+  and the `exempt` rows: `… the N row(s) the check read: M judged, U not verified, K exempt by declaration.`.
+  A part that counts no row is left out, except the judged part, which names a zero too:
+  `the 1 row(s) the check read: 0 judged, 1 not verified.`.
+- **The closing sentences** are the four of the section above. An `unverified` row needs
+  attention, so no sentence closes a report that holds one: the row is named under
+  `` ### `unverified` rows `` and counted apart in the note, and no line of the report says
+  'up to date'.
+- **One object counts both.** `ClosingSentence.counted` gives the note's count from the rows
+  the closing sentence is decided by, and `ClosingSentence.judged` is every row read but the
+  `unverified` and the `exempt` ones, so the note and the sentence cannot count the rows two
+  ways. `_build_sync_report` builds the object once and reads `counted` for the note and `text`
+  for the sentence.
+
+The same fixtures after #465 and #461's variant B, measured by `beadloom-x1dl`: the every-verdict
+fixture's whole-project report prints
+`the 8 row(s) the check read: 6 judged, 1 not verified, 1 exempt by declaration.`;
+`--report --ref unsure` prints `the 1 row(s) the check read: 0 judged, 1 not verified.` and no
+closing sentence, as before; a project of one `ok` and one `unverified` row prints
+`the 2 row(s) the check read: 1 judged, 1 not verified.`; `--report --ref steady` and a project
+of `ok` rows alone print `the 1 row(s) the check read.`, `--ref NOPE` prints
+`the 0 row(s) the check read.`, and this repository prints `the 829 row(s) the check read.`.
+A project of one `ok` and one `exempt` row and `--report --ref excused` print the note they
+printed before. Every report moves by that line alone; the closing sentences, `sync-update`,
+the plain run, `--porcelain` and `--json` are unchanged, and no exit code moves.
 
 ### A document edited after the index is not stale (BDL-UX #392)
 

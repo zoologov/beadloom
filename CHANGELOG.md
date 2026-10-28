@@ -936,6 +936,22 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **The `sync-check --report` note counts the rows the check read, and names the `unverified`
+  and the `exempt` rows apart from the judged ones (BDL-UX #465 and #461, `beadloom-x1dl`).**
+  Measured on 2026-10-28 at `0a5324a8` over the every-verdict fixture, the whole-project report
+  printed `the other verdicts count the 8 row(s) the check read: 7 judged, 1 exempt by declaration.`
+  while its table held a `[not verified]` row (`not checked: no baseline`), and
+  `--report --ref unsure` printed `the other verdicts count the 1 row(s) the check judged.` over
+  that one row. The sync-check SPEC stated 'judged' two ways. By the owner's rulings of
+  2026-10-26 and 2026-10-27, a row is judged when the check reached a verdict on it, an
+  `unverified` or an `exempt` row never is, and the note says `the N row(s) the check read`
+  over every population. The two reports now print
+  `the 8 row(s) the check read: 6 judged, 1 not verified, 1 exempt by declaration.` and
+  `the 1 row(s) the check read: 0 judged, 1 not verified.`; a report with neither kind of row
+  prints `the N row(s) the check read.` where it printed `the N row(s) the check judged.`. The
+  count comes from the `ClosingSentence` the closing sentence is decided by. The closing
+  sentences, `sync-update`, the plain run, `--porcelain` and `--json` are unchanged, and no
+  exit code moved.
 - **A composed command or role names no tool as the project's, and the STACK commands of
   `CLAUDE.md` are the ones the project declares (BDL-UX #490, `beadloom-w2dq`).** The stack
   overlays composed one toolchain into every project of a stack. Measured on 2026-10-28 at
@@ -1338,8 +1354,9 @@ probes measured below (the owner's ruling of 2026-10-11).
   `1 row(s) exempt by declaration, not judged.`. They now print
   `the other verdicts count the 2 row(s) the check read: 1 judged, 1 exempt by declaration.`,
   counted by the `ClosingSentence` the sentence is decided by. A report with no `exempt` row
-  prints the note it printed before. The closing sentences, `sync-update`, the plain run,
-  `--porcelain` and `--json` are unchanged, and no exit code moved.
+  printed the note it printed before, until #465 (above). The closing sentences,
+  `sync-update`, the plain run, `--porcelain` and `--json` are unchanged, and no exit code
+  moved.
 - **`sync-check --report` says 'up to date' only of the rows it judged, and names what it did
   not judge (BDL-UX #450 and #440, `beadloom-tek4`).** Measured at `ee6b229c` over the
   every-verdict fixture: `--report --ref excused`, one `exempt` row that `sync-check` prints as

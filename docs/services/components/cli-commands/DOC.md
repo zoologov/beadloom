@@ -477,8 +477,9 @@ other row that needs attention under `` ### `<verdict>` rows ``, as the lines `_
 `_unchecked_line` print for the human output, in a fence longer than any backtick run inside.
 `ClosingSentence` is the one object that decides the report's closing sentence (BDL-UX #450,
 the owner's ruling of 2026-10-25, with #440 folded in): `ClosingSentence.over` counts the pair
-rows read, the `exempt` ones among them, the reference rows the sentence speaks of and whether
-any of those, or an `unchecked` node, needs attention, and `text` names the rows with
+rows read, the `unverified` and the `exempt` ones among them, the reference rows the sentence
+speaks of and whether any of those, or an `unchecked` node, needs attention, and `text` names
+the rows with
 `CheckPopulation.of_clause`. Every pair row `ok` closes `All documentation is up to date.`;
 `ok` rows beside `exempt` ones close
 `All judged documentation is up to date; N row(s) exempt by declaration, not judged.`;
@@ -487,9 +488,11 @@ pair row at all closes `No pair read; nothing judged.`, unless a reference row w
 the check did judge. A row that needs attention withholds the three sentences over pair rows.
 `_report_closing` builds the object for the report from the rows, the `unchecked` nodes, the
 reference rows and the population. `_build_sync_report` builds it once, before the table, and
-the note under the table counts the rows in `ClosingSentence.counted`'s words (BDL-UX #461):
-`the N row(s) the check judged` where no row is `exempt`, and
-`the N row(s) the check read: M judged, K exempt by declaration` beside `exempt` rows, so the
+the note under the table counts the rows in `ClosingSentence.counted`'s words
+(BDL-UX #461, #465): `the N row(s) the check read`, and beside `unverified` or `exempt` rows
+`the N row(s) the check read: M judged, U not verified, K exempt by declaration`, a part that
+counts no row left out but the judged one. A row is judged when the check reached a verdict on
+it, so `ClosingSentence.judged` counts neither an `unverified` nor an `exempt` row, and the
 note and the sentence call the same rows judged. The heading carries `CheckPopulation.of_clause`, so it
 names the ref or the staging in the words of the closing line's lead, and so does the
 sentence: a narrowed report closes `All documentation of <ref> is up to date.` or

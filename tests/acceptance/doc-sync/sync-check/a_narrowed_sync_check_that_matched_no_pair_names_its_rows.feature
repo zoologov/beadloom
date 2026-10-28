@@ -49,7 +49,7 @@ Feature: a narrowed sync-check that matched no pair names the rows it counted
     Given a project with <references>, committed to git with nothing staged
     When the sync-check report is printed with --ref NOPE
     Then the report is headed "## Beadloom Doc Sync Report of NOPE"
-    And it counts 0 row(s) the check judged and does not say the documentation is up to date
+    And it counts 0 row(s) the check read and does not say the documentation is up to date
 
     Examples:
       | references            |

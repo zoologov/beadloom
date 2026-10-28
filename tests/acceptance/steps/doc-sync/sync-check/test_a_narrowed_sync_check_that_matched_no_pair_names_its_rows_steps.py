@@ -146,13 +146,13 @@ def _headed(world: dict[str, Any], heading: str) -> None:
     assert world["output"].splitlines()[0] == heading, world["output"]
 
 
-@then("it counts 0 row(s) the check judged and does not say the documentation is up to date")
+@then("it counts 0 row(s) the check read and does not say the documentation is up to date")
 def _zero_rows(world: dict[str, Any]) -> None:
     output = world["output"]
     counts = re.findall(r"^\| [a-z_]+ \| (\d+) \|$", output.split("Reference status")[0], re.M)
     assert counts, output
     assert set(counts) == {"0"}, output
-    assert "the 0 row(s) the check judged" in output, output
+    assert "the 0 row(s) the check read" in output, output
     assert "up to date" not in output, output
 
 

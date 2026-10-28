@@ -9,8 +9,11 @@
 #
 # The owner's ruling of 2026-10-25: 'judged' is said of the ok rows only, never of an exempt row.
 # The note counts what the check read and, when exempt rows are among them, names the judged and
-# the exempt ones apart, in the closing sentence's words. Where no row is exempt the note keeps
-# its bytes until the owner rules on its verb.
+# the exempt ones apart, in the closing sentence's words. Where no row is exempt the note kept
+# its bytes until the owner's ruling of 2026-10-27 (question 6), landed by `beadloom-x1dl`:
+# the note counts the rows the check read over every population. What 'judged' covers was ruled
+# on 2026-10-26 (BDL-UX #465): every row the check reached a verdict on, so an unverified row
+# is named apart as well.
 
 @bead:beadloom-b4ql @node:sync-check
 Feature: the sync-check report note counts the rows the check read and names the exempt ones apart
@@ -39,19 +42,19 @@ Feature: the sync-check report note counts the rows the check read and names the
   Scenario: the whole-project report over every verdict counts its exempt row apart in its note
     Given a project of one node in each verdict, outside git, for the read-rows note
     When the read-rows report is printed over the whole project
-    Then the report exits 2 with the note "the other verdicts count the 8 row(s) the check read: 7 judged, 1 exempt by declaration."
+    Then the report exits 2 with the note "the other verdicts count the 8 row(s) the check read: 6 judged, 1 not verified, 1 exempt by declaration."
     And no line of the report says that an exempt row was judged
 
-  Scenario Outline: a report over no exempt row keeps its note byte for byte
+  Scenario Outline: a report over no exempt row counts the rows the check read in its note
     Given <project>
     When the read-rows report is printed <arguments>
     Then the report exits 0 with the note "<note>"
 
     Examples:
       | project                                                         | arguments           | note                                                     |
-      | a project of one ok node alone, outside git, for the read-rows note | over the whole project | the other verdicts count the 1 row(s) the check judged. |
-      | a project of one node in each verdict, outside git, for the read-rows note | with --ref steady   | the other verdicts count the 1 row(s) the check judged. |
-      | a project of one node in each verdict, outside git, for the read-rows note | with --ref NOPE     | the other verdicts count the 0 row(s) the check judged. |
+      | a project of one ok node alone, outside git, for the read-rows note | over the whole project | the other verdicts count the 1 row(s) the check read. |
+      | a project of one node in each verdict, outside git, for the read-rows note | with --ref steady   | the other verdicts count the 1 row(s) the check read. |
+      | a project of one node in each verdict, outside git, for the read-rows note | with --ref NOPE     | the other verdicts count the 0 row(s) the check read. |
 
   Scenario: the plain, porcelain and JSON sync-check over ok and exempt rows carry no report note
     Given a project of one ok node and one exempt node, outside git, for the read-rows note

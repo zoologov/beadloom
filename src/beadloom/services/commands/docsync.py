@@ -668,14 +668,15 @@ def _stale_remedies(stale_pairs: list[dict[str, str]], since_ref: str | None) ->
 
 #: The verdicts a row may carry with nothing for its reader to do: the report counts them and
 #: lists no row of them (BDL-UX #419, the #395 ruling). Only ``ok`` of the two is a verdict the
-#: check reached; an exempt row is one it did not judge (BDL-UX #450).
+#: check reached; an exempt row is one it did not judge (BDL-UX #450, #465).
 _NOTHING_TO_ATTEND = frozenset({STATUS_OK, STATUS_EXEMPT})
 
 #: The report's closing sentences, each naming its rows with :attr:`CheckPopulation.of_clause`,
-#: the words the heading carries (BDL-UX #442). 'Up to date' is said of the judged rows only —
-#: ``ok`` rows — and never of an exempt row, which the sentence counts as a row it did not judge
-#: (BDL-UX #450, the owner's ruling of 2026-10-25); over exempt rows alone no pair was judged,
-#: and over no pair row none was read (BDL-UX #440).
+#: the words the heading carries (BDL-UX #442). 'Up to date' is said of ``ok`` rows only, when
+#: every judged row is one, and never of an exempt row, which the sentence counts as a row it did
+#: not judge (BDL-UX #450, the owner's ruling of 2026-10-25); over exempt rows alone no pair was
+#: judged, and over no pair row none was read (BDL-UX #440). An unverified row needs attention,
+#: so no sentence closes a report that holds one (BDL-UX #465).
 _UP_TO_DATE = "All documentation{of_clause} is up to date."
 _JUDGED_UP_TO_DATE = (
     "All judged documentation{of_clause} is up to date; {exempt} row(s) exempt by declaration, "
@@ -685,20 +686,27 @@ _NONE_JUDGED = "No pair judged{of_clause}; {exempt} row(s) exempt by declaration
 _NONE_READ = "No pair read{of_clause}; nothing judged."
 
 #: The rows the note under the report's table says the other verdicts count, in the closing
-#: sentences' words (BDL-UX #461). Over exempt rows the note counts what the check read and
-#: names the judged and the exempt rows apart, because 'judged' is said of no exempt row. Where
-#: none is exempt every row read was judged, and the note keeps #442's words byte for byte.
-_COUNTED_JUDGED = "the {read} row(s) the check judged"
-_COUNTED_READ = "the {read} row(s) the check read: {judged} judged, {exempt} exempt by declaration"
+#: sentences' words (BDL-UX #461, #465). The note counts the rows the check read, over every
+#: population (the owner's ruling of 2026-10-27), and names the judged, the unverified and the
+#: exempt rows apart whenever an unverified or an exempt row is among them: 'judged' is said of
+#: the rows the check reached a verdict on, never of an unverified or an exempt row (the owner's
+#: ruling of 2026-10-26). A part that counts no row is left out, the judged part excepted, which
+#: names a zero too. ``not verified`` is the unverified row line's own marker.
+_COUNTED_READ = "the {read} row(s) the check read"
+_COUNTED_JUDGED = "{judged} judged"
+_COUNTED_UNVERIFIED = "{unverified} not verified"
+_COUNTED_EXEMPT = "{exempt} exempt by declaration"
 
 
 @dataclass(frozen=True)
 class ClosingSentence:
     """What a closing sentence may say of the rows it speaks of: one rule for every surface.
 
-    BDL-UX #450, the owner's ruling of 2026-10-25: 'up to date' is said only of what the check
-    judged — ``ok`` rows — and never of an exempt row; the sentence states what it did not
-    judge. ``sync-check --report`` closes with :attr:`text`; ``sync-update`` says its
+    BDL-UX #450, the owner's ruling of 2026-10-25: 'up to date' is said only of ``ok`` rows and
+    never of an exempt row; the sentence states what it did not judge. BDL-UX #465, the owner's
+    ruling of 2026-10-26: 'judged' covers every row the check reached a verdict on, and an
+    unverified or an exempt row is never counted as judged. ``sync-check --report`` closes with
+    :attr:`text` and counts its rows in :attr:`counted`; ``sync-update`` says its
     ``All docs for <ref> are up to date.`` only when :attr:`every_row_ok`, the #395 rule, which
     an exempt row withholds as well. Built by :meth:`over` from the rows the sentence speaks of
     and the population that names them (BDL-UX #442).
@@ -710,6 +718,8 @@ class ClosingSentence:
     read: int
     #: Of them, the rows exempt by declaration: read and not judged.
     exempt: int
+    #: Of them, the rows with no baseline to compare with: read, not verified and not judged.
+    unverified: int
     #: The reference rows the sentence speaks of, each a verdict the check reached.
     references: int
     #: Whether a pair row, a reference row or an unchecked node the sentence speaks of needs
@@ -735,6 +745,7 @@ class ClosingSentence:
             population=population or CheckPopulation(),
             read=len(statuses),
             exempt=statuses.count(STATUS_EXEMPT),
+            unverified=statuses.count(STATUS_UNVERIFIED),
             references=len(references),
             attention=unchecked
             or any(status not in _NOTHING_TO_ATTEND for status in statuses)
@@ -743,19 +754,26 @@ class ClosingSentence:
 
     @property
     def judged(self) -> int:
-        """The pair rows the check reached a verdict on: every row read but the exempt ones."""
-        return self.read - self.exempt
+        """The pair rows the check reached a verdict on: every row read but the unverified and
+        the exempt ones (BDL-UX #465)."""
+        return self.read - self.unverified - self.exempt
 
     @property
     def counted(self) -> str:
         """The pair rows read, as the note under the report's table counts them (BDL-UX #461).
 
-        The exempt rows are named apart from the judged ones whenever there are any, so the note
-        and :attr:`text` call the same rows judged.
+        The unverified and the exempt rows are named apart from the judged ones whenever there
+        are any (BDL-UX #465), so the note and :attr:`text` call the same rows judged.
         """
+        read = _COUNTED_READ.format(read=self.read)
+        if not (self.unverified or self.exempt):
+            return read
+        parts = [_COUNTED_JUDGED.format(judged=self.judged)]
+        if self.unverified:
+            parts.append(_COUNTED_UNVERIFIED.format(unverified=self.unverified))
         if self.exempt:
-            return _COUNTED_READ.format(read=self.read, judged=self.judged, exempt=self.exempt)
-        return _COUNTED_JUDGED.format(read=self.read)
+            parts.append(_COUNTED_EXEMPT.format(exempt=self.exempt))
+        return f"{read}: {', '.join(parts)}"
 
     @property
     def every_row_ok(self) -> bool:

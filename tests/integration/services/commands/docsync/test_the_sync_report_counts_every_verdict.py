@@ -94,7 +94,7 @@ def test_a_node_that_contributes_no_pair_is_counted_named_and_withholds_up_to_da
     # The table counts two populations, and says which is which.
     assert (
         "`unchecked` counts the nodes that declare a document and contribute no pair; the "
-        "other verdicts count the 1 row(s) the check judged."
+        "other verdicts count the 1 row(s) the check read."
     ) in lines
     assert UP_TO_DATE not in report
 

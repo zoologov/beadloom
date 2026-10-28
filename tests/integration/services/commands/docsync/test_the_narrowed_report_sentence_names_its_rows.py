@@ -60,7 +60,7 @@ REFERENCE_PROJECT_REPORT = (
     "| ok | 1 |\n"
     "\n"
     "`unchecked` counts the nodes that declare a document and contribute no pair; "
-    "the other verdicts count the 1 row(s) the check judged.\n"
+    "the other verdicts count the 1 row(s) the check read.\n"
     "\n"
     "The project's 2 reference document(s), each compared with the surface it watches:\n"
     "\n"
