@@ -51,6 +51,13 @@ dependencies = [
     # parser that are not its public API (Ruler.__find__ and Ruler.__rules__, the
     # StateBlock line arrays), which a major version is free to change.
     "markdown-it-py>=4.0,<5",
+    # The version a project declares in its pyproject.toml is reported in its PEP 440 normal
+    # form, through packaging.version.Version, the code hatchling, setuptools and poetry-core
+    # build with (BDL-UX #503, the owner's ruling of 2026-10-27). The floor is hatchling
+    # 1.32.4's own (`packaging>=24.2`), so the Version Beadloom normalises with is never older
+    # than the one the hatch build it describes may run; Version, InvalidVersion and
+    # str(Version) predate it, and the population was measured on 26.3.
+    "packaging>=24.2",
 ]
 
 [project.optional-dependencies]

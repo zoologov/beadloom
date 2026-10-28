@@ -210,15 +210,23 @@ This check runs **only when `project_root` is provided** to `run_checks`. It ret
 when neither file holds any text (absent, unreadable or empty). Otherwise it performs up to
 six sub-checks, each returning one row or none:
 
-1. **Version claim** (`agent_instructions_version`, `_check_version_claim`): Extracts
-   `**Current version:** X.Y.Z` from CLAUDE.md and compares it with
+1. **Version claim** (`agent_instructions_version`, `_check_version_claim`): Extracts the
+   claim from `**Current version:** <version>` in CLAUDE.md, the token after the label that
+   begins with a digit or a `v` and a digit, a trailing `.`, `,`, `;`, `:` or `)` left out,
+   and compares it with
    `detect_project_version(project_root)`, the version the project declares in
    `pyproject.toml` (`[project]`, `[tool.poetry]`, or a `dynamic` version through
    `[tool.hatch.version]` or `[tool.setuptools.dynamic]`), `package.json` or `Cargo.toml`,
    read in that order. The first of them that declares a version gives it, unless a file
    ahead of it is present and was not read: that file may declare the version that wins, so
-   the version is unknown. No row when CLAUDE.md claims no version.
-   - `OK` when the two are equal: `Version claim matches: <version>`.
+   the version is unknown. A version read from `pyproject.toml`, static or `dynamic`, is its
+   PEP 440 normal form (`version_normal_form`, through `packaging.version.Version`), the
+   version the build names the distribution with; a `package.json` or `Cargo.toml` version
+   follows no PEP 440 and is taken as written. No row when CLAUDE.md claims no version.
+   - `OK` when the claim names the version: the claim is the declared text, or the declared
+     version is a PEP 440 normal form and the claim is a spelling of it (`1.0.0-rc1`,
+     `1.0.0RC1` or `1.0.0.rc1` of `1.0.0rc1`, `v1.0.0` of `1.0.0`):
+     `Version claim matches: <version>`.
    - `WARNING` when they differ:
      `Version drift: CLAUDE.md claims <claim>, this project declares <version>`.
    - `INFO` when every file present was read and none declares a version:
@@ -227,7 +235,10 @@ six sub-checks, each returning one row or none:
      file not read and why, joined by `; ` (`unread_version_manifests(project_root)`):
      `CLAUDE.md claims version <claim>; Beadloom could not read <file> (<reason>) — not verified.`
      The reasons are the test-framework sub-check's below, and `version is not a string`
-     for a `version` whose value is a number, a table or `null`. A `Cargo.toml` version
+     for a `version` whose value is a number, a table or `null`, and
+     `` the version `<text>` in [project] is not a PEP 440 version `` (or `[tool.poetry]`) for
+     a static `pyproject.toml` version PEP 440 does not accept, which hatchling, setuptools
+     and poetry-core refuse to build. A `Cargo.toml` version
      inherited from the workspace is no such value: it reads the row below. An empty string
      declares no version. The file is the
      manifest, or the module a `dynamic` version points to when that module is not UTF-8 or
@@ -268,7 +279,11 @@ six sub-checks, each returning one row or none:
      `attr = "app.VERSION"`. The first assignment of that attribute in the module decides, and
      an annotation is allowed (`__version__: str = "1.0.0"`). Under a setuptools `attr` a
      chained assignment assigns each of its targets, so `__version__ = VERSION = "1.0.0"`
-     gives `1.0.0` for either name.
+     gives `1.0.0` for either name. A text a hatch `path` or a setuptools `attr` gives that
+     PEP 440 does not accept reads
+     `` the version `<text>` read from <path> is not a PEP 440 version ``: the text hatch's
+     pattern read, its `v` stripped, or the literal setuptools reads. The module was found
+     and read, so no other module or pointer is read in its place.
      With neither pointer the reason names the build backend
      of `[build-system]`, or `no build backend named` when it names none:
      `build backend <backend>, and Beadloom follows only a [tool.hatch.version] path or a [tool.setuptools.dynamic] attr`
@@ -393,6 +408,47 @@ six sub-checks, each returning one row or none:
    | `[workspace.package]` `version = 1` or `version = { a = 1 }` | `INFO` could not read | `INFO` inherits …, whose [workspace.package] version in Cargo.toml is not a string |
    | a virtual workspace at the project root, its member in `app/` | `INFO` this project declares none | unchanged: no member is read |
    | `[package]` `version = 1`, `1.0`, `{ path = "x" }` or `version.workspace = false` | `INFO` could not read Cargo.toml (version is not a string) | unchanged |
+
+   Until BDL-UX #503 (`beadloom-uhbd`) a version read from `pyproject.toml` was the text as
+   written, and the claim was read only as far as its `X.Y.Z`. Measured on 2026-10-28 at
+   `e4f26e35` over a `[tool.hatch.version]` `path` naming `src/app/__init__.py`: over
+   `__version__ = "1.0.0-rc1"` and a claim of `1.0.0rc1`, the name hatchling 1.32.4 gives the
+   wheel, the row read
+   `[warn] Version drift: CLAUDE.md claims 1.0.0, this project declares 1.0.0-rc1`, and
+   `setup-rules --refresh` wrote `- **Current version:** 1.0.0-rc1`. Over a triple-quoted
+   `__version__` holding `1.0.0`, from which hatch's default pattern reads `"` and the build
+   fails, the row read
+   `[warn] Version drift: CLAUDE.md claims 1.0.0, this project declares "`, and the refresh
+   wrote `- **Current version:** "`. With the change applied on `e4f26e35` the first reads
+   `[ok] Version claim matches: 1.0.0rc1` and the refresh writes
+   `- **Current version:** 1.0.0rc1`; the second reads
+   `[info] CLAUDE.md claims version 1.0.0; pyproject.toml declares a dynamic version Beadloom did not follow (the version `"` read from src/app/__init__.py is not a PEP 440 version) — not verified.`
+   and the refresh writes no version line. Hatchling 1.32.4 names its files and its
+   `.dist-info` directory with the normal form and validates the version by it, while the
+   `Version` field of its `METADATA` keeps the text as written, surrounding whitespace removed
+   (`original_version`); the normal form is the one every backend measured agrees on, and a
+   claim in the `METADATA` spelling matches it. Doctor exits 0 over every shape below, before
+   and after. The same spelling was measured under a static `[project] version`, a hatch
+   `path`, a setuptools `attr` and a `[tool.poetry] version`, each backend running its own
+   PEP 517 metadata hook; the claim is the normal form the build names, or `1.0.0` where every
+   backend refuses the text. 52 of the 59 measured cases changed.
+
+   | Spelling | hatchling 1.32.4 (files; `METADATA` where it differs) | setuptools 84.2.1 | poetry-core 2.5.0 | Row before | Row after |
+   |---|---|---|---|---|---|
+   | `1.0.0` | `1.0.0` | `1.0.0` | `1.0.0` | `OK` | unchanged |
+   | `1.0.0-rc1` | `1.0.0rc1` (`1.0.0-rc1`) | `1.0.0rc1` | `1.0.0rc1` | `WARNING` claims 1.0.0, declares 1.0.0-rc1 | `OK` matches: 1.0.0rc1 |
+   | `1.0.0rc1` | `1.0.0rc1` | `1.0.0rc1` | `1.0.0rc1` | `WARNING` claims 1.0.0 | `OK` matches: 1.0.0rc1 |
+   | `1.0.0.rc1` | `1.0.0rc1` (`1.0.0.rc1`) | `1.0.0rc1` | `1.0.0rc1` | `WARNING` claims 1.0.0, declares 1.0.0.rc1 | `OK` matches: 1.0.0rc1 |
+   | `1.0rc1` | `1.0rc1` | `1.0rc1` | `1.0rc1` | no row: the claim had no `X.Y.Z` | `OK` matches: 1.0rc1 |
+   | `1.0.0.post1`, `1.0.0.dev1`, `1.0.0+local` | as written | as written | as written | `WARNING` claims 1.0.0 | `OK` matches the version |
+   | `v1.0.0` | `1.0.0` (`v1.0.0` static; a hatch `path` strips the `v`) | `1.0.0` | `1.0.0` | `WARNING` declares v1.0.0; `OK` under a hatch `path` | `OK` matches: 1.0.0 |
+   | ` 1.0.0 ` | `1.0.0` | build fails: `Invalid version: '.1.0.0.'` | `1.0.0` | `WARNING` declares ` 1.0.0 ` | `OK` matches: 1.0.0 |
+   | `1!1.0.0` | `1!1.0.0` | `1!1.0.0` | `1!1.0.0` | no row: the claim had no `X.Y.Z` at its start | `OK` matches: 1!1.0.0 |
+   | `1.0.0RC1` | `1.0.0rc1` (`1.0.0RC1`) | `1.0.0rc1` | `1.0.0rc1` | `WARNING` claims 1.0.0, declares 1.0.0RC1 | `OK` matches: 1.0.0rc1 |
+   | `1.0.0-`, `not-a-version` | build fails: invalid version | build fails | build fails | `WARNING` declares the text | `INFO` the text is not a PEP 440 version, no version line |
+   | triple-quoted `1.0.0` under a hatch `path` | build fails: invalid version `"` | — | — | `WARNING` declares `"` | `INFO` the version `"` … is not a PEP 440 version |
+   | triple-quoted `1.0.0` under a setuptools `attr` | — | `1.0.0` | — | `OK` | unchanged |
+   | `version = """1.0.0"""` in `[project]` | `1.0.0` | `1.0.0` | — | `INFO` declares none | unchanged: Beadloom's TOML reading has no multi-line string |
 2. **Package claims** (`agent_instructions_packages`): Extracts backtick-wrapped directory
    names (e.g., `` `infrastructure/` ``) from the CLAUDE.md lines that contain
    `Architecture` or `DDD`, or `packages` in any case, and compares them with
@@ -662,7 +718,8 @@ Helper functions supporting `_check_agent_instructions`:
 
 | Function | Visibility | Purpose |
 |----------|------------|---------|
-| `_extract_version_claim(text)` | private | Extract version from `**Current version:** X.Y.Z` pattern |
+| `_extract_version_claim(text)` | private | The claim after `**Current version:**`, read whole: the token beginning with a digit or a `v` and a digit, trailing `.`, `,`, `;`, `:` or `)` left out (BDL-UX #503) |
+| `_claim_matches(claim, version)` | private | Whether the claim names the declared version: the same text, or a spelling of a declared PEP 440 normal form (BDL-UX #503) |
 | `_check_version_claim(claude_text, project_root)` | private | The version sub-check (BDL-UX #479) |
 | `_unknown_version_source(project_root)` | private | Why the version is unknown, as the version row says it: a file not read, a `dynamic` version not followed (BDL-UX #495), a version a `Cargo.toml` inherits from a workspace Beadloom did not follow (BDL-UX #496), or a project that declares none |
 | `_not_read(unread)` | private | Each file not read and why, `<file> (<reason>)` joined by `; `: the wording of the version and test-framework rows that name a file not read |
@@ -690,7 +747,10 @@ tells it apart from a project that declares no version (BDL-UX #479).
 declares and the version reader did not follow, as `UnfollowedVersion(manifest, reason)`
 (BDL-UX #495). `unfollowed_workspace_version(project_root)` names a version a `Cargo.toml`
 inherits from its workspace and the version reader did not follow, as
-`InheritedVersion(manifest, reason)` (BDL-UX #496). The fourth, the stack, comes from `beadloom.onboarding.flow_config`.
+`InheritedVersion(manifest, reason)` (BDL-UX #496). `version_normal_form(text)` gives the PEP
+440 normal form a claim is compared by, the one the version reader returns for a
+`pyproject.toml` version (BDL-UX #503). The fourth, the stack, comes from
+`beadloom.onboarding.flow_config`.
 `_get_actual_packages(project_root)`, which scanned `src/beadloom/` inside whatever project it
 was given, was removed by BDL-UX #183 and replaced by `detect_source_packages`.
 
@@ -1014,6 +1074,15 @@ Tests should cover the following scenarios:
   `tests/unit/onboarding/scanner/test_a_workspace_inherited_cargo_version_is_followed.py`,
   `tests/acceptance/application/doctor/a_cargo_version_inherited_from_the_workspace_is_followed.feature`,
   BDL-UX #496).
+- **A version is compared in its PEP 440 normal form**: under a static version, a hatch
+  `path`, a setuptools `attr` and `[tool.poetry]`, each pre-release, post, dev, local, epoch,
+  `v` and upper-case spelling reads the normal form; `1.0.0-`, `not-a-version` and the `"` a
+  triple-quoted hatch literal gives read `INFO` naming the text, with no version line; a claim
+  in any spelling of a declared normal form reads `OK`, and a `package.json` pre-release is
+  matched as written (`tests/integration/application/doctor/test_a_version_claim_doctor_compares_in_pep_440_normal_form.py`,
+  `tests/unit/onboarding/scanner/test_a_version_is_read_in_its_pep_440_normal_form.py`,
+  `tests/acceptance/application/doctor/a_version_is_compared_in_its_pep_440_normal_form.feature`,
+  BDL-UX #503).
 - **An indented table header declares its names**: a `Cargo.toml` whose `[dev-dependencies]`
   header is indented and a `pyproject.toml` whose `[project.optional-dependencies]` header is
   indented each read `OK` for the claim they declare, and an indented `[project]` table

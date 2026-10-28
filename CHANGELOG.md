@@ -682,6 +682,9 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Changed
 
+- **New runtime dependency: `packaging>=24.2` (BDL-UX #503).** The version a project declares
+  in its `pyproject.toml` is normalised by `packaging.version.Version`, the code hatchling,
+  setuptools and poetry-core build with. The floor is hatchling 1.32.4's own.
 - **A project holding both `.github/workflows/` and `.gitlab-ci.yml` gains the GitLab rooms
   (`beadloom-3618`, `beadloom-ba9w.22`, RFC D6 as amended).** With no `rooms.pipelines` the
   census reads both files: on this repository that is 36 rooms against 33. The ordering S2a
@@ -933,6 +936,26 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **A version read from a `pyproject.toml` is its PEP 440 normal form, and a text that is no
+  version is named (BDL-UX #503, `beadloom-uhbd`).** Beadloom reported the version as written,
+  and doctor read the claim only as far as its `X.Y.Z`. Measured on 2026-10-28 at `e4f26e35`
+  under a `[tool.hatch.version]` `path`: over `__version__ = "1.0.0-rc1"` a claim of
+  `1.0.0rc1`, the name hatchling 1.32.4 gives the wheel, read
+  `[warn] Version drift: CLAUDE.md claims 1.0.0, this project declares 1.0.0-rc1`, and
+  `setup-rules --refresh` wrote `- **Current version:** 1.0.0-rc1`. Over a triple-quoted
+  `__version__` holding `1.0.0`, from which hatch reads `"` and fails to build, the refresh
+  wrote `- **Current version:** "`. With the change applied the first reads
+  `[ok] Version claim matches: 1.0.0rc1` and writes `- **Current version:** 1.0.0rc1`, and the
+  second reads
+  `[info] CLAUDE.md claims version 1.0.0; pyproject.toml declares a dynamic version Beadloom did not follow (the version `"` read from src/app/__init__.py is not a PEP 440 version) — not verified.`
+  and writes no version line. A static `[project]` or `[tool.poetry]` version and a
+  setuptools `attr` are normalised the same way, through `packaging.version.Version`, now a
+  declared dependency (`packaging>=24.2`); a static text PEP 440 does not accept reads
+  `` Beadloom could not read pyproject.toml (the version `1.0.0-` in [project] is not a PEP 440 version) ``.
+  A claim in any spelling of the declared version matches it, and a `**Current version:**`
+  claim of `1.0rc1` or `1!1.0.0`, which had no `X.Y.Z` at its start and gave no row, is now
+  compared. `package.json` and `Cargo.toml` versions are read and compared as written. 52 of
+  59 measured cases changed; doctor exits 0 over all of them, before and after.
 - **Doctor follows a Cargo version inherited from the workspace (BDL-UX #496,
   `beadloom-ihbb`).** Over a `Cargo.toml` whose `[package]` declares
   `version.workspace = true` and whose `[workspace.package]` declares `1.0.0`, a claim of

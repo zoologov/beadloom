@@ -241,7 +241,10 @@ class TestASetuptoolsAttrKeepsItsReading:
                 "app.__version__", '    __version__ = "1.0.0"\n', ("1.0.0", 0, None), id="indented"
             ),
             pytest.param(
-                "app.__version__", '__version__ = "v1.0.0"\n', ("v1.0.0", 0, None), id="v-kept"
+                "app.__version__",
+                '__version__ = "v1.0.0"\n',
+                ("1.0.0", 0, None),
+                id="v-not-part-of-the-normal-form",
             ),
             pytest.param(
                 "app.__version__",

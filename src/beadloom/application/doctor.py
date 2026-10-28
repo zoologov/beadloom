@@ -35,6 +35,7 @@ from beadloom.onboarding.scanner.project_facts import (
     unfollowed_workspace_version,
     unread_manifests,
     unread_version_manifests,
+    version_normal_form,
 )
 
 logger = logging.getLogger(__name__)
@@ -614,8 +615,13 @@ def _check_source_coverage(
 # Agent instructions freshness helpers
 # ---------------------------------------------------------------------------
 
-# Pattern: **Current version:** X.Y.Z (optional trailing text)
-_VERSION_RE = re.compile(r"\*\*Current version:\*\*\s*(\d+\.\d+\.\d+)")
+# Pattern: **Current version:** <version> (optional trailing text). The claim is the token the
+# line gives, read whole: until BDL-UX #503 only its ``X.Y.Z`` was read, so ``1.0.0rc1``, the
+# line the renderer writes for a pre-release, was compared as ``1.0.0``.
+_VERSION_RE = re.compile(r"\*\*Current version:\*\*[ \t]*([vV]?\d\S*)")
+
+#: Sentence punctuation that may follow the claim and ends no version.
+_CLAIM_TRAILING = ".,;:)"
 
 # Pattern: backtick-wrapped directory names like `infrastructure/`
 _PACKAGE_RE = re.compile(r"`(\w+)/`")
@@ -655,9 +661,25 @@ def _names_in(claim: str, names: Iterable[str]) -> list[str]:
 
 
 def _extract_version_claim(text: str) -> str | None:
-    """Extract version from CLAUDE.md (pattern: ``**Current version:** X.Y.Z``)."""
+    """Extract the version CLAUDE.md claims (pattern: ``**Current version:** <version>``).
+
+    The token after the label, beginning with a digit or a ``v`` and a digit, a trailing ``.``,
+    ``,``, ``;``, ``:`` or ``)`` left out.
+    """
     match = _VERSION_RE.search(text)
-    return match.group(1) if match else None
+    return match.group(1).rstrip(_CLAIM_TRAILING) if match else None
+
+
+def _claim_matches(claim: str, version: str) -> bool:
+    """Whether the claim names the declared version.
+
+    It does when it is the declared text, or when the declared version is a PEP 440 normal form
+    and the claim is a spelling of it (``1.0.0-rc1`` of ``1.0.0rc1``, BDL-UX #503). A
+    ``package.json`` or ``Cargo.toml`` version follows no PEP 440 and is matched as written.
+    """
+    if claim == version:
+        return True
+    return version_normal_form(version) == version and version_normal_form(claim) == version
 
 
 def _extract_package_claims(text: str) -> set[str]:
@@ -929,7 +951,9 @@ def _check_version_claim(claude_text: str, project_root: Path) -> list[Check]:
     followed (:func:`unfollowed_workspace_version`) is not verified, and the row names the file
     and why. Until BDL-UX #479 (``beadloom-k33s``) and #495 (``beadloom-eeje``) the row said
     the project declares none; until #496 (``beadloom-ihbb``) it said Beadloom could not read a
-    ``Cargo.toml`` whose version it had not followed to the workspace.
+    ``Cargo.toml`` whose version it had not followed to the workspace. The declared version
+    from ``pyproject.toml`` is its PEP 440 normal form, and the claim matches it in any spelling
+    of it (:func:`_claim_matches`, BDL-UX #503).
     """
     claimed_version = _extract_version_claim(claude_text)
     if claimed_version is None:
@@ -944,7 +968,7 @@ def _check_version_claim(claude_text: str, project_root: Path) -> list[Check]:
                 f"CLAUDE.md claims version {claimed_version}; {source} — not verified.",
             )
         ]
-    if claimed_version == actual_version:
+    if _claim_matches(claimed_version, actual_version):
         return [
             Check(
                 "agent_instructions_version",

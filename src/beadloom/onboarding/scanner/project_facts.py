@@ -29,6 +29,8 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, NamedTuple
 
+from packaging.version import InvalidVersion, Version
+
 from beadloom.onboarding.scanner.manifest_comments import (
     TOML_STRING_PATTERN,
     groovy_without_comments,
@@ -160,14 +162,44 @@ def _toml_version(body: str) -> str | None:
     return match.group(1) if match is not None else None
 
 
+def version_normal_form(text: str) -> str | None:
+    """The PEP 440 normal form of ``text``, or ``None`` when PEP 440 does not accept it.
+
+    Computed by ``packaging.version.Version``, the code hatchling, setuptools and poetry-core
+    build a distribution's version with: ``1.0.0-rc1`` and ``1.0.0RC1`` give ``1.0.0rc1``, a
+    leading ``v`` and surrounding whitespace are no part of the version, and ``1.0.0-`` or ``"``
+    is no version, so each of those backends refuses to build it (BDL-UX #503).
+    """
+    try:
+        return str(Version(text))
+    except InvalidVersion:
+        return None
+
+
+def _not_a_version(text: str, where: str) -> str:
+    """Why the version text read ``where`` is not followed: PEP 440 does not accept it."""
+    return f"the version `{text}` {where} is not a PEP 440 version"
+
+
 def _pyproject_version(text: str, project_root: Path) -> str | None:
+    """The version ``pyproject.toml`` declares, in its PEP 440 normal form.
+
+    The first table declaring a version gives it, then a ``dynamic`` version. A static text PEP
+    440 does not accept is a manifest the build refuses, so the manifest is named as not read.
+    Until BDL-UX #503 (``beadloom-uhbd``) the text was the version as written: ``1.0.0-rc1``
+    where the build names ``1.0.0rc1``, and ``1.0.0-``, which no build accepts.
+    """
     for table in _PYPROJECT_TABLES:
         body = _table_body(text, table)
         if body is None:
             continue
         version = _toml_version(body)
-        if version is not None:
-            return version
+        if version is None:
+            continue
+        normal = version_normal_form(version)
+        if normal is None:
+            raise _NotParsedError(_not_a_version(version, f"in {table}"))
+        return normal
     return _dynamic_python_version(text, project_root)
 
 
@@ -268,6 +300,13 @@ class UnfollowedVersion:
 
 class _NotFollowedError(Exception):
     """A ``dynamic`` version is declared and was not followed; the message says why."""
+
+
+class _NotAVersionError(_NotFollowedError):
+    """The module a ``dynamic`` version points to gives a text PEP 440 does not accept.
+
+    The module was found and read, so no other module or pointer is read in its place.
+    """
 
 
 #: An assignment to the attribute ``{name}`` in a Python module, an annotation allowed, its
@@ -482,7 +521,9 @@ def _group_version(pointer: _VersionPointer, project_root: Path) -> str:
     The path is resolved **under** ``project_root`` and a traversal out of the tree is refused:
     the manifest is the target project's own text, and reading an arbitrary path it names is
     not something this module does. A module present that is not read stops the search and is
-    named, since it may hold the version (BDL-UX #479).
+    named, since it may hold the version (BDL-UX #479). The version is the PEP 440 normal form
+    of the text the module gives; a text PEP 440 does not accept stops the search and is named
+    (BDL-UX #503).
     """
     paths = pointer.paths
     reasons: list[str] = []
@@ -498,9 +539,14 @@ def _group_version(pointer: _VersionPointer, project_root: Path) -> str:
         if isinstance(module_text, UnreadManifest):
             raise _VersionFileNotReadError(module_text)
         try:
-            return pointer.read(module_text, relative)
+            version = pointer.read(module_text, relative)
         except _NotFollowedError as exc:
             reasons.append(str(exc))
+            continue
+        normal = version_normal_form(version)
+        if normal is None:
+            raise _NotAVersionError(_not_a_version(version, f"read from {relative}"))
+        return normal
     if reasons:
         raise _NotFollowedError(reasons[0])
     if len(paths) == 1:
@@ -554,7 +600,9 @@ def _dynamic_python_version(text: str, project_root: Path) -> str | None:
     a setuptools ``attr`` names is absent or no string literal, or no pointer Beadloom reads is
     declared and the build backend is named. Until BDL-UX #495 (``beadloom-eeje``) every
     such outcome read as a project that declares no version. Without the ``dynamic``
-    declaration a pointer not followed still declares none.
+    declaration a pointer not followed still declares none. A module that gives a text PEP 440
+    does not accept is named and stops the walk, so no later pointer's version stands for it
+    (BDL-UX #503).
     """
     reasons: list[str] = []
     for pointer in _version_modules(text):
@@ -563,6 +611,10 @@ def _dynamic_python_version(text: str, project_root: Path) -> str | None:
             continue
         try:
             return _group_version(pointer, project_root)
+        except _NotAVersionError:
+            if not _declares_dynamic_version(text):
+                return None
+            raise
         except _NotFollowedError as exc:
             reasons.append(str(exc))
     if not _declares_dynamic_version(text):
@@ -640,6 +692,11 @@ def detect_project_version(project_root: Path) -> str | None:
     order. A ``Cargo.toml`` whose ``[package]`` inherits its version from the
     workspace gives the ``[workspace.package]`` version of the same file.
 
+    A version read from ``pyproject.toml`` is its PEP 440 normal form
+    (:func:`version_normal_form`), as the build names the distribution; a
+    ``package.json`` or ``Cargo.toml`` version is returned as written, since
+    neither follows PEP 440.
+
     Returns ``None`` — never a guess, and never Beadloom's own version — when
     the project declares no version Beadloom can read, and when a file ahead of
     the one declaring it was not read (:func:`unread_version_manifests` names
@@ -655,7 +712,8 @@ def unread_version_manifests(project_root: Path) -> tuple[UnreadManifest, ...]:
     """The files present that :func:`detect_project_version` could not read, in reading order.
 
     A manifest that does not parse, is not UTF-8, cannot be opened or holds a ``version`` that
-    is not a string, or the module a ``dynamic`` version points to that is not UTF-8 or cannot
+    is not a string, a ``pyproject.toml`` whose static version PEP 440 does not accept
+    (BDL-UX #503), or the module a ``dynamic`` version points to that is not UTF-8 or cannot
     be opened. Empty when the version was read, when every file present declares none, and
     when there is none: a caller tells "the project declares no version" from "a declaration
     Beadloom could not see" by this answer (BDL-UX #479).
@@ -669,7 +727,8 @@ def unfollowed_dynamic_version(project_root: Path) -> UnfollowedVersion | None:
     ``pyproject.toml`` declaring ``dynamic = ["version"]`` whose module is missing, whose hatch
     ``path`` module hatch's default pattern matches nowhere or whose hatch table sets its own
     ``pattern`` (BDL-UX #500) or a ``source`` other than ``regex`` (hatch-vcs among them,
-    BDL-UX #502), whose setuptools ``attr`` attribute is no string literal or absent, or whose
+    BDL-UX #502), whose setuptools ``attr`` attribute is no string literal or absent, whose
+    module gives a text PEP 440 does not accept (BDL-UX #503), or whose
     build backend computes the version through no pointer Beadloom reads (setuptools-scm,
     flit, pdm). ``None`` when the version was read, when a file was
     not read (:func:`unread_version_manifests`), and when no manifest declares a dynamic
