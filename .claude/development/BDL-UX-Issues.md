@@ -83,6 +83,10 @@
 | 392 | 2026-10-24 | medium | a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex — the fact is true (the index holds the old hash), the word is false (the document moved after the code, not the code after the document); the same on 9.0.0 | `beadloom-597t` |
 | 393 | 2026-10-24 | medium | the separator check that read most of the index clean and could not read one table emits only NOT_RUN rows, so the partly-run rule (#387) still calls it 'not run'; a check states what it read in an OK row | `beadloom-2w8u` |
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
+| 519 | 2026-10-28 | low | `sync-check` row order follows `sync_state` insertion order and moves after a reindex or an attestation, so `cmp` across two index states fails with no change in content; rows ordered by a declared key, the SPEC naming it; S5 | `beadloom-aomx` |
+| 518 | 2026-10-28 | low | two copies of the document-type rule: `change_detection.py`'s `rglob("*.md")` beside `doc_indexer.DOCUMENT_PATTERN` (#455); change detection reads the constant; S5 | `beadloom-mucg` |
+| 517 | 2026-10-28 | low | `sync-check --porcelain` still names no declared document that has no row after #455 named them in the other three outputs; rule first: porcelain prints no count — does 'never dropped silently' reach it; S5 | `beadloom-zz2f` |
+| 516 | 2026-10-28 | low | `sync-update <ref> --pair` refuses the project-relative spelling of a document while `sync-check`'s `[missing]` row spells its document project-relative and every other row docs-relative; one spelling rule across the rows and `--pair`; S5 | `beadloom-w7tn` |
 | 515 | 2026-10-28 | medium | a composed file edited with its shipped template in one commit without recomposing (`coordinator.md`, `cd553f2a`) leaves its flow-manifest entry stale: `config-check` reads `in sync` and the next `setup-agentic-flow` skips the file as hand-edited (measured with a probe); the check names the mismatch, the Gate or hook names a staged composed file without its manifest entry — rule first; the ledger under the S4 freeze; S5 | `beadloom-wrst` |
 | 514 | 2026-10-28 | low | the docs-audit leg prints `CLI surface unavailable — command count not audited` to stdout when called from a plain Python process (three times from the Gate's base run in a script; zero under `beadloom ci`) — a verdict a library writes to stdout instead of a row of its report; the ledger under the S4 freeze; S5 | `beadloom-8ycy` |
 | 513 | 2026-10-28 | low | the pre-commit hook's active-sync rewrites the ACTIVE.md of a work item the commit does not name (BDL-084's `ryfg` cell while `5hp4` committed under BDL-083) and leaves it uncommitted in the tree, where `waves` counts it as owned by no bead; the hook reconciles the commit's own work item and names the others — rule first; the ledger under the S4 freeze; S5 | `beadloom-8etx` |
@@ -312,6 +316,50 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+519. [2026-10-28] [LOW] `sync-check` row order follows `sync_state` insertion order and moves after a reindex or an attestation
+
+    **Severity:** low (nothing false is printed; a measurement trap — `cmp`-based before/after verification, which this project's bead rules require, fails with no change in content)
+    **Command:** `beadloom sync-check` over this repository before and after a reindex and an attestation at `f1e1db03`, the two outputs compared by `cmp` and as sorted sets
+    **Context:** the `gy2n` dev agent's finding F5 (#455): its before/after `cmp` over this repository differed in `[ok]` row order only — identical as sorted sets — when taken across two index states
+    **Issue:** the rows are emitted in the order `sync_state` holds them, which a reindex or an attestation rewrites; the human, `--json`, `--report` and `--porcelain` outputs therefore differ between two runs over the same content, and a reader diffing two runs sees movement that is not a change.
+    **Expected:** the rows ordered by a declared key — ref id, then document, then code — in every output, written once in the row population; the sync-check SPEC names the order; red first over a fixture whose index was built in two orders; this repository's outputs before and after identical as sorted sets and the sorted output identical to itself across a reindex.
+    **Workaround:** compare the outputs as sorted sets.
+    **Bead:** `beadloom-aomx` (filed by the coordinator on 2026-10-28 from the `gy2n` dev agent's hand-off; S5 by the freeze; the S5 queue after the S4 merge; wave shape by `waves`)
+    **measured_on:** 2026-10-28 9.0.0 (`f1e1db03`, measured by the `gy2n` dev agent)
+
+518. [2026-10-28] [LOW] the document-type rule is written twice: `change_detection.py` keeps its own `*.md` beside `doc_indexer.DOCUMENT_PATTERN`
+
+    **Severity:** low (both copies say `*.md` today; a second copy is the shape that drifts the day one of them changes)
+    **Command:** `grep -n 'rglob("\*.md")' src/beadloom/application/reindex/change_detection.py` at `f1e1db03` (line 113) beside `grep -n DOCUMENT_PATTERN src/beadloom/doc_sync/doc_indexer.py`
+    **Context:** the `gy2n` dev agent's finding F4 and judgement call 12 (#455): `DOCUMENT_PATTERN` introduced as the one name for what the index reads; change detection left with its literal to keep the bead narrow
+    **Issue:** `change_detection.py` decides which documents a reindex re-reads by its own `rglob("*.md")`, and `doc_indexer.py` decides which documents the index reads by `DOCUMENT_PATTERN`; the #455 reason `not a document type the index reads` is true of the second and silent about the first.
+    **Expected:** change detection reads `DOCUMENT_PATTERN` (or a function beside it) and carries no literal of its own; a unit test holds the two readers to one pattern; the reindex DOC names the rule once; red first.
+    **Workaround:** none needed while both say `*.md`.
+    **Bead:** `beadloom-mucg` (filed by the coordinator on 2026-10-28 from the `gy2n` dev agent's hand-off; S5 by the freeze; the S5 queue after the S4 merge; wave shape by `waves`)
+    **measured_on:** 2026-10-28 9.0.0 (`f1e1db03`, measured by the `gy2n` dev agent)
+
+517. [2026-10-28] [LOW] `sync-check --porcelain` names no declared document its count holds and no row shows
+
+    **Severity:** low (porcelain prints no count, so no number disagrees with its rows; the entry is absent from one output and present in three)
+    **Command:** `beadloom sync-check --porcelain` at `f1e1db03` over the `3x0f` fixtures `fx/ref` and `fx/txt`
+    **Context:** the `gy2n` dev agent's judgement call 11 (#455): `--porcelain` and `--since` left unchanged, a test pinning the porcelain record; flagged for the owner
+    **Issue:** after #455 the human, `--json` and `--report` outputs name `../NOTES.md` (`refused: outside docs/`) and `docs/x.txt` (`not a document type the index reads`); `--porcelain` prints its pair records and nothing for either entry. A consumer reading porcelain alone — the shipped GitHub action's step, #426 — never learns of a declared document the index dropped.
+    **Expected:** RULE FIRST, the owner decides: (1) the 2026-10-25 ruling 'never dropped silently' reaches every output of `sync-check`, so porcelain carries one record per named entry with its reason token (`refused_outside_docs_dir`, `not_a_document_type`, `not_indexed`) in the same shape as a pair record, documented in the sync-check SPEC beside the porcelain format; or (2) porcelain is a pair-row format by contract and the SPEC says so in one sentence. Either way red first over the two #455 fixtures.
+    **Workaround:** read `--json`'s `declared_without_row` beside porcelain.
+    **Bead:** `beadloom-zz2f` (filed by the coordinator on 2026-10-28 from the `gy2n` dev agent's hand-off; S5 by the freeze; the S5 queue after the S4 merge; wave shape by `waves`)
+    **measured_on:** 2026-10-28 9.0.0 (`f1e1db03`, measured by the `gy2n` dev agent)
+
+516. [2026-10-28] [LOW] `sync-update --pair` refuses the project-relative spelling of a document that `sync-check`'s `[missing]` row uses
+
+    **Severity:** low (the error names the spelling it accepts, so nothing is false; the rows disagree among themselves, which made the #455 identity test strip `docs/` from one row kind)
+    **Command:** `beadloom sync-update sync-check --yes --pair docs/domains/doc-sync/features/sync-check/SPEC.md --code src/beadloom/doc_sync/declared_docs.py` at `af7019d6`; `beadloom sync-check` over the `3x0f` fixture `fx/ref`
+    **Context:** the `gy2n` dev agent attesting the pairs it edited (#455), and its identity test over `sync-check`'s rows; measured 2026-10-28
+    **Issue:** `sync-update` exits 2 with `Error: sync-check has no doc pair named docs/domains/doc-sync/features/sync-check/SPEC.md. Its doc paths are: domains/doc-sync/features/sync-check/SPEC.md.` — the project-relative spelling every other command and the shell completion produce is refused. `sync-check` over `fx/ref` prints `[missing] added: docs/README.md (declared in the graph, not on disk)` with the project-relative spelling, beside `[ok]` rows spelled relative to the docs directory, as the sync-check SPEC says a row names its document.
+    **Expected:** one spelling rule for a document, written once: `--pair` accepts the project-relative and the docs-relative spelling and says which it read; the `[missing]` row spells its document as the other rows do (or the SPEC says why it differs); the #455 identity test no longer strips a prefix; red first over both spellings.
+    **Workaround:** pass `--pair` the docs-relative path the error names; read `[missing]` rows with `docs/` stripped.
+    **Bead:** `beadloom-w7tn` (filed by the coordinator on 2026-10-28 from the `gy2n` dev agent's hand-off; S5 by the freeze; the S5 queue after the S4 merge; wave shape by `waves`)
+    **measured_on:** 2026-10-28 9.0.0 (`f1e1db03`, measured by the `gy2n` dev agent)
 
 515. [2026-10-28] [MEDIUM] a composed file edited together with its shipped template without recomposing leaves its flow-manifest entry stale, `config-check` reads `in sync` and the next `setup-agentic-flow` skips the file as hand-edited
 
@@ -984,8 +1032,8 @@
     **Issue:** on `fx/ref` the check prints `[missing] added: docs/README.md`, the closing line `2 row(s): 1 ok, 0 stale, 1 missing …`, and `--json` `summary.declared_docs: 3`, `unchecked: []`; nothing names `../NOTES.md`. On `fx/txt` the check prints one `[ok]` row, `1 row(s)` and `declared_docs: 2`; nothing names `docs/x.txt`, which is accepted, exists and is no document the index reads. In both the count exceeds the rows and the output does not say by what.
     **Expected:** the summary carries `refused_docs` (the entries `reindex` refused) beside `declared_docs`, and the human, `--json` and `--report` outputs name each declared entry the count holds and no row shows, with its reason (`refused: outside docs/`, `not a document type the index reads`), so `declared_docs` = rows + named entries on every run; one rule with #449's `refused_docs` table; exit codes unchanged.
     **Workaround:** run `beadloom doctor` beside `sync-check`; since #449 it names both kinds.
-    **Bead:** `beadloom-gy2n` (filed by the coordinator on 2026-10-25 from the `3x0f` hand-off F1 and its unmeasured item, both measured by the coordinator; S4 by the owner's ruling of 2026-10-27 (question 1: a number the reader cannot reconcile with the rows is a false number); P1, before `d5i5` pass 4; `d5i5` and `7bi4` depend on it; wave shape by `waves`)
-    **measured_on:** 2026-10-25 9.0.0 (`measured by beadloom 9.0.0 from /Users/v.zoologov/beadloom/src/beadloom` at `8d46c1de`, two fixtures)
+    **Bead:** `beadloom-gy2n` (filed by the coordinator on 2026-10-25 from the `3x0f` hand-off F1 and its unmeasured item, both measured by the coordinator; S4 by the owner's ruling of 2026-10-27 (question 1: a number the reader cannot reconcile with the rows is a false number); P1, before `d5i5` pass 4; `d5i5` and `7bi4` depend on it; wave shape by `waves`; wave 1 at `8abfe4d7`, claimed 2026-10-28; the code landed `f1e1db03` on 2026-10-28 by the dev agent alone on the tree (17 files: `summary.refused_docs` beside `declared_docs`, a top-level `declared_without_row` list, a `[warn] <ref>: <entry> (<why>)` line per named entry in the human output and a `### Declared documents no row shows` section in the report; three reasons — `refused: outside docs/`, `not a document type the index reads`, `on disk, not read by the last reindex`; the closing line's row count and the exit codes unchanged; the identity asserted over both fixtures and this repository; 5 scenarios, 14 tests, all red first; this repository's outputs byte-identical save the two new JSON lines); the clean room and the gate worktree NOT built — the disk-space STOP (#471) at 14 GiB, the suite run on the tree instead, 17 260 passed, 0 failed; the bead open until the owner frees space and the verification completes; fifteen calls in CONTEXT; findings F2–F5 filed as #516–#519)
+    **measured_on:** 2026-10-25 9.0.0 (`measured by beadloom 9.0.0 from /Users/v.zoologov/beadloom/src/beadloom` at `8d46c1de`, two fixtures), 2026-10-28 (`f1e1db03`, the dev agent)
 
 454. [2026-10-25] [LOW] the MCP attestation result says nothing about the ref's own drifted reference document
 
