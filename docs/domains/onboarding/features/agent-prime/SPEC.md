@@ -973,7 +973,7 @@ anything else true of this repository — every value comes from a file under
 | `declared_dependency_names(root)` | every dependency name the seven manifests `pyproject.toml`, `package.json`, `Cargo.toml`, `go.mod`, `Gemfile`, `build.gradle` and `pom.xml` declare, in any group, sorted (BDL-UX #473); the names the CLAUDE.md tool lines are written from (BDL-UX #476) | `None` when no manifest is read; `()` when the manifests read declare none |
 | `unread_manifests(root)` | each of the seven manifests present that Beadloom could not read, as `UnreadManifest(file, reason)` (BDL-UX #478) | `()` — every manifest present was read, or there is none |
 | `unread_version_manifests(root)` | each file present that `detect_project_version` could not read on its way to a version, as `UnreadManifest(file, reason)`: one of the three manifests, or the module a `dynamic` version points to (BDL-UX #479); a `pyproject.toml` whose static version PEP 440 does not accept, named `` the version `<text>` in [project] is not a PEP 440 version `` (BDL-UX #503) | `()` — the version was read, or every file present was read and declares none, or there is none |
-| `unfollowed_dynamic_version(root)` | the `dynamic` version `pyproject.toml` declares in `[project]` and `detect_project_version` did not follow, as `UnfollowedVersion(manifest, reason)`: the module missing, hatch's default pattern matching no line of a hatch `path`'s module or the hatch table setting its own `pattern` (BDL-UX #500), the hatch table setting a `source` other than `regex` (BDL-UX #502), the attribute a setuptools `attr` names absent, no string literal or empty (its last dotted component, BDL-UX #497), a module giving a text PEP 440 does not accept, named `` the version `<text>` read from <path> is not a PEP 440 version `` (BDL-UX #503), or a build backend computing it through no pointer Beadloom reads (BDL-UX #495) | `None` — the version was read, a file was not read, or no manifest declares a dynamic version |
+| `unfollowed_dynamic_version(root)` | the `dynamic` version `pyproject.toml` declares in `[project]` and `detect_project_version` did not follow, as `UnfollowedVersion(manifest, reason)`: the module missing, hatch's default pattern matching no line of a hatch `path`'s module or the hatch table setting its own `pattern` (BDL-UX #500), the hatch table setting a `source` other than `regex` (BDL-UX #502), the module a setuptools `attr` names absent where setuptools looks for it (`<path>.py`, then `<path>/__init__.py`, BDL-UX #501), the attribute it names absent, no string literal or empty (its last dotted component, BDL-UX #497), a module giving a text PEP 440 does not accept, named `` the version `<text>` read from <path> is not a PEP 440 version `` (BDL-UX #503), or a build backend computing it through no pointer Beadloom reads (BDL-UX #495) | `None` — the version was read, a file was not read, or no manifest declares a dynamic version |
 | `unfollowed_workspace_version(root)` | the version a `Cargo.toml` `[package]` inherits from the workspace (`version.workspace = true`, `version = { workspace = true }`) and `detect_project_version` did not follow, as `InheritedVersion(manifest, reason)`: no `[workspace.package]` table in the same file, a table declaring no version, or a version that is not a string; no `Cargo.toml` above the project root is read (BDL-UX #496) | `None` — the version was read, a dynamic version was not followed, or nothing inherits; a file ahead not read is named by `unread_version_manifests` beside it |
 
 A VCS tag is deliberately **not** consulted: a tag is a release marker on a
@@ -1091,6 +1091,29 @@ target of a chained assignment, so under an `attr` `__version__ = VERSION = "1.0
 `1.0.0` for either name, where it read as no string literal before. Under a hatch `path` the
 chain is named for hatch's default pattern, which wants a string right after the first `=`
 (BDL-UX #500).
+
+A setuptools `attr` module is looked for where setuptools looks for it. Until BDL-UX #501
+(`beadloom-ycv8`) the module was the whole dotted path before the attribute, looked for as
+`src/<module>/__init__.py` and then `<module>/__init__.py`. Measured on 2026-10-28 at
+`5d55efbc`, `setup-rules --refresh` over `attr = "VERSION"` and a root `__init__.py` holding
+`VERSION = "1.0.0"` replaced a region holding `- **Current version:** 1.0.0` with the fallback
+sentence, and so did `attr = "app.about.VERSION"` over an existing `app/about.py`. Setuptools
+84.2.1 reads both modules and builds `1.0.0` from each. With the change applied both refreshes
+write `- **Current version:** 1.0.0`. `scanner/setuptools_attr.py` (`setuptools_attr_lookup`)
+computes the files as setuptools' `read_attr` computes them. The `attr` is split at its last
+dot, and a bare `attr` names the module `__init__`. The module's path comes from the most
+specific `[tool.setuptools]` `package-dir` mapping of the module or a package above it, else
+the `""` mapping, else the single directory a `packages.find` `where` names, else `src` when
+`src/` is a directory and no `packages`, `py-modules` or named mapping is declared, else the
+project root. `<path>.py` is tried before `<path>/__init__.py`, and only the first that exists
+is read: over `app.py` holding `VERSION = "2.0.0"` beside `app/__init__.py` holding
+`VERSION = "1.0.0"` the refresh now writes `- **Current version:** 2.0.0`, the version
+setuptools builds, where it wrote `1.0.0`. A module that exists and does not assign the
+attribute is named for it, and no later file stands in. A module that is absent is named by
+the two files setuptools tries, `neither app.py nor app/__init__.py exists`, and for a bare
+`attr` `neither __init__.py nor __init__/__init__.py exists`. A compiled module setuptools
+would try after them is no text Beadloom reads, and a package directory outside the project
+is named and never read, as before.
 
 A hatch `path` is read as hatch's default pattern reads it. Until BDL-UX #500
 (`beadloom-9uia`) the module was read for its first `__version__` assignment by the rules

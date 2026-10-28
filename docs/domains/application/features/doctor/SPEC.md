@@ -249,9 +249,9 @@ six sub-checks, each returning one row or none:
      stands for it:
      `CLAUDE.md claims version <claim>; pyproject.toml declares a dynamic version Beadloom did not follow (<reason>) — not verified.`
      The reason names where Beadloom looked: `<path> does not exist` for a
-     `[tool.hatch.version]` `path`, `neither src/<module>/__init__.py nor <module>/__init__.py exists`
-     for a `[tool.setuptools.dynamic]` `attr`, `<path> is outside the project`, and what it
-     found there. A hatch `path` is read as hatch's default pattern reads it, hatchling
+     `[tool.hatch.version]` `path`, `neither <path>.py nor <path>/__init__.py exists` for a
+     `[tool.setuptools.dynamic]` `attr`, the two files setuptools tries for its module,
+     `<path> is outside the project`, and what it found there. A hatch `path` is read as hatch's default pattern reads it, hatchling
      1.32.4's `DEFAULT_PATTERN` searched line by line:
      `(?i)^(__version__|VERSION) *= *(['"])v?(?P<version>.+?)\2`. The first line in file
      order that assigns `__version__` or `VERSION`, in any case, at the start of the line and
@@ -276,7 +276,14 @@ six sub-checks, each returning one row or none:
      reasons are `<path> assigns no <attribute>`, `<attribute> in <path> is not a string literal`
      (a number, a call or an f-string) and `<attribute> in <path> is an empty string`. The
      attribute is the attr's last dotted component, as setuptools splits it: `VERSION` for
-     `attr = "app.VERSION"`. The first assignment of that attribute in the module decides, and
+     `attr = "app.VERSION"`. The module is looked for as setuptools' `read_attr` looks for it
+     (`scanner/setuptools_attr.py`): a bare `attr` names the module `__init__`, and the module's
+     path is the most specific `[tool.setuptools]` `package-dir` mapping of the module or a
+     package above it, else the `""` mapping, else the single directory a `packages.find`
+     `where` names, else `src` when `src/` is a directory and no `packages`, `py-modules` or
+     named mapping is declared, else the project root. `<path>.py` is tried before
+     `<path>/__init__.py`, and only the first that exists is read, so a module that does not
+     assign the attribute is named and no later file stands in. The first assignment of that attribute in the module decides, and
      an annotation is allowed (`__version__: str = "1.0.0"`). Under a setuptools `attr` a
      chained assignment assigns each of its targets, so `__version__ = VERSION = "1.0.0"`
      gives `1.0.0` for either name. A text a hatch `path` or a setuptools `attr` gives that
@@ -449,6 +456,49 @@ six sub-checks, each returning one row or none:
    | triple-quoted `1.0.0` under a hatch `path` | build fails: invalid version `"` | — | — | `WARNING` declares `"` | `INFO` the version `"` … is not a PEP 440 version |
    | triple-quoted `1.0.0` under a setuptools `attr` | — | `1.0.0` | — | `OK` | unchanged |
    | `version = """1.0.0"""` in `[project]` | `1.0.0` | `1.0.0` | — | `INFO` declares none | unchanged: Beadloom's TOML reading has no multi-line string |
+
+   Until BDL-UX #501 (`beadloom-ycv8`) the module a setuptools `attr` names was the whole
+   dotted path before the attribute, looked for as `src/<module>/__init__.py` and then
+   `<module>/__init__.py`. Measured on 2026-10-28 at `5d55efbc` over a `pyproject.toml`
+   declaring `dynamic = ["version"]` and `version = { attr = "VERSION" }`, a root
+   `__init__.py` holding `VERSION = "1.0.0"` and a claim of `1.0.0`, the row read
+   `[info] CLAUDE.md claims version 1.0.0; pyproject.toml declares a dynamic version Beadloom did not follow (neither src/VERSION/__init__.py nor VERSION/__init__.py exists) — not verified.`
+   With the change applied it reads `[ok] Version claim matches: 1.0.0`. Over
+   `attr = "app.about.VERSION"` and an existing `app/about.py` the reason named
+   `src/app/about/__init__.py` and `app/about/__init__.py`, and the row now matches. The
+   population was 37 layouts with a claim of `1.0.0`. Beside each row stands what
+   setuptools 84.2.1's `read_attr` returned or raised over the same files, under the
+   `package_dir` its configuration and discovery computed; its PEP 517 metadata hook built the
+   same version or failed. Before the change Beadloom gave setuptools' number, or none where
+   setuptools fails, in 12 of the 37 layouts, and after it in 36. The one left is a
+   `package-dir` outside the project, which Beadloom names and never reads. 32 rows or
+   CLAUDE.md lines changed. Doctor exits 0 over every layout, before and after. Layouts that
+   read alike share a row below.
+
+   | Layout (`attr`; files) | setuptools 84.2.1 | Row before | Row after |
+   |---|---|---|---|
+   | `VERSION`; `__init__.py` | `1.0.0` from `__init__.py` | `INFO` neither src/VERSION/__init__.py nor VERSION/__init__.py exists | `OK` matches: 1.0.0 |
+   | `VERSION`; `src/__init__.py`, with or without `package-dir = {"" = "src"}` | `1.0.0` from `src/__init__.py` | `INFO` neither src/VERSION/… | `OK` |
+   | `VERSION`; `__init__/__init__.py` | `1.0.0` from `__init__/__init__.py` | `INFO` neither src/VERSION/… | `OK` |
+   | `VERSION`; no module, or no module and a `src/` directory | `ModuleNotFoundError: __init__` | `INFO` neither src/VERSION/… | `INFO` neither __init__.py nor __init__/__init__.py exists (`src/` prefixed when `src/` is a directory) |
+   | `VERSION`; `__init__.py` assigning no `VERSION` | `AttributeError` | `INFO` neither src/VERSION/… | `INFO` __init__.py assigns no VERSION |
+   | `app.VERSION`; `app/__init__.py` or `src/app/__init__.py` | `1.0.0` | `OK` | unchanged |
+   | `app.VERSION`; `app.py` or `src/app.py` | `1.0.0` from the `.py` file | `INFO` neither src/app/__init__.py nor app/__init__.py exists | `OK` |
+   | `app.VERSION`; `app.py` with `2.0.0`, `app/__init__.py` with `1.0.0` | `2.0.0` from `app.py` | `OK` matches: 1.0.0 | `WARNING` claims 1.0.0, declares 2.0.0 |
+   | `app.VERSION`; `app.py` assigning no `VERSION`, `app/__init__.py` with `1.0.0` | `AttributeError` | `OK` | `INFO` app.py assigns no VERSION |
+   | `app.VERSION`; `app/__init__.py` beside a `src/` directory | `ModuleNotFoundError: app` | `OK` | `INFO` neither src/app.py nor src/app/__init__.py exists |
+   | `app.VERSION`; `src/app/__init__.py` assigning no `VERSION`, `app/__init__.py` with `1.0.0` | `AttributeError` | `OK` | `INFO` src/app/__init__.py assigns no VERSION |
+   | `app.VERSION`; no module | `ModuleNotFoundError: app` | `INFO` neither src/app/__init__.py nor app/__init__.py exists | `INFO` neither app.py nor app/__init__.py exists |
+   | `app.about.VERSION`; `app/about.py` or `src/app/about.py` | `1.0.0` from `about.py` | `INFO` neither src/app/about/__init__.py nor app/about/__init__.py exists | `OK` |
+   | `app.about.VERSION`; `app/about.py` with `2.0.0`, `app/about/__init__.py` with `1.0.0` | `2.0.0` from `about.py` | `OK` matches: 1.0.0 | `WARNING` claims 1.0.0, declares 2.0.0 |
+   | `app.about.VERSION`; `app/__init__.py` only | `ModuleNotFoundError` | `INFO` neither src/app/about/… | `INFO` neither app/about.py nor app/about/__init__.py exists |
+   | `app.VERSION`; `package-dir = {"" = "lib"}`, as an inline table or its own table | `1.0.0` from `lib/app/__init__.py` | `INFO` neither src/app/… | `OK` |
+   | `app.VERSION`; `package-dir = {"app" = "lib/app"}` beside `src/app/__init__.py` with `9.9.9` | `1.0.0` from `lib/app/__init__.py` | `WARNING` claims 1.0.0, declares 9.9.9 | `OK` matches: 1.0.0 |
+   | `app.VERSION`; `package-dir = {"app" = "lib/app"}`, no module | `ModuleNotFoundError: app` | `INFO` neither src/app/… | `INFO` neither lib/app.py nor lib/app/__init__.py exists |
+   | `app.VERSION`; `packages = { find = { where = ["lib"] } }`, inline or as a table | `1.0.0` from `lib/app/__init__.py` | `INFO` neither src/app/… | `OK` |
+   | `app.VERSION`; `packages = { find = {} }` beside `src/app/__init__.py` | `ModuleNotFoundError: app` | `OK` | `INFO` neither app.py nor app/__init__.py exists |
+   | `app.VERSION`; `py-modules = ["app"]`, `app.py`, a `src/` directory | `1.0.0` from `app.py` | `INFO` neither src/app/… | `OK` |
+   | `app.VERSION`; `package-dir = {"" = "../outside"}` | `1.0.0` from `../outside/app/__init__.py` | `INFO` neither src/app/… | `INFO` ../outside/app.py is outside the project |
 2. **Package claims** (`agent_instructions_packages`): Extracts backtick-wrapped directory
    names (e.g., `` `infrastructure/` ``) from the CLAUDE.md lines that contain
    `Architecture` or `DDD`, or `packages` in any case, and compares them with
@@ -917,8 +967,8 @@ class Check:
 - `_check_agent_instructions` never modifies any files. It reads `.claude/CLAUDE.md`,
   `.beadloom/AGENTS.md`, the project's dependency manifests, `.beadloom/flow.yml`, the
   directories under `src/` and, for a `pyproject.toml` whose version is `dynamic`, the file
-  that `[tool.hatch.version]`'s `path` names or the `__init__.py` of the module that
-  `[tool.setuptools.dynamic]`'s `attr` names, inside the project root. Measured at `c311f6ca`
+  that `[tool.hatch.version]`'s `path` names or the module file setuptools reads for the
+  `attr` of `[tool.setuptools.dynamic]` (BDL-UX #501), inside the project root. Measured at `c311f6ca`
   on 2026-10-27, `path = "about/version.py"`, a file outside `src/`, gave the version row
   `Version claim matches: 4.5.6`. Until BDL-UX #183 it read only the two instruction files.
 - `_check_symbol_drift`, `_check_stale_sync`, `_check_index_separator` and `_check_source_coverage` read a table the index does not hold as the empty index, and every other `sqlite3.OperationalError`, a locked index or a missing column among them, as a `NOT_RUN` row naming the error (`beadloom-mgux`, `beadloom-vvxy`). None of them answers an unread index with `OK`. A check that read part of what it judges states that part in a row of its own beside the `NOT_RUN` row, so its rows make it partly run: the separator check names the tables it read clean (`beadloom-2w8u`). The other three answer `NOT_RUN` only from a read made before they judge anything, so that row is the whole of their outcome: `_check_stale_sync` issues one query, `_check_symbol_drift`'s row comes from its `sync_state` query, and `_check_source_coverage` reads every table it needs before it judges any node. Six checks guard no read beyond the missing table: `_check_empty_summaries`, `_check_unlinked_docs`, `_check_nodes_without_docs`, `_check_docs_inside_docs_dir`, `_check_isolated_nodes` and `_check_file_owner`. The two that read `declared_docs` or `refused_docs` answer an index without those tables as holding none (BDL-UX #449). `run_checks` over a locked index raises out of the first of them, and over an index whose `code_symbols` lacks its `annotations` column out of `_check_file_owner`. `beadloom doctor` exits 1 over both and prints no row: over the index without the column its traceback ends in `_check_file_owner`, and over the locked index it ends earlier, in `open_db`'s `PRAGMA journal_mode=WAL`, before `run_checks` is called (both measured at `c311f6ca` on 2026-10-27, the lock held under `BEGIN EXCLUSIVE` over a rollback journal). The read of `code_symbols` that `_check_symbol_drift` makes for each pair, after its guarded `sync_state` query, is guarded by no handler either.
@@ -1083,6 +1133,16 @@ Tests should cover the following scenarios:
   `tests/unit/onboarding/scanner/test_a_version_is_read_in_its_pep_440_normal_form.py`,
   `tests/acceptance/application/doctor/a_version_is_compared_in_its_pep_440_normal_form.feature`,
   BDL-UX #503).
+- **A setuptools attr module is looked for where setuptools looks for it**: a bare
+  `attr = "VERSION"` over a root `__init__.py` and `attr = "app.about.VERSION"` over
+  `app/about.py` read `OK`; `app.py` is compared before `app/__init__.py`; `package-dir`, a
+  `packages.find` `where` and a `src/` directory decide the module's path; an absent module
+  reads `INFO` naming the two files setuptools tries
+  (`tests/integration/application/doctor/test_a_setuptools_attr_doctor_reads_the_module_setuptools_reads.py`,
+  `tests/unit/onboarding/scanner/test_a_setuptools_attr_module_is_found_where_setuptools_looks.py`,
+  `tests/unit/onboarding/scanner/test_the_setuptools_attr_lookup_follows_setuptools.py`,
+  `tests/acceptance/application/doctor/a_setuptools_attr_module_is_looked_for_where_setuptools_looks.feature`,
+  BDL-UX #501).
 - **An indented table header declares its names**: a `Cargo.toml` whose `[dev-dependencies]`
   header is indented and a `pyproject.toml` whose `[project.optional-dependencies]` header is
   indented each read `OK` for the claim they declare, and an indented `[project]` table

@@ -144,9 +144,18 @@ class TestTheModuleAHatchPathNames:
 class TestTheModuleASetuptoolsAttrNames:
     @pytest.mark.parametrize(
         "path",
-        [pytest.param(_MODULE, id="src-layout"), pytest.param("app/__init__.py", id="flat")],
+        [
+            pytest.param(_MODULE, id="src-layout"),
+            pytest.param("app/__init__.py", id="flat"),
+            pytest.param("app.py", id="a-single-module-file"),
+        ],
     )
     def test_a_string_literal_is_read(self, tmp_path: Path, path: str) -> None:
+        """Setuptools reads ``app.py`` for ``attr = "app.__version__"``, before the package.
+
+        Until BDL-UX #501 (``beadloom-ycv8``) ``app.py`` was named
+        ``neither src/app/__init__.py nor app/__init__.py exists``.
+        """
         root = _write(tmp_path, {"pyproject.toml": _SETUPTOOLS, path: '__version__ = "1.0.0"\n'})
 
         assert _reading(root) == ("1.0.0", 0, None)
@@ -154,14 +163,7 @@ class TestTheModuleASetuptoolsAttrNames:
     @pytest.mark.parametrize(
         ("files", "reason"),
         [
-            pytest.param(
-                {}, "neither src/app/__init__.py nor app/__init__.py exists", id="absent"
-            ),
-            pytest.param(
-                {"app.py": '__version__ = "1.0.0"\n'},
-                "neither src/app/__init__.py nor app/__init__.py exists",
-                id="a-single-module-file",
-            ),
+            pytest.param({}, "neither app.py nor app/__init__.py exists", id="absent"),
             pytest.param(
                 {_MODULE: "__version__ = 1\n"},
                 "__version__ in src/app/__init__.py is not a string literal",

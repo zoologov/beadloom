@@ -38,6 +38,7 @@ from beadloom.onboarding.scanner.manifest_comments import (
     toml_without_comments,
     xml_without_comments,
 )
+from beadloom.onboarding.scanner.setuptools_attr import setuptools_attr_lookup
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -489,14 +490,17 @@ def _hatch_pointer(body: str) -> _VersionPointer | _UnfollowedSource | None:
     return _VersionPointer(paths, _hatch_default_version)
 
 
-def _version_modules(text: str) -> list[_VersionPointer | _UnfollowedSource]:
+def _version_modules(text: str, project_root: Path) -> list[_VersionPointer | _UnfollowedSource]:
     """The modules a ``dynamic`` version points to, one pointer per table that declares one.
 
     A ``[tool.hatch.version] path`` names one file, read as :func:`_hatch_pointer` says, and a
     hatch ``source`` Beadloom does not follow is named in the pointer's place. A
-    ``[tool.setuptools.dynamic]`` ``attr`` names a module, looked for in the ``src/`` layout
-    and then the flat one, and the attribute: its last dotted component, as setuptools'
-    ``read_attr`` splits it.
+    ``[tool.setuptools.dynamic]`` ``attr`` names a module and an attribute, split as
+    setuptools' ``read_attr`` splits them, and the module is looked for in the two files
+    setuptools tries, under the package directory its configuration gives
+    (:func:`~beadloom.onboarding.scanner.setuptools_attr.setuptools_attr_lookup`). Until
+    BDL-UX #501 (``beadloom-ycv8``) the module was the whole dotted path before the attribute,
+    looked for as ``src/<module>/__init__.py`` and then ``<module>/__init__.py``.
     """
     pointers: list[_VersionPointer | _UnfollowedSource] = []
     hatch = _table_body(text, "[tool.hatch.version]")
@@ -508,10 +512,8 @@ def _version_modules(text: str) -> list[_VersionPointer | _UnfollowedSource]:
     if setuptools is not None:
         match = re.search(r'attr\s*=\s*["\']([\w.]+)["\']', setuptools)
         if match is not None:
-            dotted, _, attribute = match.group(1).rpartition(".")
-            module = (dotted or attribute).replace(".", "/")
-            paths = (f"src/{module}/__init__.py", f"{module}/__init__.py")
-            pointers.append(_VersionPointer(paths, _attribute_reader(attribute)))
+            lookup = setuptools_attr_lookup(match.group(1), _toml_tables(text), project_root)
+            pointers.append(_VersionPointer(lookup.paths, _attribute_reader(lookup.attribute)))
     return pointers
 
 
@@ -523,7 +525,11 @@ def _group_version(pointer: _VersionPointer, project_root: Path) -> str:
     not something this module does. A module present that is not read stops the search and is
     named, since it may hold the version (BDL-UX #479). The version is the PEP 440 normal form
     of the text the module gives; a text PEP 440 does not accept stops the search and is named
-    (BDL-UX #503).
+    (BDL-UX #503). The first module present is the one read, and one that gives no version is
+    named: setuptools reads only the first file its lookup finds. Until BDL-UX #501
+    (``beadloom-ycv8``) a module present that gave no version passed the search to the next
+    path, so a ``src/app/__init__.py`` assigning no ``VERSION`` let ``app/__init__.py`` give a
+    version for a build setuptools fails.
     """
     paths = pointer.paths
     reasons: list[str] = []
@@ -538,11 +544,7 @@ def _group_version(pointer: _VersionPointer, project_root: Path) -> str:
         module_text = _manifest_text(target, relative, _MODULE_ENCODING)
         if isinstance(module_text, UnreadManifest):
             raise _VersionFileNotReadError(module_text)
-        try:
-            version = pointer.read(module_text, relative)
-        except _NotFollowedError as exc:
-            reasons.append(str(exc))
-            continue
+        version = pointer.read(module_text, relative)
         normal = version_normal_form(version)
         if normal is None:
             raise _NotAVersionError(_not_a_version(version, f"read from {relative}"))
@@ -605,7 +607,7 @@ def _dynamic_python_version(text: str, project_root: Path) -> str | None:
     (BDL-UX #503).
     """
     reasons: list[str] = []
-    for pointer in _version_modules(text):
+    for pointer in _version_modules(text, project_root):
         if isinstance(pointer, _UnfollowedSource):
             reasons.append(pointer.reason)
             continue

@@ -936,6 +936,25 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **A setuptools `attr` module is looked for where setuptools looks for it (BDL-UX #501,
+  `beadloom-ycv8`).** The version reader took the whole dotted path before the attribute as the
+  module and looked for `src/<module>/__init__.py` and then `<module>/__init__.py`. Measured on
+  2026-10-28 at `5d55efbc`, over `attr = "VERSION"` and a root `__init__.py` holding
+  `VERSION = "1.0.0"` doctor read
+  `pyproject.toml declares a dynamic version Beadloom did not follow (neither src/VERSION/__init__.py nor VERSION/__init__.py exists)`,
+  and over `attr = "app.about.VERSION"` it named `app/about/__init__.py` beside an existing
+  `app/about.py`. Setuptools reads both modules and builds `1.0.0` from each. The module is now
+  found as setuptools' `read_attr` finds it: a bare `attr` names the module `__init__`; the
+  path comes from `package-dir`, a `packages.find` `where` of one directory, or `src` when
+  `src/` is a directory and setuptools' discovery runs; and `<path>.py` is tried before
+  `<path>/__init__.py`, the first that exists alone read. Over 37 layouts the reader gave
+  setuptools' number, or none where setuptools fails, in 12 before and 36 after. Four layouts
+  that gave a version for a build setuptools fails now read `INFO`, and three that compared the
+  claim with another module's version now compare it with the one setuptools builds. An absent
+  module is named by the two files setuptools tries, `neither app.py nor app/__init__.py exists`.
+  The hatch readers, the attribute rule of #497 and this repository's doctor, `prime` and
+  composed files are byte-identical.
+
 - **The CLAUDE.md sentence for a project-info section with no fact line names what Beadloom
   read (BDL-UX #487, `beadloom-y06r`).** `setup-rules --refresh` wrote one sentence whatever
   it had read, ``Beadloom found no `pyproject.toml`, `package.json` or `Cargo.toml`, and no `.beadloom/flow.yml` declaring a stack.``
