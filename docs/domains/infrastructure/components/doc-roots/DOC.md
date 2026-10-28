@@ -166,7 +166,9 @@ cannot turn into a crashing gate that names the wrong file.
 - `declared_doc_path.docs_relative(entry, project_root, docs_dir)` — the docs-relative
   path a `docs:` entry names, or `None` when it resolves outside the docs directory.
 - `declared_doc_path.RefusedDoc` — a refused entry (`ref_id`, `entry`, `docs_dir`,
-  `graph_file`) with `finding`, `remedy`, `sentence()` and `bracket()`.
+  `graph_file`) with `finding`, `remedy`, `reason`, `sentence()` and `bracket()`. `reason`
+  is the refusal in a few words, `refused: outside docs/`: the words `bracket()` puts after
+  the entry and `sync-check` prints for it (BDL-UX #455).
 - `declared_doc_path.store_refused_docs(conn, refused)` /
   `read_refused_docs(conn)` — the `refused_docs` table.
 - `declared_doc_path.display_docs_dir(project_root, docs_dir)` — the docs directory as a
@@ -184,7 +186,8 @@ cannot turn into a crashing gate that names the wrong file.
 - `application/reindex/indexing.py` indexes the TO-BE space in place, and judges every
   `docs:` entry through `docs_relative`, recording the refusals.
 - `application/doctor.py`, `graph/linter.py` and `doc_sync/declared_docs.py` read the
-  recorded refusals: an `ERROR` row, an `error` finding, and a share of `declared_docs`.
+  recorded refusals: an `ERROR` row, an `error` finding, and a share of `declared_docs`,
+  which `sync-check` names line by line (BDL-UX #455).
 - `doc_sync/doc_quality.py` re-exports `document_kind`, so the kind vocabulary
   has one definition rather than two.
 

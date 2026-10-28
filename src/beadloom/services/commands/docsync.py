@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from typing import Any
 
     from beadloom.application.active_table import ReconcileResult, StagingDecision
+    from beadloom.doc_sync.declared_docs import DeclaredWithoutRow
     from beadloom.doc_sync.engine import Attestation
     from beadloom.doc_sync.sync_rows import SyncRun
 
@@ -136,7 +137,11 @@ def sync_check(
     """
     from beadloom.application.doc_shape import section_requirements
     from beadloom.doc_sync.commit_scope import scope_to_commit
-    from beadloom.doc_sync.declared_docs import count_declared_docs
+    from beadloom.doc_sync.declared_docs import (
+        REASON_REFUSED,
+        count_declared_docs,
+        find_declared_docs_without_row,
+    )
     from beadloom.doc_sync.engine import (
         BLOCKING_STATUSES,
         _validate_git_ref,
@@ -174,6 +179,7 @@ def sync_check(
         # git-ref baseline, so they are not evaluated in that mode.
         references: list[dict[str, Any]] = []
         unchecked: list[dict[str, str]] = []
+        declared_without_row: list[DeclaredWithoutRow] = []
         # `--since` runs no untracked-file check, so it states no reach.
         run: SyncRun | None = None
     else:
@@ -188,10 +194,15 @@ def sync_check(
         # stops a green verdict from reading as "checked" (BDL-UX #146);
         # advisory, so the exit code is unaffected.
         unchecked = find_unchecked_doc_nodes(conn)
+        # Every declared entry the count holds and no row shows, with its reason, so
+        # `declared_docs` is the rows' documents plus the entries named (BDL-UX #455).
+        declared_without_row = find_declared_docs_without_row(conn, project_root)
     # What the untracked-file check read, stated beside the verdict (BDL-UX #375), from the
     # reads the verdict was taken from: one run walks the scan paths once (`beadloom-j93v`).
     reach = run.reach if run is not None else None
     declared_docs = count_declared_docs(conn)
+    # The project's, beside `declared_docs`, which is counted before any narrowing too.
+    refused_docs = sum(1 for entry in declared_without_row if entry.reason == REASON_REFUSED)
     conn.close()
 
     # The DECLARED surface is the whole surface, counted before any narrowing.
@@ -205,6 +216,7 @@ def sync_check(
     if ref_filter:
         results = [r for r in results if r["ref_id"] == ref_filter]
         unchecked = [u for u in unchecked if u["ref_id"] == ref_filter]
+        declared_without_row = [e for e in declared_without_row if e.ref_id == ref_filter]
 
     # `--staged` moves the question from "is this tree clean" to "is this commit
     # clean", which is the only form of the question a shared working tree can
@@ -308,6 +320,8 @@ def sync_check(
             data["unchecked"] = unchecked
             summary["surface_drift"] = len(drifted_refs)
             summary["declared_docs"] = declared_docs
+            summary["refused_docs"] = refused_docs
+            data["declared_without_row"] = [asdict(entry) for entry in declared_without_row]
             data["declared_surface"] = {
                 "recorded": surface.recorded,
                 "shrank": surface.shrank,
@@ -334,6 +348,7 @@ def sync_check(
                 unchecked=unchecked,
                 population=population,
                 references=references,
+                declared_without_row=declared_without_row,
             )
         )
         click.echo("")
@@ -361,7 +376,13 @@ def sync_check(
         # zero rows under the lead that names them, whatever else the project declares — it
         # printed this sentence, naming neither the ref nor the staging, only when the project
         # held no reference document either (BDL-UX #420).
-        if not population.narrowed and not results and not references and not unchecked:
+        if (
+            not population.narrowed
+            and not results
+            and not references
+            and not unchecked
+            and not declared_without_row
+        ):
             click.echo(instrument.measured("No sync pairs found."))
         else:
             for line in _row_lines(results, run):
@@ -372,6 +393,9 @@ def sync_check(
 
             for u in unchecked:
                 click.echo(_unchecked_line(u))
+
+            for entry in declared_without_row:
+                click.echo(_declared_without_row_line(entry))
 
             if surface.message:
                 click.echo(f"  [warn] {surface.message}")
@@ -425,6 +449,15 @@ def _unchecked_line(row: Mapping[str, str]) -> str:
     from beadloom.doc_sync.engine import why_not_checked
 
     return f"  [warn] {row['ref_id']}: {row['doc_path']} (not checked: {why_not_checked(row)})"
+
+
+def _declared_without_row_line(entry: DeclaredWithoutRow) -> str:
+    """A declared entry the count holds and no row shows, as ``sync-check`` prints it.
+
+    One function, so the human output and the ``--report`` section name it in one set of words
+    (BDL-UX #455). It is not a row: the closing line does not count it.
+    """
+    return f"  [warn] {entry.ref_id}: {entry.entry} ({entry.why})"
 
 
 def _row_text(row: dict[str, Any]) -> str:
@@ -759,6 +792,7 @@ def _build_sync_report(
     unchecked: Sequence[Mapping[str, str]] = (),
     population: CheckPopulation | None = None,
     references: Sequence[Mapping[str, Any]] = (),
+    declared_without_row: Sequence[DeclaredWithoutRow] = (),
 ) -> str:
     """Build a Markdown report from sync-check results.
 
@@ -777,7 +811,9 @@ def _build_sync_report(
     one is named after the pairs, as the plain run prints it. A narrowed report names, under
     that table, the reference documents that are documents of its own rows (BDL-UX #445). The
     closing sentence is :func:`_report_closing`'s, said of the rows *population* names. With no
-    reference row the report carries no reference line.
+    reference row the report carries no reference line. *declared_without_row* are the declared
+    entries no row shows, named in a section of their own in the plain run's words and needing
+    attention as an unchecked node does (BDL-UX #455).
     """
     population = population or CheckPopulation()
     rows_of: dict[str, list[str]] = {}
@@ -789,7 +825,13 @@ def _build_sync_report(
     # The reference rows the sentence speaks of: the project's, or the documents of the narrowed
     # rows themselves (BDL-UX #445). The table stays the project's under every narrowing.
     spoken_of = population.references_of(results, references)
-    closing = _report_closing(results, unchecked, spoken_of, population=population)
+    closing = _report_closing(
+        results,
+        unchecked,
+        spoken_of,
+        population=population,
+        declared_without_row=declared_without_row,
+    )
 
     lines = [
         f"## Beadloom Doc Sync Report{population.of_clause}",
@@ -815,6 +857,9 @@ def _build_sync_report(
             lines.extend(_stale_section(results, since_ref))
         elif verdict not in _NOTHING_TO_ATTEND and rows_of.get(verdict):
             lines.extend(_verdict_section(verdict, rows_of[verdict]))
+    if declared_without_row:
+        named = [_declared_without_row_line(entry) for entry in declared_without_row]
+        lines.extend(_fenced_section(_DECLARED_WITHOUT_ROW_HEADING, named))
     drifted = [_reference_line(r) for r in references if r["status"] == STATUS_SURFACE_DRIFT]
     if drifted:
         lines.extend(_verdict_section(STATUS_SURFACE_DRIFT, drifted))
@@ -830,12 +875,16 @@ def _report_closing(
     references: Sequence[Mapping[str, Any]],
     *,
     population: CheckPopulation,
+    declared_without_row: Sequence[DeclaredWithoutRow] = (),
 ) -> ClosingSentence:
     """The report's closing sentence over the rows it speaks of.
 
     The whole project's sentence speaks of every row the project holds: a node that contributes
     no pair was not checked, so its document is not known to be current, and a reference
-    document whose watched surface drifted is one the plain run warns about.
+    document whose watched surface drifted is one the plain run warns about. A declared entry
+    no row shows was not checked either, and withholds the sentence as an unchecked node does
+    (BDL-UX #455). Under ``--ref`` the entries named are the ref's own, so they withhold that
+    ref's sentence too; under ``--staged`` they are no staged pair's, as the unchecked nodes.
 
     *references* are the reference rows the sentence speaks of, chosen by
     :meth:`CheckPopulation.references_of`: every one the project holds, or under a narrowing
@@ -851,7 +900,8 @@ def _report_closing(
         results,
         references=references,
         population=population,
-        unchecked=not population.narrowed and bool(unchecked),
+        unchecked=(not population.narrowed and bool(unchecked))
+        or (not population.staged and bool(declared_without_row)),
     )
 
 
@@ -930,15 +980,24 @@ def _stale_section(results: list[dict[str, str]], since_ref: str | None) -> list
 
 
 def _verdict_section(verdict: str, rows: list[str]) -> list[str]:
-    """The rows of one verdict as ``sync-check`` prints them, in a fenced block.
+    """The rows of one verdict as ``sync-check`` prints them, in a fenced block."""
+    return _fenced_section(f"`{verdict}` rows", rows)
 
-    A block rather than a table: the rows are ``sync-check``'s own lines, and a block needs no
+
+#: The heading of the report's section that names the declared entries no row shows.
+_DECLARED_WITHOUT_ROW_HEADING = "Declared documents no row shows"
+
+
+def _fenced_section(heading: str, lines: list[str]) -> list[str]:
+    """*lines* as ``sync-check`` prints them, under *heading*, in a fenced block.
+
+    A block rather than a table: the lines are ``sync-check``'s own, and a block needs no
     escaping, so the report holds them byte for byte. The fence is longer than any run of
-    backticks inside, so a row that quotes a fence cannot close the block early.
+    backticks inside, so a line that quotes a fence cannot close the block early.
     """
-    longest = max((len(run) for row in rows for run in re.findall(r"`+", row)), default=0)
+    longest = max((len(run) for line in lines for run in re.findall(r"`+", line)), default=0)
     fence = "`" * max(_MIN_FENCE, longest + 1)
-    return ["", f"### `{verdict}` rows", "", f"{fence}text", *rows, fence]
+    return ["", f"### {heading}", "", f"{fence}text", *lines, fence]
 
 
 # beadloom:domain=doc-sync

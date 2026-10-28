@@ -20,6 +20,10 @@ if TYPE_CHECKING:
 # Maximum chunk size in characters.
 MAX_CHUNK_SIZE = 2000
 
+#: The files of the docs directory :func:`index_docs` reads as documents. ``sync-check`` names
+#: a declared entry that matches no such file as no document type the index reads (BDL-UX #455).
+DOCUMENT_PATTERN = "*.md"
+
 # Section classification rules: (pattern, section_type).
 _SECTION_RULES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"spec|specification|requirements|business.?rules", re.I), "spec"),
@@ -158,7 +162,7 @@ def index_docs(
     if ref_id_map is None:
         ref_id_map = {}
 
-    for md_path in sorted(docs_dir.rglob("*.md")):
+    for md_path in sorted(docs_dir.rglob(DOCUMENT_PATTERN)):
         content = md_path.read_text(encoding="utf-8")
         rel_path = md_path.relative_to(docs_dir).as_posix()
         _insert_document(

@@ -22,7 +22,9 @@ by; outside it the entry is refused. An absolute entry and a ``./`` prefix take 
 
 This module is the rule and its words. The reindex applies the rule and records each refusal
 in the ``refused_docs`` table; ``doctor`` and ``lint`` read the recorded refusals and print
-:meth:`RefusedDoc.sentence`, so the three cannot word one refusal three ways.
+:meth:`RefusedDoc.sentence`, so the three cannot word one refusal three ways. ``sync-check``
+names each recorded refusal by :attr:`RefusedDoc.reason`, the words :meth:`RefusedDoc.bracket`
+puts in brackets (BDL-UX #455).
 """
 
 from __future__ import annotations
@@ -66,9 +68,14 @@ class RefusedDoc:
         """The one sentence ``reindex``, ``doctor`` and ``lint`` print for this refusal."""
         return f"{self.finding}; refused: {self.remedy}."
 
+    @property
+    def reason(self) -> str:
+        """The refusal in a few words, naming the docs directory: ``refused: outside docs/``."""
+        return f"{OUTSIDE_WORD} {self.docs_dir}/"
+
     def bracket(self) -> str:
         """The entry with its refusal in brackets, for a list of a node's declarations."""
-        return f"{self.entry} ({OUTSIDE_WORD} {self.docs_dir}/)"
+        return f"{self.entry} ({self.reason})"
 
 
 def docs_relative(entry: str, project_root: Path, docs_dir: Path) -> str | None:

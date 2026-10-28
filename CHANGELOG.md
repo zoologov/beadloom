@@ -933,6 +933,21 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **`sync-check` names every declared document its count holds and no row shows (BDL-UX #455,
+  `beadloom-gy2n`).** `summary.declared_docs` counted entries no output named. Measured at
+  `af7019d6`: a node declaring `[../NOTES.md, README.md]` printed
+  `[missing] added: docs/README.md`, `2 row(s)` and `declared_docs: 3`, with `../NOTES.md`,
+  which `reindex` refuses since #449, named nowhere; a node declaring `[x.txt]` printed
+  `1 row(s)` and `declared_docs: 2`, with `docs/x.txt` named nowhere. The human output now
+  prints `[warn] added: ../NOTES.md (refused: outside docs/)` and
+  `[warn] added: docs/x.txt (not a document type the index reads)`, a `*.md` document written
+  after the last reindex reads
+  `` on disk, not read by the last reindex; run `beadloom reindex` ``, `--json` carries
+  `summary.refused_docs` and a `declared_without_row` list, and `--report` names the entries
+  under `### Declared documents no row shows` and withholds `All documentation is up to date.`
+  over them. The refusals are read from #449's `refused_docs` table. The closing line's row
+  count and every exit code are unchanged, and this repository's three outputs differ only by
+  `"refused_docs": 0` and `"declared_without_row": []` in `--json`.
 - **Doctor no longer confirms a test framework a project does not have, and the CLAUDE.md tests
   line names the test tools of every ecosystem (BDL-UX #506, `beadloom-7dsh`).** Any declared
   dependency counted as a test framework to doctor's test-framework sub-check, while the

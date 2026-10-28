@@ -366,6 +366,61 @@ italic `Doc sync report; measured by …` line. When `.venv/bin/beadloom` beside
 root imports another copy than the running one, one `Instrument mismatch: …` line goes to
 stderr first. No exit code moves on either.
 
+### Every declared entry the count holds has a row or a name (BDL-UX #455)
+
+`summary.declared_docs` counts every `docs:` entry of the graph, the refused ones among them
+(BDL-UX #449). Until BDL-UX #455 an entry no row showed was counted and named nowhere.
+Measured at `af7019d6`: node `added` declaring `[../NOTES.md, README.md]` printed
+`[missing] added: docs/README.md`, the closing line `2 row(s)` and `declared_docs: 3`; node
+`added` declaring `[x.txt]`, with `docs/x.txt` on disk, printed `1 row(s)` and
+`declared_docs: 2`. The owner ruled on 2026-10-25 that a `docs:` entry is never dropped
+silently and the counts add up, and on 2026-10-27 that the ruling covers `sync-check`: a
+number the reader cannot reconcile with the rows under it is a false number.
+
+So `sync-check` names every declared entry no row shows, with one of three reasons, each a
+token and its words:
+
+- `refused_outside_docs_dir` — `refused: outside <docs_dir>/`, carrying the configured docs
+  directory's name. The reindex refused the entry (BDL-UX #449). The refusals are read from
+  the `refused_docs` table through `read_refused_docs`, and the words are
+  `RefusedDoc.reason`, the ones `RefusedDoc.bracket` puts in brackets for `doctor`, so the
+  refusal has one rule and one wording.
+- `not_a_document_type` — `not a document type the index reads`. The entry resolves inside
+  the docs directory and is on disk, and it matches no `doc_indexer.DOCUMENT_PATTERN`
+  (`*.md`), the files the index reads as documents.
+- `not_indexed` — `` on disk, not read by the last reindex; run `beadloom reindex` ``. The
+  entry is a `*.md` document the index holds no row for, because it was written after the
+  last reindex.
+
+A refused entry is named as the graph wrote it, an accepted one project-relative. A declared
+document absent from the disk keeps its `missing` row and is not named again. The three
+outputs name the same entries in the same words:
+
+```
+  [warn] added: ../NOTES.md (refused: outside docs/)
+  [warn] added: docs/x.txt (not a document type the index reads)
+```
+
+- The human output prints one `[warn]` line per entry after the unchecked nodes' lines, and
+  `No sync pairs found` is printed only when there is no such line either.
+- `--json`, in the stored-baseline mode, carries `summary.refused_docs` beside
+  `summary.declared_docs`, and a top-level `declared_without_row` list of
+  `{ref_id, entry, reason, why}` after `unchecked`.
+- `--report` names the entries under `### Declared documents no row shows`, in a fenced block
+  holding the human lines, after the pair sections. An entry is not known to be current, so
+  it withholds the whole project's closing sentence, as an unchecked node does, and under
+  `--ref` the ref's own sentence. Under `--staged` the entries are no staged pair's, and the
+  sentence is judged without them, as it is without the unchecked nodes.
+
+A named entry is not a row: the closing line's count is unchanged, and so is every exit code.
+Over an unnarrowed run, `declared_docs` is the documents the pair and unchecked rows show plus
+the entries `declared_without_row` names; a test holds the identity over both measured shapes
+and over this repository. `declared_docs` and `refused_docs` are the project's under every
+narrowing, as `declared_docs` always was. `--ref` names only its own ref's entries, and
+`--staged` names the project's, as it does the unchecked nodes. `--since` names none and its
+JSON shape is unchanged, because that mode runs no declared-surface check. `--porcelain` is
+unchanged: it is the five-column record a hook parses, and it prints no count.
+
 ### The Markdown report counts every verdict and names the rows it counts (BDL-UX #419)
 
 `sync-check --report` prints the same rows as the human output, as Markdown for a CI comment or
@@ -1402,7 +1457,8 @@ question rather than a hook one.
   it yields no pair and no `missing` row, and `reindex`, `doctor` and `lint` refuse it by
   name (BDL-UX #449). `declared_docs` counts it, so the summary's `declared_docs` is the
   documents inside the docs directory plus those refusals, and it does not move when a
-  refused entry is moved under the docs directory and declared there.
+  refused entry is moved under the docs directory and declared there. `sync-check` names
+  each refusal, with every other declared entry no row shows (BDL-UX #455).
 - An empty `sync_state` is not a clean verdict: the source-coverage and
   doc-coverage phases still run, and any node that declares a doc without
   contributing a pair is listed with the reason it could not be checked.
@@ -1530,6 +1586,10 @@ Module `src/beadloom/doc_sync/declared_docs.py` — the declared surface vs disk
   (`refused_docs`, BDL-UX #449).
 - `find_missing_declared_docs(conn, project_root) -> list[dict]` — declarations
   the tree no longer satisfies (re-exported from `engine`).
+- `find_declared_docs_without_row(conn, project_root) -> list[DeclaredWithoutRow]` — every
+  declared entry no `sync-check` row shows, by node then entry (BDL-UX #455).
+  `DeclaredWithoutRow(ref_id, entry, reason, why)` is one entry, and `reason` is
+  `REASON_REFUSED`, `REASON_NOT_A_DOCUMENT_TYPE` or `REASON_NOT_INDEXED`.
 
 Module `src/beadloom/doc_sync/git_baseline.py` — the baseline that cannot be lost. It
 answers one KIND of question: *what does git say about this working copy?* BDL-068 S1.6

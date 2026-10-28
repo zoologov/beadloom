@@ -129,7 +129,7 @@ def _summary(**fields: Any) -> dict[str, Any]:
     keys = (
         "total", "ok", "stale", "not_checked_outside_commit", "commit_scope", "scope",
         "missing", "unverified", "exempt", "incomplete", "doc_changed", "unchecked",
-        "untracked_check", "surface_drift", "declared_docs",
+        "untracked_check", "surface_drift", "declared_docs", "refused_docs",
     )  # fmt: skip
     staged = ("not_checked_outside_commit", "commit_scope")
     return {key: fields.get(key, 0) for key in keys if key not in staged or key in fields}
@@ -144,6 +144,7 @@ def _json(summary: dict[str, Any], *, pairs: list[Any], references: list[Any]) -
         "summary": summary,
         "pairs": pairs,
         "unchecked": [],
+        "declared_without_row": [],
         "declared_surface": DECLARED_SURFACE,
         "references": references,
     }
@@ -153,7 +154,8 @@ _EVERY = {"untracked_check": _reach(6, 7), "declared_docs": 7}
 _REFERENCE = {"untracked_check": _reach(1, 1), "surface_drift": 1, "declared_docs": 1}
 _STAGED_NOTHING = {"not_checked_outside_commit": 0, "commit_scope": "narrowed"}
 
-#: ``--json`` at ``73564924`` without its ``instrument`` key, keyed by (project, arguments).
+#: ``--json`` at ``73564924`` without its ``instrument`` key, keyed by (project, arguments), with
+#: the two keys BDL-UX #455 added: ``summary.refused_docs`` and ``declared_without_row``.
 JSON_BEFORE: dict[tuple[str, str], dict[str, Any]] = {
     ("every", "--ref NOPE"): _json(_summary(scope="ref:NOPE", **_EVERY), pairs=[], references=[]),
     ("every", "--ref NOPE --staged"): _json(

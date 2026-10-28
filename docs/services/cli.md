@@ -597,6 +597,21 @@ instrument as `instrument` (`{version, path, mismatch}`), in the `--since` mode 
 
 Measured on this repository, 2026-08-24: 330 declared pairs, all of them checked and 0 listed as unchecked.
 
+**A declared entry no row shows is named (BDL-UX #455).** `summary.declared_docs` counts every
+`docs:` entry, and an entry that yields no row is named with its reason, so the count is the
+documents the rows show plus the entries named. The human output prints one advisory line per
+entry after the unchecked nodes, `[warn] <ref>: <entry> (<reason>)`, where the reason is
+`refused: outside docs/` (the configured docs directory's name; the reindex refused the entry,
+BDL-UX #449), `not a document type the index reads` (on disk, and not a `*.md` file), or
+`` on disk, not read by the last reindex; run `beadloom reindex` ``. `--json` carries
+`summary.refused_docs` beside `declared_docs` and the list `declared_without_row`
+(`{ref_id, entry, reason, why}`), in the stored-baseline mode only. `--report` names the
+entries under `### Declared documents no row shows`, and such an entry withholds the whole
+project's `All documentation is up to date.` and, under `--ref`, the ref's own sentence.
+The closing line's row count and the exit code do not move, and `--porcelain` is unchanged.
+Measured at `af7019d6` over a node declaring `[../NOTES.md, README.md]`: `declared_docs: 3`
+over two rows, with `../NOTES.md` named nowhere.
+
 **Seven verdicts, because unverifiable is not clean.** `ok` and `stale` are outcomes of a comparison that happened. `missing` (the doc file, the code file, or a doc the graph DECLARES is not on disk) fails the check at exit 2 — the gate is not satisfied by having less to check. `unverified` (`reason=no_baseline`) means nothing could be compared; it is printed as `[not verified]`, counted separately, and never counted as fresh. `incomplete` (`missing_sections`, `section_not_in_use`, BDL-061 S4) is the only verdict about a document's STRUCTURE rather than its currency: the four content reasons all measure bytes changing, so none of them can see a README edited down to a title. It never blocks and is never written to `sync_state`. `exempt` (`working_space`, BDL-061 S5) means the document is in the WORKING space and a project's config declared that space exempt from freshness; the declared reason travels in `details`, and `missing` is decided BEFORE any exemption applies, so a deleted file is never made quieter by a declaration. Every pair also reports `baseline` — `index`, `git:HEAD` or `none` — so a green result says what it was green against.
 
 **A document edited after the index is not stale (BDL-UX #392).** A pair whose document differs from the hash the index recorded, while its code is the code the pair's baseline holds, reads `doc_changed` (the status and the reason are one token), printed as `[doc changed]` with details that say the document changed after the index was built and its code did not, and that `beadloom reindex` records the document's new hash. The reindex reads the pair `ok`. The verdict is assigned only where every other comparison read `ok`, so `untracked_files`, `missing_modules`, a symbol move and the git corroboration still win over it, and it does not move the exit code. The index records `ok` for such a pair, so `status` and `doctor` count no stale pair for it. The code edited alone, or with the document, still reads `stale (hash_changed)`. Measured on a one-node project with one document and two code files, indexed, committed and checked once, then the document edited alone: on 9.0.0 and on the branch before the fix both pairs read `[stale] … (hash_changed)` and the run exited 2; now both read `[doc changed]`, the closing line reads `Sync check: 3 row(s): 0 ok, 0 stale, 0 missing, 0 unverified, 0 exempt, 1 incomplete, 2 doc_changed; …`, and the run exits 0. `--since` is unchanged: it compares against the ref, and already read such a pair `ok`.
