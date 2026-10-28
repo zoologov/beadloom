@@ -936,6 +936,21 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **The project's name is read from the manifest's project table only (BDL-UX #482,
+  `beadloom-v3os`).** The reader took the first `name =` line of a `pyproject.toml` or a
+  `Cargo.toml`, whichever table held it. Measured on 2026-10-28 at `36b07a02`: a
+  `pyproject.toml` with `[tool.custom]` / `name = "not-the-project"` before `[project]` /
+  `name = "real"` made the first `setup-agentic-flow` write `## 0.1 Project: not-the-project`
+  into `CLAUDE.md`, `init` name its root service `not-the-project` and `prime` print
+  `# Project: not-the-project`. A `Cargo.toml` with `[[bin]]` / `name = "tool"` before
+  `[package]` did the same with `tool`. With the change applied all three read `real`. The
+  name is read from `[project]`, then from `[tool.poetry]` where `[project]` declares none,
+  and from `[package]` in `Cargo.toml`, through the table reader of BDL-UX #480, so a later
+  table, a sub-table and an array of tables lend no name. A manifest whose project table
+  declares no name names nothing, and the next manifest is read, then the directory, as when
+  the file held no `name =` line: a `[project]` without a name beside a named `[tool.other]`
+  now gives the folder's name. 15 of 33 measured manifests changed; every command exits 0
+  over all of them, before and after.
 - **A version read from a `pyproject.toml` is its PEP 440 normal form, and a text that is no
   version is named (BDL-UX #503, `beadloom-uhbd`).** Beadloom reported the version as written,
   and doctor read the claim only as far as its `X.Y.Z`. Measured on 2026-10-28 at `e4f26e35`

@@ -494,6 +494,55 @@ same files (BDL-UX #334). `init` and `prime` keep the fallback. A `package.json`
 be read or is not UTF-8 now names nothing and the next manifest is read; before, the read
 raised `UnicodeDecodeError` out of `init`.
 
+`manifest_project_name` reads the name from the manifest's project table only. In a
+`pyproject.toml` that is `[project]`, then `[tool.poetry]` where `[project]` declares no
+name, the order `_PYPROJECT_TABLES` gives the version reader. In a `Cargo.toml` it is
+`[package]`. Each table is read through `project_facts._table_body`, the table reader of
+BDL-UX #480, so the table ends at the next table header or array of tables and its comments
+are removed. The file is decoded as `utf-8-sig`, as the readers of `project_facts` decode a
+manifest, so a byte-order mark does not hide a `[project]` on the first line. A `go.mod`
+names the project by its `module` line and a `package.json` by its top-level `name` key, as
+before. A manifest whose project table declares no name names nothing, and the next manifest
+is read, then the directory, exactly as when the file held no `name =` line at all.
+
+Until BDL-UX #482 (`beadloom-v3os`) the first `name =` line of the file was taken, whichever
+table held it. The name reaches the heading of the first composition of `CLAUDE.md`
+(`setup-agentic-flow`), the root service `init --bootstrap` writes and the `# Project:` line
+of `prime`. Measured on 2026-10-28 at `36b07a02` and with the change applied, one minimal
+manifest each, the reader's answer:
+
+| Manifest | Before | After |
+|----------|--------|-------|
+| `[tool.custom]` `name` before `[project]` `name = "real"` (the measured case) | `not-the-project` | `real` |
+| `[[bin]]` `name` before `[package]` `name = "real"` (the measured case) | `tool` | `real` |
+| `[[tool.mypy.overrides]]` `name` before `[project]` | the override's name | `real` |
+| `[tool.poetry]` `name` before `[project]` `name` | Poetry's name | `[project]`'s |
+| `[tool.poetry.group.dev.dependencies]` `name` before `[tool.poetry]` | the group's key | Poetry's name |
+| `[package.metadata.docs]` `name` before `[package]` | `meta` | `real` |
+| an indented `[project]` after a named `[tool.custom]` | `not-the-project` | `real` |
+| `[project]  # comment` after a named `[tool.custom]` | `not-the-project` | `real` |
+| CRLF line endings, single quotes, each after a named `[tool.custom]` | `not-the-project` | `real` |
+| a `name = "fake"` line inside a multi-line string of a table before `[project]` | `fake` | `real` |
+| `[project]` without a name beside a named `[tool.other]` | `not-the-project` | none: the directory |
+| `[project]` without a name, a named `[tool.other]` and a `package.json` | `not-the-project` | the `package.json` name |
+| no project table, a named `[tool.custom]` | `not-the-project` | none: the directory |
+| a virtual Cargo workspace with a named `[workspace.metadata.x]` | `not-the-project` | none: the directory |
+| `[project]` or `[package]` alone; either followed by a named table, a sub-table or `[[bin]]`; `[tool.poetry]` alone or after a `[project]` without a name; dependency sub-tables around `[package]`; a byte-order mark before `[project]` | the table's name | the same |
+| `go.mod` `module` line, indented or not | its last segment | the same |
+| `package.json` with a nested `"name"` in `"author"` or `"repository"` first | the top-level name | the same |
+| `package.json` with a nested `"name"` only, a byte-order-marked `package.json`, no manifest, no `name` anywhere | none: the directory | the same |
+
+The CLAUDE.md heading, the root `init` wrote and the line `prime` printed carried the reader's
+answer in every row, before and after, and every command exited 0. Two cases keep their
+answer and are open: a `name = "..."` line inside a multi-line string of `[project]` itself
+is still read, because the key reader matches a line rather than a key outside strings, and
+a `pyproject.toml` or `Cargo.toml` that is not UTF-8 still raises `UnicodeDecodeError`, which
+is BDL-UX #483.
+The population is held by
+`tests/unit/onboarding/scanner/test_the_project_name_is_read_from_the_project_table.py`, and
+the heading and the root by
+`tests/acceptance/onboarding/agent-prime/the_project_name_is_read_from_the_project_table.feature`.
+
 ### Tests
 
 Unit: `tests/unit/onboarding/test_an_fsd_project_is_detected_before_every_other_preset.py`,

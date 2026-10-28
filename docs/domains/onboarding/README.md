@@ -247,7 +247,7 @@ Module `src/beadloom/onboarding/scanner/known_test_tools.py`:
 Module `src/beadloom/onboarding/scanner/project_scan.py`:
 - `_cluster_by_dirs(project_root, source_dirs=None) -> dict[str, list[str]]` -- cluster source files by top-level subdirectories
 - `_cluster_with_children(project_root, source_dirs=None) -> dict[str, ClusterEntry]` -- two-level directory scan for preset-aware bootstrap; each entry contains `files`, `children`, and `source_dir`
-- `manifest_project_name(project_root) -> tuple[str, str] | None` -- the name pyproject.toml / package.json / go.mod / Cargo.toml declares, with the manifest's file name; no directory fallback (BDL-UX #334); a `go.mod` `module` line is read after indentation too (BDL-UX #480)
+- `manifest_project_name(project_root) -> tuple[str, str] | None` -- the name pyproject.toml / package.json / go.mod / Cargo.toml declares, with the manifest's file name; no directory fallback (BDL-UX #334); a `go.mod` `module` line is read after indentation too (BDL-UX #480); a TOML manifest's name is read from its project table only: `[project]`, then `[tool.poetry]`, in pyproject.toml, and `[package]` in Cargo.toml (BDL-UX #482)
 - `_detect_project_name(project_root) -> str` -- `manifest_project_name`, then the name of the resolved directory, so `init --project .` names the root after the folder rather than `''` (BDL-080 S3e, BDL-UX #313)
 - `_read_manifest_deps(package_dir) -> list[str]` -- read internal dependency names from package.json workspace/file/link dependencies
 
