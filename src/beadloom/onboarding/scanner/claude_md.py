@@ -259,12 +259,12 @@ def _render_project_info_section(project_root: Path) -> str:
 
     if not lines:
         # Unverifiable is not clean (BDL-061 S2b): an empty region reads as
-        # "this project has no facts", which is a claim. Say what was looked at.
-        lines.append(
-            "- _No project facts read: Beadloom found no `pyproject.toml`, "
-            "`package.json` or `Cargo.toml`, and no `.beadloom/flow.yml` "
-            "declaring a stack._"
-        )
+        # "this project has no facts", which is a claim. Say what was read and
+        # what it yielded; until BDL-UX #487 this said every manifest was not
+        # found, including one the readers above had just read.
+        from beadloom.onboarding.scanner.no_facts_sentence import render_no_facts_line
+
+        lines.append(render_no_facts_line(project_root))
 
     return "\n".join(lines) + "\n"
 

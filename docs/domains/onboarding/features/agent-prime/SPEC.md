@@ -753,10 +753,55 @@ rendered:
   `strict`, kept the line byte for byte. The adopter fixtures of `tests/support/adopter_project.py` and the three
   doctor fixtures declare neither tool, and their regions are byte-identical.
 
-  A region left with no line falls back to the sentence that says what Beadloom looked for,
-  and a manifest whose only fact was such a tool line now reaches it. The sentence reads
-  `Beadloom found no` followed by `pyproject.toml`, `package.json` or `Cargo.toml`, which is
-  not true when one of them is present and was read.
+  A region left with no line holds one sentence instead, because an empty region reads as a
+  project with no facts. `scanner/no_facts_sentence.py` (`render_no_facts_line`) assembles it
+  from the readers the lines come from, so it says what they found. It opens
+  `No project facts read:` when no manifest was read and `No project facts listed:` when one
+  was, and goes on in this order:
+
+  - the manifests read, among the seven that `declared_dependency_names` reads:
+    ``Beadloom read `pyproject.toml`, which declares no test framework Beadloom knows, no ruff and no mypy.``
+    These are the three tool lines' sources, and `pytest-cov` alone is a plugin, not a
+    framework. `no version` is added to the list only when every manifest read is a version
+    manifest (`pyproject.toml`, `package.json`, `Cargo.toml`) and the version reader reports
+    nothing it could not read or follow, since a `pom.xml` declares a version Beadloom never
+    reads;
+  - each file present that was not read, with its reason, from `unread_manifests` and then
+    `unread_version_manifests`, each file once:
+    ``Beadloom could not read `package.json` (not JSON: Expecting property name enclosed in double quotes at line 2, column 3).``
+    A manifest read for its names whose version could not be read is named apart:
+    ``Beadloom read no version from `pyproject.toml` (version is not a string).``;
+  - a version declared and not followed, in the words of doctor's version row:
+    `` `pyproject.toml` declares a dynamic version Beadloom did not follow (src/app/__init__.py does not exist). ``
+    or
+    `` `Cargo.toml` inherits its version from the workspace, which Beadloom did not find (no [workspace.package] table in Cargo.toml, and Beadloom reads no Cargo.toml above the project root). ``;
+  - why no stack was read:
+    ``The project has no `.beadloom/flow.yml` file to declare a stack.`` when there is no such
+    file, and
+    `` `.beadloom/flow.yml` is not a valid flow configuration, so no stack was read from it. ``
+    when the loader refuses it. A `flow.yml` the loader accepts always declares a stack, so
+    the region then has its `- **Stack:**` line and no sentence.
+
+  `found no` is written only over a project with no manifest at all, and then names all
+  seven:
+  ``Beadloom found no `pyproject.toml`, `package.json`, `Cargo.toml`, `go.mod`, `Gemfile`, `build.gradle` or `pom.xml`.``
+  The reasons are quoted as the readers give them, outside a code span, as doctor's rows
+  quote them. Until BDL-UX #487 (`beadloom-y06r`) the region held one line whatever was
+  read:
+  ``- _No project facts read: Beadloom found no `pyproject.toml`, `package.json` or `Cargo.toml`, and no `.beadloom/flow.yml` declaring a stack._``
+  Until #476 a tool line written from a substring of the manifest text hid it over a
+  manifest that declares no tool.
+  Measured on 2026-10-28 at `3cb37481` with `setup-rules --refresh` over 30 projects, ten
+  manifest shapes by three `flow.yml` states (none, one declaring `python`, one listing
+  `stack: [python]` that the loader refuses for naming no tool): the 20 with no line all
+  held that sentence, among them a `pyproject.toml` declaring only `click`, one declaring
+  a dynamic version under a hatch `path` that names a missing file, one whose version is
+  `1`, a `go.mod`, a `package.json` with a `//` comment, a `pyproject.toml` that is not
+  UTF-8, and a commented `package.json` beside a `Cargo.toml` declaring a version. With
+  the change applied on `3cb37481` each of the 20 holds the sentence above for what it
+  read. The 10 with a line are byte-identical, every line outside the region is
+  byte-identical in all 30, and doctor's output is byte-identical in all 30, since no row of
+  doctor reads the sentence.
 - **`stack-commands`** — the commands of the Python STACK section, which the Python overlay of
   the composed core (`templates/claude/stack/python/CLAUDE.md.txt`) carries and
   `scanner/stack_commands.py` renders (`render_stack_commands_section`). The region is one
@@ -1007,8 +1052,9 @@ present that is not read is now named by `unread_version_manifests` with its rea
 version is unknown when such a file comes ahead of the one declaring a version in the reading
 order, since the file not read may declare the version that wins. With the change applied on
 `b0236144` the same refresh writes no version bullet. Over that fixture the region's only
-line is then the fallback sentence, which says Beadloom found no manifest and is the open
-entry BDL-UX #487 (`beadloom-y06r`). A version file a `dynamic`
+line is then the sentence of a region with no line, which said Beadloom found no manifest
+until BDL-UX #487 (`beadloom-y06r`) and now names `Cargo.toml` as read and `package.json` as
+not read, with its reason. A version file a `dynamic`
 version points to is named when it is not UTF-8 or cannot be opened. A manifest that comes
 after the one declaring the version is not read for it, so it cannot change the version.
 
