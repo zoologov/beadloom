@@ -966,14 +966,14 @@ probes measured below (the owner's ruling of 2026-10-11).
 - **The CLAUDE.md sentence for a project-info section with no fact line names what Beadloom
   read (BDL-UX #487, `beadloom-y06r`).** `setup-rules --refresh` wrote one sentence whatever
   it had read, ``Beadloom found no `pyproject.toml`, `package.json` or `Cargo.toml`, and no `.beadloom/flow.yml` declaring a stack.``
-  Measured on 2026-10-28 at `3cb37481` over 30 projects, every one of the 20 with no fact
-  line held it: a `pyproject.toml` declaring only `click` that the renderer had just read, a
+  Measured on 2026-10-28 at `3cb37481` over 30 cells, all 16 fallback cells held it and
+  changed: a `pyproject.toml` declaring only `click` that the renderer had just read, a
   dynamic version under a hatch `path`, a `go.mod`, a `package.json` with a `//` comment and
   a `flow.yml` the loader refuses among them. The sentence now names the manifests read
   (``No project facts listed: Beadloom read `pyproject.toml`, which declares no test framework Beadloom knows, no ruff, no mypy and no version.``),
   each file present and not read with its reason, a `dynamic` or workspace version not
   followed, and why no stack was read. `found no` is said only of a project with no manifest,
-  and then of all seven manifests the readers look for. The 10 projects with a line, every
+  and then of all seven manifests the readers look for. The 14 cells with a fact line, every
   other line of the file and doctor's output are byte-identical.
 
 - **The `sync-check --report` note counts the rows the check read, and names the `unverified`
