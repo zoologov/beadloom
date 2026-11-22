@@ -1020,6 +1020,26 @@ removal: those readers read a declaration only at the start of a line, and both 
 measured unfooled. The TOML is lexed rather than parsed: `tomllib` is 3.11+ and `tomli` is no
 runtime dependency, so a parse would answer differently on 3.10.
 
+Literal text declares no dependency either. A Gemfile reader removes each Ruby heredoc's body
+and terminator while keeping its opening line, which can hold a real declaration; the POM reader
+removes each CDATA body before looking for `<dependency>` elements (BDL-UX #531,
+`beadloom-7kn9`). Measured on 2026-11-22 at `ccf1f2b0`, then with the fix applied to that
+source, over the two coordinator fixtures and measured by beadloom 9.0.0 from
+/Users/v.zoologov/beadloom/src/beadloom:
+
+| Fixture | Surface | Before | After |
+|---------|---------|--------|-------|
+| Gemfile heredoc | declared names | `rails, rspec` | `rails` |
+| Gemfile heredoc | doctor after refresh | `[ok] … rspec` | no test-framework row |
+| Gemfile heredoc | CLAUDE.md | `- **Tests:** rspec` | no Tests line |
+| POM CDATA | declared names | `junit, testng` | `junit` |
+| POM CDATA | doctor after refresh | `[ok] … junit, testng` | `[ok] … junit` |
+| POM CDATA | CLAUDE.md | `- **Tests:** junit, testng` | `- **Tests:** junit` |
+
+All six rows over the two fixtures changed as shown. The real declarations `rails` and `junit`
+are identical before and after. Doctor and the renderer continue to read the one
+`declared_dependency_names` result.
+
 One reader changes one more answer: `detect_declared_dependencies` read the array up to the
 first `]`, so a requirement with an extra (`"rich[jupyter]>=13"`) ended it and hid every name
 after it. It now reads the array to its own closing bracket, as `declared_dependency_names`

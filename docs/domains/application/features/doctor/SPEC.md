@@ -799,7 +799,15 @@ declares and the version reader did not follow, as `UnfollowedVersion(manifest, 
 inherits from its workspace and the version reader did not follow, as
 `InheritedVersion(manifest, reason)` (BDL-UX #496). `version_normal_form(text)` gives the PEP
 440 normal form a claim is compared by, the one the version reader returns for a
-`pyproject.toml` version (BDL-UX #503). The fourth, the stack, comes from
+`pyproject.toml` version (BDL-UX #503).
+
+A Gemfile heredoc body and POM CDATA are data and declare no dependency (BDL-UX #531,
+`beadloom-7kn9`). Doctor therefore cannot confirm a test-framework claim they alone support.
+It reads the same `declared_dependency_names` result as the CLAUDE.md renderer; the dated
+before/after table over both measured fixtures is in the agent-prime SPEC. A real declaration
+beside the literal text still confirms its own claim.
+
+The fourth, the stack, comes from
 `beadloom.onboarding.flow_config`.
 `_get_actual_packages(project_root)`, which scanned `src/beadloom/` inside whatever project it
 was given, was removed by BDL-UX #183 and replaced by `detect_source_packages`.

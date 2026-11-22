@@ -936,6 +936,14 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **Gemfile heredoc and POM CDATA text declares no dependency (BDL-UX #531,
+  `beadloom-7kn9`).** Measured on 2026-11-22 at `ccf1f2b0`, a heredoc containing
+  `gem "rspec"` made doctor confirm rspec and `setup-rules --refresh` render
+  `- **Tests:** rspec`; POM CDATA containing a testng dependency did the same for testng and
+  rendered `- **Tests:** junit, testng`. The shared manifest reader now ignores those literal
+  bodies: the Gemfile renders no Tests line, the POM renders `- **Tests:** junit`, and doctor
+  reads the same declared names. The real rails and junit declarations are unchanged.
+
 - **A setuptools `attr` module is looked for where setuptools looks for it (BDL-UX #501,
   `beadloom-ycv8`).** The version reader took the whole dotted path before the attribute as the
   module and looked for `src/<module>/__init__.py` and then `<module>/__init__.py`. Measured on

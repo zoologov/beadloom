@@ -926,12 +926,22 @@ _GO_MAJOR_RE = re.compile(r"^v\d+$")
 #: ``gem "name"`` in a ``Gemfile``.
 _GEM_RE = re.compile(r"^\s*gem\s+[\"']([^\"']+)[\"']", re.MULTILINE)
 
+#: A Ruby heredoc, its opening line kept because that line can hold a real declaration. The
+#: body and terminator are data, not Gemfile syntax (BDL-UX #531, ``beadloom-7kn9``).
+_GEM_HEREDOC_RE = re.compile(
+    r"(?P<opener><<[-~]?(?P<quote>[\"']?)(?P<delimiter>[A-Za-z_]\w*)(?P=quote)[^\n]*\n)"
+    r"[\s\S]*?^[ \t]*(?P=delimiter)[ \t]*\r?(?=\n|\Z)",
+    re.MULTILINE,
+)
+
 #: ``"group:artifact:version"`` in ``build.gradle``: the artifact.
 _GRADLE_RE = re.compile(r"[\"'][\w.-]+:([\w.-]+)(?::[^\"']*)?[\"']")
 
-#: A ``<dependency>`` element of ``pom.xml``, and its artifact.
+#: A ``<dependency>`` element of ``pom.xml``, and its artifact. CDATA is character data, so
+#: markup-shaped text inside it declares nothing (BDL-UX #531, ``beadloom-7kn9``).
 _POM_DEPENDENCY_RE = re.compile(r"<dependency>(.*?)</dependency>", re.DOTALL)
 _POM_ARTIFACT_RE = re.compile(r"<artifactId>\s*([^<\s]+)\s*</artifactId>")
+_POM_CDATA_RE = re.compile(r"<!\[CDATA\[[\s\S]*?\]\]>")
 
 
 def _toml_headers(text: str) -> list[re.Match[str]]:
@@ -1132,15 +1142,19 @@ def _go_mod_names(text: str) -> list[str]:
 
 
 def _pom_names(text: str) -> list[str]:
+    declarations = _POM_CDATA_RE.sub("", xml_without_comments(text))
     return [
         artifact.group(1)
-        for block in _POM_DEPENDENCY_RE.findall(xml_without_comments(text))
+        for block in _POM_DEPENDENCY_RE.findall(declarations)
         if (artifact := _POM_ARTIFACT_RE.search(block)) is not None
     ]
 
 
 def _gemfile_names(text: str) -> list[str]:
-    return _GEM_RE.findall(ruby_without_block_comments(text))
+    declarations = _GEM_HEREDOC_RE.sub(
+        lambda match: match.group("opener"), ruby_without_block_comments(text)
+    )
+    return _GEM_RE.findall(declarations)
 
 
 def _gradle_names(text: str) -> list[str]:

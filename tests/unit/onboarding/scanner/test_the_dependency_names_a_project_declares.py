@@ -149,6 +149,31 @@ def test_a_gemfile_declares_its_gems(tmp_path: Path) -> None:
     assert declared_dependency_names(tmp_path) == ("rails", "rspec")
 
 
+def test_a_gemfile_heredoc_declares_no_gem(tmp_path: Path) -> None:
+    """The #531 fixture: a heredoc body is data, even when its text starts with ``gem``."""
+    _write(
+        tmp_path,
+        "Gemfile",
+        'source "https://rubygems.org"\ngem "rails"\nnotes = <<~RUBY\n  gem "rspec"\nRUBY\n',
+    )
+
+    assert declared_dependency_names(tmp_path) == ("rails",)
+
+
+def test_pom_cdata_declares_no_dependency(tmp_path: Path) -> None:
+    """The #531 fixture: markup inside CDATA is text, beside a real junit declaration."""
+    _write(
+        tmp_path,
+        "pom.xml",
+        '<project xmlns="http://maven.apache.org/POM/4.0.0"><dependencies>'
+        "<dependency><groupId>junit</groupId><artifactId>junit</artifactId></dependency>"
+        "<![CDATA[<dependency><groupId>org.testng</groupId><artifactId>testng</artifactId>"
+        "</dependency>]]></dependencies></project>\n",
+    )
+
+    assert declared_dependency_names(tmp_path) == ("junit",)
+
+
 def test_jvm_manifests_declare_their_artifacts(tmp_path: Path) -> None:
     _write(
         tmp_path,
