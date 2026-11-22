@@ -342,7 +342,7 @@
     **Expected:** an expired override is ignored or the plan is refused with the override and its `until` named; red first with a dated fixture plan; plain and JSON output; the waves SPEC; CHANGELOG line.
     **Workaround:** remove the inert S3 override from `.beadloom/flow.yml`; the measured wave shape is unchanged.
     **Bead:** `beadloom-88r5` (filed by the coordinator on 2026-11-22 from d5i5 pass 4, or from its `waves` planning run; S5 by the freeze; the S5 queue after the S4 merge; wave shape by `waves`)
-    **measured_on:** 2026-11-22 9.0.0 (`05bb5648`; S4-base comparison `940715cc` where applicable)
+    **measured_on:** 2026-11-22 9.0.0 (`05bb5648` by the coordinator over `waves 7kn9 jtf4`; `2822a968` by the coordinator over `waves jtf4`, the same expired/inert instance)
 
 534. [2026-11-22] [LOW] the #487 CHANGELOG entry repeats the unrecounted 20/10 population split instead of 16/14
 
@@ -385,8 +385,8 @@
     **Issue:** heredoc and CDATA contents are data, not Gemfile or POM declarations.
     **Expected:** heredoc and CDATA text contributes no dependency names; declared names, the renderer and doctor read one result; red first on the two measured fixtures; a dated before/after population over the measured Gemfile and POM shapes with doctor and CLAUDE.md rows side by side; every unaffected declaration byte-identical; doctor and agent-prime SPECs; CHANGELOG Fixed line.
     **Workaround:** do not place declaration-shaped text in heredocs or CDATA, and remove a Tests claim that only such text supports.
-    **Bead:** `beadloom-7kn9` (filed by the coordinator on 2026-11-22 from d5i5 pass 4; S4 regression, before `d5i5` pass 5; `d5i5` and `7bi4` depend on it; wave shape by `waves`)
-    **measured_on:** 2026-11-22 9.0.0 (`05bb5648`; S4-base comparison `940715cc` where applicable)
+    **Bead:** `beadloom-7kn9` (filed by the coordinator on 2026-11-22 from d5i5 pass 4; S4 regression, before `d5i5` pass 5; `d5i5` and `7bi4` depend on it; wave 1 of 2 by `waves` at `05bb5648`, claimed and launched 2026-11-22; landed `2822a968` and closed the same day (7 files: `_gemfile_names` removes heredoc bodies and terminators while preserving opening lines, `_pom_names` removes CDATA before matching; the existing shared `declared_dependency_names` remains the one source for doctor and the renderer; two reader tests and two scenarios red first; all 6 measured rows changed, the real rails and junit declarations unchanged; doctor now warns over an unrefreshed phantom claim and the refreshed renderer emits no rspec and junit alone; doctor and agent-prime SPECs, CHANGELOG); green in a clean room over 7 files (14 targeted tests), the fresh gate worktree at `2822a968` `ci` rc 0 and nine parts 17 773 passed, 150 skipped, 12 xfailed, 0 failed (self_check+release 529.59 s); no outside findings; four calls in CONTEXT)
+    **measured_on:** 2026-11-22 9.0.0 (`05bb5648` and `940715cc` by the coordinator before filing; `ccf1f2b0` before and `2822a968` after by the dev agent; `2822a968` by the coordinator: rspec and testng claims WARN, the refreshed Gemfile has no Tests line and POM has junit alone)
 
 530. [2026-10-28] [LOW] a `python -m` run of the CLI module prints nothing and exits 0, and `python -m beadloom` refuses with no entry point
 
