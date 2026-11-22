@@ -342,7 +342,7 @@
     **Expected:** an expired override is ignored or the plan is refused with the override and its `until` named; red first with a dated fixture plan; plain and JSON output; the waves SPEC; CHANGELOG line.
     **Workaround:** remove the inert S3 override from `.beadloom/flow.yml`; the measured wave shape is unchanged.
     **Bead:** `beadloom-88r5` (filed by the coordinator on 2026-11-22 from d5i5 pass 4, or from its `waves` planning run; S5 by the freeze; the S5 queue after the S4 merge; wave shape by `waves`)
-    **measured_on:** 2026-11-22 9.0.0 (`05bb5648` by the coordinator over `waves 7kn9 jtf4`; `2822a968` by the coordinator over `waves jtf4`, the same expired/inert instance)
+    **measured_on:** 2026-11-22 9.0.0 (`05bb5648` by the coordinator over `waves 7kn9 jtf4`; `2822a968` by the coordinator over `waves jtf4`; `9e99152b` over `waves d5i5`, the same expired/inert instance)
 
 534. [2026-11-22] [LOW] the #487 CHANGELOG entry repeats the unrecounted 20/10 population split instead of 16/14
 
@@ -352,8 +352,8 @@
     **Issue:** the released account contradicts the measured population.
     **Expected:** the entry states 16 fallback cells changed and 14 fact-line cells byte-identical; every other population claim unchanged; documentation-only correction; docs audit and the relevant self-checks green.
     **Workaround:** read the coordinator’s 16/14 recount in the y06r bead notes and CONTEXT.
-    **Bead:** `beadloom-jtf4` (filed by the coordinator on 2026-11-22 from d5i5 pass 4; S4 regression, before `d5i5` pass 5; `d5i5` and `7bi4` depend on it; wave shape by `waves`)
-    **measured_on:** 2026-11-22 9.0.0 (`05bb5648`; S4-base comparison `940715cc` where applicable)
+    **Bead:** `beadloom-jtf4` (filed by the coordinator on 2026-11-22 from d5i5 pass 4; S4 regression, before `d5i5` pass 5; `d5i5` and `7bi4` depend on it; wave 1 of 1 by `waves` at `2822a968`, claimed and launched 2026-11-22; landed `9e99152b` and closed the same day (two population sentences corrected: 30 cells, all 16 fallback cells held the old sentence and changed, the 14 fact-line cells byte-identical; no other release-note claim changed; documentation-only, no attestation); green in a clean room over 1 file (230 documentation self-checks passed, 6 skipped), the fresh gate worktree at `9e99152b` `ci` rc 0 and nine parts 17 773 passed, 150 skipped, 12 xfailed, 0 failed (self_check+release 527.11 s); no outside findings. DEVIATION: the agent’s commit was not path-limited and captured `.beads/issues.jsonl` beside CHANGELOG, so the commit’s export holds the slot; no amend/reset was made, and the coordinator lands the released slot in the following export)
+    **measured_on:** 2026-11-22 9.0.0 (`05bb5648` by the coordinator; `9e99152b` by the tech-writer and verified by the coordinator in CHANGELOG)
 
 533. [2026-11-22] [MEDIUM] a non-object `package.json` crashes init and the project-name readers with AttributeError
 
