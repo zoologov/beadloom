@@ -85,6 +85,11 @@
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
 | 525 | 2026-10-28 | low | the MCP `complete_bead` tool (`test suite failed: no tests ran`, remediation `run uv run pytest`), the installed pre-commit hook's ruff leg (`Warning: ruff lint violations` from whichever ruff PATH holds) and the `setup-ai-techwriter` pipelines (`uv sync --extra dev --extra languages` → `Extra dev is not defined`, `uv run pytest`) run this repository's toolchain for a project declaring only `[project]`; #490's class outside the composed flow; S5 | `beadloom-uec1` |
 | 528 | 2026-10-28 | low | doctor's version row reads `Beadloom could not read pyproject.toml (version is not a string)` over a `version = 1` it read, while #487's CLAUDE.md sentence over the same file reads `read no version from`; the class ruling 18 named for #496, left in the number, float and null shapes; S5 by the freeze — owner question 24 asks whether ruling 18 pulls it into S4 | `beadloom-353b` |
+| 535 | 2026-11-22 | low | the S3 parallel override has `until: 2026-11-03`, and `waves` on 2026-11-22 reports both `expired_override` and `inert_override` while continuing to apply it; an expired stand-down must not remain active; S5 | `beadloom-88r5` |
+| 534 | 2026-11-22 | low | the CHANGELOG entry for #487 says 30 projects split 20 without a fact line and 10 with one; the coordinator’s cell-by-cell recount is 16 changed fallback cells and 14 byte-identical fact-line cells; an S4 documentation regression | `beadloom-jtf4` |
+| 533 | 2026-11-22 | medium | a `package.json` whose top level is `[]` makes `init --bootstrap -y` exit 1 with `AttributeError: list object has no attribute get` at both `940715cc` and current HEAD; S5 by the freeze because it is not an S4 regression | `beadloom-96e4` |
+| 532 | 2026-11-22 | medium | doctor reads OK for `Tests: pytest-cov` at both the S4 base and current HEAD; current refresh correctly writes no Tests line for the plugin alone, so doctor’s false OK is S5 by the freeze, not an S4 regression | `beadloom-sfzs` |
+| 531 | 2026-11-22 | medium | a Gemfile heredoc naming `gem "rspec"` renders `Tests: rspec`, and POM CDATA naming testng renders `Tests: junit, testng`; doctor confirms both phantom claims. Doctor was already wrong at the S4 base, but the false rendered lines are new, so this is an S4 regression | `beadloom-7kn9` |
 | 530 | 2026-10-28 | low | a `python -m beadloom.services.cli doctor …` run prints nothing and exits 0 (the module has no `__main__` guard) and `python -m beadloom` refuses (no `__main__.py`); a silent exit 0 reads as a run with nothing to report — the `ycv8` dev agent's first `cmp` compared two empty files on it; S5 by the freeze, dev | `beadloom-mfrs` |
 | 529 | 2026-10-28 | low | the CLAUDE.md project-info section names an unread manifest nowhere once a fact line stands (a `flow.yml` stack line, a version or a tests line): over a JSONC `package.json` with `flow.yml` declaring python the region is `- **Stack:** Python` alone and doctor has no row, where the same manifest without `flow.yml` gets #487's `could not read` sentence; the class of #478 in the renderer; S5 | `beadloom-26lh` |
 | 527 | 2026-10-28 | low | the `ref_attestation.py` docstring on the closing line says it counts every row the check judged, the word #465 retired for a count that takes the unverified and exempt rows too; the `src/` docstrings and comments carrying 'judged' judged against the SPEC's one statement; the class of #389; S5 | `beadloom-q4y1` |
@@ -327,6 +332,61 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+535. [2026-11-22] [LOW] `waves` reports the S3 parallel override as expired but still applies it
+
+    **Severity:** low (the override is inert for the plan measured, so no wrong wave resulted; the exit condition is nevertheless ignored, which is the deliberate-debt rule losing its force)
+    **Command:** `beadloom waves beadloom-7kn9 beadloom-jtf4` at `05bb5648` on 2026-11-22: `FINDING: expired_override: [beadloom-k6f1, beadloom-wvcc, beadloom-al1i, beadloom-d9te, beadloom-8pzg, beadloom-3jlv] passed its exit condition (2026-11-03) and still applies`, beside `inert_override`; measured by beadloom 9.0.0 from the working source
+    **Context:** the S3 measurement override was declared until 2026-11-03. The date has passed, the shape is the same with and without it, and the declaration is still read.
+    **Issue:** an exemption whose `until` has passed remains active; reporting the expiry does not stop its effect.
+    **Expected:** an expired override is ignored or the plan is refused with the override and its `until` named; red first with a dated fixture plan; plain and JSON output; the waves SPEC; CHANGELOG line.
+    **Workaround:** remove the inert S3 override from `.beadloom/flow.yml`; the measured wave shape is unchanged.
+    **Bead:** `beadloom-88r5` (filed by the coordinator on 2026-11-22 from d5i5 pass 4, or from its `waves` planning run; S5 by the freeze; the S5 queue after the S4 merge; wave shape by `waves`)
+    **measured_on:** 2026-11-22 9.0.0 (`05bb5648`; S4-base comparison `940715cc` where applicable)
+
+534. [2026-11-22] [LOW] the #487 CHANGELOG entry repeats the unrecounted 20/10 population split instead of 16/14
+
+    **Severity:** low (a false population in a release note; the code and the coordinator’s landing record carry the corrected counts)
+    **Command:** d5i5 pass 4 read `CHANGELOG.md` at `79d8d36d` on 2026-11-22: the #487 entry says `20 with no fact line` and `The 10 projects with a line`; the coordinator’s y06r landing note of 2026-10-28 records 16 and 14 from the agent’s own before/after tables
+    **Context:** y06r landed `8eb935bb` with the author’s 20/10 sentence. The coordinator recounted all 30 cells before the landing chore and recorded 16/14 in the ledger, ACTIVE, CONTEXT and the bead notes, but the CHANGELOG correction was not made.
+    **Issue:** the released account contradicts the measured population.
+    **Expected:** the entry states 16 fallback cells changed and 14 fact-line cells byte-identical; every other population claim unchanged; documentation-only correction; docs audit and the relevant self-checks green.
+    **Workaround:** read the coordinator’s 16/14 recount in the y06r bead notes and CONTEXT.
+    **Bead:** `beadloom-jtf4` (filed by the coordinator on 2026-11-22 from d5i5 pass 4; S4 regression, before `d5i5` pass 5; `d5i5` and `7bi4` depend on it; wave shape by `waves`)
+    **measured_on:** 2026-11-22 9.0.0 (`05bb5648`; S4-base comparison `940715cc` where applicable)
+
+533. [2026-11-22] [MEDIUM] a non-object `package.json` crashes init and the project-name readers with AttributeError
+
+    **Severity:** medium (a valid JSON document of the wrong top-level shape crashes project initialization with a traceback; the failure is loud, not a false green; present at the S4 base)
+    **Command:** fresh fixture `/tmp/bdl083-d5i5-classify-20261122-01/{current,base}-nonobject-name` holding only `package.json` `[]`: current `beadloom init --bootstrap -y` at `05bb5648` and base `uv run --frozen beadloom` at `940715cc` both rc 1, `AttributeError` through `detect_preset`; d5i5 also measured `manifest_project_name` raising on the same shape
+    **Context:** JSON parsing succeeds and returns a list. Readers then call `.get` as though the document were an object. The reviewer measured the name reader; the coordinator’s end-to-end run shows preset detection reaches the same class before init completes.
+    **Issue:** a parsed but non-object manifest is not a mapping and must not crash a reader or init.
+    **Expected:** every project-name and preset reader treats a non-object JSON document as unread or no name, with no traceback and a clear normal result; red first over `[]`, then a dated population over the measured non-object JSON shapes; the agent-prime SPEC and init documentation; CHANGELOG line.
+    **Workaround:** make the top level of `package.json` an object, or remove the invalid manifest before init.
+    **Bead:** `beadloom-96e4` (filed by the coordinator on 2026-11-22 from d5i5 pass 4; S5 by the freeze; the S5 queue after the S4 merge; wave shape by `waves`)
+    **measured_on:** 2026-11-22 9.0.0 (`05bb5648`; S4-base comparison `940715cc` where applicable)
+
+532. [2026-11-22] [MEDIUM] doctor accepts a Tests claim naming only `pytest-cov`, while the renderer writes no Tests line
+
+    **Severity:** medium (a false OK for a test-framework claim, but present unchanged at `940715cc`; the renderer’s S4 change removed its own false line rather than causing doctor’s)
+    **Command:** fresh fixture `/tmp/bdl083-d5i5-classify-20261122-01/{current,base}-plugin-only` with `dependencies = ["pytest-cov"]` and a claim `Tests: pytest-cov`: doctor at `05bb5648` and `940715cc` reads `[ok] Test framework claim is declared by this project: pytest-cov`; current refresh leaves only `Current version: 1.0.0`, while base refresh wrote `Tests: pytest + pytest-cov`
+    **Context:** #506 (`7dsh`) deliberately made the renderer require a declared framework, with call 5 covering the plugin-only shape. Doctor kept the older declared-name rule, so the two surfaces now disagree. No account defers doctor’s OK.
+    **Issue:** a coverage plugin is not a test framework and cannot confirm the claim by itself.
+    **Expected:** doctor follows the same declared-framework rule as the renderer: plugin-only is INFO/not verified, never OK; `pytest` beside the plugin still confirms; one shared rule; red first over both shapes; doctor and agent-prime SPECs; CHANGELOG line.
+    **Workaround:** declare `pytest` beside `pytest-cov` when that is the framework in use.
+    **Bead:** `beadloom-sfzs` (filed by the coordinator on 2026-11-22 from d5i5 pass 4; S5 by the freeze; the S5 queue after the S4 merge; wave shape by `waves`)
+    **measured_on:** 2026-11-22 9.0.0 (`05bb5648`; S4-base comparison `940715cc` where applicable)
+
+531. [2026-11-22] [MEDIUM] Gemfile heredoc and POM CDATA text become dependency declarations
+
+    **Severity:** medium (false dependency names produce a false user-visible Tests line and a false OK; the renderer part is a measured regression of S4 work against `940715cc`, which puts the shared-reader fix inside the frozen slice)
+    **Command:** fresh fixtures under `/tmp/bdl083-d5i5-classify-20261122-01`: current `05bb5648` over the Gemfile heredoc gives doctor `[ok] … rspec` and refresh `- **Tests:** rspec`; base `940715cc` gives the same doctor OK but only the no-facts fallback. Current POM CDATA gives doctor `[ok] … testng` and `- **Tests:** junit, testng`; base gives the same doctor OK and no Tests line. Full outputs in `claim-results.json`
+    **Context:** the manifest readers match declaration syntax inside literal text. The base doctor already confirmed these names, while S4’s renderer began exposing them as fact lines. One root reader feeds both surfaces, so the fix covers the pre-existing doctor half with the S4 renderer regression.
+    **Issue:** heredoc and CDATA contents are data, not Gemfile or POM declarations.
+    **Expected:** heredoc and CDATA text contributes no dependency names; declared names, the renderer and doctor read one result; red first on the two measured fixtures; a dated before/after population over the measured Gemfile and POM shapes with doctor and CLAUDE.md rows side by side; every unaffected declaration byte-identical; doctor and agent-prime SPECs; CHANGELOG Fixed line.
+    **Workaround:** do not place declaration-shaped text in heredocs or CDATA, and remove a Tests claim that only such text supports.
+    **Bead:** `beadloom-7kn9` (filed by the coordinator on 2026-11-22 from d5i5 pass 4; S4 regression, before `d5i5` pass 5; `d5i5` and `7bi4` depend on it; wave shape by `waves`)
+    **measured_on:** 2026-11-22 9.0.0 (`05bb5648`; S4-base comparison `940715cc` where applicable)
 
 530. [2026-10-28] [LOW] a `python -m` run of the CLI module prints nothing and exits 0, and `python -m beadloom` refuses with no entry point
 
