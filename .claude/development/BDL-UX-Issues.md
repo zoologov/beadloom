@@ -85,6 +85,7 @@
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
 | 525 | 2026-10-28 | low | the MCP `complete_bead` tool (`test suite failed: no tests ran`, remediation `run uv run pytest`), the installed pre-commit hook's ruff leg (`Warning: ruff lint violations` from whichever ruff PATH holds) and the `setup-ai-techwriter` pipelines (`uv sync --extra dev --extra languages` → `Extra dev is not defined`, `uv run pytest`) run this repository's toolchain for a project declaring only `[project]`; #490's class outside the composed flow; S5 | `beadloom-uec1` |
 | 528 | 2026-10-28 | low | doctor's version row reads `Beadloom could not read pyproject.toml (version is not a string)` over a `version = 1` it read, while #487's CLAUDE.md sentence over the same file reads `read no version from`; the class ruling 18 named for #496, left in the number, float and null shapes; S5 by the freeze — owner question 24 asks whether ruling 18 pulls it into S4 | `beadloom-353b` |
+| 536 | 2026-11-22 | medium | a valid quoted Ruby heredoc delimiter `RUBY-1` still leaves `gem "rspec"` as a declaration after #531, rendering Tests rspec and doctor OK; quoted delimiters follow Ruby’s measured rule, not an identifier-only pattern; S4 | `beadloom-dni5` |
 | 535 | 2026-11-22 | low | the S3 parallel override has `until: 2026-11-03`, and `waves` on 2026-11-22 reports both `expired_override` and `inert_override` while continuing to apply it; an expired stand-down must not remain active; S5 | `beadloom-88r5` |
 | 534 | 2026-11-22 | low | the CHANGELOG entry for #487 says 30 projects split 20 without a fact line and 10 with one; the coordinator’s cell-by-cell recount is 16 changed fallback cells and 14 byte-identical fact-line cells; an S4 documentation regression | `beadloom-jtf4` |
 | 533 | 2026-11-22 | medium | a `package.json` whose top level is `[]` makes `init --bootstrap -y` exit 1 with `AttributeError: list object has no attribute get` at both `940715cc` and current HEAD; S5 by the freeze because it is not an S4 regression | `beadloom-96e4` |
@@ -333,6 +334,17 @@
 
 ### Entries
 
+536. [2026-11-22] [MEDIUM] a quoted Ruby heredoc delimiter containing a hyphen survives the #531 fix and its body becomes dependencies
+
+    **Severity:** medium (a valid Ruby heredoc still renders a phantom Tests line and doctor confirms it; this is an unanswered part of the S4 regression #531, so it remains inside the frozen slice)
+    **Command:** fresh fixture `/tmp/bdl083-d5i5-hyphen-20261122-01` at `3fd90331`: Gemfile `notes = <<~"RUBY-1"` with body `gem "rspec"` gives doctor `[ok] Test framework claim is declared by this project: rspec` and refresh `- **Tests:** rspec`; `ruby -c Gemfile` prints `Syntax OK` on Ruby 2.6.10. d5i5 pass 5 measured the same at 19:58.
+    **Context:** #531 (`7kn9`, closed at `2822a968`) strips heredoc bodies using an identifier-shaped delimiter. Ruby’s quoted form accepts the measured hyphenated delimiter, which that pattern does not cover. Because the original bead is closed, this measured continuation gets a new entry.
+    **Issue:** a valid quoted heredoc body is data and must contribute no dependency name.
+    **Expected:** no identifier-only restriction inside a quoted delimiter; handle the delimiter by Ruby’s measured lexical rule, not by adding only one hyphen character; red first in the reader and doctor/renderer scenario; a dated population of valid quoted delimiter shapes validated by `ruby -c`; the #531 ordinary heredoc and POM cells and real declarations unchanged; doctor and agent-prime SPECs; CHANGELOG Fixed line.
+    **Workaround:** use an identifier-only heredoc delimiter or keep declaration-shaped text out of the body.
+    **Bead:** `beadloom-dni5` (filed by the coordinator on 2026-11-22 from d5i5 pass 5, independently re-measured; S4 regression, before pass 6; `d5i5` and `7bi4` depend on it; wave shape by `waves`)
+    **measured_on:** 2026-11-22 9.0.0 (`3fd90331` by the reviewer and by the coordinator; Ruby 2.6.10 `Syntax OK`)
+
 535. [2026-11-22] [LOW] `waves` reports the S3 parallel override as expired but still applies it
 
     **Severity:** low (the override is inert for the plan measured, so no wrong wave resulted; the exit condition is nevertheless ignored, which is the deliberate-debt rule losing its force)
@@ -342,7 +354,7 @@
     **Expected:** an expired override is ignored or the plan is refused with the override and its `until` named; red first with a dated fixture plan; plain and JSON output; the waves SPEC; CHANGELOG line.
     **Workaround:** remove the inert S3 override from `.beadloom/flow.yml`; the measured wave shape is unchanged.
     **Bead:** `beadloom-88r5` (filed by the coordinator on 2026-11-22 from d5i5 pass 4, or from its `waves` planning run; S5 by the freeze; the S5 queue after the S4 merge; wave shape by `waves`)
-    **measured_on:** 2026-11-22 9.0.0 (`05bb5648` by the coordinator over `waves 7kn9 jtf4`; `2822a968` by the coordinator over `waves jtf4`; `9e99152b` over `waves d5i5`, the same expired/inert instance)
+    **measured_on:** 2026-11-22 9.0.0 (`05bb5648` by the coordinator over `waves 7kn9 jtf4`; `2822a968` by the coordinator over `waves jtf4`; `9e99152b` over `waves d5i5`; `3fd90331` over `waves dni5`, the same expired/inert instance)
 
 534. [2026-11-22] [LOW] the #487 CHANGELOG entry repeats the unrecounted 20/10 population split instead of 16/14
 
