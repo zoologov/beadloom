@@ -26,11 +26,13 @@ deterministic JSON payload, and arguments — so it is inspectable and mockable;
 
 ## The default set, and what may change it
 
-`DEFAULT_STATUS_CHECK_CONTEXTS` holds **nine** contexts — the check-runs of the
-consolidated `ci.yml` (`gate`, the four `tests (3.x)` matrix legs, the two
-`tests-locale (...)` environment-dimension legs, `site-build`, `ai-techwriter`).
-It is the SCAFFOLDED DEFAULT that `setup-branch-protection` PUTs in any
-repository, not a description of any repository's live protection.
+`DEFAULT_STATUS_CHECK_CONTEXTS` holds **eight** checks. These are `gate`, the four
+`tests (3.x)` jobs, both `tests-locale` jobs and `site-build`. On 2026-12-16 the
+owner retired the writer's VPS. The repository disables the writer before runner
+allocation, and the default protection payload omits it (`beadloom-7p1f`).
+Projects that have provisioned a writer can supply the complete list with repeated
+`--check` options. The command replaces existing requirements. Preview it with
+`--dry-run` before applying it.
 
 The set has grown and shrunk, and the shrink is the instructive one. BDL-061.39
 added a tenth context, `tests-windows`, for a platform dimension; the owner
@@ -46,11 +48,10 @@ with no job is a check-run that never reports.
 - A required status-check context must match a real check-run name exactly and
   must not be produced by a path-filtered workflow (it would not run on every PR
   under `strict`, stalling PRs).
-- Every declared context is produced by a job that exists, and every job that
-  exists is a declared context. Both directions are enforced against the real
-  `ci.yml` by `tests/self_check/config/test_ci_consolidated_structure.py::test_required_contexts_
-  match_ci_yml_check_runs`; the second direction is what the withdrawal above
-  exercised.
+- Each required context must have an enabled job. The structural test compares the
+  full set in both directions after accounting for advisory jobs and checking that
+  the retired writer has an unconditional false job guard.
+
 - `enforce_admins: true` with zero required reviews — strict trunk-based, but
   the owner can still self-merge.
 - The operation is safe to re-run.

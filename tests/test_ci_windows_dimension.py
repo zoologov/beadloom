@@ -77,7 +77,7 @@ def test_no_required_context_names_the_withdrawn_leg() -> None:
     from beadloom.onboarding.branch_protection import DEFAULT_STATUS_CHECK_CONTEXTS
 
     assert WINDOWS_JOB not in DEFAULT_STATUS_CHECK_CONTEXTS
-    assert len(DEFAULT_STATUS_CHECK_CONTEXTS) == 9
+    assert len(DEFAULT_STATUS_CHECK_CONTEXTS) == 8
 
 
 # --------------------------------------------------------------------------- #

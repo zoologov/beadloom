@@ -433,8 +433,11 @@ git switch -c features/<ISSUE-KEY>        # once, at activation (branch off main
 
 - **One branch per epic/feature.** All per-wave commits (dev → test → review → tech-writer) land on `features/<ISSUE-KEY>`, not `main`. The per-wave commit checklist still applies — it just commits to the feature branch.
 - **One PR to `main` per epic/feature** (or per shippable slice), opened after the local waves are green. Not one PR per commit — that is the solo-friction trap.
-- **The PR triggers the AI tech-writer + CI.** On `pull_request → main`, the AI tech-writer runs ONCE against the PR's diff (`--since` = merge-base) and **commits its doc refresh back INTO the PR branch** (no orphan doc-PR); `beadloom ci` runs as a **required status check**. A loop-guard (`[skip ai-techwriter]` + bot author) stops the agent's own push from re-triggering.
-- **Merge to `main` only when green.** Merge the PR only once CI is green AND the agent's doc refresh has landed in the PR. The human merges (no auto-merge). Because CI is a required check, `main` stays always-green.
+- **The PR triggers CI.** `beadloom ci` is a required check. If the project
+  configured the optional AI tech-writer, it can commit a refresh to the
+  PR branch. Its loop guard recognises the bot author and `[skip ai-techwriter]`.
+- **Merge to `main` only when green.** Check the final PR head, including any
+  refresh commit. A project without the optional job has no writer to wait for.
 - **Gate the merge with `bd gate`** (the CI bridge already in this playbook):
   ```bash
   bd gate create --type gh:pr --blocks <merge-bead>   # block the merge bead until the PR's checks pass

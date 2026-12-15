@@ -281,7 +281,7 @@ language:     en                 # the language the flow documents are written i
 
 `beadloom setup-agentic-flow` composes from this the protocols of five roles, the slash commands and `CLAUDE.md`, and `config-check` watches that what was composed does not drift from the graph. Your project's rules live in a separate layer in `.beadloom/flow/` and survive an upgrade: the upgrade moves the core underneath them. A core rule can be overridden only by a declaration carrying a reason and an expiry, and once it expires `config-check` reports it. Details are in the [guide to project overlays](docs/guides/project-overlays.md).
 
-The flow is local first and goes through the same Gate. On a pull request an AI tech-writer runs: it repairs stale documentation right in the branch, at the level of symbols — a document is rewritten only when the symbol it refers to has changed. The real control stays with CI, and the agent's edit is a proposal that a person reviews and merges.
+Development starts locally and CI checks the pull request. An optional AI tech-writer can propose updates in the PR branch when symbols referenced by a document change. Beadloom itself runs the hosted checks with the writer disabled.
 
 ## Architecture as code
 

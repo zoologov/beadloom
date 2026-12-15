@@ -52,13 +52,16 @@ test_gitlab_tests_matrix_covers_3_10_to_3_13 = held_to(
 test_gitlab_ai_techwriter_in_docs_stage_needs_verify_jobs = held_to(
     properties.gitlab_ai_techwriter_in_docs_stage_needs_verify_jobs, GL_LIVE
 )
-test_gitlab_ai_techwriter_runs_on_merge_request = held_to(
-    properties.gitlab_ai_techwriter_runs_on_merge_request, GL_LIVE
-)
+
+
+def test_the_repository_never_schedules_the_gitlab_writer() -> None:
+    job = load_yaml(GL_CI)["ai-techwriter"]
+    assert isinstance(job, dict)
+    assert job["rules"] == [{"when": "never"}]
 
 
 def _derive_required_check_names(ci_path: Path) -> set[str]:
-    """Render the set of GitHub check-run names produced by ``ci.yml`` jobs.
+    """Render the set of enabled GitHub check-run names produced by ``ci.yml`` jobs.
 
     GitHub convention: a job's check-run name is its ``name:`` field when
     present, else the job key. A ``strategy.matrix`` job fans out to one
@@ -73,6 +76,9 @@ def _derive_required_check_names(ci_path: Path) -> set[str]:
     names: set[str] = set()
     for job_key, job in jobs.items():
         assert isinstance(job, dict)
+        if job_key == "ai-techwriter":
+            assert job["if"] == "${{ false }}"
+            continue
         base = str(job.get("name", job_key))
         matrix = job.get("strategy", {}).get("matrix") if isinstance(
             job.get("strategy"), dict

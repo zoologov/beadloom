@@ -489,7 +489,7 @@ def setup_agentic_flow(
         "entirely). Default: the consolidated ci.yml job check-runs — 'gate', "
         "'tests (3.10)', 'tests (3.11)', 'tests (3.12)', 'tests (3.13)', "
         "'tests-locale (C)', 'tests-locale (en_US.ISO-8859-1)', "
-        "'site-build', 'ai-techwriter' (these are ci.yml's "
+        "'site-build' (these are ci.yml's "
         "job names + matrix legs). A "
         "context MUST match a real GitHub check-run name EXACTLY and "
         "must NOT be a path-filtered workflow's check (it would not run on every "
@@ -514,10 +514,11 @@ def setup_branch_protection(
     Idempotently sets `main` (or ``--branch``) protection so the trunk-based flow
     is enforced: a PR is required (no direct push), the consolidated ``ci.yml``
     checks (``gate`` / ``tests (3.10..3.13)`` / ``tests-locale (C)`` /
-    ``tests-locale (en_US.ISO-8859-1)`` / ``site-build`` / ``ai-techwriter`` —
+    ``tests-locale (en_US.ISO-8859-1)`` / ``site-build`` —
     ci.yml's job names + matrix legs) are REQUIRED status
     checks, ``enforce_admins: true`` + 0 required reviews so the owner is never
-    locked out (can self-merge). Safe to re-run (a declarative PUT).
+    locked out (can self-merge). The self-hosted writer is optional.
+    To require it, include ``ai-techwriter`` in the complete ``--check`` list.
     ``--dry-run`` documents the exact call without touching GitHub.
 
     Required check contexts must match real GitHub check-run names EXACTLY and

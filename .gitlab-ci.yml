@@ -1,20 +1,5 @@
-# GitLab CI — consolidated pipeline (BDL-050) mirroring
-# .github/workflows/ci.yml. One ordered pipeline so merge-ability means
-# "everything that protects the trunk is green":
-#
-#   MR open ─► verify(gate ∥ tests ∥ site-build) ─► docs(ai-techwriter)
-#
-# Stage `verify` runs gate / tests (3.10-3.13 matrix) / site-build in parallel
-# on shared runners; stage `docs` runs ai-techwriter ONLY after all three are
-# green (`needs: [gate, tests, site-build]`) so a broken MR never spends Qwen
-# tokens. ai-techwriter is the GitLab counterpart of GitHub's ai-techwriter job
-# and calls the SAME entrypoint (python -m beadloom.ai_agents.ai_techwriter) — only the
-# trigger, the secret naming, and the --platform flag differ (RFC Q5 table).
-#
-# Verdict exit codes are honoured by the harness itself (beadloom/ai_agents/ai_techwriter):
-# ok/infra -> exit 0 (a dead runner / exhausted quota does NOT block the MR),
-# flagged -> exit 1 (a real unresolved doc drift fails the job). So no GitLab
-# `allow_failure` is needed — the job simply runs and its exit code gates.
+# The hosted verification stage is active. The project retired the self-hosted
+# writer on 2026-12-16. Its job is excluded from all pipelines below.
 
 stages:
   - verify
@@ -85,7 +70,7 @@ site-build:
     - cd site && npm ci && npm run lint:fsd && npm run docs:build
 
 # --------------------------------------------------------------------------- #
-# ai-techwriter — runs ONLY after gate + tests + site-build are green
+# ai-techwriter — disabled following retirement of the self-hosted runner
 # (`needs:`), so a broken MR never spends Qwen tokens. Body preserved from the
 # BDL-049 model — only the trigger / secret naming / --platform differ.
 # --------------------------------------------------------------------------- #
@@ -95,18 +80,11 @@ ai-techwriter:
     - gate
     - tests
     - site-build
-  # Self-hosted GitLab Runner on the VPS where Goose + the API key live (RFC Q5).
   tags:
     - self-hosted
     - ai-techwriter
-  # BDL-049: trunk-based. Run on a merge request (the GitLab mirror of GitHub's
-  # pull_request) — once per MR against the MR's own diff (--since merge-base).
-  # The agent commits its refresh onto the MR source branch (--target pr-branch),
-  # and the loop-guard below keeps the agent's own push from re-triggering.
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_PIPELINE_SOURCE == "web"'
-      when: manual
+    - when: never
   variables:
     # Full clone so git diff / the merge-base / the gate can read prior state.
     GIT_DEPTH: "0"

@@ -29,7 +29,7 @@ with this payload (the protection contract):
   + ``contexts`` = the **real** GitHub check-run names that run on every PR
   (default :data:`DEFAULT_STATUS_CHECK_CONTEXTS` = the consolidated ``ci.yml``
   job check-runs ``gate`` / ``tests (3.10..3.13)`` / ``tests-locale (C)`` /
-  ``tests-locale (en_US.ISO-8859-1)`` / ``site-build`` / ``ai-techwriter``;
+  ``tests-locale (en_US.ISO-8859-1)`` / ``site-build``;
   never a path-filtered workflow's check).
 - ``required_pull_request_reviews`` — ``{"required_approving_review_count": 0}``:
   a PR IS required, but the **solo owner can self-merge** (no human review
@@ -68,8 +68,10 @@ from typing import Protocol
 #:   VARIED rather than pinned. It is required for the same reason the version
 #:   matrix is — a leg that cannot block a merge is advisory, and the defect it
 #:   exists to catch (BDL-061.36) was one every UTF-8 leg agreed was fine;
-#: * ``site-build`` — the VitePress build job;
-#: * ``ai-techwriter`` — gated on ``needs: [gate, tests, site-build]``.
+#: * ``site-build`` — the VitePress build job.
+#:
+#: The writer requires a separate runner. Projects that operate one can name
+#: its context explicitly in the full list of required checks.
 #:
 #: There is no PLATFORM dimension in this set, and the absence is a decision
 #: rather than an omission. A ``tests-windows`` context was added in BDL-061.39
@@ -98,7 +100,6 @@ DEFAULT_STATUS_CHECK_CONTEXTS: tuple[str, ...] = (
     "tests-locale (C)",
     "tests-locale (en_US.ISO-8859-1)",
     "site-build",
-    "ai-techwriter",
 )
 
 #: The protected branch (trunk). Configurable, but ``main`` is the default trunk.

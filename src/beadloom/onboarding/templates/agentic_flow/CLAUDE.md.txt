@@ -324,10 +324,10 @@ Trunk-based flow:
 1. Branch off main:   git switch -c features/{ISSUE-KEY}
 2. Commit per wave    onto features/{ISSUE-KEY} (dev → test → review → tech-writer)
 3. ONE PR to main     per epic/feature (or shippable slice) — not one PR per commit
-4. The PR triggers     the AI tech-writer (commits its doc refresh INTO the PR branch)
-                       + CI (`beadloom ci` is a REQUIRED status check)
-5. Merge when green    human merges once CI is green + the doc refresh has landed
-                       (no auto-merge; no direct push to main → main stays always-green)
+4. The PR triggers     CI, including the required `beadloom ci` check
+                       and the AI tech-writer only if the project enabled it.
+5. Merge when green    verify all required checks on the final PR commit,
+                       including any documentation refresh. No direct push to main.
 ```
 
 ```

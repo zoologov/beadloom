@@ -1,5 +1,10 @@
 # AI tech-writer in CI (BDL-047 / F4.1 · BDL-049 · BDL-050)
 
+This guide describes the optional integration shipped to adopters. Beadloom's own
+GitHub and GitLab pipelines disable it following retirement of the self-hosted
+runner on 2026-12-16. A queued job cannot classify an infrastructure failure
+until a runner starts it.
+
 The **AI tech-writer** closes Beadloom's DocAsCode loop at the "fix" step. Beadloom
 is honest-by-construction at *detecting* doc drift (`beadloom sync-check` flags a
 doc whose code changed underneath it). F4.1 adds automated *remediation*; **BDL-049**
@@ -130,7 +135,7 @@ trunk-based development flow itself.
 
 ## Verdict: `ok` / `flagged` / `infra` (BDL-050)
 
-The required `ai-techwriter` check is red **only** on a genuine doc failure, never on
+When enabled, the `ai-techwriter` check is red **only** on a genuine doc failure, never on
 broken infra. The harness (`beadloom.ai_agents.ai_techwriter.runner::classify_verdict`) maps each
 finished run to one verdict; `cli.py` maps the verdict → exit code. The discriminator
 between a doc problem and an infra failure is **whether the model ever produced output**
@@ -253,21 +258,14 @@ required-check gate is true enforcement (one-time, idempotent):
 beadloom setup-branch-protection --repo OWNER/NAME    # GitHub; declarative PUT
 ```
 
-This requires a PR to `main` (no direct push) with the consolidated `ci.yml`'s
-**nine check-runs as required status checks** — `gate`, `tests (3.10)`,
-`tests (3.11)`, `tests (3.12)`, `tests (3.13)`, `tests-locale (C)`,
-`tests-locale (en_US.ISO-8859-1)`, `site-build`, `ai-techwriter`
-(BDL-050 + the BDL-061.38 environment dimension; the BDL-061.39 platform
-dimension was withdrawn in `beadloom-mr2l.64`). Re-running the command re-settles the same
-declarative state, so it is safe **as long as every context in the set can go
-green**: under `strict: true` a required check that is red — or that your pipeline
-does not produce at all — leaves the branch unmergeable. In this repository the two
-`tests-locale` contexts were red until bead `beadloom-mr2l.42` turned them green,
-which is why `main`'s live protection still requires the other seven; use
-`--check` to state a narrower set. Under strict
-trunk-based (`enforce_admins: true`, BDL-049) even the owner integrates via a PR; with
-0 required reviews the solo maintainer still self-merges. See `docs/services/cli.md`
-for the full command + `--check`/`--branch`/`--dry-run` options.
+The command requires the eight hosted checks by default. These include the
+four Python versions, both locale runs, the Gate and the site build. To make
+the writer mandatory, first verify that the runner completes a real PR. Pass
+`--check` once for every desired check, including `ai-techwriter`. The list
+replaces the full default. See the [CLI reference](../services/cli.md#beadloom-setup-branch-protection).
+
+If your existing policy requires the writer, running the new default will remove
+that requirement. Inspect the dry run and preserve repository-specific protections.
 
 ## Triggering
 

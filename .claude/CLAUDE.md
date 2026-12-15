@@ -329,10 +329,10 @@ Trunk-based flow:
 1. Branch off main:   git switch -c features/{ISSUE-KEY}
 2. Commit per wave    onto features/{ISSUE-KEY} (dev → test → review → tech-writer)
 3. ONE PR to main     per epic/feature (or shippable slice) — not one PR per commit
-4. The PR triggers     the AI tech-writer (commits its doc refresh INTO the PR branch)
-                       + CI (`beadloom ci` is a REQUIRED status check)
-5. Merge when green    human merges once CI is green + the doc refresh has landed
-                       (no auto-merge; no direct push to main → main stays always-green)
+4. The PR triggers     CI, including the required `beadloom ci` check
+                       and the AI tech-writer only if the project enabled it.
+5. Merge when green    verify all required checks on the final PR commit,
+                       including any documentation refresh. No direct push to main.
 ```
 
 ```
@@ -463,46 +463,20 @@ distributed. Before BDL-061 S3 there was nowhere to put it, so it went into the
 core and shipped verbatim — including a bead id and a claim about this repo's
 branch protection that is false for an adopter (BDL-UX #177).
 
-### `setup-branch-protection` — the gap is closed as of 4.0.0, and will reopen
+### Branch protection and the optional documentation writer
 
-**As of 2026-09-10 the declared set and the live set are the same nine.** The two
-`tests-locale` legs were the whole difference; they reported `SUCCESS` on PR #64
-and #65, `ci.yml` carries no `if:` and no `paths:` filter on that job so it runs
-on every PR, and its matrix produces the two context names verbatim. The command
-was re-run against `zoologov/beadloom` and the payload differed from the live
-protection in those two entries and nothing else — `strict`, `enforce_admins`,
-0 required reviews, `restrictions: null`, force-push and deletion all unchanged,
-compared before and after.
+On 2026-12-16 the owner retired the self-hosted writer. Both repository pipelines
+disable the job. The GitHub workflow uses a read-only token. PR #110 passed all
+eight hosted checks, and GitHub confirmed the same eight required on `main`.
+The required set is the Gate, Python 3.10 through 3.13, both locales and the site
+build. The local tech-writer role still owns documentation in the development flow.
 
-**This paragraph is the thing most likely to be false when you read it.** It was
-false for the four months before this line was written, and the sentence it
-replaced described a seven-vs-nine gap as the standing state. Re-measure; do not
-believe this.
+Before applying protection, compare the current rules and the final PR revision.
+`setup-branch-protection` replaces the configured set. Preserve any app bindings
+and repository-specific settings.
 
-The count has moved three times, which is the thing to notice rather than the
-number: S2 added the two `tests-locale` legs (red until `beadloom-mr2l.42` closed
-them — they are green now), S4 added `tests-windows`, and `beadloom-mr2l.64`
-withdrew it again by owner decision — ~16-28 runner-minutes per PR and the
-pipeline's critical path, for a platform outside this project's audience. So the
-declared set can shrink as well as grow, and a withdrawal moves the ci.yml job
-and the context together or it leaves a lockout behind.
-
-So the rule is not "wait for a named bead" — that reading was wrong within an
-hour of being written. It is: **before running this command, compare the declared
-contexts against what actually reports green.**
-
-    gh api repos/:owner/:repo/branches/main/protection \
-      --jq '.required_status_checks.contexts'
-    gh pr checks <any open PR>
-
-A dimension is added whenever this project learns it was only ever verified along
-one axis, so the declared set will keep growing ahead of the green set. That gap
-is the normal state, not an incident — and closing it, as 4.0.0 did, is a moment
-rather than a property.
-
-One risk this repository carries and an adopter may not: `ai-techwriter` runs on
-a **self-hosted** runner. It is a required check, so `main` is unmergeable while
-that VPS is down. That predates the nine and is not part of it.
+    gh api repos/:owner/:repo/branches/main/protection --jq '.required_status_checks'
+    gh pr checks <pull-request-number> --required
 
 ### Concurrent waves share one working tree
 

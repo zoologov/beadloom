@@ -52,17 +52,7 @@ class TestPayload:
         assert checks["contexts"] == list(DEFAULT_STATUS_CHECK_CONTEXTS)
 
     def test_default_contexts_are_the_consolidated_ci_check_runs(self) -> None:
-        """BDL-050: the default required checks are the consolidated ``ci.yml``
-        job check-run names — ``gate``, the four ``tests (3.x)`` matrix legs,
-        the two ``tests-locale (...)`` environment-dimension legs (BDL-061.38),
-        ``site-build`` and ``ai-techwriter``. Nine, not the ten of BDL-061.39:
-        the ``tests-windows`` platform leg was withdrawn by owner decision in
-        ``beadloom-mr2l.64`` for cost, and the job and the context left together
-        because either one alone is a lockout or a check that gates nothing.
-        All run on EVERY PR (no ``paths:``
-        filter — the matrix is un-filtered now), so requiring them under
-        ``strict`` never stalls a PR. They must match ``ci.yml``'s job names +
-        matrix legs EXACTLY."""
+        """The eight hosted checks can finish without a self-hosted writer."""
         assert DEFAULT_STATUS_CHECK_CONTEXTS == (
             "gate",
             "tests (3.10)",
@@ -72,7 +62,6 @@ class TestPayload:
             "tests-locale (C)",
             "tests-locale (en_US.ISO-8859-1)",
             "site-build",
-            "ai-techwriter",
         )
         payload = build_protection_payload()
         assert payload["required_status_checks"]["contexts"] == [
@@ -84,8 +73,12 @@ class TestPayload:
             "tests-locale (C)",
             "tests-locale (en_US.ISO-8859-1)",
             "site-build",
-            "ai-techwriter",
         ]
+
+    def test_projects_can_explicitly_require_the_writer(self) -> None:
+        checks = (*DEFAULT_STATUS_CHECK_CONTEXTS, "ai-techwriter")
+        payload = build_protection_payload(status_check_contexts=checks)
+        assert payload["required_status_checks"]["contexts"] == list(checks)
 
     def test_payload_honors_custom_contexts(self) -> None:
         payload = build_protection_payload(status_check_contexts=("Beadloom Gate",))
@@ -260,11 +253,7 @@ class TestCli:
         assert payload["required_status_checks"]["strict"] is True
 
     def test_dry_run_default_check_is_the_consolidated_ci_set(self) -> None:
-        """BDL-050: without ``--check``, the required checks default to the
-        consolidated ``ci.yml`` job set (``gate`` + the four ``tests (3.x)``
-        legs + the two ``tests-locale`` legs + ``site-build`` +
-        ``ai-techwriter``) — all un-filtered, so
-        ``strict`` never stalls a PR."""
+        """The CLI default has the same eight hosted checks as the payload."""
         result = CliRunner().invoke(
             main,
             ["setup-branch-protection", "--repo", "acme/widget", "--dry-run"],
@@ -280,7 +269,6 @@ class TestCli:
             "tests-locale (C)",
             "tests-locale (en_US.ISO-8859-1)",
             "site-build",
-            "ai-techwriter",
         ]
 
     def test_dry_run_check_option_overrides_default_exactly(self) -> None:
