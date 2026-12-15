@@ -116,6 +116,28 @@ AXES_NOT_GATHERED = (
 
 
 @dataclass(frozen=True)
+class AxesBlock:
+    """One derivation block of a work item's ``## Axes`` section, as a plan states it.
+
+    A section is one block per heading since BDL-UX #316, each naming the run its own
+    rows came from. The plan keeps them apart so a reader can tell which run a seed
+    belongs to (BDL-UX #368).
+    """
+
+    heading: str
+    line: int = 0
+    seed: str = ""
+    unresolved: str = ""
+    #: The axis rows read under this heading.
+    rows: int = 0
+
+
+def _block_line(block: AxesBlock, value: str) -> str:
+    """One block's field, under the heading and the line a reader finds it at."""
+    return f"    {block.heading} (line {block.line}): {value}"
+
+
+@dataclass(frozen=True)
 class WorkItemAxes:
     """The derivation a work item recorded, as the wave plan compares against it.
 
@@ -159,6 +181,9 @@ class WorkItemAxes:
     undecided: frozenset[str] = frozenset()
     #: Axis names whose row attributes no node.
     unattributed: tuple[str, ...] = ()
+    #: The section's derivation blocks in document order; ``seed`` and
+    #: ``unresolved`` above are their union.
+    blocks: tuple[AxesBlock, ...] = ()
     reason: str | None = None
 
     @property
@@ -186,6 +211,32 @@ class WorkItemAxes:
         against, so a name nobody chose is a name every commit may touch.
         """
         return self.kept
+
+    def derivation_lines(self) -> list[str]:
+        """What the axes were derived from and what the derivation could not reach.
+
+        A flat section is one block and prints its two fields as it always has. A
+        section of several blocks prints one line per block under each field, naming
+        the block's heading, because their union joins every run's seed into one line
+        nobody can attribute (BDL-UX #368: 2479 characters on BDL-083's RFC). A block
+        that states no seed and reads no row is a heading that groups others: it is
+        counted among the blocks read and given no line of its own.
+        """
+        if len(self.blocks) <= 1:
+            lines = [f"  seed: {self.seed or 'not stated'}"]
+            if self.unresolved:
+                lines.append(f"  the derivation could not reach: {self.unresolved}")
+            return lines
+        read = f"{len(self.blocks)} derivation block(s) read"
+        seeded = [block for block in self.blocks if block.seed or block.rows]
+        stating = sum(1 for block in self.blocks if block.seed)
+        lines = [f"  seed — {read}, {stating} state one:"]
+        lines.extend(_block_line(block, block.seed or "not stated") for block in seeded)
+        unreached = [block for block in self.blocks if block.unresolved]
+        if unreached:
+            lines.append(f"  the derivation could not reach — {read}, {len(unreached)} state it:")
+            lines.extend(_block_line(block, block.unresolved) for block in unreached)
+        return lines
 
     def spell_approved(self) -> str:
         """The approved nodes as a finding spells them out."""
@@ -549,8 +600,12 @@ class WaveEnvironment:
     #: What the installed pre-commit hook judges — one of the ``GATE_*`` constants.
     commit_gate: str | None = None
 
-    #: How many doc pairs are stale before the wave starts.
-    doc_baseline_stale_pairs: int | None = None
+    #: Every row of the doc baseline the wave inherits, counted by verdict in ``sync-check``'s
+    #: order, as ``(verdict, count)`` pairs. It is the run ``sync-check`` reads, section
+    #: requirements included, so a document the check reads ``incomplete`` is counted here as it
+    #: is there (BDL-UX #396). The check fails on the ``stale`` count and names every other
+    #: verdict but ``ok``.
+    doc_baseline: tuple[tuple[str, int], ...] | None = None
 
     #: Every place this project's flow artifacts instruct the landing lock, as
     #: :func:`beadloom.application.waves.landing.lock_sites` derives them. An
@@ -642,7 +697,8 @@ class WavePlan:
 
     #: The beads already in progress under the same work item, and every planned
     #: bead that waits for one of them. Kept apart from :attr:`conflicts`, which
-    #: orders this plan's own waves (BDL-UX #283).
+    #: holds this plan's own pairs (BDL-UX #283); a bead that waits for running
+    #: work is placed after the wave that work holds (BDL-UX #453).
     running: RunningWork = field(default_factory=RunningWork)
 
     @property
@@ -654,6 +710,16 @@ class WavePlan:
         and that is raised, not returned.
         """
         return 1 if self.findings else 0
+
+    @property
+    def wave_count(self) -> int:
+        """How many waves the shape holds, the first one counted when running work holds it.
+
+        The same as ``len(waves)`` unless running work holds every planned bead
+        back: wave 1 then holds only beads in progress outside the plan, and the
+        plan's own waves start at 2 (BDL-UX #453).
+        """
+        return max((wave.index for wave in self.waves), default=0)
 
     def wave_of(self, bead_id: str) -> int | None:
         """The 1-based wave a bead was placed in, or ``None`` if it was not."""

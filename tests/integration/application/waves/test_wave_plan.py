@@ -164,7 +164,7 @@ class TestSerialisationReasons:
             environment=WaveEnvironment(
                 tree_changed_paths=(),
                 commit_gate=GATE_COMMIT_SCOPED,
-                doc_baseline_stale_pairs=0,
+                doc_baseline=(),
                 landing_lock_sites=(),
                 focus_documents=(),
                 graph_input=GraphInput(

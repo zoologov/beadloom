@@ -271,8 +271,12 @@ class TestSourceCoverage:
         assert "untracked" in descs.lower() or "mymod" in descs
         c.close()
 
-    def test_source_coverage_in_memory_db_graceful(self) -> None:
-        """In-memory DB has no file path — _check_source_coverage should handle gracefully."""
+    def test_source_coverage_over_an_index_in_no_file_is_a_check_not_run(self) -> None:
+        """An in-memory index names no project root, so the check says it did not run.
+
+        Its file path is empty, and the root derived from it was the working directory,
+        walked as if it were the project's (BDL-UX #380, ``beadloom-vvxy``).
+        """
         import sqlite3 as _sqlite3
 
         c = _sqlite3.connect(":memory:")
@@ -305,9 +309,16 @@ class TestSourceCoverage:
         """)
         from beadloom.application.doctor import _check_source_coverage
         results = _check_source_coverage(c)
-        # Should gracefully return OK (can't determine project root from :memory:)
-        assert len(results) >= 1
         c.close()
+
+        assert [(r.name, r.severity, r.description) for r in results] == [
+            (
+                "source_coverage",
+                Severity.NOT_RUN,
+                "Source coverage check not run: the index is held in no file, so no project "
+                "root holds the sources it judges.",
+            )
+        ]
 
 
 class TestDoctorCli:

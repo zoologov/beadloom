@@ -18,6 +18,12 @@ The edge kinds the viewer draws, how each one looks, and which edges a walk foll
   a share of its tone over the background (`strength`): an import 0.4 of `text1`, a light neutral
   the other kinds stand out from, every other kind 0.82. A `depends_on` edge the layer rule judged
   against the declared direction is a violation, drawn dashed in the full danger colour. A
+  `depends_on` edge only tests import through (`from_tests: true` in the data file, BDL-UX #338,
+  `beadloom-ba9w.31`) is a test edge (`isTestEdge`, `TEST_EDGE_KEY` `from_tests`): dashed 3 / 4 px
+  in `cyan` at the import's 0.4, legend "depends on, from tests only (an import in a test)", so
+  a test's import is not read as the code's. `styleKeyOf` takes a contract's look first, then the
+  violation, then the test edge, then the kind, so a test edge the layer rule finds against is
+  still drawn as a violation. A
   landscape contract edge is drawn by its look instead of its kind: healthy, drifting, broken or
   neutral. Each sample is a 1.35 px line in its dash ending in a 6 px head, in the colour the
   canvas gives that style at rest (`colours`, passed by the viewer).
@@ -49,7 +55,9 @@ The edge kinds the viewer draws, how each one looks, and which edges a walk foll
   known nodes count, and a loop is left out.
 - **Card groups.** `edgeGroupsOf` groups a node's drawn edges by kind and direction, outgoing
   before incoming, with the titles the card shows ("Depends on", "Depended on by", and so on), and
-  marks a target when an edge to it is a violation.
+  marks a target when an edge to it is a violation. A test edge is grouped apart
+  (`cardGroupOf`), under "Depends on, in its tests" and "Depended on by the tests of", in the
+  order `CARD_GROUPS` gives (after the imports); each group carries its `kind` and its `group`.
 - **A box's edges** (`model/boxEdges.js`, BDL-078 `beadloom-btkd.7`). `boxEdgesOf(box, edges,
   parents)` counts a box's edges to the outside as the map draws them, one line per node beside
   it: `{ inside, out, in }`, how many nodes it holds at any depth and, per node its lines reach,
@@ -72,9 +80,10 @@ The edge kinds the viewer draws, how each one looks, and which edges a walk foll
 ## Public API
 
 - `EDGE_STYLES` (each entry with `strength`, and `dash` in pixels for a dashed look),
-  `DRAWN_KINDS`, `VIOLATION_KEY`, `CONTAINMENT_KIND`, `DOT_PATTERN`, `contractStyleKey(look)`,
-  `dashOf(look)`.
-- `isDrawnKind(kind)`, `isViolation(edge)`, `styleKeyOf(edge)`, `legendKeysOf(styleKeys)` (the
+  `DRAWN_KINDS`, `VIOLATION_KEY`, `TEST_EDGE_KEY`, `CARD_GROUPS`, `CONTAINMENT_KIND`,
+  `DOT_PATTERN`, `contractStyleKey(look)`, `dashOf(look)`.
+- `isDrawnKind(kind)`, `isViolation(edge)`, `isTestEdge(edge)`, `cardGroupOf(edge)`,
+  `styleKeyOf(edge)`, `legendKeysOf(styleKeys)` (the
   style keys of the lines drawn now; it took the data edges before BDL-080 S4b).
 - `NEIGHBOURHOOD_KINDS`, `DEPENDENT_ENDS`, `DEPENDENCY_KINDS`, `edgeKeyOf(edge)`,
   `adjacencyOf(edges, kinds, ids)` returns `{ out, in }`, `dependentsOf(edges, dependentEnds, ids)`,

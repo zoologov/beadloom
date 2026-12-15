@@ -17,12 +17,18 @@ activity (:mod:`~beadloom.infrastructure.git_activity`, added in BDL-UX #150,
 when repairing the dead ``to:`` glob made the boundary rule fire on the TUI's
 direct ``analyze_git_activity`` import).
 
+One predicate travels with them: :func:`~beadloom.infrastructure.db.is_missing_table_error`,
+the one definition of the database error a reader may answer with an empty population. The
+TUI's sync provider asks it whether a failed check met an index older than the sync table or
+a database it could not read (``beadloom-8rc9``), and may not import the module that holds it.
+
 It is a pure pass-through (no orchestration, no business rules); every function
 forwards to the matching infrastructure call.
 """
 
 from __future__ import annotations
 
+from beadloom.infrastructure.db import is_missing_table_error
 from beadloom.infrastructure.git_activity import (
     NO_CHANGE_WORDS,
     GitActivity,
@@ -85,6 +91,7 @@ __all__ = [
     "get_source_paths",
     "get_stale_pairs_for_ref",
     "get_symbols_for_source",
+    "is_missing_table_error",
     "search_nodes_like",
     "stale_node_refs",
 ]

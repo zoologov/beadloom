@@ -38,7 +38,10 @@ LAYER_RULE = (
 #: What the rule judged on the partly layered project, spelled once. `svc -> dom`
 #: carries a declared tag at both ends; `widget -> helper` carries none, so the rule
 #: passes over it. 1 of 2 is the whole point of BDL-070 at a size a reader can hold.
-THE_PHRASE = "architecture-layers judged 1 of 2 live depends_on edge(s)"
+THE_PHRASE = (
+    "architecture-layers judged 1 of 2 live depends_on edge(s), "
+    "0 from tests only, 0 test edge(s) excluded"
+)
 
 #: The graph of the partly layered project.
 PARTLY_LAYERED_GRAPH = (

@@ -243,19 +243,23 @@ class DashboardScreen(Screen[None]):
         """Load counts into the status bar from graph and sync providers."""
         node_count = 0
         edge_count = 0
+        test_edge_count = 0
         doc_count = 0
         stale_count = 0
+        stale_not_read: str | None = None
 
         if app.graph_provider is not None:
             try:
                 node_count = len(app.graph_provider.get_nodes())
                 edge_count = len(app.graph_provider.get_edges())
+                test_edge_count = len(app.graph_provider.get_test_edges())
             except Exception:
                 logger.debug("Failed to load graph counts", exc_info=True)
 
         if app.sync_provider is not None:
             try:
                 stale_count = app.sync_provider.get_stale_count()
+                stale_not_read = app.sync_provider.get_not_read()
             except Exception:
                 logger.debug("Failed to load stale count", exc_info=True)
 
@@ -273,8 +277,10 @@ class DashboardScreen(Screen[None]):
             status_bar.refresh_data(
                 node_count=node_count,
                 edge_count=edge_count,
+                test_edge_count=test_edge_count,
                 doc_count=doc_count,
                 stale_count=stale_count,
+                stale_not_read=stale_not_read,
             )
         except Exception:
             logger.debug("Failed to update status bar", exc_info=True)

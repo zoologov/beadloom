@@ -8,10 +8,15 @@ live in the ``onboarding`` domain; the check that reads a document back lives in
 happens here, in the layer whose job is exactly this kind of orchestration.
 
 One function, one caller shape: every surface that REPORTS freshness to a human
-or to CI calls this and passes the result into ``check_sync``. The three call
-sites that deliberately do not are named in the SPEC — re-baselining a pair
-(``sync-update``) cannot fix a missing section, and publishing a site does not
-judge one.
+or to CI calls this and passes the result into ``check_sync`` — ``sync-update
+--check`` among them since BDL-UX #394, the portal's published-docs badge since
+BDL-UX #390, and every attesting mode of ``sync-update`` since BDL-UX #395, which
+names a missing section rather than re-baselining over it.
+
+A call of the run that passes nothing is named in
+:data:`RUNS_WITHOUT_SECTION_REQUIREMENTS` with its reason, and a test scans the
+package against that mapping (BDL-UX #396): ``beadloom waves`` passed nothing and
+was named nowhere, so a document ``sync-check`` reads incomplete was fresh to it.
 """
 
 from __future__ import annotations
@@ -25,6 +30,22 @@ from beadloom.onboarding.flow_config import FlowConfigError
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+
+#: Every call of ``sync-check``'s run in ``src/`` that does not pass :func:`section_requirements`,
+#: keyed by ``(calling function, called function)``, each with the reason it reads no document
+#: shape. Every other call passes the result of :func:`section_requirements` or reads through
+#: :func:`beadloom.application.ref_attestation.read_pairs`, which does. A test scans the tree
+#: against this mapping, so a new caller that passes nothing and is named nowhere is red, and so
+#: is an entry naming a call that no longer exists (BDL-UX #396).
+RUNS_WITHOUT_SECTION_REQUIREMENTS: dict[tuple[str, str], str] = {
+    ("beadloom.services.commands.docsync.sync_check", "check_sync_since"): (
+        "`sync-check --since` is the ref-relative pair view: it compares each pair's code "
+        "against a git ref, takes no section requirements and runs none of the current-tree "
+        "phases (reference surfaces, untracked files, document shape), so its rows hold no "
+        "incomplete verdict and the run without `--since` is where a document's shape is read."
+    ),
+}
 
 
 def section_requirements(project_root: Path) -> dict[str, tuple[str, ...]] | None:

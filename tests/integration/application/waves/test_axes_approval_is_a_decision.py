@@ -76,7 +76,7 @@ def _bead(bead_id: str, refs: str) -> BeadRecord:
 _CLEAN = WaveEnvironment(
     tree_changed_paths=(),
     commit_gate=GATE_COMMIT_SCOPED,
-    doc_baseline_stale_pairs=0,
+    doc_baseline=(),
     landing_lock_sites=(),
 )
 

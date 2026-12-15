@@ -1,0 +1,11 @@
+nodes:
+  - ref_id: file-owner
+    kind: component
+    summary: "File ownership — the one owner of a file, its annotation's claim over the source that encloses it, read by the pairing, the import edges and doctor"
+    source: src/beadloom/infrastructure/file_owner.py
+    docs:
+      - docs/domains/infrastructure/components/file-owner/DOC.md
+edges:
+  - src: file-owner
+    dst: infrastructure
+    kind: part_of

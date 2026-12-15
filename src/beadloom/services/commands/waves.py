@@ -61,9 +61,10 @@ from typing import TYPE_CHECKING, Any
 
 import click
 
-from beadloom.services.commands._root import main
+from beadloom.services.commands._root import announce_instrument, main
 
 if TYPE_CHECKING:
+    from beadloom.application.instrument import Instrument
     from beadloom.application.landing_slot import SlotHold
     from beadloom.application.waves import (
         BeadRecord,
@@ -102,12 +103,17 @@ def _blocked_by(record: dict[str, Any]) -> frozenset[str]:
 
 
 def _read_bead(bead_id: str, project_root: Path) -> BeadRecord:
-    """One :class:`BeadRecord`, read through the ``bd`` seam.
+    """One :class:`BeadRecord`, read through the ``bd`` seam, under the tracker's id.
 
     A bead the tracker cannot answer for is an error rather than a bead with an
     empty declaration: an absent answer that reads as "declares nothing" would be
     serialised with a finding pointing at the author, when the thing to fix is the
     id or the tracker.
+
+    The record carries the id bd ANSWERED with, not the one typed. bd resolves a
+    short id (``gy2n`` answers ``beadloom-gy2n``), and a plan that kept the typed
+    form held ``gy2n`` against a census holding ``beadloom-gy2n``: ``waves gy2n
+    flt2`` derived no work item and compared no running work (BDL-UX #458).
     """
     from beadloom.application.waves import BeadRecord, compose_declaration
     from beadloom.services.bd_seam import run_bd
@@ -122,16 +128,56 @@ def _read_bead(bead_id: str, project_root: Path) -> BeadRecord:
         msg = f"the tracker's answer for {bead_id!r} was not a bead record"
         raise LookupError(msg)
     return BeadRecord(
-        bead_id=bead_id,
+        bead_id=_tracker_id(record, bead_id),
         declaration=compose_declaration(record),
         blocked_by=_blocked_by(record),
         title=str(record.get("title", "")),
     )
 
 
+def _tracker_id(record: dict[str, Any], typed: str) -> str:
+    """The id *record* names itself by, or *typed* when the answer names none."""
+    answered = record.get("id")
+    return answered if isinstance(answered, str) and answered else typed
+
+
 def _read_beads(bead_ids: tuple[str, ...], project_root: Path) -> list[BeadRecord]:
-    """One :class:`BeadRecord` per id; the first bead the tracker cannot show raises."""
-    return [_read_bead(bead_id, project_root) for bead_id in bead_ids]
+    """One :class:`BeadRecord` per bead; the first bead the tracker cannot show raises.
+
+    Two ids the tracker answers with one bead (``gy2n`` and ``beadloom-gy2n``, or one
+    id typed twice) are one bead of the plan, not a pair serialised against itself.
+    """
+    records: dict[str, BeadRecord] = {}
+    for bead_id in bead_ids:
+        record = _read_bead(bead_id, project_root)
+        records.setdefault(record.bead_id, record)
+    return list(records.values())
+
+
+def _work_item_id(typed: str | None, project_root: Path) -> str | None:
+    """The tracker's id for the ``--parent`` *typed*, or *typed* when bd cannot say.
+
+    bd resolves a short id, and the census is keyed by the full one: ``--parent
+    ba9w`` derived ``0 wave(s) for 0 bead(s)`` where ``--parent beadloom-ba9w``
+    derived 47 (BDL-UX #458). An id bd cannot show keeps its typed form, so what the
+    flag does with an id nobody holds is unchanged.
+    """
+    from beadloom.services.bd_seam import BdUnavailableError, run_bd
+
+    if not typed:
+        return typed
+    try:
+        result = run_bd(["show", typed, "--json"], cwd=str(project_root))
+    except BdUnavailableError:
+        return typed
+    if not result.ok:
+        return typed
+    try:
+        parsed = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        return typed
+    record = parsed[0] if isinstance(parsed, list) and parsed else parsed
+    return _tracker_id(record, typed) if isinstance(record, dict) else typed
 
 
 def _running_records(
@@ -320,15 +366,20 @@ def _commit_gate(project_root: Path) -> str | None:
     return GATE_COMMIT_SCOPED if HOOK_SCOPE_MARKER in content else GATE_WHOLE_TREE
 
 
-def _stale_pairs(db_path: Path, project_root: Path) -> int | None:
-    """How many doc pairs are stale before the wave starts, or ``None`` if unknown."""
-    from beadloom.doc_sync.engine import check_sync
+def _doc_baseline(db_path: Path, project_root: Path) -> tuple[tuple[str, int], ...] | None:
+    """Every row of the doc baseline before the wave starts, by verdict, or ``None`` if unknown.
+
+    Read through the reader ``sync-update`` and the MCP tools read through, with the section
+    requirements ``sync-check`` passes, and counted in ``sync-check``'s own order. The plan
+    called ``check_sync`` with no requirements and counted its stale rows, so a document the
+    check reads incomplete was fresh here (BDL-UX #396).
+    """
+    from beadloom.application.ref_attestation import count_by_verdict, read_pairs
     from beadloom.infrastructure.db import open_db
 
     conn = open_db(db_path)
     try:
-        return sum(1 for row in check_sync(conn, project_root=project_root)
-                   if row.get("status") == "stale")
+        return tuple(count_by_verdict(read_pairs(conn, project_root).rows).items())
     except sqlite3.Error:
         # A doc baseline that cannot be read is not a reconciled one.
         return None
@@ -472,7 +523,7 @@ def _environment(
     return WaveEnvironment(
         tree_changed_paths=None if changed is None else tuple(sorted(changed)),
         commit_gate=_commit_gate(project_root),
-        doc_baseline_stale_pairs=_stale_pairs(db_path, project_root),
+        doc_baseline=_doc_baseline(db_path, project_root),
         landing_lock_sites=lock_sites(
             lock_invocations(text_invocations(flow_artifacts(project_root)))
         ),
@@ -501,6 +552,16 @@ def _plan_as_dict(plan: WavePlan) -> dict[str, Any]:
             "document": plan.axes.document,
             "seed": plan.axes.seed,
             "unresolved": plan.axes.unresolved,
+            "blocks": [
+                {
+                    "heading": block.heading,
+                    "line": block.line,
+                    "seed": block.seed,
+                    "unresolved": block.unresolved,
+                    "rows": block.rows,
+                }
+                for block in plan.axes.blocks
+            ],
             "approved": sorted(plan.axes.approved),
             "reason": plan.axes.reason,
         },
@@ -591,41 +652,28 @@ def _plan_as_dict(plan: WavePlan) -> dict[str, Any]:
     }
 
 
-def _render(plan: WavePlan) -> None:
-    """Print the decided shape, its reasons, and what it did not decide."""
+def _render(plan: WavePlan, instrument: Instrument) -> None:
+    """Print the decided shape, its reasons, and what it did not decide.
+
+    The first line is the plan's verdict and names the beadloom that decided it
+    (BDL-UX #374).
+    """
     from beadloom.application.waves import (
         population_lines,
-        room_for,
         running_lines,
         running_summary,
     )
 
     click.echo(
-        f"{len(plan.waves)} wave(s) for {len(plan.scopes)} bead(s), "
-        f"{len(plan.conflicts)} serialisation(s), {running_summary(plan.running)}, "
-        f"{len(plan.findings)} finding(s)."
+        instrument.measured(
+            f"{plan.wave_count} wave(s) for {len(plan.scopes)} bead(s), "
+            f"{len(plan.conflicts)} serialisation(s), {running_summary(plan.running)}, "
+            f"{len(plan.findings)} finding(s)."
+        )
     )
     click.echo("")
-    for wave in plan.waves:
-        click.echo(f"Wave {wave.index}: {', '.join(wave.beads)}")
-        click.echo(f"  combined-tree gate: {wave.gate_owner}")
-        rooms = "; ".join(f"{bead} -> {room_for(bead)}" for bead in wave.beads)
-        click.echo(f"  clean room: {rooms}")
-        waiting = "; ".join(
-            f"{bead} behind {', '.join(plan.running.waits_for(bead))}"
-            for bead in wave.beads
-            if plan.running.waits_for(bead)
-        )
-        if waiting:
-            click.echo(f"  waits for running work: {waiting}")
-    if plan.conflicts:
-        click.echo("")
-        click.echo("Serialised because:")
-        for conflict in plan.conflicts:
-            click.echo(
-                f"  {conflict.left} | {conflict.right} — "
-                f"{conflict.reason}: {conflict.detail}"
-            )
+    _render_waves(plan)
+    _render_serialisations(plan)
     click.echo("")
     click.echo(f"{len(plan.overrides)} declared override(s).")
     for outcome in plan.overrides:
@@ -658,6 +706,68 @@ def _render(plan: WavePlan) -> None:
             click.echo(f"FINDING: {finding}", err=True)
 
 
+def _render_waves(plan: WavePlan) -> None:
+    """Each wave with its gate owner, its rooms and the running work it holds or waits for.
+
+    Running work holds wave 1 (BDL-UX #453). When it holds a planned bead back,
+    wave 1 names it, and when every planned bead is held back wave 1 is printed
+    as holding none of them, so the numbering a reader acts on starts where the
+    plan's does.
+    """
+    from beadloom.application.waves import RUNNING_WAVE, room_for, running_wave_line
+
+    running_line = running_wave_line(plan.running)
+    holds_planned = any(wave.index == RUNNING_WAVE for wave in plan.waves)
+    if running_line is not None and not holds_planned:
+        click.echo(f"Wave {RUNNING_WAVE}: no bead of this plan")
+        click.echo(running_line)
+    for wave in plan.waves:
+        click.echo(f"Wave {wave.index}: {', '.join(wave.beads)}")
+        click.echo(f"  combined-tree gate: {wave.gate_owner}")
+        rooms = "; ".join(f"{bead} -> {room_for(bead)}" for bead in wave.beads)
+        click.echo(f"  clean room: {rooms}")
+        if running_line is not None and wave.index == RUNNING_WAVE:
+            click.echo(running_line)
+        waiting = "; ".join(
+            f"{bead} behind {', '.join(plan.running.waits_for(bead))}"
+            for bead in wave.beads
+            if plan.running.waits_for(bead)
+        )
+        if waiting:
+            click.echo(f"  waits for running work: {waiting}")
+
+
+def _serialisation_row(left: str, right: str, reason: str, detail: str) -> str:
+    """One serialised pair, in the one wording both blocks print it in (BDL-UX #453)."""
+    first, second = sorted((left, right))
+    return f"  {first} | {second} — {reason}: {detail}"
+
+
+def _render_serialisations(plan: WavePlan) -> None:
+    """The plan's own serialisations, then those against running work, in one wording.
+
+    The running rows used to be printed only at the foot of the plan, under the
+    running work's own block, where a reader deciding a launch from the shape
+    above did not reach them (BDL-UX #453). They stay apart from the plan's own
+    pairs, whose count the first line carries, and are worded like them, so one
+    pair reads the same whether its second bead is planned or running.
+    """
+    if plan.conflicts:
+        click.echo("")
+        click.echo("Serialised because:")
+        for conflict in plan.conflicts:
+            click.echo(
+                _serialisation_row(
+                    conflict.left, conflict.right, conflict.reason, conflict.detail
+                )
+            )
+    if plan.running.conflicts:
+        click.echo("")
+        click.echo("Serialised against running work:")
+        for c in sorted(plan.running.conflicts, key=lambda c: sorted((c.planned, c.running))):
+            click.echo(_serialisation_row(c.planned, c.running, c.reason, c.detail))
+
+
 def _render_axes(plan: WavePlan) -> None:
     """What the declarations above were held against, and what could not be.
 
@@ -686,9 +796,8 @@ def _render_axes(plan: WavePlan) -> None:
         f"{counts[AXIS_SWEPT_UNDECIDED]} swept and not ruled on, "
         f"{counts[AXIS_NOT_ATTRIBUTED]} axis row(s) name no node."
     )
-    click.echo(f"  seed: {axes.seed or 'not stated'}")
-    if axes.unresolved:
-        click.echo(f"  the derivation could not reach: {axes.unresolved}")
+    for line in axes.derivation_lines():
+        click.echo(line)
     for agreement in plan.agreements:
         if agreement.verdict == AXIS_AGREES:
             continue
@@ -743,6 +852,7 @@ def waves(
     from beadloom.services.bd_seam import BdUnavailableError
 
     project_root = project or Path.cwd()
+    instrument = announce_instrument(project_root)
     db_path = project_root / ".beadloom" / "beadloom.db"
     if not db_path.exists():
         click.echo("Error: database not found. Run `beadloom reindex` first.", err=True)
@@ -756,13 +866,15 @@ def waves(
         sys.exit(_EXIT_UNDECIDABLE)
 
     census, landing_slot = _tracker_census(project_root)
+    parent = _work_item_id(parent, project_root)
     try:
-        asked = _bead_ids(beads, parent, census)
+        typed = _bead_ids(beads, parent, census)
         overrides = load_overrides(project_root)
-        records = _read_beads(asked, project_root)
+        records = _read_beads(typed, project_root)
     except (WaveConfigError, LookupError, BdUnavailableError, json.JSONDecodeError) as exc:
         click.echo(f"Error: no wave shape could be decided — {exc}", err=True)
         sys.exit(_EXIT_UNDECIDABLE)
+    asked = tuple(record.bead_id for record in records)
     running = _running_records(census, asked, project_root)
 
     axes = work_item_axes(project_root)
@@ -783,7 +895,8 @@ def waves(
         conn.close()
 
     if output_json:
-        click.echo(json.dumps(_plan_as_dict(plan), indent=2))
+        payload = {**_plan_as_dict(plan), "instrument": instrument.payload()}
+        click.echo(json.dumps(payload, indent=2))
     else:
-        _render(plan)
+        _render(plan, instrument)
     sys.exit(_EXIT_FINDINGS if plan.findings else _EXIT_CLEAN)

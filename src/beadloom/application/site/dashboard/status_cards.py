@@ -9,6 +9,7 @@ computed — no new metric is invented.
 
 from __future__ import annotations
 
+from beadloom.application.doctor import not_run_clauses
 from beadloom.application.site.dashboard._common import (
     _DEBT_ALERT_SEVERITY,
     _as_float,
@@ -61,6 +62,8 @@ def _docs_card(d: dict[str, object]) -> dict[str, object]:
     stale = _as_int(d.get("stale", 0))
     coverage = _as_float(d.get("coverage_pct", 0.0))
     status = "warn" if stale else ("warn" if coverage < 80.0 else "ok")
+    # Recorded: `gate_metrics` reads the count from the index (`beadloom-r9t5`).
+    tally = StaleCount.of_pairs(stale, recorded=True)
     return _card(
         "docs",
         "Docs",
@@ -68,22 +71,41 @@ def _docs_card(d: dict[str, object]) -> dict[str, object]:
         f"{coverage}% covered",
         # The noun the alert beside it and `sync-check` both use: these are
         # doc-code pairs, and the card printed the number with none.
-        f"{stale} stale of {d.get('tracked_pairs', 0)} tracked "
-        f"{StaleCount.of_pairs(stale).noun}(s)",
+        f"{tally.count} {tally.stale_word} of {d.get('tracked_pairs', 0)} tracked "
+        f"{tally.noun}(s)",
     )
 
 
 def _doctor_card(d: dict[str, object]) -> dict[str, object]:
+    """The Gate's verdict on doctor's run, with the checks it did not run, or ran in part.
+
+    A check not run fails nothing, so the verdict stays ``PASS`` over it, and it is no
+    clean result either, so the card is not ``ok``: the value carries the Gate's word
+    beside the verdict and the detail names the checks, as ``beadloom ci`` prints its
+    doctor step (BDL-UX #384, ``beadloom-zw6d``). A check partly run is counted the same
+    way beside it, after the checks not run, and the detail's clauses are the closing
+    line's own text, written by :func:`~beadloom.application.doctor.not_run_clauses`
+    (BDL-UX #387, ``beadloom-2hd2``).
+    """
     errors = _as_int(d.get("errors", 0))
     warnings = _as_int(d.get("warnings", 0))
-    status = "error" if errors else ("warn" if warnings else "ok")
-    return _card(
-        "doctor",
-        "Doctor",
-        status,
-        "PASS" if d.get("passed") else "FAIL",
-        f"{errors} errors, {warnings} warnings",
+    not_run = _as_int(d.get("not_run", 0))
+    partly_run = _as_int(d.get("partly_run", 0))
+    status = "error" if errors else ("warn" if warnings or not_run or partly_run else "ok")
+    verdict = "PASS" if d.get("passed") else "FAIL"
+    if not_run:
+        verdict += f", {not_run} not run"
+    if partly_run:
+        verdict += f", {partly_run} partly run"
+    detail = f"{errors} errors, {warnings} warnings" + not_run_clauses(
+        _names(d.get("not_run_checks")), _names(d.get("partly_run_checks"))
     )
+    return _card("doctor", "Doctor", status, verdict, detail)
+
+
+def _names(value: object) -> list[str]:
+    """The names a figure lists; none for a value that is no list."""
+    return [str(name) for name in value] if isinstance(value, list) else []
 
 
 def _federated_card(rollup: dict[str, object]) -> dict[str, object]:

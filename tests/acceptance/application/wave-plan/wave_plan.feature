@@ -489,3 +489,25 @@ Feature: a wave shape is decided from the graph, and says what it does not decid
     When the wave shape is decided
     Then the plan reports the population it was held against as incomplete
     And the plan is not clean
+
+  # BDL-UX #368 / beadloom-ovc9. A `## Axes` section is one derivation block per
+  # heading since #316, each with its own Seed and Unresolved fields, and the plan
+  # printed their union: on BDL-083's RFC one `seed:` line of 2479 characters
+  # joining 16 Seed fields, with nothing naming the block each came from. The
+  # facts were right and nobody could read them.
+
+  @bead:beadloom-ovc9
+  Scenario: A section of several derivation blocks states each block's seed under its own heading
+    Given the work item records the derivation block "S1 slices" seeded "seed-one" that could not reach "1 no-seed"
+    And the work item records the derivation block "S2 viewer" seeded "seed-two" that could not reach "2 dynamic-dispatch"
+    When the declared axes are rendered
+    Then each block's seed is stated on a line of its own that names its heading
+    And what each block could not reach is stated on a line of its own that names its heading
+    And no rendered line carries the seed of two blocks
+    And the rendering states that it read 2 derivation blocks
+
+  @bead:beadloom-ovc9
+  Scenario: A flat section states its seed on one line as before
+    Given the work item records the derivation block "Axes" seeded "flat-seed" that could not reach "1 no-seed"
+    When the declared axes are rendered
+    Then the rendering is the line "seed: flat-seed" and the line "the derivation could not reach: 1 no-seed"

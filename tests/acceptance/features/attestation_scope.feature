@@ -9,6 +9,10 @@
 # still advances for every pair, so the sibling verdict clears once its cause is
 # re-baselined. The attestation is a CLAIM about a document somebody read, and is
 # written only for the pairs the run has grounds for.
+#
+# Since BDL-UX #395 (2026-10-24) an attestation reaches only a stale or an unverified pair, in
+# every mode: an ok pair has nothing to attest. The operator's document is therefore one whose
+# pairs moved, as the other two scenarios' documents are.
 
 @bead:beadloom-mr2l.85 @node:sync-check
 Feature: an attestation covers only the documents the run had grounds for
@@ -22,6 +26,7 @@ Feature: an attestation covers only the documents the run had grounds for
 
   Scenario: An operator attests the one document they read
     Given two documents paired with three code files of one node
+    And one of those code files has changed its symbols
     When the operator attests one document by name
     Then only that document's pairs are recorded as attested
 

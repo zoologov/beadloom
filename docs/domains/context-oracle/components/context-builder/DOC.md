@@ -23,7 +23,13 @@ the relevant docs into one structured bundle. This is the machinery behind
   `intent.status = "not_checked"` rather than an absence of intent.
 - `bfs_subgraph(conn, focus_ref_ids, depth=2, max_nodes=20)` — the bounded
   bidirectional BFS that expands neighbors by edge priority; returns
-  `(nodes, edges)`.
+  `(nodes, edges)`. An edge is `{src, dst, kind}`, plus `from_tests: true` on an
+  edge only tests import through (`edges.from_tests`, BDL-UX #338); an edge from
+  code carries no such key, as the federation export writes it. The attribute
+  is here so that it is read, not derived again: `ctx`'s markdown lists such an
+  edge under `### Test edges` rather than `### Edges` (`beadloom-ba9w.31`).
+- `read_all_edges(conn)` — every edge of the index in the same shape, the one
+  `beadloom graph` prints without a focus.
 - `collect_chunks(conn, ref_ids, max_chunks=10)` — gather doc text chunks for
   the subgraph, ordered by section priority.
 - `suggest_ref_id(conn, ref_id)` — up to 5 prefix-/Levenshtein-matched

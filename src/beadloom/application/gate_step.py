@@ -17,6 +17,10 @@ into one answer.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from beadloom.doc_sync.source_reach import SourceRead
 
 # A single finding in the shared, agent-actionable shape (see linter._finding).
 Finding = dict[str, object]
@@ -67,6 +71,14 @@ class GateStep:
     about one tree, and a second implementation of "how many were excused" is
     exactly how two adjacent lines came to contradict. ``None`` means no step in
     this run measured it, and a surface that was not told makes no pair claim.
+    """
+
+    source_reads: tuple[SourceRead, ...] | None = None
+    """What the untracked-file check read, for the step that READ it.
+
+    Carried to the doctor step, which runs the same check over the same index and tree, so
+    one Gate run walks the scan paths once rather than once per step (``beadloom-j93v``).
+    ``None`` means no step of this run read it, and the doctor step walks for itself.
     """
 
     error: str | None = None

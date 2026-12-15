@@ -79,6 +79,25 @@ single reader of the `docs_dir` config key, which three readers held before
 (the reindexer's, the reference-document scan's, and a hardcoded `docs` inside
 `check_sync`).
 
+## Where a `docs:` entry resolves
+
+`declared_doc_path.py` belongs to this component and holds the rule a graph node's `docs:`
+entry is read by, the owner's ruling of 2026-10-25 (BDL-UX #449). A declared document lives
+inside the docs directory. An entry that begins with the docs directory is read from the
+project root, and any other entry from the docs directory, so `README.md` is
+`docs/README.md`. The reading is normalised lexically: `./` is dropped and `..` applied, and
+no link is followed, so a document inside the docs directory that links elsewhere is still
+inside it. `docs_relative` returns the docs-relative key the index uses, or `None` for an entry
+outside the docs directory (`../NOTES.md`, `docs/../NOTES.md`, an absolute path elsewhere).
+
+The reindex applies the rule and records each refused entry as a `RefusedDoc` in the
+`refused_docs` table. `doctor` and `lint` read that table and print `RefusedDoc.sentence()`,
+the sentence the reindex printed, so one refusal has one wording:
+
+```
+Node 'added' declares docs: ../NOTES.md, which resolves outside docs/ (docs_dir); refused: move the document under docs/ and declare it there.
+```
+
 ## Configuration
 
 `.beadloom/config.yml`, key `doc_roots`. Every part is optional; what a project
@@ -144,6 +163,16 @@ cannot turn into a crashing gate that names the wrong file.
 - `resolve_doc_spaces(project_root)` / `default_doc_spaces(docs_dir)`.
 - `resolve_docs_dir(project_root)` — the documentation directory, project
   relative.
+- `declared_doc_path.docs_relative(entry, project_root, docs_dir)` — the docs-relative
+  path a `docs:` entry names, or `None` when it resolves outside the docs directory.
+- `declared_doc_path.RefusedDoc` — a refused entry (`ref_id`, `entry`, `docs_dir`,
+  `graph_file`) with `finding`, `remedy`, `reason`, `sentence()` and `bracket()`. `reason`
+  is the refusal in a few words, `refused: outside docs/`: the words `bracket()` puts after
+  the entry and `sync-check` prints for it (BDL-UX #455).
+- `declared_doc_path.store_refused_docs(conn, refused)` /
+  `read_refused_docs(conn)` — the `refused_docs` table.
+- `declared_doc_path.display_docs_dir(project_root, docs_dir)` — the docs directory as a
+  sentence names it.
 
 ## Collaborators
 
@@ -154,7 +183,11 @@ cannot turn into a crashing gate that names the wrong file.
   cannot be quieter than leaving it.
 - `application/doc_spaces.py` classifies populations and evaluates the
   TO-BE → AS-IS relation.
-- `application/reindex/indexing.py` indexes the TO-BE space in place.
+- `application/reindex/indexing.py` indexes the TO-BE space in place, and judges every
+  `docs:` entry through `docs_relative`, recording the refusals.
+- `application/doctor.py`, `graph/linter.py` and `doc_sync/declared_docs.py` read the
+  recorded refusals: an `ERROR` row, an `error` finding, and a share of `declared_docs`,
+  which `sync-check` names line by line (BDL-UX #455).
 - `doc_sync/doc_quality.py` re-exports `document_kind`, so the kind vocabulary
   has one definition rather than two.
 

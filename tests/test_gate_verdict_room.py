@@ -143,7 +143,7 @@ class TestNamingTheRoomIsNotAStrongerVerdict:
             main, ["ci", "--project", str(tmp_path), "--format", "rich"]
         )
         assert outcome.exit_code == 1
-        assert "FAIL — gate blocked" in outcome.stdout
+        assert "— gate blocked" in outcome.stdout  # the instrument sits between (#374)
         assert "Room:" in outcome.stdout
 
     def test_a_project_declaring_no_leg_gets_a_room_and_no_leg_claim(

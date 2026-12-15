@@ -168,11 +168,20 @@ none and renders without a click, so the map never links to a dead URL.
 structure, passes each Markdown copy through the [project-text path](#project-text-on-the-portal),
 and injects a per-doc validation badge into the **copy only**:
 
-- The badge status comes from the `doc_sync` engine via `check_sync` — the SAME
-  code path `beadloom sync-check` runs — so a doc the gate calls stale shows
-  `stale — <reason>` on the site (`fresh` / `stale` / `untracked`). The badge
-  also shows the stored `last synced` time (deterministic, not wall-clock) and
-  the owning node's source-coverage %.
+- The badge status comes from the `doc_sync` engine via `check_sync`, with the
+  section requirements `beadloom sync-check` passes, and via `find_unchecked_doc_nodes`,
+  which names the documents the command reports as not checked — the SAME code path the
+  command runs — so the badge names the verdict the command gives the document: the worst
+  of its rows, in the order `missing` > `stale` > `incomplete` > `unchecked` >
+  `unverified` > `doc_changed` > `exempt` > `ok`, whatever order the rows come in
+  (BDL-UX #390, #409). A doc with a pair also shows the stored `last synced` time
+  (deterministic, not wall-clock), and every doc with a row, except a not-checked one,
+  shows the owning node's coverage figure with the population it counted, such as
+  ``coverage 72% — 13 of 18 indexed files documented (`<ref>`)``. The figure counts the
+  files the index holds for the node, in every language `reindex` reads and at any depth,
+  less the tests and the boilerplate the document is not paired with. A node the index
+  holds no file for has no figure, and the badge says
+  ``coverage — no indexed files (`<ref>`)`` instead (BDL-UX #413).
 - The badge is wrapped between stable `<!-- beadloom:badge-start -->` /
   `<!-- beadloom:badge-end -->` markers, below the document's front matter when it
   has one that VitePress can read, so regeneration overwrites ONLY the badge region.
@@ -212,7 +221,8 @@ no bridges, no dots where lines part and no colour gradient along a line any mor
   pixel wide and a tint fainter than any node.
 - **Node status is a mark in the corner.** A node carries at most one status, as a dot in its top
   right corner, and its border stays its layer's: a filled red dot is a rule violation (a finding
-  of severity `error`, what `beadloom lint --strict` fails on), a filled yellow dot is stale docs,
+  of severity `error`, what `beadloom lint --strict` fails on), a filled yellow dot is a
+  recorded pair not fresh (a pair of the node the last `sync-check` recorded stale or missing),
   a yellow ring is a rule warning (findings of severity `warn` only). A node with none has no
   mark.
 - **One thin line weight.** Every line is drawn at one thin weight at every zoom, whatever its
@@ -391,9 +401,9 @@ shows:
 - the domains and the services that hold them;
 - each crossing between two layers on the walked edges, with a count;
 - the risky nodes, each with its reasons, also marked on the canvas with a dashed red outline:
-  **no bound tests**, **stale docs** (a doc compared and found out of date), **docs not checked**
-  (a doc with no sync pair, or whose pair could not be compared), **open findings**. A click on
-  one selects it;
+  **no bound tests**, **recorded stale pair** (a doc the last `sync-check` compared and recorded
+  out of date), **docs not checked** (a doc with no sync pair, or whose pair could not be
+  compared), **open findings**. A click on one selects it;
 - `beadloom why <ref>` and, when the node has a source, `beadloom impact <source>`, to copy.
 
 What it does not claim: it is the graph's view, and the panel says so. The edges come from
@@ -588,12 +598,28 @@ Published docs carry a per-doc badge (injected into the `site/docs/` **copy**
 only, between `<!-- beadloom:badge-start -->` / `<!-- beadloom:badge-end -->`
 markers; the source `docs/` is never mutated):
 
-- A doc tied to a code symbol shows `✅ fresh` or `⚠️ stale — <reason>`, computed
-  by `doc_sync` via the SAME path `beadloom sync-check` runs.
-- A doc tracked by **no** sync pair (an overview/guide, like this one) is badged
-  neutrally as **`📘 reference — overview/guide, not tied to a code symbol`** —
-  it is not a defect, so it shows no coverage % (which would read as a
-  contradiction). This reworded badge replaced the old "untracked" wording.
+- A doc tied to code names its own verdict, computed by `doc_sync` via the SAME
+  path `beadloom sync-check` runs, in the word `sync-check` marks the row with:
+  `⚠️ stale — <reason>`, `❌ missing — <reason>`, `❔ not verified — <reason>`,
+  `⏸️ exempt — <reason>` and `📝 doc changed`, followed by the sentence the
+  `sync-check` row prints, which names `beadloom reindex`. An `ok` doc is
+  `✅ fresh`, and a doc lacking a section its peers carry is
+  `⚠️ incomplete — missing_sections` (`sync-check` marks that row `[warn]`).
+  `<reason>` is the reason token of the rows in that verdict, without the details
+  `sync-check` prints beside it.
+- A doc whose node declares a `source:` with no indexed code under it is badged
+  `⚠️ not checked — <reason>`, where `<reason>` is the sentence the `sync-check` row
+  `[warn] <ref>: <doc> (not checked: <reason>)` prints for it, such as
+  `no indexed code under 'src/gone/'`. Both read it from one function, and the badge
+  shows no coverage figure, since its head already says that no code is indexed.
+- A doc tracked by **no** sync pair and tied to no code (an overview/guide, like this
+  one, or the document of a node that declares no `source:`) is badged neutrally as
+  **`📘 reference — overview/guide, not tied to a code symbol`** — it is not a defect,
+  so it shows no coverage % (which would read as a contradiction). This reworded badge
+  replaced the old "untracked" wording. A doc that has a pair, or whose node declares a
+  source, is never badged `reference`: until BDL-UX #390 a `missing`, `unverified`,
+  `exempt` or `doc_changed` pair read as one, and until BDL-UX #409 so did a doc whose
+  node's source holds no indexed code.
 
 A **feature SPEC** becomes "tracked" (so its doc shows fresh/stale, not
 reference) by adding a per-symbol annotation comment to the owning source file:

@@ -184,12 +184,14 @@ class TestThePopulationAPlanIsHeldAgainst:
 
 
 class TestWhichBeadIsTakenForAWorkItem:
-    """A candidate qualifies by DEPENDING on the plan, which a work item does not.
+    """A candidate work item has children; a bead that only DEPENDS on the plan is none.
 
     `beads_under(item)` is `item`'s children plus what those children depend on,
-    so for a childless bead it is exactly that bead's own blockers. A plan about
-    one bead is therefore a subset of every bead that blocks on it, and
-    `_narrowest` prefers the smallest — which is the blocker, never the epic.
+    so for a childless bead it is exactly that bead's own blockers. Every census bead
+    used to be a candidate, so a plan about one bead was a subset of every bead that
+    blocks on it and `_narrowest` preferred the smallest — the blocker, never the
+    epic (BDL-UX #275, measured again as #458: `waves beadloom-btyv` named
+    `beadloom-d5i5`). The candidates are now the beads the census names as a parent.
     """
 
     #: An epic with two children, where `epic.2` blocks on `epic.1` — the shape
@@ -200,30 +202,43 @@ class TestWhichBeadIsTakenForAWorkItem:
         TrackerBead(bead_id="epic.2", parent="epic", depends_on=frozenset({"epic.1"})),
     )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason=(
-            "FINDING BDL-068.S6-7 (BDL-UX #275): a bead qualifies as a work item "
-            "by depending on the plan's beads, so a one-bead plan is attributed "
-            "to the bead that blocks on it and reported clean over a population "
-            "of one. Measured: `beadloom waves beadloom-0mdo.69` names "
-            "`beadloom-0mdo.70`, the S6 review task"
-        ),
-    )
     def test_a_plan_of_one_bead_is_held_against_its_epic(self) -> None:
+        """Held `xfail(strict=True)` as FINDING BDL-068.S6-7 until BDL-UX #458 fixed it."""
         census = TrackerCensus(beads=self.BLOCKED, ready=("epic.1",))
         assert derive_population(["epic.1"], census).work_item == "epic"
 
-    def test_the_attribution_is_the_one_recorded(self) -> None:
-        """The red above is red for the reason claimed, and the line it produces."""
+    def test_the_attribution_is_the_epics_and_names_no_bead_under_the_blocker(
+        self,
+    ) -> None:
+        """The line #275 recorded (`every ready bead under epic.2`) is no longer printed.
+
+        This test pinned that attribution while the finding stood; it now pins the
+        answer the finding asked for, over the same census.
+        """
         census = TrackerCensus(beads=self.BLOCKED, ready=("epic.1",))
         population = derive_population(["epic.1"], census)
-        assert population.work_item == "epic.2"
-        assert population.under == ("epic.1",)
+        assert population.work_item == "epic"
+        assert population.under == ("epic.1", "epic.2")
         assert population.unasked == ()
-        assert "every ready bead under epic.2 is in this plan" in "\n".join(
-            population_lines(population)
+        lines = "\n".join(population_lines(population))
+        assert "every ready bead under epic is in this plan" in lines
+        assert "under epic.2" not in lines
+
+    def test_a_blocker_still_extends_the_closure_it_belongs_to(self) -> None:
+        """The blocker step widens a work item's population and names none by itself."""
+        census = TrackerCensus(
+            beads=(*self.BLOCKED, TrackerBead(bead_id="loose")),
+            ready=("epic.1", "loose"),
         )
+        blocked = (
+            TrackerBead(bead_id="epic"),
+            TrackerBead(bead_id="epic.1", parent="epic", depends_on=frozenset({"loose"})),
+            TrackerBead(bead_id="loose"),
+        )
+        assert derive_population(["loose"], census).reason == POPULATION_NO_COMMON_ITEM
+        assert derive_population(
+            ["loose"], TrackerCensus(beads=blocked, ready=("loose",))
+        ).work_item == "epic"
 
     def test_the_epic_is_a_candidate_and_loses_on_size(self) -> None:
         """Both answers are available; the tie-break is what chooses wrongly."""

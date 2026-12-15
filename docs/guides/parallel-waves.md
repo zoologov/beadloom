@@ -84,9 +84,12 @@ plan's own.** A bead in progress is not ready, so before BDL-UX #283 a running b
 against nothing and the plan printed `0 serialisation(s)` beside it — which is how this
 project's own coordinator launched two agents into a pair that had to be serialised. The first
 line carries that comparison as its fourth field, `N against N running bead(s)`, and a conflict
-with running work is separate from a serialisation because it does not order the plan's waves:
-it holds a planned bead back until the running one lands. A running bead the tracker could not
-show is a finding, `running_not_compared`; a serialisation against running work is not.
+with running work is counted apart from a serialisation because it holds a planned bead back
+until work nobody is launching lands. It still places the bead (BDL-UX #453): the running work
+holds wave 1, a planned bead that conflicts with it starts in wave 2 or later, and its rows are
+printed under `Serialised against running work:` directly after the plan's own, in the same
+words. A running bead the tracker could not show is a finding, `running_not_compared`; a
+serialisation against running work is not.
 
 A run over three beads of this project's own BDL-068 S6, all three of which turned out to be
 dependent. Re-recorded on 2026-09-12 against the same three bead ids, now closed, so the shape
@@ -230,7 +233,7 @@ each with a plan-time precondition that is actually checked:
 | `commit-gate` | the installed pre-commit hook judges the paths a commit stages | `.git/hooks/pre-commit` | BDL-UX #118 |
 | `landing-order` | every instruction of the landing lock names its holder and asks for no queue, and no bead the tracker lists as closed holds the slot | the composed flow artifacts and `bd list --all` | BDL-UX #194, #237, #354 |
 | `focus-document` | the document every route writes carries a row for each bead of the plan | the composed `/task-init` routing table and the work item's folder | BDL-UX #257 |
-| `doc-baseline` | no doc pair is stale before the wave starts | the doc index | BDL-UX #182, #133 |
+| `doc-baseline` | no doc pair is stale before the wave starts; every other verdict but `ok` is named with its count and fails nothing | the run `sync-check` takes, section requirements included | BDL-UX #182, #133, #396 |
 | `tracker-ids` | every bead's title numbers it the way the tracker did | the bead records | BDL-UX #171 |
 
 `failed` and `unmeasured` are findings and reach exit 1; `passed` is not.
@@ -674,7 +677,9 @@ those paths as a stated exclusion is unfiled work.
 **Attestation is per pair when you name the pair.** `sync-update <ref> --yes` claims only the
 stale pairs of that node, and a pair whose own file did not move keeps its baseline. `--pair
 DOC_PATH` narrows the claim to a document you read, `--code CODE_PATH` to one code file, and
-`--all-pairs` is the deliberate whole-ref attestation. The residue of BDL-UX #133 this paragraph
+`--all-pairs` is the deliberate whole-ref attestation. A pair you did not name keeps its
+verdict, a neighbour's `symbols_changed` included, and the run prints each document's
+population: `<doc>: 1 of its 2 pair(s) attested, 1 left as they were` (BDL-UX #372). The residue of BDL-UX #133 this paragraph
 used to state, that a per-pair attestation had no CLI, no longer holds.
 
 ## See also

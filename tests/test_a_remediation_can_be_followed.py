@@ -113,17 +113,20 @@ class TestTheContentRemedyClearsWhatItNames:
         project.add_an_unannotated_module(root)
         row = project.stale(root)[0]
         remedy = content_remedy(row)
-        assert row["details"] in remedy
+        # The details name the files and then what the check read under the source
+        # (BDL-UX #375); the remedy names the files.
+        files = row["details"].split("; read ")[0]
+        assert files in remedy
         marker = re.search(r"`(<!-- beadloom:track=<path> -->)`", remedy)
         assert marker is not None, remedy
 
         document = root / "docs" / project.DOC_PATH
-        path = f"{project.SOURCE}{row['details']}"
+        path = f"{project.SOURCE}{files}"
         line = marker.group(1).replace("<path>", path)
         text = document.read_text(encoding="utf-8")
         # The module is named too: pairing the file makes the document answer for
         # it, and a document that does not name it is stale for THAT reason.
-        document.write_text(f"{text}{line}\n- `{row['details']}`\n", encoding="utf-8")
+        document.write_text(f"{text}{line}\n- `{files}`\n", encoding="utf-8")
         reindex(root)
 
         assert [r for r in project.stale(root) if r["reason"] == "untracked_files"] == []

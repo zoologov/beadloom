@@ -79,6 +79,11 @@ new field, because that output belongs to `cli-commands`, which this change did 
 |-------|------------|-------------|
 | `axes-without-a-seed` | the section states axis rows and carries no `Seed` field | a section with no rows — that is `empty-section`'s finding, and one fault under two names is one fault too many |
 | `axis-without-a-scope-decision` | a row's `In scope` cell decides nothing | the empty `Why` cell — `decision-reason` already reports a table row whose reason cell is empty |
+| `empty-section` | the section, its subsections included, reads as zero axis rows | a heading with nothing under it that the structural check already reports — `planning_report` states that pair once |
+
+The third row is reported under the structural check's name, `empty-section`, because the fault
+is the same one: a heading that answers no question. It is not one of this module's
+`CHECK_NAMES`, so the population `docs quality` prints for it stays the structural check's.
 
 `yes / no` — what the shipped skeleton offers — decides **nothing**. The cell is matched whole
 rather than by substring, so the template's own prompt cannot be read as a decision because the
@@ -119,10 +124,56 @@ header rows, all four approved, and `Node` in the `refs:` line and therefore in 
 `scope-check` compares every commit against (BDL-UX #244). After the fix the two layouts read
 identically: 74 rows, 52 kept, 51 nodes, from one table or from five.
 
+Every row carries the table it was read from as `Axis.table`, numbered from 1 over the whole
+section rather than restarting under each `###` heading, so a reader can tell two rows of one
+table from rows of two tables. `scope-check` reads it to count the tables that rule a node out
+(BDL-UX #369).
+
 The section's body is therefore read twice, for the two different things it states. The
 blockquote fields are prose the derivation wrote and are collected across every block; the
 tables are its output and each is judged against its own header. Reading both in one pass is what
 made the table boundary depend on where a field happened to stop.
+
+### A section is its heading and every heading nested under it
+
+BDL-UX #316. A work item with several derivation targets writes one `###` subsection per target,
+each with its own `Derived by` block and its own table; BDL-082's RFC (`### (a)` to `### (f)`)
+and BDL-083's (sixteen targets) take that shape. The reader ended the section at the first
+subsection, so both read as zero rows. Measured on 2026-10-21 at `ff7f4bcd`: `beadloom waves`
+read `approved = []` for BDL-083, `beadloom scope-check --base origin/main` called 29 of 29
+owned paths outside, and `docs quality` reported `empty-section: 0 finding(s)`.
+
+`read_axes_section` now reads the heading and every heading deeper than it, up to the next
+heading of its own depth or shallower. Each heading is one `DerivationBlock` — its title, line,
+its own `Seed`, `Derived by` and `Unresolved` fields, its rows and its table count — so a
+subsection's fields never run on into the next one's. The section's `seed`, `derived_by`,
+`unresolved` and `axes` are the union of the blocks in document order, which is what the checks
+and the commit gate judge against; `tables` counts the tables read over every block.
+
+A subsection may hold a table of another kind. BDL-075's `axes.md` lists changes under
+`Supplement B` as `Change | Sites | Node | Label | Reason`, and read as axes each of its 20 rows
+would be an undecided axis. So a nested heading's table is read when its header names the
+`Node` column and at least one of `Axis` and `In scope`. The section's own body is read table by
+table exactly as before, so a flat section reads as it did: BDL-080's single table gives the same
+rows, the same seed and the same `scope-check` findings before and after.
+
+Measured after the change, at the same commit: BDL-083's RFC reads 16 tables, 884 rows and 27
+approved nodes; BDL-082's reads 6 tables, 100 rows and 4 approved nodes. `docs quality` judges
+21 documents' axes instead of 18 and reports 121 more `axis-without-a-scope-decision` warnings,
+each one a row now read under a subsection and carrying no decision — 98 in BDL-082's `axes.md`
+and 21 in BDL-075's, which hold the undecided originals by design, and two rows of BDL-082's
+`(f)`. No finding was removed, and no section in the corpus reads as zero rows.
+
+**`decision-reason` places the same tables in the same section (BDL-UX #367).** The writing
+standard's reason check placed a table by its own heading's title, and a subsection's title is a
+target path, so it listed every subsection table `NOT CLASSIFIED` while this reader judged their
+rows. Since the owner's ruling of 2026-10-21 a table is placed by the nearest declared heading
+above it, and a table under a subsection of `## Axes` is the Axes section's table to both readers.
+`decision-reason` judges every reason-column table there, the `Supplement B` shape included,
+because a flat section's tables were always judged without the header test this reader applies to
+pick out axes rows. Its empty-`Why` findings are the half of an undecided row this module
+deliberately leaves to it: measured on 2026-10-21 at `0ffcb435`, 119 of them, in the same two
+`axes.md` files that carry the undecided rows above.
 
 ### The table it reads is read by one reader
 
@@ -140,7 +191,8 @@ in two places, hours apart, in one slice.
 | `AXES_HEADING` / `SEED_FIELD` / `DERIVED_BY_FIELD` / `UNRESOLVED_FIELD` / `NO_SEED` / `COLUMNS` | constant |
 | `AXES_WITHOUT_A_SEED` / `AXIS_WITHOUT_A_SCOPE_DECISION` / `CHECK_NAMES` | constant |
 | `OWNS_UNREAD_COLUMN` / `OWNS_NOTHING_UNREAD` | constant |
-| `Axis` / `AxesSection` | dataclass |
+| `Axis` / `AxesSection` / `DerivationBlock` | dataclass |
+| `AxesSection.blocks` / `AxesSection.tables` | field |
 | `read_axes_section` | function |
 | `refs_line` | function |
 | `derived_targets` | function |
@@ -178,3 +230,8 @@ caller's question: this domain has no filesystem and no index to ask.
 the wrapped seed field, the offered-but-undecided cell, the stated absence of a seed, the
 dedupe in `refs:`, and the round trip. The scenarios are
 `tests/acceptance/doc-sync/axes-section/axes_section.feature`.
+
+`tests/unit/doc_sync/axes_section/test_an_axes_section_reads_its_subsections.py` — the nested
+headings, one block per heading with its own fields, which subsection tables are axes, the flat
+section unchanged, and the zero-row `empty-section` finding; the scenarios are
+`tests/acceptance/doc-sync/axes-section/an_axes_section_reads_the_tables_of_its_subsections.feature`.

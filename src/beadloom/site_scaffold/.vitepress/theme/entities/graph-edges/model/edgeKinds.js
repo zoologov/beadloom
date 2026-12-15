@@ -24,12 +24,22 @@
 // A contract edge of the landscape is drawn by its look — healthy, drifting,
 // broken or neutral — rather than by its kind, because on that map the health
 // of a contract is what the reader looks for.
+//
+// A `depends_on` edge only test files import through (`from_tests: true` in the
+// data file, BDL-UX #338) is a test edge: drawn in a style of its own, a short
+// dash in a light cyan, with a legend entry and a card title of its own, so a
+// test's import is never read as the code's. A test edge the layer rule judged
+// against the declared direction is still drawn as a violation: the finding is
+// the rule's, and tests are judged unless a rule excludes them.
 
 /** The containment kind: drawn as nesting, never as a line. */
 export const CONTAINMENT_KIND = "part_of";
 
 /** The key of the violation style in the legend and on the canvas. */
 export const VIOLATION_KEY = "violation";
+
+/** The key of the test-edge style: a `depends_on` edge only tests import through. */
+export const TEST_EDGE_KEY = "from_tests";
 
 /** The kinds drawn as a line, in the order a card lists them. */
 export const DRAWN_KINDS = Object.freeze(["depends_on", "uses", "consumes", "produces"]);
@@ -96,6 +106,17 @@ export const EDGE_STYLES = {
     arrow: "triangle",
     tone: "purple",
     strength: KIND_STRENGTH,
+  },
+  [TEST_EDGE_KEY]: {
+    label: "depends on, from tests",
+    legend: "depends on, from tests only (an import in a test)",
+    outgoing: "Depends on, in its tests",
+    incoming: "Depended on by the tests of",
+    line: "dashed",
+    dash: [3, 4],
+    arrow: "triangle",
+    tone: "cyan",
+    strength: IMPORT_STRENGTH,
   },
   [VIOLATION_KEY]: {
     label: "depends on, against the layers",
@@ -170,13 +191,27 @@ export function isViolation(edge) {
   return edge.kind === "depends_on" && edge.violation === true;
 }
 
-/** The style key an edge is drawn with: a contract's look, else the violation style, else its kind. */
+/** Whether a data-file edge is a test edge: a `depends_on` only tests import through. */
+export function isTestEdge(edge) {
+  return edge.kind === "depends_on" && edge.from_tests === true;
+}
+
+/** The style key an edge is drawn with: a contract's look, else the violation style, else the test edge's, else its kind. */
 export function styleKeyOf(edge) {
   if (edge.look && Object.hasOwn(EDGE_STYLES, contractStyleKey(edge.look))) {
     return contractStyleKey(edge.look);
   }
-  return isViolation(edge) ? VIOLATION_KEY : edge.kind;
+  if (isViolation(edge)) return VIOLATION_KEY;
+  return isTestEdge(edge) ? TEST_EDGE_KEY : edge.kind;
 }
+
+/** The group a node's card lists an edge under: the test edge's, else its kind's. */
+export function cardGroupOf(edge) {
+  return isTestEdge(edge) ? TEST_EDGE_KEY : edge.kind;
+}
+
+/** The groups a card lists, in order: each drawn kind, the test edges after the imports. */
+export const CARD_GROUPS = Object.freeze(["depends_on", TEST_EDGE_KEY, "uses", "consumes", "produces"]);
 
 /** The legend keys of the lines drawn now, from the style key each is drawn in: each style once, sorted. */
 export function legendKeysOf(styleKeys) {

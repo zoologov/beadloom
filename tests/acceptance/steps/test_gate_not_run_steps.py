@@ -130,5 +130,5 @@ def _says_unread(world: dict[str, Any]) -> None:
 
 @then("the verdict and the exit code are the ones the steps produced")
 def _verdict_unchanged(world: dict[str, Any]) -> None:
-    assert "PASS — gate clean" in world["output"]
+    assert "— gate clean" in world["output"]  # the instrument sits between (#374)
     assert world["exit_code"] == 0

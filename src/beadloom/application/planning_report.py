@@ -179,11 +179,22 @@ def planning_report(paths: list[Path], *, project_root: Path) -> PlanningReport:
     routes = check_work_item_types(documents, simplified_kinds=simplified_kinds)
     axes: list[QualityFinding] = []
     axes_read = 0
+    # A heading with nothing under it is the structural check's `empty-section` and the
+    # axes check's zero-row one at once (BDL-UX #316); one fault is reported once.
+    empty = {
+        (finding.path, finding.line)
+        for finding in structure.findings
+        if finding.check == EMPTY_SECTION
+    }
     for relative, text in documents:
         section = axes_section.read_axes_section(text)
         if section is not None and section.axes:
             axes_read += 1
-        axes.extend(axes_section.check_axes_section(relative, text))
+        axes.extend(
+            finding
+            for finding in axes_section.check_axes_section(relative, text)
+            if finding.check != EMPTY_SECTION or (finding.path, finding.line) not in empty
+        )
     return PlanningReport(
         quality=quality,
         structure=structure,

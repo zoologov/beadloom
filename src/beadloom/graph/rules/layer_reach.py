@@ -37,7 +37,8 @@ from typing import TYPE_CHECKING
 from beadloom.graph.rules.cycles import _live_lifecycle_clause
 from beadloom.graph.rules.layers import layer_of, layer_population, within_scope
 from beadloom.graph.rules.node_tags import node_tags
-from beadloom.graph.rules.types import Violation
+from beadloom.graph.rules.types import TEST_EDGES_EXCLUDE, Violation
+from beadloom.infrastructure.db import FROM_TESTS_COLUMN, from_tests_column
 
 if TYPE_CHECKING:
     import sqlite3
@@ -68,6 +69,12 @@ class LayerReach:
     rule_name: str
     edge_kind: str
     population: LayerPopulation
+    #: How many of the edges the rule was handed only tests import through
+    #: (BDL-UX #338). Zero under ``test_edges: exclude``, which hands it none.
+    from_tests: int = 0
+    #: How many edges ``test_edges: exclude`` left out of the rule. They are in no
+    #: other count here, because the rule was never handed them.
+    excluded_tests: int = 0
 
     def to_dict(self) -> dict[str, object]:
         """JSON-ready mapping for ``lint --format json``.
@@ -81,7 +88,62 @@ class LayerReach:
             "evaluated": self.population.evaluated,
             "total": self.population.total,
             "skipped_untagged": self.population.skipped_untagged,
+            "from_tests": self.from_tests,
+            "excluded_tests": self.excluded_tests,
         }
+
+
+@dataclass(frozen=True)
+class HandedEdges:
+    """The edges a layer rule is handed, after its ``test_edges:`` key (BDL-UX #338).
+
+    ``from_tests`` counts the handed edges only tests import through; ``excluded``
+    counts the ones ``test_edges: exclude`` kept back. The two cannot both be non-zero.
+    """
+
+    edges: tuple[tuple[str, str], ...]
+    from_tests: int
+    excluded: int
+
+
+def handed_edges(
+    rule: LayerRule,
+    edges: Sequence[tuple[str, str]],
+    test_edges: Collection[tuple[str, str]],
+) -> HandedEdges:
+    """Apply *rule*'s ``test_edges:`` to *edges*, given the ones only tests import through.
+
+    Pure, like :func:`reach_of`. Called on an edge set already narrowed to the rule's
+    scope, so an edge outside the scope is neither judged nor counted as excluded.
+    """
+    if rule.test_edges == TEST_EDGES_EXCLUDE:
+        kept = tuple(edge for edge in edges if edge not in test_edges)
+        return HandedEdges(edges=kept, from_tests=0, excluded=len(edges) - len(kept))
+    return HandedEdges(
+        edges=tuple(edges),
+        from_tests=sum(1 for edge in edges if edge in test_edges),
+        excluded=0,
+    )
+
+
+def live_test_edges_of_kind(
+    conn: sqlite3.Connection, edge_kind: str
+) -> frozenset[tuple[str, str]]:
+    """The live edges of *edge_kind* only tests import through (``edges.from_tests``).
+
+    Empty for an index written before the column existed, whose edges are all from
+    code until the next reindex records them.
+    """
+    from_tests = from_tests_column(conn)
+    if from_tests != FROM_TESTS_COLUMN:
+        return frozenset()
+    life_clause, life_params = _live_lifecycle_clause(conn)
+    rows = conn.execute(
+        f"SELECT src_ref_id, dst_ref_id FROM edges WHERE kind = ? AND {from_tests} = 1"  # noqa: S608
+        f"{life_clause}",
+        (edge_kind, *life_params),
+    ).fetchall()
+    return frozenset((str(row[0]), str(row[1])) for row in rows)
 
 
 def part_of_parents(conn: sqlite3.Connection) -> dict[str, set[str]]:
@@ -123,6 +185,8 @@ def reach_of(
     edges: Sequence[tuple[str, str]],
     parents: Mapping[str, Collection[str]],
     tags: Mapping[str, Collection[str]],
+    *,
+    test_edges: Collection[tuple[str, str]] = frozenset(),
 ) -> LayerReach:
     """Count *edges* against the declaration, without reading the graph.
 
@@ -134,18 +198,22 @@ def reach_of(
     :func:`~beadloom.graph.rules.layers.within_scope`; a caller that has
     narrowed them already counts with :func:`scoped_reach` instead, so a
     subtree is walked once per rule (review ``beadloom-m7xq`` finding 5).
+
+    *test_edges* are the edges only tests import through; the rule's ``test_edges:``
+    key decides, inside the scope, whether they are handed to it (:func:`handed_edges`).
     """
     scoped_edges, scoped_tags = within_scope(rule.scope, edges, parents, tags)
-    return scoped_reach(rule, scoped_edges, parents, scoped_tags)
+    handed = handed_edges(rule, scoped_edges, test_edges)
+    return scoped_reach(rule, handed, parents, scoped_tags)
 
 
 def scoped_reach(
     rule: LayerRule,
-    scoped_edges: Sequence[tuple[str, str]],
+    handed: HandedEdges,
     parents: Mapping[str, Collection[str]],
     scoped_tags: Mapping[str, Collection[str]],
 ) -> LayerReach:
-    """Count a population :func:`~beadloom.graph.rules.layers.within_scope` already narrowed.
+    """Count the edges a rule was handed, narrowed by its scope and its ``test_edges:``.
 
     The evaluator narrows a scoped rule once and hands every statement it makes
     the same edges and tags, so its count is taken here rather than through
@@ -155,8 +223,10 @@ def scoped_reach(
         rule_name=rule.name,
         edge_kind=rule.edge_kind,
         population=layer_population(
-            scoped_edges, lambda ref_id: layer_of(ref_id, rule.layers, parents, scoped_tags)
+            handed.edges, lambda ref_id: layer_of(ref_id, rule.layers, parents, scoped_tags)
         ),
+        from_tests=handed.from_tests,
+        excluded_tests=handed.excluded,
     )
 
 
@@ -172,6 +242,7 @@ def layer_rule_reach(conn: sqlite3.Connection, rule: LayerRule) -> LayerReach:
         live_edges_of_kind(conn, rule.edge_kind),
         part_of_parents(conn),
         node_tags(conn).as_mapping(),
+        test_edges=live_test_edges_of_kind(conn, rule.edge_kind),
     )
 
 
@@ -199,7 +270,13 @@ def layer_rule_reaches(
     parents = part_of_parents(conn)
     tags = node_tags(conn).as_mapping()
     return [
-        reach_of(rule, live_edges_of_kind(conn, rule.edge_kind), parents, tags)
+        reach_of(
+            rule,
+            live_edges_of_kind(conn, rule.edge_kind),
+            parents,
+            tags,
+            test_edges=live_test_edges_of_kind(conn, rule.edge_kind),
+        )
         for rule in rules
     ]
 
@@ -268,6 +345,11 @@ def population_phrase(reach: LayerReach) -> str:
     edge kind and stops, while the finding has room to say what the unjudged
     edges mean and what to do about them.
 
+    It names the edges only tests import through and the ones ``test_edges:
+    exclude`` left out on every run, zero included (BDL-UX #338, the owner's
+    ruling of 2026-10-21): a count printed only above zero cannot be told from a
+    count nobody took.
+
     Written ONCE because six surfaces state it — the rich summary line, the
     GitHub notice, the Gate's lint step, `prime`'s health line, the debt report
     and the MCP tool's JSON. Six wordings of one fact is the shape this epic
@@ -275,5 +357,6 @@ def population_phrase(reach: LayerReach) -> str:
     """
     return (
         f"{reach.rule_name} judged {reach.population.evaluated} of "
-        f"{reach.population.total} live {reach.edge_kind} edge(s)"
+        f"{reach.population.total} live {reach.edge_kind} edge(s), "
+        f"{reach.from_tests} from tests only, {reach.excluded_tests} test edge(s) excluded"
     )

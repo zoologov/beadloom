@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING
 
 from beadloom.application.site.markdown_links import PortalLinks
 from beadloom.application.site.project_text import render_project_text
+from beadloom.infrastructure.db import from_tests_column
 from beadloom.infrastructure.repository import get_owned_symbols
 
 if TYPE_CHECKING:
@@ -136,9 +137,11 @@ def _load_edges_for(
     conn: sqlite3.Connection, ref_id: str, kinds: dict[str, str]
 ) -> dict[str, list[str]]:
     """Outgoing edges grouped by edge-kind, each as a sorted Markdown link list."""
+    # An edge only tests import through is the test section's (`_load_test_edges_for`).
     rows = conn.execute(
-        "SELECT dst_ref_id, kind FROM edges "
+        "SELECT dst_ref_id, kind FROM edges "  # noqa: S608 - the column expression is ours
         "WHERE src_ref_id = ? AND kind IN ('part_of', 'depends_on', 'uses') "
+        f"AND {from_tests_column(conn)} = 0 "
         "ORDER BY kind, dst_ref_id",
         (ref_id,),
     ).fetchall()
@@ -177,8 +180,9 @@ def _load_incoming_for(
     as a link only when the target has a page.
     """
     rows = conn.execute(
-        "SELECT DISTINCT src_ref_id, kind FROM edges "
-        "WHERE dst_ref_id = ? AND kind IN ('uses', 'depends_on', 'part_of')",
+        "SELECT DISTINCT src_ref_id, kind FROM edges "  # noqa: S608 - the column expression is ours
+        "WHERE dst_ref_id = ? AND kind IN ('uses', 'depends_on', 'part_of') "
+        f"AND {from_tests_column(conn)} = 0",
         (ref_id,),
     ).fetchall()
     used_by: set[str] = set()
@@ -197,6 +201,37 @@ def _load_incoming_for(
     if parts:
         incoming["Parts"] = [_incoming_link(r, kinds) for r in sorted(parts)]
     return incoming
+
+
+@dataclass(frozen=True)
+class _TestEdges:
+    """A node's edges only tests import through, as sorted link lists, each way."""
+
+    outgoing: list[str]
+    incoming: list[str]
+
+
+def _load_test_edges_for(
+    conn: sqlite3.Connection, ref_id: str, kinds: dict[str, str]
+) -> _TestEdges:
+    """The node's ``depends_on`` edges whose importers are all tests (BDL-UX #338).
+
+    ``edges.from_tests`` decides it (``beadloom-rq15``); the page lists them under a
+    heading of their own and leaves them out of Relationships (``beadloom-ba9w.31``).
+    Self-edges are skipped, as Relationships skips them.
+    """
+    rows = conn.execute(
+        "SELECT src_ref_id, dst_ref_id FROM edges "  # noqa: S608 - the column expression is ours
+        f"WHERE kind = 'depends_on' AND {from_tests_column(conn)} = 1 "
+        "AND (src_ref_id = ? OR dst_ref_id = ?)",
+        (ref_id, ref_id),
+    ).fetchall()
+    outgoing = sorted({str(r["dst_ref_id"]) for r in rows if r["src_ref_id"] == ref_id} - {ref_id})
+    incoming = sorted({str(r["src_ref_id"]) for r in rows if r["dst_ref_id"] == ref_id} - {ref_id})
+    return _TestEdges(
+        outgoing=[_incoming_link(ref, kinds) for ref in outgoing],
+        incoming=[_incoming_link(ref, kinds) for ref in incoming],
+    )
 
 
 def public_symbol_names(conn: sqlite3.Connection, ref_id: str) -> list[str]:
@@ -253,6 +288,22 @@ def _edges_section(
         lines.append(f"- **{label}**: " + ", ".join(links))
     if not any_edge:
         lines.append("_No relationships._")
+    lines.append("")
+    return lines
+
+
+def _test_dependencies_section(test_edges: _TestEdges) -> list[str]:
+    """Markdown lines for the edges only tests import through; none when there are none.
+
+    A node page prints no population line, so the heading appears only when such an
+    edge exists (``beadloom-ba9w.31``).
+    """
+    if not (test_edges.outgoing or test_edges.incoming):
+        return []
+    lines = ["## Test dependencies", "", "_Only test files import through these edges._", ""]
+    for label, links in (("depends_on", test_edges.outgoing), ("Used by", test_edges.incoming)):
+        if links:
+            lines.append(f"- **{label}**: " + ", ".join(links))
     lines.append("")
     return lines
 
@@ -353,6 +404,7 @@ def render_node_page(
         lines.extend([f"**Source:** `{node.source}`", ""])
     lines.extend(_symbols_section(symbols))
     lines.extend(_edges_section(grouped, incoming))
+    lines.extend(_test_dependencies_section(_load_test_edges_for(conn, node.ref_id, kinds)))
     lines.extend(_docs_section(docs))
     lines.extend(_graph_section(node.ref_id))
 

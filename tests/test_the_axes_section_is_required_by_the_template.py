@@ -281,10 +281,14 @@ class TestTheAxesGrammar:
         assert len(findings) == 1
         assert findings[0].line == 10
 
-    def test_a_section_with_no_rows_is_not_reported_by_these_checks(self) -> None:
-        # An empty section is `empty-section`'s finding, and reporting it here
-        # too would be one fault under two names.
-        assert check_axes_section("a/BRIEF.md", "## Axes\n\n") == ()
+    def test_a_section_with_no_rows_is_reported_as_empty_and_only_as_empty(self) -> None:
+        # BDL-UX #316 (`beadloom-zuby`): a section read as zero rows was reported by
+        # nothing, so the commit gate judged every path against an empty approval in
+        # silence. It is `empty-section`'s finding under that one name — never a
+        # second name for one fault — and the planning report states it once when
+        # the structural check reports the same heading.
+        findings = check_axes_section("a/BRIEF.md", "## Axes\n\n")
+        assert [(f.check, f.line) for f in findings] == [("empty-section", 1)]
 
 
 def _answer(

@@ -376,6 +376,10 @@ One feature node covers the cooperating modules below (all annotated
   target's `@x` cross-import API — the fact the reindex recorded, read with
   `read_cross_import_facts`; an edge without that fact has no `via` key, and a mixed edge's
   `partly_via` is not carried.
+  A `depends_on` edge only tests import through carries `from_tests: true`, read from
+  `edges.from_tests` (BDL-UX #338, `beadloom-ba9w.31`); an edge from code has no such key, so a
+  project without test edges ships the data file it shipped before. The viewer draws such an
+  edge in a style of its own with a legend entry, and the layer verdict on it stays the rules'.
   Since BDL-080 S1b it also writes every layer rule the project declares (`layer_rules`) and,
   per node, the rule that places it (`layer_rule`, `layer_rule_rank`), read through
   `layer_rules_view.py`. The original keys `layers`, `layer_order`, `layer` and `layer_rank`
@@ -480,8 +484,10 @@ One feature node covers the cooperating modules below (all annotated
   draws it (BDL-080 S1b, RFC D2). The view drew one stratification, the first `layers` rule by
   name, so a repository with a backend and a frontend drew its frontend grey while
   `beadloom lint` judged it. `declared_layer_rules(conn)` reads every `layers` rule from the
-  indexed `rules` table, ordered by name, with its `exempt:` entries, its `scope` and its
-  `title`. A row that is not readable JSON, or declares no layer, is left out and logged, so one
+  indexed `rules` table, ordered by name, with its `exempt:` entries, its `scope`, its
+  `title` and, since BDL-UX #338, its `test_edges` (a value it does not know reads as
+  `include`, the default the loader would have given), so a test edge the Gate excludes is not
+  drawn red. A row that is not readable JSON, or declares no layer, is left out and logged, so one
   unreadable rule does not take the others' strata with it. `layer_rules_view(rules, parents,
   tags)` builds a `LayerRulesView` in which each rule reads only the tags inside its scope
   (`graph.rules.layers.within_scope`, the narrowing the linter applies). The view answers three
@@ -583,7 +589,11 @@ One feature node covers the cooperating modules below (all annotated
   consumers (who consumes this node; no separate "Depended on by" section) — and **Parts** —
   incoming `part_of` child nodes. Incoming refs are link-safe (a ref with a generated page
   links to it, one without renders as plain text — never a dead link); self-edges are skipped;
-  an incoming section with no entries is omitted (a leaf shows neither). Deterministic
+  an incoming section with no entries is omitted (a leaf shows neither). A `depends_on` edge
+  only tests import through (`edges.from_tests`, BDL-UX #338) leaves Relationships for a
+  **Test dependencies** section after it, under the sentence "Only test files import through
+  these edges.", outgoing as `depends_on` and incoming as **Used by**; the section is written
+  only when such an edge exists (`beadloom-ba9w.31`). Deterministic
   (sorted). `node_page_path(kind, ref_id)` is where a node's page is written (`<dir>/<ref>`,
   under `other/` for a kind with no directory of its own), and `node_page_urls(conn)` maps
   every node of every kind to `/<dir>/<ref>`. The architecture data file links each node
@@ -638,7 +648,11 @@ One feature node covers the cooperating modules below (all annotated
   comes from the SAME code path as its gate — `lint` (count + severity breakdown via
   `graph/linter.lint`), `debt` (`debt_report.compute_debt_score` + `compute_debt_trend`,
   serialized via `format_debt_json`), `docs` (coverage % + `sync_state` freshness % + stale
-  pair count, read-only), `doctor` (`doctor.run_checks` pass/fail summary), and an optional
+  pair count, read-only), `doctor` (`doctor.run_checks` pass/fail summary, plus `not_run` and
+  `not_run_checks`, the count and the names of the checks whose every row could not read the
+  index, by `doctor.checks_not_run`, BDL-UX #384, and `partly_run` and `partly_run_checks`, the
+  count and the names of the checks with a finding beside such a row, by
+  `doctor.checks_partly_run`, BDL-UX #387), and an optional
   `federated` rollup (per-service edge-verdict health + contract-verdict counts) reusing the
   `federate` output verbatim. It also emits **`trends`** — the recorded time-series from
   `metrics_history.read_history` (sorted by `ts`; ONLY real recorded points — no interpolation,
@@ -662,12 +676,29 @@ One feature node covers the cooperating modules below (all annotated
   additionally emits **`alerts`** — the attention-banner problems (`{kind, severity, message}`)
   shown IFF there is something wrong (BREAKING contracts → `critical`, DRIFT contracts / lint
   errors / doctor errors → `error`, stale doc-code pairs / high-debt → `warn`/`error`; the
-  stale alert reads `N stale pair(s)` since BDL-069 `beadloom-yn6i`, because its count is one
-  `sync_state` row per pair and the docs card beside it counts the same rows), severity-ordered
+  stale alert reads `N recorded stale pair(s)`: pairs since BDL-069 `beadloom-yn6i`, because its
+  count is one `sync_state` row per pair and the docs card beside it counts the same rows, and
+  `recorded` since `beadloom-r9t5`, because the count is read from the index), severity-ordered
   (BREAKING leads) with deterministic tie-breaks; an empty list is the all-clear state — and
   **`status_cards`** — one threshold-colored card per metric group (`{group, label, status,
   value, detail}` with `status` ∈ `ok`/`warn`/`error`, the severity computed deterministically
-  in Python so the front-end only paints the color). `render_dashboard_md` emits only the page
+  in Python so the front-end only paints the color). The Doctor card keeps the Gate's verdict
+  and puts the Gate's word beside it when a check was not run: over a pair table without its
+  `code_path` column the card reads status `warn` (an `ERROR` row still reads `error`), value
+  `PASS, 2 not run`, detail
+  `0 errors, 0 warnings; 2 check(s) not run (source_coverage, stale_sync)`. Before BDL-UX #384
+  (`beadloom-zw6d`) the same index gave `ok`, `PASS`, `0 errors, 0 warnings`. A check partly
+  run is put beside it the same way, after the checks not run: over one backslash path in the
+  file index and a code-import table without its path column the card reads `warn`,
+  `PASS, 1 partly run` and `0 errors, 1 warnings; 1 check(s) partly run (index_separator)`,
+  where it read `PASS, 1 not run` and `0 errors, 1 warnings; 1 check(s) not run (index_separator)`
+  before BDL-UX #387 (`beadloom-2hd2`). Over the code-import table alone it reads
+  `PASS, 1 partly run` and `0 errors, 0 warnings; 1 check(s) partly run (index_separator)`,
+  because the separator check names the tables it read clean in an `ok` row, where it read
+  `PASS, 1 not run` before BDL-UX #393 (`beadloom-2w8u`). With both the value reads
+  `PASS, K not run, J partly run`. The detail's clauses are written by
+  `doctor.not_run_clauses`, the function `beadloom doctor`'s closing line ends on, so the card
+  and the line say one thing. `render_dashboard_md` emits only the page
   title + a short intro + the `<ClientOnly>` component mounts (no per-metric text dump, no
   `<noscript>` fallback) — the cards/widgets are the single presentation surface and read the
   honest figures from `dashboard.data.json` (`build_dashboard_data`, unchanged). Since BDL-080
@@ -752,25 +783,66 @@ One feature node covers the cooperating modules below (all annotated
   links to every published doc) is also emitted so the `/docs/` nav target resolves.
   `build_published_docs(conn, *, project_root)` returns the deterministic per-doc inputs
   (`PublishedDoc`: `status`/`reason`/`synced_at`/`ref_id`/`coverage_pct`); the status comes
-  from the `doc_sync` engine via `check_sync` — the SAME code path `beadloom sync-check` runs —
-  so a doc the gate calls stale shows `stale` on the site. The badge head is `✅ fresh` /
-  `⚠️ stale — <reason>` for tracked docs; a doc tracked by NO doc-code pair is badged **neutrally**
-  as `📘 reference — overview/guide, not tied to a code symbol` (an overview/guide is not a
-  defect, so it is NOT called "untracked"). `inject_badge(prose, badge_body)` wraps the badge
+  from the `doc_sync` engine via `check_sync`, called with the `section_requirements` that
+  `beadloom sync-check` passes, so the badge and the command are one code path and a document
+  lacking a required section reads `incomplete` on the site as it does in the command. The
+  documents the command reports as not checked come from the function it reads them from,
+  `find_unchecked_doc_nodes`, read after the check as the command reads it (BDL-UX #409). The
+  badge names the document's own verdict (BDL-UX #390, the owner's rule of 2026-10-24, amended
+  after #392 and #409): the worst of its rows in the order `missing` > `stale` > `incomplete` >
+  `unchecked` > `unverified` > `doc_changed` > `exempt` > `ok` (`VERDICTS_WORST_FIRST`;
+  `exempt` is a declaration, so any finding outranks it; `unchecked` follows `incomplete`, the
+  other row `sync-check` marks `[warn]`), so the order of the rows decides nothing. The head is
+  the verdict's mark and the word `sync-check` marks its row with — `⚠️ stale`, `❌ missing`,
+  `❔ not verified`, `⏸️ exempt`, `📝 doc changed` — except `✅ fresh`, the portal's word for
+  `ok`, and the two rows `sync-check` marks `[warn]`, named by the words the row prints:
+  `⚠️ incomplete` and `⚠️ not checked`. After the word comes the reason token of the rows in
+  that verdict, sorted, without the details `sync-check` prints beside it
+  (`⚠️ stale — hash_changed`, `❌ missing — code_missing`); a `doc changed` badge carries instead
+  the sentence its `sync-check` row prints, `DOC_CHANGED_DETAILS`, which names
+  `beadloom reindex`, and a `not checked` badge the sentence its `sync-check` row prints after
+  `not checked:`, from the one function both call, `why_not_checked`
+  (`⚠️ not checked — no indexed code under 'src/gone/'`). Until BDL-UX #390 a doc was badged by
+  its last stale row, else by its first row, and a doc whose row was `unverified`, `missing`,
+  `exempt` or `doc_changed` read `reference`; until BDL-UX #409 so did a doc whose node declares
+  a source with no indexed code under it. Only a doc no row names — one tied to no code: a
+  guide no node declares, or the document of a node that declares no source — is now badged
+  **neutrally** as `📘 reference — overview/guide, not tied to a code symbol`
+  (`STATUS_REFERENCE`; an overview/guide is not a defect, so it is NOT called "untracked").
+  `inject_badge(prose, badge_body)` wraps the badge
   between the stable `<!-- beadloom:badge-start -->` / `-end -->` markers, below a closed
   front matter that gray-matter reads (BDL-076 `beadloom-ujzb.21`: VitePress reads front matter
   only at the very top of a page; `beadloom-ujzb.23`, m1: a block gray-matter cannot parse
   would fail the build there, so the badge then goes first and the block below it is shown as
   Markdown), so regeneration overwrites ONLY the badge region;
-  `render_published_doc(doc, prose)` renders the badged Markdown. Fresh/stale badges show `last
-  synced` (the stored `sync_state.synced_at`, not wall-clock → deterministic) and the owning
-  node's read-only source-coverage %; the **reference** (untracked) badge deliberately omits
-  the coverage % line — that figure is the node's source coverage, unrelated to the prose, and
-  printing it next to a not-tracked doc reads as a contradiction.
+  `render_published_doc(doc, prose)` renders the badged Markdown. A badge on a doc with a row
+  shows `last synced` when a pair stores one (`sync_state.synced_at`, not wall-clock →
+  deterministic) and the owning node's coverage figure, with the population it counted:
+  ``coverage 72% — 13 of 18 indexed files documented (`<ref>`)``. The population is the files
+  the index holds for the node, in every language `reindex` reads and at any depth: the code
+  files its `source:` owns, unless an annotation decides one for another node, and the files
+  whose symbols carry an annotation naming it, less the boilerplate (`__init__.py`,
+  `__main__.py`, `conftest.py`) and the tests. A file counts as documented when the index
+  records a pair of the node's document with it, or an annotation naming the node. Over a node
+  the index holds no file for, the badge prints no figure and says why:
+  ``coverage — no indexed files (`<ref>`)``. Until BDL-UX #413 the figure counted the `*.py`
+  files directly in the source directory on the disk and read 100% when it found none, so a
+  node of Vue or TypeScript, one a folder down and one with no code all read `coverage 100%`.
+  The **reference** badge deliberately omits the figure: it is the node's code coverage,
+  unrelated to the prose, and printing it next to a not-tracked doc reads as a contradiction.
+  A **not checked** badge omits it too, because its head already says no code is indexed for
+  the node.
 
-The dashboard's not-fresh count and a node's stale marker read
-`status IN ('stale','missing')`: a pair whose file is gone is not one less thing
-to worry about (BDL-UX #174).
+Three populations, each under its name (the owner's ruling of 2026-10-20, `beadloom-r9t5`,
+BDL-UX #362). A node's stale marker reads `status IN ('stale','missing')`: a pair whose file is
+gone is not one less thing to worry about (BDL-UX #174). The overview's health line reads the
+same population through `count_unfresh_pairs` and prints it as `N recorded pair(s) not fresh
+(S stale, M missing)`; it printed `N stale` until then. The dashboard's `stale` key is stale
+pairs alone (`count_stale_pairs`, `gate_metrics.py`), and the alert and the docs card restate
+that number as `N recorded stale pair(s)` and `N recorded stale of M tracked pair(s)`. This
+sentence said the dashboard read stale and missing pairs, which the code never did; the code
+stands and the sentence was corrected (decision (e)). Every one of these numbers is the verdict
+the last `sync-check` recorded in the index, which is what `recorded` says.
 
 ### The architecture data file, schema version 2
 
@@ -1189,10 +1261,15 @@ Modules `vitepress_markdown.py`, `markdown_positions.py`, `markdown_source.py`,
 Module `src/beadloom/application/site/published_docs.py`:
 - `BADGE_START` / `BADGE_END` — stable markers delimiting the injected badge region
 - `PublishedDoc` — frozen dataclass: `doc_path`, `status`, `reason`, `synced_at`, `ref_id`,
-  `coverage_pct`
+  `coverage` (a `NodeCoverage`)
+- `STATUS_REFERENCE` — `"reference"`, the status of a doc no row of the check names
+- `VERDICTS_WORST_FIRST` — the verdicts a badge names, worst first (`missing` … `ok`), imported
+  from `doc_sync.engine`, where the `sync-check --report` table reads the same order (BDL-UX #419)
 - `build_published_docs(conn, *, project_root)` -> `list[PublishedDoc]` — per-doc validation
-  inputs from `check_sync` (same source as `sync-check`); a doc with no doc-code pair is
-  `untracked` and rendered as a neutral `📘 reference` badge (no coverage % line)
+  inputs from `check_sync` with the section requirements `sync-check` passes, and from
+  `find_unchecked_doc_nodes` (one code path); a doc's status is the worst of its rows, and a
+  doc no row names is `reference`, rendered as a neutral `📘 reference` badge (no coverage %
+  line)
 - `inject_badge(prose, badge_body)` -> `str` — marker-delimited badge prefix, below front matter
   gray-matter reads and above any other; re-injection overwrites only the badge region
 - `render_published_doc(doc, prose)` -> `str` — badged Markdown (badge + the prose given)
@@ -1200,6 +1277,16 @@ Module `src/beadloom/application/site/published_docs.py`:
 - `publish_docs(conn, out_dir, *, project_root, portal=None)` -> `list[Path]` — copy `docs/**`
   into `out_dir/docs/…`, each Markdown copy through `render_project_text`, with badges (plus a generated `docs/index.md` landing page so the `/docs/`
   nav target resolves); never mutates the source
+
+Module `src/beadloom/application/site/node_coverage.py`:
+- `NodeCoverage` — frozen dataclass: `ref_id`, `documented`, `indexed`; `pct` is the
+  documented share to one decimal, `None` when `indexed` is 0, and `phrase()` the words the
+  badge prints, ``coverage <pct>% — <documented> of <indexed> indexed files documented (`<ref>`)``
+  or ``coverage — no indexed files (`<ref>`)``
+- `NO_INDEXED_FILES` — `"no indexed files"`, why a badge carries no figure
+- `CoverageReader.read(conn)` -> `CoverageReader` — the annotation claims and the recorded
+  tests, read from the index once per build; `.of(ref_id)` -> `NodeCoverage` over the files the
+  index holds for the node (read-only)
 
 Module `src/beadloom/application/site/architecture_view.py`:
 - `ARCHITECTURE_SCHEMA_VERSION` — `2`

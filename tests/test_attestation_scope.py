@@ -214,13 +214,17 @@ class TestTheCommandSurface:
         result = _run(project, "widgets", "--yes")
         assert result.exit_code == 0, result.output
         assert "Nothing to attest for widgets" in result.output
-        assert "--all-pairs" in result.output
+        # Every pair reads ok, and an ok pair has nothing to attest in any mode (BDL-UX #395),
+        # so the run no longer offers `--all-pairs` for them.
+        assert "is stale or unverified" in result.output
         assert all(
             row["baseline_source"] != BASELINE_SOURCE_ATTESTED
             for row in _rows(project).values()
         )
 
     def test_all_pairs_attests_the_whole_ref_deliberately(self, project: Path) -> None:
+        """The two stale pairs and the four siblings: every stale or unverified pair (#395)."""
+        _move_alpha(project)
         result = _run(project, "widgets", "--yes", "--all-pairs")
         assert result.exit_code == 0, result.output
         assert "attested 6 pair(s)" in result.output
@@ -290,6 +294,8 @@ class TestAPairIsNamedByBothSides:
     def test_code_narrows_a_document_to_the_file_that_was_read(
         self, project: Path
     ) -> None:
+        # A sibling of the moved file is unverified, so an attestation can reach it (#395).
+        _move_alpha(project)
         result = _run(
             project,
             "widgets",
@@ -309,6 +315,8 @@ class TestAPairIsNamedByBothSides:
     def test_code_alone_claims_that_file_under_every_document(
         self, project: Path
     ) -> None:
+        # A sibling of the moved file is unverified, so an attestation can reach it (#395).
+        _move_alpha(project)
         result = _run(project, "widgets", "--yes", "--code", "src/widgets/beta.py")
         assert result.exit_code == 0, result.output
         claimed = {
@@ -326,3 +334,93 @@ class TestAPairIsNamedByBothSides:
         assert result.exit_code != 0
         assert "no code pair named src/widgets/nope.py" in result.output
         assert "src/widgets/alpha.py" in result.output
+
+
+def _move_symbols_and_edit_the_documents(root: Path, *names: str) -> None:
+    """Rename one symbol in each of *names*, edit both documents, and reindex.
+
+    The document edit is what makes a rebuild re-baseline the content hashes, so the pairs
+    read ``symbols_changed`` rather than ``hash_changed``: the state two beads met on this
+    repository's tree (BDL-UX #372).
+    """
+    for name in names:
+        _write(
+            root,
+            f"src/widgets/{name}.py",
+            f"# beadloom:domain=widgets\ndef {name}_renamed():\n    pass\n",
+        )
+    for doc in _DOCS:
+        path = root / "docs" / doc
+        path.write_text(path.read_text(encoding="utf-8") + "\nEdited.\n", encoding="utf-8")
+    reindex(root)
+
+
+def _verdicts(root: Path, ref_id: str = "widgets") -> dict[tuple[str, str], tuple[str, str]]:
+    conn = _conn(root)
+    try:
+        return {
+            (str(r["doc_path"]), str(r["code_path"])): (str(r["status"]), str(r["reason"]))
+            for r in check_sync(conn, project_root=root)
+            if r["ref_id"] == ref_id and r.get("code_path")
+        }
+    finally:
+        conn.close()
+
+
+class TestANarrowedAttestationAttestsOnlyThePairItNames:
+    """BDL-UX #372: the node's symbol fact is not carried over a move nobody read.
+
+    ``attest_ref`` carried the node-level ``symbols_hash`` to every pair it did not claim,
+    and ``check_sync`` judges symbol drift only when that hash differs, so a pair whose own
+    file moved read ok after somebody attested a different pair.
+    """
+
+    _BETA = "src/widgets/beta.py"
+
+    def test_the_documents_other_pair_stays_stale(self, project: Path) -> None:
+        _move_symbols_and_edit_the_documents(project, "alpha", "beta")
+        result = _run(project, "widgets", "--yes", "--pair", "widgets.md", "--code", _MOVER)
+        assert result.exit_code == 0, result.output
+
+        verdicts = _verdicts(project)
+        assert verdicts[("widgets.md", _MOVER)] == ("ok", "ok")
+        assert verdicts[("widgets.md", self._BETA)] == ("stale", "symbols_changed")
+
+    def test_the_same_code_file_under_the_other_document_stays_stale(self, project: Path) -> None:
+        _move_symbols_and_edit_the_documents(project, "alpha")
+        result = _run(project, "widgets", "--yes", "--pair", "widgets.md", "--code", _MOVER)
+        assert result.exit_code == 0, result.output
+
+        verdicts = _verdicts(project)
+        assert verdicts[("widgets.md", _MOVER)] == ("ok", "ok")
+        assert verdicts[("widgets-guide.md", _MOVER)] == ("stale", "symbols_changed")
+
+    def test_a_sibling_stays_unverified_while_its_mover_is_unread(self, project: Path) -> None:
+        _move_symbols_and_edit_the_documents(project, "alpha")
+        before = _verdicts(project)[("widgets.md", self._BETA)]
+        assert before[0] == "unverified"
+
+        _run(project, "widgets", "--yes", "--pair", "widgets.md", "--code", _MOVER)
+
+        assert _verdicts(project)[("widgets.md", self._BETA)] == before
+
+    def test_the_sibling_clears_once_every_pair_of_the_mover_is_attested(
+        self, project: Path
+    ) -> None:
+        """The carry `.85` added still happens, once it can hide no unread move."""
+        _move_symbols_and_edit_the_documents(project, "alpha")
+        _run(project, "widgets", "--yes", "--code", _MOVER)
+
+        assert set(_verdicts(project).values()) == {("ok", "ok")}
+
+    def test_an_unclaimed_pair_keeps_its_own_baseline_across_a_reindex(
+        self, project: Path
+    ) -> None:
+        _move_symbols_and_edit_the_documents(project, "alpha", "beta")
+        _run(project, "widgets", "--yes", "--pair", "widgets.md", "--code", _MOVER)
+        reindex(project)
+
+        verdicts = _verdicts(project)
+        assert verdicts[("widgets.md", _MOVER)] == ("ok", "ok")
+        assert verdicts[("widgets.md", self._BETA)] == ("stale", "symbols_changed")
+        assert verdicts[("widgets-guide.md", _MOVER)] == ("stale", "symbols_changed")

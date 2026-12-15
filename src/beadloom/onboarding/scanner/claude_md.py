@@ -8,6 +8,11 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
+from beadloom.onboarding.scanner.stack_commands import (
+    STACK_COMMANDS_REGION,
+    render_stack_commands_section,
+)
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -146,6 +151,65 @@ def _declared_flow(project_root: Path) -> tuple[str | None, tuple[str, ...]]:
     return config.architecture, config.stack
 
 
+def _tests_line(declared: set[str]) -> str | None:
+    """The ``**Tests:**`` line for the known test tools among the *declared* names, or ``None``.
+
+    Each framework the project declares is named in the list's order, followed by `` + `` and
+    each of its declared plugins; a plugin whose framework is not declared names nothing. Until
+    BDL-UX #506 (``beadloom-7dsh``) the line was written for ``pytest`` alone, so a project
+    testing with jest, testify or RSpec got none.
+    """
+    from beadloom.onboarding.scanner.known_test_tools import declared_test_tools
+
+    tools = declared_test_tools(declared)
+    frameworks = [
+        " + ".join([tool.name, *(p.name for p in tools if p.plugin_of == tool.name)])
+        for tool in tools
+        if tool.plugin_of is None
+    ]
+    return f"- **Tests:** {', '.join(frameworks)}" if frameworks else None
+
+
+def _tool_lines(project_root: Path) -> list[str]:
+    """The tests, linter and type-checking lines, each for a tool the project declares by name.
+
+    The names are :func:`declared_dependency_names`, the reader doctor's test-framework
+    sub-check reads the ``**Tests:**`` line against, and the test tools are the ones
+    :data:`~beadloom.onboarding.scanner.known_test_tools.KNOWN_TEST_TOOLS` lists, the list that
+    sub-check reads too, so the line this writes is a claim that reads ``OK`` there. A tool is
+    declared when one of the names is the tool's own: a comment, another package whose name
+    holds it (``pytest-shim``, ``pytest-cov``), a module ``go.mod`` excludes and a
+    ``[tool.<name>]`` configuration table declare nothing. A manifest Beadloom cannot read
+    contributes no name, and no manifest writes no line. Until BDL-UX #476
+    (``beadloom-cjwe``) the tool's name was looked for as a substring of the concatenated
+    manifest text, so each of those wrote the line.
+
+    What follows a tool's name is read from how the project configures it
+    (:mod:`~beadloom.onboarding.scanner.tool_configuration`): ruff's modes in parentheses,
+    ``--strict`` after mypy, and nothing the project does not say. Until BDL-UX #488
+    (``beadloom-b0jl``) the two lines carried ``(lint + format)`` and ``--strict`` for every
+    project, Beadloom's own toolchain written as the adopter's.
+
+    The names and the qualifiers are one reading,
+    :func:`~beadloom.onboarding.scanner.declared_tooling.read_declared_tooling`, which the
+    ``stack-commands`` region renders its commands from too, so the two regions of one file
+    name the same tools the same way (BDL-UX #490, ``beadloom-w2dq``).
+    """
+    from beadloom.onboarding.scanner.declared_tooling import read_declared_tooling
+
+    tooling = read_declared_tooling(project_root)
+    tests = _tests_line(set(tooling.names))
+    lines: list[str] = [tests] if tests is not None else []
+    if tooling.declares("ruff"):
+        modes = tooling.ruff_modes
+        qualifier = f" ({' + '.join(modes)})" if modes else ""
+        lines.append(f"- **Linter/formatter:** ruff{qualifier}")
+    if tooling.declares("mypy"):
+        strict = " --strict" if tooling.mypy_strict else ""
+        lines.append(f"- **Type checking:** mypy{strict}")
+    return lines
+
+
 def _render_project_info_section(project_root: Path) -> str:
     """Generate the content for the ``project-info`` section.
 
@@ -164,12 +228,9 @@ def _render_project_info_section(project_root: Path) -> str:
         detect_project_version,
         detect_requires_python,
         detect_source_packages,
-        manifest_text,
     )
 
     architecture, stack = _declared_flow(project_root)
-    manifest = manifest_text(project_root) or ""
-    dep_lower = manifest.lower()
     lines: list[str] = []
 
     stack_parts = [_STACK_NAMES.get(name, name) for name in stack]
@@ -184,13 +245,7 @@ def _render_project_info_section(project_root: Path) -> str:
         detail = f" — {', '.join(dependencies)}" if dependencies else ""
         lines.append(f"- **Stack:** {', '.join(stack_parts)}{detail}")
 
-    if "pytest" in dep_lower:
-        cov = " + pytest-cov" if "pytest-cov" in dep_lower else ""
-        lines.append(f"- **Tests:** pytest{cov}")
-    if "ruff" in dep_lower:
-        lines.append("- **Linter/formatter:** ruff (lint + format)")
-    if "mypy" in dep_lower:
-        lines.append("- **Type checking:** mypy --strict")
+    lines.extend(_tool_lines(project_root))
 
     packages = detect_source_packages(project_root)
     if packages:
@@ -204,12 +259,12 @@ def _render_project_info_section(project_root: Path) -> str:
 
     if not lines:
         # Unverifiable is not clean (BDL-061 S2b): an empty region reads as
-        # "this project has no facts", which is a claim. Say what was looked at.
-        lines.append(
-            "- _No project facts read: Beadloom found no `pyproject.toml`, "
-            "`package.json` or `Cargo.toml`, and no `.beadloom/flow.yml` "
-            "declaring a stack._"
-        )
+        # "this project has no facts", which is a claim. Say what was read and
+        # what it yielded; until BDL-UX #487 this said every manifest was not
+        # found, including one the readers above had just read.
+        from beadloom.onboarding.scanner.no_facts_sentence import render_no_facts_line
+
+        lines.append(render_no_facts_line(project_root))
 
     return "\n".join(lines) + "\n"
 
@@ -233,27 +288,65 @@ _LANGUAGE_NAMES: dict[str, str] = {
 }
 
 
+#: Why the doc-language region states Beadloom's default, one reason per way the renderer reads
+#: no language from ``flow.yml``. Each names what was found, never a key the file does not carry
+#: (BDL-UX #489).
+_NO_FLOW_FILE = "the project has no `.beadloom/flow.yml` file"
+_NO_LANGUAGE_TAG = "`.beadloom/flow.yml` sets no `language:` tag"
+_NOT_A_VALID_FLOW = (
+    "`.beadloom/flow.yml` is not a valid flow configuration, so no language was read from it"
+)
+
+
+def _doc_language(project_root: Path) -> tuple[str, str]:
+    """The language the ``doc-language`` region states, and the clause naming its source.
+
+    The source is the ``language:`` key when ``flow.yml`` sets one. Otherwise the language is
+    Beadloom's default and the clause says why: no ``flow.yml`` file, a ``flow.yml`` setting
+    no tag (no key, or a key holding no value), or a ``flow.yml`` that is not a valid flow
+    configuration, whose ``language:`` is not read even when it holds a valid tag, since the
+    configuration it belongs to is refused as a whole.
+    """
+    import yaml
+
+    from beadloom.onboarding.flow_config import (
+        DEFAULT_LANGUAGE,
+        FLOW_CONFIG_RELPATH,
+        build_flow_config,
+    )
+
+    def default(reason: str) -> tuple[str, str]:
+        return DEFAULT_LANGUAGE, f"Beadloom's default: {reason}"
+
+    path = project_root / FLOW_CONFIG_RELPATH
+    if not path.is_file():
+        return default(_NO_FLOW_FILE)
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        language = build_flow_config(data).language
+    except (yaml.YAMLError, ValueError):
+        return default(_NOT_A_VALID_FLOW)
+    if data.get("language") is None:
+        return default(_NO_LANGUAGE_TAG)
+    return language, f"set by `language: {language}` in `.beadloom/flow.yml`"
+
+
 def _render_doc_language_section(project_root: Path) -> str:
     """The ``doc-language`` auto-region — derived from ``flow.yml``, not hardcoded.
 
     The scaffolded flow used to state "ALL documents MUST be written in English"
     as an unconditional core rule, so a team documenting in another language had
     to override the shipped default in prose (BDL-UX #136). The language is now a
-    declared field and this sentence follows it.
+    declared field and this sentence follows it, naming where the language came
+    from (:func:`_doc_language`). Until BDL-UX #489 (``beadloom-byad``) every
+    fallback to the default said it was set by ``language: en`` in ``flow.yml``:
+    a key the file did not carry, or a file the project did not have.
     """
-    from beadloom.onboarding.flow_config import DEFAULT_LANGUAGE, load_flow_config
-
-    try:
-        language = load_flow_config(project_root).language
-    except (FileNotFoundError, ValueError):
-        # No flow.yml (or an invalid one, reported by config-check) — state the
-        # default rather than inventing a language for the project.
-        language = DEFAULT_LANGUAGE
+    language, source = _doc_language(project_root)
     name = _LANGUAGE_NAMES.get(language.split("-")[0], language)
     return (
         f"**Document language:** ALL documents (PRD, RFC, CONTEXT, PLAN, ACTIVE, "
-        f"BRIEF) MUST be written in {name} — set by `language: {language}` in "
-        "`.beadloom/flow.yml`.\n"
+        f"BRIEF) MUST be written in {name} — {source}.\n"
     )
 
 
@@ -299,6 +392,8 @@ def render_auto_regions(text: str, project_root: Path) -> tuple[str, list[str]]:
             renderers[section_name] = _render_project_info_section(project_root)
         elif section_name == "doc-language":
             renderers[section_name] = _render_doc_language_section(project_root)
+        elif section_name == STACK_COMMANDS_REGION:
+            renderers[section_name] = render_stack_commands_section(project_root)
 
     changed: list[str] = []
     # Process markers in reverse order so positions remain valid.

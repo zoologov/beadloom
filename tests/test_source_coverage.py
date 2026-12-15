@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from beadloom.doc_sync.engine import check_source_coverage
+from beadloom.doc_sync.engine import check_source_coverage, check_sync
 from beadloom.infrastructure.db import create_schema, open_db
 from tests.support.source_coverage_rows import (
     insert_code_symbol,
@@ -195,6 +195,102 @@ class TestSourceCoverageFileSource:
 
         results = check_source_coverage(conn, project)
         assert results == []
+
+
+class TestSourceCoverageAFileWithItsOwnNode:
+    """A file another node's ``source:`` names is not the directory's (BDL-UX #347).
+
+    ``beadloom-su66``. The ``*.py`` read from the disk directly in a node's directory were
+    counted for that node whoever owned them, so a file that is the source of its own node
+    made every pair of the directory's node stale.
+    """
+
+    def test_a_file_that_is_another_nodes_source_is_not_untracked(
+        self, conn: sqlite3.Connection, project: Path
+    ) -> None:
+        insert_node(conn, "mymod", "src/mymodule/")
+        insert_doc(conn, "mymodule.md", "mymod")
+        insert_node(conn, "auth", "src/mymodule/auth.py", kind="component")
+        insert_doc(conn, "auth.md", "auth")
+        (project / "src" / "mymodule" / "handler.py").write_text("def handler(): pass\n")
+        (project / "src" / "mymodule" / "auth.py").write_text("def may_read(): pass\n")
+        insert_sync_state(conn, "mymodule.md", "src/mymodule/handler.py", "mymod")
+        insert_sync_state(conn, "auth.md", "src/mymodule/auth.py", "auth")
+
+        assert check_source_coverage(conn, project) == []
+
+    def test_a_file_whose_owner_has_no_document_is_not_the_directorys(
+        self, conn: sqlite3.Connection, project: Path
+    ) -> None:
+        insert_node(conn, "mymod", "src/mymodule/")
+        insert_doc(conn, "mymodule.md", "mymod")
+        insert_node(conn, "auth", "src/mymodule/auth.py", kind="component")
+        (project / "src" / "mymodule" / "auth.py").write_text("def may_read(): pass\n")
+        (project / "src" / "mymodule" / "stray.py").write_text("x = 1\n")
+
+        results = check_source_coverage(conn, project)
+
+        assert [(r["ref_id"], r["untracked_files"]) for r in results] == [
+            ("mymod", ["src/mymodule/stray.py"])
+        ]
+
+
+class TestSourceCoverageAFileAPartOwns:
+    """A part's file stays its container's to cover, and the details name the part.
+
+    ``beadloom-su66`` (BDL-UX #347): a file a node ``part_of`` the directory's node owns
+    is counted for the container as before, credited by the part's pairs; with no pair it
+    is the container's untracked file, and the details say whose file it is.
+    """
+
+    def test_a_file_a_part_owns_and_no_pair_holds_is_the_containers_untracked_file(
+        self, conn: sqlite3.Connection, project: Path
+    ) -> None:
+        insert_node(conn, "mymod", "src/mymodule/")
+        insert_doc(conn, "mymodule.md", "mymod")
+        insert_node(conn, "auth", "src/mymodule/auth.py", kind="component")
+        insert_edge(conn, "auth", "mymod", "part_of")
+        (project / "src" / "mymodule" / "auth.py").write_text("def may_read(): pass\n")
+
+        results = check_source_coverage(conn, project)
+
+        assert [(r["ref_id"], r["untracked_files"]) for r in results] == [
+            ("mymod", ["src/mymodule/auth.py"])
+        ]
+
+    def test_the_details_name_the_part_that_owns_the_file(
+        self, conn: sqlite3.Connection, project: Path
+    ) -> None:
+        insert_node(conn, "mymod", "src/mymodule/")
+        insert_doc(conn, "mymodule.md", "mymod")
+        insert_node(conn, "auth", "src/mymodule/auth.py", kind="component")
+        insert_edge(conn, "auth", "mymod", "part_of")
+        (project / "src" / "mymodule" / "auth.py").write_text("def may_read(): pass\n")
+        (project / "src" / "mymodule" / "stray.py").write_text("x = 1\n")
+
+        rows = [r for r in check_sync(conn, project) if r["reason"] == "untracked_files"]
+
+        # What the check read under the source follows the files (BDL-UX #375).
+        assert [(r["ref_id"], r["details"]) for r in rows] == [
+            (
+                "mymod",
+                "auth.py (owned by auth); stray.py (owned by mymod); "
+                "read 2 file(s) under src/mymodule/, 20 extension(s), depth unlimited",
+            )
+        ]
+
+    def test_a_file_a_part_owns_is_credited_by_the_parts_pair(
+        self, conn: sqlite3.Connection, project: Path
+    ) -> None:
+        insert_node(conn, "mymod", "src/mymodule/")
+        insert_doc(conn, "mymodule.md", "mymod")
+        insert_node(conn, "auth", "src/mymodule/auth.py", kind="component")
+        insert_doc(conn, "auth.md", "auth")
+        insert_edge(conn, "auth", "mymod", "part_of")
+        (project / "src" / "mymodule" / "auth.py").write_text("def may_read(): pass\n")
+        insert_sync_state(conn, "auth.md", "src/mymodule/auth.py", "auth")
+
+        assert check_source_coverage(conn, project) == []
 
 
 class TestSourceCoverageNoNodes:

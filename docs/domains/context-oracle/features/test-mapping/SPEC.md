@@ -142,7 +142,8 @@ module about tests. A project with such modules has to switch it off the same wa
 ### The binding rule
 
 `bind_test_file(path, *, code_files, scan_paths, node_sources, overrides, layout=,
-imported_refs=())` returns a `BoundTestFile` (`path`, `kind`, `ref_id`, `placement`). `layout`
+imported_refs=())` returns a `BoundTestFile` (`path`, `kind`, `ref_id`, `placement`,
+`candidates`). `layout`
 defaults to `TestLayout()`; `imported_refs` are the nodes the file's resolved imports reach,
 which the reindex passes. It applies these steps in order:
 
@@ -188,8 +189,26 @@ which the reindex passes. It applies these steps in order:
    `<root><path>/` holds no code but the module `<root><path>.py` exists, the
    folder names that module, so `tests/unit/<path>/<module>/test_*.py` binds to
    `<module>.py`. The roots are each scan path and each package directly beneath
-   one. When several roots resolve, the deepest wins; two equally deep roots
-   resolve to nothing. The node that owns the mirrored code path — the most
+   one, and `mirror_resolutions()` lists the path each resolving root names. One
+   resolving root names its path, and a folder that holds code is enough for it.
+   When several roots resolve, the module file decides, whatever the roots' depth
+   (BDL-UX #339, `beadloom-5xrz`): the one root whose resolved path exists names
+   it. With the module file under several roots, or under none, the file binds to
+   no node, `BoundTestFile.candidates` holds every path that competed, and the
+   reindex reports it with `describe_mirror_ambiguity()`'s sentence. On the
+   monorepo fixture, `backend/src/` and `backend/src/application/` both hold
+   `digest/sections.py`:
+
+   ```
+   [warn] Test file 'backend/tests/unit/digest/test_sections.py' mirrors 2 code paths, one under each of 2 roots: backend/src/application/digest/sections.py and backend/src/digest/sections.py. A mirror binds only where exactly one root holds the module file, so it binds to no node; list it in one node's `tests:` to bind it
+   ```
+
+   Until this rule the deeper root won whenever its folder held code, whether or
+   not it held the module, and nothing said a second root had resolved; that bound
+   the fixture's test to `application-digest` although it tests `digest`. On this
+   repository every one of the 480 mirrored test files is resolved by exactly one
+   root (measured 2026-10-20), so the rule moves none of them. The node that owns
+   the mirrored code path — the most
    specific covering `source`, by `infrastructure.repository.most_specific_owner`
    — is the node. Placement: `mirror`, or `unowned` when no node owns that path.
    The module name is always a `.py` name, so for a file in another language the
@@ -208,7 +227,7 @@ mirrored path.
 | `override` | yes | A node's `tests:` declaration covers the file |
 | `named` | yes | A flat Python test, `flat_tests` declared: the one node owning the module its name names (BDL-078) |
 | `imported` | yes | A flat Python test, `flat_tests` declared, naming no single module: the one node its imports reach (BDL-078) |
-| `unowned` | no | Under `unit`/`integration` or a test tree, and no node owns the mirrored code path |
+| `unowned` | no | Under `unit`/`integration` or a test tree, and no node owns the mirrored code path — or several roots resolve the mirror and the module file singles none out, when `candidates` names them (BDL-UX #339) |
 | `unplaced` | no | Not under a kind folder or a test tree, and not inside a node's source: the layout has not reached the file |
 | `other_kind` | no | Under `acceptance` or `self_check`; the file's recorded `kind` says which (BDL-074 F1) |
 
@@ -389,6 +408,14 @@ the `test_files` table records each file's placement.
   (BDL-074 F1), each with the folder it was recognised by and whether `tests.kinds`
   declared that folder (BDL-074 G2). See the
   [rule-engine SPEC](../../../graph/features/rule-engine/SPEC.md).
+- **Whether a file is a test.** `infrastructure.repository.read_recorded_tests` is the one
+  answer, read by membership: a row of `test_files`, every file under a recorded test root or
+  build-tool test tree (a helper no pattern matched included), and, where the layout reads
+  tests beside the code, a file the recorded patterns name. Doc-sync's pairs and coverage read
+  it, and so does the graph's `edges.from_tests` flag (BDL-UX #338 with #366,
+  `beadloom-evgb`), so a file is a test or code for all three alike. See the
+  [sync-check SPEC](../../../doc-sync/features/sync-check/SPEC.md) and the
+  [import-resolver SPEC](../../../graph/features/import-resolver/SPEC.md).
 - **Per-change mutation.** `beadloom mutation --changed-since` selects the files bound to
   a changed node whatever placement bound them, and lists the `unplaced` files as the
   runner's fallback. Its `Binding:` line states the unplaced share over the folders of the
@@ -441,6 +468,8 @@ Module `src/beadloom/context_oracle/test_layout.py` (BDL-074 G2):
   pattern matches the end of a project-relative path: the file name for a pattern without
   a `/`, the last folders and the name for the folder form, `**` any number of folders.
   Case-sensitive on every platform.
+  Defined in `infrastructure/path_patterns.py` since BDL-UX #375 and re-exported from
+  `test_layout` under its old import path, so `sync-check` reads the same rule.
 - `load_test_layout(project_root) -> tuple[TestLayout, list[str]]` — the layout
   `.beadloom/config.yml` declares, and a sentence for each unusable part of it. An
   unreadable config yields the default layout and one sentence.
@@ -466,7 +495,9 @@ Module `src/beadloom/context_oracle/test_binding.py`:
   wrote it down first.
 - `FRAMEWORK_NONE`. `TEST_FILE_PATTERNS` and `FRAMEWORK_PYTEST` were removed in BDL-074 G2:
   the patterns and the framework names are the layout's.
-- `BoundTestFile` — frozen dataclass: `path`, `kind`, `ref_id`, `placement`.
+- `BoundTestFile` — frozen dataclass: `path`, `kind`, `ref_id`, `placement`, and
+  `candidates` (default `()`): the code paths several roots resolved its mirror to when
+  the module file singled none out (`beadloom-5xrz`).
 - `is_test_file(path: str) -> bool` — whether a project-relative path, or a bare file name,
   is a test under the default layout's patterns.
 - `name_frameworks(frameworks) -> str` — one name for a set of frameworks, sorted and
@@ -474,7 +505,13 @@ Module `src/beadloom/context_oracle/test_binding.py`:
 - `bind_test_file(path, *, code_files, scan_paths, node_sources, overrides, layout=TestLayout()) -> BoundTestFile`
   — bind one test file.
 - `mirrored_code_path(under_kind, *, code_files, scan_paths) -> str | None` — the
-  code path a path beneath a kind folder names.
+  code path a path beneath a kind folder names; `None` when no root resolves it or the
+  module file singles out no root of several.
+- `mirror_resolutions(under_kind, *, code_files, scan_paths) -> tuple[str, ...]` — every
+  code path the path names, one per resolving root, sorted (`beadloom-5xrz`).
+- `describe_mirror_ambiguity(bound: BoundTestFile) -> str | None` — the reindex warning
+  for a file with `candidates`: the file, every path, the rule and the `tests:`
+  declaration that binds it; `None` for every other file (`beadloom-5xrz`).
 - `tree_mirrored_code_path(code_root, below, *, code_files) -> str | None` — the code path
   a file below a build tool's test tree names in *code_root*; `None` when the mirrored
   folder holds no code.

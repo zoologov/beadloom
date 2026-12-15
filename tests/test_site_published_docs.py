@@ -6,10 +6,12 @@ structure (the source is the truth, rendered as-is) and injects a per-doc
 ``beadloom sync-check``):
 
 - a fresh doc badges ``fresh``;
-- a stale doc badges ``stale`` with the matching reason
-  (``hash_changed`` / ``symbols_changed`` / ``untracked_files``);
-- a doc tracked by no pair badges ``untracked`` honestly;
-- the badge status EQUALS the ``check_sync`` status for the same doc;
+- a stale doc badges ``stale`` with ``check_sync``'s reason token (one of five,
+  ``hash_changed`` among them);
+- a doc tracked by no pair badges ``reference``, neutrally;
+- the badge status EQUALS the ``check_sync`` status for the same doc (every verdict and the
+  row order are held in
+  ``tests/integration/application/site/test_the_badge_names_the_documents_own_verdict.py``);
 - the source ``docs/`` files are byte-unchanged after generation;
 - regeneration overwrites ONLY the marker-delimited badge region, never prose;
 - output is deterministic (no wall-clock; ``last synced`` from ``sync_state``).
@@ -231,7 +233,7 @@ def test_untracked_doc_badges_neutral_reference(
 
 
 def test_untracked_doc_badge_no_coverage_even_with_ref(project: Path) -> None:
-    """A doc linked to a node but with NO sync pair is still untracked and must
+    """A doc linked to a node but with NO sync pair is a reference and must
     not print the node's source-coverage % (it is unrelated to this doc)."""
     db = sqlite3.connect(":memory:")
     db.row_factory = sqlite3.Row
@@ -246,7 +248,7 @@ def test_untracked_doc_badge_no_coverage_even_with_ref(project: Path) -> None:
     docs = build_published_docs(db, project_root=project)
     by_path = {d.doc_path: d for d in docs}
     gs = by_path["getting-started.md"]
-    assert gs.status == "untracked"
+    assert gs.status == "reference"
     body = _badge_body(gs)
     assert "coverage" not in body.lower()
     assert "reference" in body.lower()
@@ -275,13 +277,25 @@ def test_badge_status_equals_sync_check(
 
 
 def test_node_coverage_in_badge(conn: sqlite3.Connection, project: Path) -> None:
+    """The figure counts the files the index holds for the node, and says so (BDL-UX #413).
+
+    The index reads a source without a trailing ``/`` as a file, so the node is given the
+    directory spelling its pair implies.
+    """
+    conn.execute(
+        "UPDATE nodes SET source = 'src/beadloom/application/' WHERE ref_id = 'application'"
+    )
+    conn.execute(
+        "INSERT INTO file_index (path, hash, kind, indexed_at) VALUES (?, 'h', 'code', ?)",
+        ("src/beadloom/application/x.py", "2026-06-01T00:00:00+00:00"),
+    )
+    conn.commit()
     out = project / "site"
     generate_site(conn, out, project_root=project)
     text = (out / "docs" / "domains" / "application" / "README.md").read_text(
         encoding="utf-8"
     )
-    assert "coverage" in text.lower()
-    assert "%" in text
+    assert "coverage 100% — 1 of 1 indexed files documented (`application`)" in text, text
 
 
 # ---------------------------------------------------------------------------
@@ -419,3 +433,30 @@ def test_a_doc_whose_front_matter_is_not_yaml_is_published_below_its_badge_as_ma
     # Read as Markdown, so the brace pair in what is now a heading is broken for Vue.
     shown = "---\ntitle: Setup: the first step {<!---->{ x }}\n---\n# Setup\n"
     assert text.endswith(f"{BADGE_END}\n\n{shown}")
+
+
+def test_the_module_names_every_reason_a_stale_badge_can_carry() -> None:
+    """The badge prints ``check_sync``'s reason token, and the module lists all five (``3tnn``).
+
+    A stale row of ``check_sync`` carries one of five reasons; before S4 the docstring
+    named three. The token is printed without the details ``sync-check`` prints beside it.
+    """
+    import beadloom.application.site.published_docs as module
+    from beadloom.doc_sync.engine import (
+        REASON_HASH_CHANGED,
+        REASON_HASH_CHANGED_SINCE_HEAD,
+        REASON_MISSING_MODULES,
+        REASON_SYMBOLS_CHANGED,
+        REASON_UNTRACKED_FILES,
+    )
+
+    text = module.__doc__ or ""
+    for reason in (
+        REASON_HASH_CHANGED,
+        REASON_HASH_CHANGED_SINCE_HEAD,
+        REASON_SYMBOLS_CHANGED,
+        REASON_UNTRACKED_FILES,
+        REASON_MISSING_MODULES,
+    ):
+        assert f"``{reason}``" in text, reason
+    assert "exactly matching" not in text

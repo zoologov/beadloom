@@ -20,7 +20,7 @@ document back to see whether they held.
 | Check | Reports | Scope |
 |-------|---------|-------|
 | `measurable-goal` | a goal that states an unbounded improvement and names no witness | the `## Goal` / `## Goals` section |
-| `decision-reason` | a decision row whose reason cell is empty | a table carrying a Reason / Rationale / Why column that the document declares as decisions; one it does not declare is reported `not classified` |
+| `decision-reason` | a decision row whose reason cell is empty | a table carrying a Reason / Rationale / Why column that the document declares as decisions, by its own heading or by the declared section enclosing that heading; one it does not declare is reported `not classified` |
 | `risk-mitigation` | a risk row with no mitigation, or one that names no action | any table with a Mitigation column |
 | `pending-in-approved` | a question still answered `Pending` | the `## Open Questions` section of a document whose status is Approved or Accepted |
 | `unfilled-placeholder` | a shipped template token nobody replaced | the whole document, outside fenced blocks and inline code |
@@ -112,6 +112,19 @@ two places it declared itself:
   `non-behavioural declaration`. The `## Axes` table names its decision `In scope`, and is judged
   because the template declares the section, not because anything lists that phrase.
 
+**A subsection declares nothing of its own (BDL-UX #367).** A table is placed by the nearest
+declared heading above it: its own heading first, by the two legs above, then the nearest heading
+it is nested under that IS a declared section — the whole title, a leading number stripped
+(`is_declared_section()`, called from `placing_heading()`). So a table under
+`### src/pkg/one.py` inside `## Axes` is the Axes section's table, which is the placement
+`axes-section` reads the same section with since BDL-UX #316. The enclosing test is the whole
+title rather than a word in it, because an enclosing heading places every table beneath it: a
+document titled `# BDL-083 — the derived axes, undecided` mentions axes and is not the `## Axes`
+section. A table's own heading keeps the word match it was always judged by. The enclosure ends
+at the next heading of the enclosing heading's depth or shallower, so a `## Notes` after
+`## Axes` places nothing. This is the owner's ruling of 2026-10-21; the rule names the declared
+section, not Axes, so a subsection of `## Architectural Decisions` is placed the same way.
+
 Where neither holds, the answer is **`not classified`**: a `UnclassifiedTable` naming the path,
 the header line, the section and the row count, reported by the CLI and counted in the gate
 step's summary. Its rows are absent from `applicable` as well as from `findings`, so the
@@ -133,6 +146,21 @@ that was reported has become silent; what changed is that the check now says whi
 judge. The twelve tables are named in `beadloom docs quality` output; they are shapes like
 `Item | RFC Plan | Actual | Reason` (a deviations table), `Wave | Beads | Rationale` (an
 execution order) and `Bead | What it is | Why it was not done here` (a routing record).
+
+**Measured on this repository's 341 planning documents, 2026-10-21, at `0ffcb435`**, with
+`.venv/bin/beadloom docs quality`, before and after the enclosing-section placement (BDL-UX
+#367). `not classified` went from **60** tables to **25**: the **35** that left are every table
+under a subsection of an `## Axes` section — 18 in BDL-083's RFC (939 rows), 6 in BDL-082's RFC,
+5 in BDL-082's `axes.md`, 4 in BDL-069's RFC and BDL-075's two supplements — and all 35 were
+placed by `Axes`, none by another declared section. `decision-reason` went from **364** findings
+over **1319** rows to **483** over **2523**. The **119** new findings are the empty `Why` cells
+of axes tables nobody has ruled: 98 in BDL-082's `axes.md` and 21 in BDL-075's Supplement A,
+whose rows `axis-without-a-scope-decision` already reports undecided. BDL-083's and BDL-082's
+RFCs carry a reason in every row and gained no finding. `beadloom docs quality` prints the table
+population on every run, zero included — `decision-reason tables: J judged (E placed by the
+declared section enclosing their heading), U not classified (R row(s))` — and `--json` carries
+it as `decision_tables`, read from `QualityReport.decision_tables` and
+`QualityReport.enclosed_tables`.
 
 **The same fault exists one reader over**, in `axes-section`: a second markdown table under
 `## Axes` contributes its header row as an approved node name (BDL-UX #244, `beadloom-0mdo.46`).
@@ -254,6 +282,8 @@ channel was populated and printed nowhere, which left the document silently abse
 | `UnclassifiedTable` — a table with a reason column the document never declared | dataclass |
 | `document_status` / `is_approved` / `document_kind` | function |
 | `declares_decisions` — whether a document declares a table as decisions | function |
+| `is_declared_section` — whether a heading IS a declared section, the test an enclosing heading meets | function |
+| `placing_heading` — the heading that declares a table: its own, or the declared section enclosing it | function |
 | `sections_with_a_decision_table` — the derivation run over the shipped templates | function |
 | `check_document` / `check_documents` | function |
 
@@ -272,6 +302,11 @@ channel was populated and printed nowhere, which left the document silently abse
 that violates it and one that does not, and the CLI and gate surfaces.
 `tests/self_check/docs/test_doc_quality.py` (`TestOnThisRepositorysOwnDocuments`) fires all five
 at this repository's own planning documents and fails if any of them reads nothing.
+
+`tests/unit/doc_sync/doc_quality/test_a_subsection_table_is_placed_by_its_section.py` — the
+enclosing-section placement of BDL-UX #367 and both of its edges: the enclosure ends where the
+section ends, and a heading that only mentions a declared section's name places nothing. The
+scenarios are `tests/acceptance/doc-sync/doc-quality/a_table_under_a_subsection_is_judged_as_its_sections.feature`.
 
 `tests/unit/doc_sync/doc_quality/test_decision_table_classification.py` — the table boundary and the
 `not classified` verdict, on the two-table section BDL-UX #213 was measured on. Both legs are proved

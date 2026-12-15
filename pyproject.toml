@@ -51,6 +51,13 @@ dependencies = [
     # parser that are not its public API (Ruler.__find__ and Ruler.__rules__, the
     # StateBlock line arrays), which a major version is free to change.
     "markdown-it-py>=4.0,<5",
+    # The version a project declares in its pyproject.toml is reported in its PEP 440 normal
+    # form, through packaging.version.Version, the code hatchling, setuptools and poetry-core
+    # build with (BDL-UX #503, the owner's ruling of 2026-10-27). The floor is hatchling
+    # 1.32.4's own (`packaging>=24.2`), so the Version Beadloom normalises with is never older
+    # than the one the hatch build it describes may run; Version, InvalidVersion and
+    # str(Version) predate it, and the population was measured on 26.3.
+    "packaging>=24.2",
 ]
 
 [project.optional-dependencies]
@@ -358,6 +365,9 @@ pytest_add_cli_args_test_selection = [
     "tests/acceptance/steps/doc-sync/scope-check/test_commit_gate_verdict_steps.py",
     "tests/acceptance/steps/test_commit_scope_steps.py",
     "tests/acceptance/steps/doc-sync/scope-check/test_declared_axes_steps.py",
+    "tests/acceptance/steps/doc-sync/axes-section/test_an_axes_section_reads_the_tables_of_its_subsections_steps.py",
+    "tests/unit/doc_sync/axes_section/test_an_axes_section_reads_its_subsections.py",
+    "tests/integration/application/planning_report/test_an_empty_axes_section_is_reported_once.py",
     "tests/acceptance/steps/graph/rule-engine/test_doc_area_coherence_steps.py",
     "tests/acceptance/steps/application/doc-spaces/test_doc_spaces_steps.py",
     "tests/acceptance/steps/common/test_document_shape_steps.py",
@@ -394,6 +404,7 @@ pytest_add_cli_args_test_selection = [
     "tests/integration/graph/rules/test_the_whole_rule_set_reads_the_disk_under_the_root_it_is_handed.py",
     "tests/integration/graph/rules/test_a_test_file_binds_to_a_node_or_is_reported.py",
     "tests/integration/graph/rules/test_a_unit_test_of_a_domain_node_imports_no_infrastructure.py",
+    "tests/integration/graph/rules/test_a_locked_index_is_no_rule_engine_answer.py",
     "tests/unit/application/active_table/test_active_reconcile.py",
     "tests/integration/application/active_table/test_active_row_named_beads.py",
     "tests/integration/application/active_table/test_active_table.py",
@@ -435,6 +446,8 @@ pytest_add_cli_args_test_selection = [
     "tests/test_config_sync.py",
     "tests/integration/graph/rules/test_cycle_rule.py",
     "tests/unit/doc_sync/doc_quality/test_decision_table_classification.py",
+    "tests/unit/doc_sync/doc_quality/test_a_subsection_table_is_placed_by_its_section.py",
+    "tests/acceptance/steps/doc-sync/doc-quality/test_a_table_under_a_subsection_is_judged_as_its_sections_steps.py",
     "tests/integration/graph/rules/test_doc_area_coherence.py",
     "tests/integration/doc_sync/doc_quality/test_doc_quality.py",
     "tests/self_check/docs/test_doc_quality.py",
@@ -513,6 +526,8 @@ pytest_add_cli_args_test_selection = [
     "tests/unit/application/reindex/test_a_layer_rules_scope_is_written_to_the_index.py",
     "tests/unit/graph/rules/test_a_layer_rule_carries_its_title.py",
     "tests/unit/application/reindex/test_a_layer_rules_title_is_written_to_the_index.py",
+    "tests/unit/graph/rules/test_a_layer_rule_includes_or_excludes_test_edges.py",
+    "tests/unit/application/site/layer_rules_view/test_an_indexed_layer_rule_keeps_its_test_edges_key.py",
     "tests/unit/graph/rules/test_a_slice_is_entered_through_its_public_api.py",
     "tests/unit/graph/rules/test_a_slice_holds_only_its_segments.py",
     "tests/unit/graph/rules/test_a_cross_import_api_is_open_to_the_slice_it_names.py",

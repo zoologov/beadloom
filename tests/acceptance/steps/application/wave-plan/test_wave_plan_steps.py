@@ -43,6 +43,7 @@ from beadloom.application.waves import (
     STATUS_NOT_APPLICABLE,
     STATUS_PASSED,
     STATUS_UNMEASURED,
+    AxesBlock,
     BeadRecord,
     FocusDocument,
     GraphFile,
@@ -134,7 +135,7 @@ def given_media_measured(world: dict[str, Any]) -> None:
     world["environment"] = WaveEnvironment(
         tree_changed_paths=(),
         commit_gate=GATE_COMMIT_SCOPED,
-        doc_baseline_stale_pairs=0,
+        doc_baseline=(),
         landing_lock_sites=(),
         focus_documents=(),
         graph_input=_AGREEING_GRAPH,
@@ -713,12 +714,18 @@ def _add_to_census(
 def given_work_item_with_ready_beads(
     world: dict[str, Any], item: str, members: str
 ) -> None:
+    """The members sit under *item* by their parent, the edge bd writes.
+
+    This step used to make *item* DEPEND on its members, a shape none of the 65
+    parents on this repository's tracker has (measured at 01270602, bd 1.0.4). A
+    bead that only depends on the plan is no work item (BDL-UX #458).
+    """
     ids = tuple(re.findall(r'"([^"]+)"', members))
     _add_to_census(
         world,
         (
-            TrackerBead(bead_id=item, depends_on=frozenset(ids)),
-            *(TrackerBead(bead_id=bead) for bead in ids),
+            TrackerBead(bead_id=item),
+            *(TrackerBead(bead_id=bead, parent=item) for bead in ids),
         ),
         ids,
     )
@@ -807,3 +814,72 @@ def then_population_incomplete(world: dict[str, Any]) -> None:
         finding.startswith(FINDING_POPULATION_PART)
         for finding in world["plan"].findings
     )
+
+
+# --- BDL-UX #368: the seed and the unreached counts, one line per derivation block ---
+
+
+@given(
+    parsers.parse(
+        'the work item records the derivation block "{heading}" seeded "{seed}" '
+        'that could not reach "{unresolved}"'
+    )
+)
+def given_derivation_block(
+    world: dict[str, Any], heading: str, seed: str, unresolved: str
+) -> None:
+    """One more block, the union recomposed the way the section reader composes it."""
+    current = world["axes"] or WorkItemAxes(work_item="BDL-000", document="docs/BDL-000/RFC.md")
+    line = 10 * (len(current.blocks) + 1)
+    blocks = (*current.blocks, AxesBlock(heading, line, seed, unresolved, rows=1))
+    _axes(
+        world,
+        blocks=blocks,
+        seed=" ".join(block.seed for block in blocks),
+        unresolved=" ".join(block.unresolved for block in blocks),
+    )
+
+
+@when("the declared axes are rendered")
+def when_axes_rendered(world: dict[str, Any]) -> None:
+    world["rendered"] = world["axes"].derivation_lines()
+
+
+def _line_of(world: dict[str, Any], field: str) -> dict[str, str]:
+    """Each block's heading -> the one rendered line carrying that block's *field*."""
+    found: dict[str, str] = {}
+    for block in world["axes"].blocks:
+        value = getattr(block, field)
+        carrying = [line for line in world["rendered"] if value in line]
+        assert len(carrying) == 1, (value, world["rendered"])
+        found[block.heading] = carrying[0]
+    return found
+
+
+@then("each block's seed is stated on a line of its own that names its heading")
+def then_seed_per_block(world: dict[str, Any]) -> None:
+    for heading, line in _line_of(world, "seed").items():
+        assert heading in line, (heading, line)
+
+
+@then("what each block could not reach is stated on a line of its own that names its heading")
+def then_unresolved_per_block(world: dict[str, Any]) -> None:
+    for heading, line in _line_of(world, "unresolved").items():
+        assert heading in line, (heading, line)
+
+
+@then("no rendered line carries the seed of two blocks")
+def then_no_joined_seed(world: dict[str, Any]) -> None:
+    seeds = [block.seed for block in world["axes"].blocks]
+    for line in world["rendered"]:
+        assert sum(seed in line for seed in seeds) <= 1, line
+
+
+@then(parsers.parse("the rendering states that it read {count:d} derivation blocks"))
+def then_blocks_read(world: dict[str, Any], count: int) -> None:
+    assert any(f"{count} derivation block(s) read" in line for line in world["rendered"])
+
+
+@then(parsers.parse('the rendering is the line "{seed}" and the line "{unresolved}"'))
+def then_flat_rendering(world: dict[str, Any], seed: str, unresolved: str) -> None:
+    assert world["rendered"] == [f"  {seed}", f"  {unresolved}"]

@@ -207,8 +207,12 @@ class TestCheckSymbolDrift:
         assert "F1" in descs
         assert "F2" in descs
 
-    def test_graceful_when_symbols_hash_column_missing(self, tmp_path: Path) -> None:
-        """Returns OK gracefully when symbols_hash column is missing (old DB)."""
+    def test_a_missing_symbols_hash_column_is_a_check_not_run(self, tmp_path: Path) -> None:
+        """An old DB without the symbols_hash column is a drift check not run, not OK.
+
+        Until ``beadloom-mgux`` this read as an OK row that said it was skipping, the row a
+        locked index produced as well; only a missing TABLE is the empty index.
+        """
         import sqlite3
 
         db_path = tmp_path / "old.db"
@@ -239,8 +243,8 @@ class TestCheckSymbolDrift:
 
         checks = _check_symbol_drift(c)
         assert len(checks) == 1
-        assert checks[0].severity == Severity.OK
-        assert "skipping" in checks[0].description.lower()
+        assert checks[0].severity == Severity.NOT_RUN
+        assert "no such column: symbols_hash" in checks[0].description
         c.close()
 
 
@@ -271,8 +275,9 @@ class TestCheckStaleSync:
         _insert_sync_state(conn, status="stale")
 
         checks = _check_stale_sync(conn)
-        assert len(checks) == 1
-        assert checks[0].severity == Severity.WARNING
+        # One warning per pair, then the INFO line naming the command that computes
+        # the current verdict (`beadloom-r9t5`, BDL-UX #362).
+        assert [c.severity for c in checks] == [Severity.WARNING, Severity.INFO]
         assert "F1" in checks[0].description
         assert "spec.md" in checks[0].description
         assert "src/api.py" in checks[0].description

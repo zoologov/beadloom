@@ -58,10 +58,10 @@ Main overview showing architecture health at a glance.
 
 - **DebtGaugeWidget** -- Debt score with severity coloring (green 0-20, yellow 21-50, red 51+) and direction arrow. Shows `Debt: computing…` until the background worker reports a score.
 - **Screen description** -- A label describing the screen purpose ("Architecture overview: graph structure, git activity, lint & debt health").
-- **GraphTreeWidget** -- Interactive tree built from `part_of` edges showing the architecture hierarchy. Each node label includes a doc status indicator (green circle = fresh, yellow triangle = stale, red X = missing) and an edge count badge. Nodes are sorted by kind (service > domain > feature) then alphabetically. Selecting a node emits a `NodeSelected` message that updates the summary bar.
+- **GraphTreeWidget** -- Interactive tree built from `part_of` edges showing the architecture hierarchy. Each node label includes a doc status indicator (green circle = fresh, yellow triangle = stale, red X = missing) and an edge count badge, which says how many of those edges only tests import through when any does (`[2 edges, 1 from tests]`; a node without one reads `[2 edges]`, BDL-UX #371). Nodes are sorted by kind (service > domain > feature) then alphabetically. Selecting a node emits a `NodeSelected` message that updates the summary bar.
 - **ActivityWidget** -- Per-node git activity (BDL-078 F-activity): each node's bar is its changed lines in 30 days relative to the busiest node shown, styled by its level (`LEVEL_STYLES`: `hot` bold green, `warm` yellow, `cool` cyan, `quiet` and `dormant` dim), followed by the lines and level in words (`412 lines, hot`, `1 line, cool`) or, for `quiet` and `dormant`, `no change in 30 days, quiet` / `no change in 90 days, dormant`. The words come from `NO_CHANGE_WORDS` and `count_in_words`, re-exported by `application/graph_reads`, so they match `ctx` and the node card. An activity recorded before changed lines were counted reads as 0 lines. Shows `Analyzing git history…` until the background worker reports results.
 - **LintPanelWidget** -- Violation counts with severity icons (error, warning, info) and individual violation details (rule name, affected node, description). A row stating how much of its edge set a layer rule judged LEADS the list and renders its MESSAGE, where the numbers are: such a row carries no `from_ref_id` and the rule description beside it describes the boundary rather than how much of it was looked at, so the panel used to print `architecture-layers (?)` and the rule's own description (BDL-070 A4). It leads for the reason `lint --format github` puts its `::notice::` first — the reach of a check is what the findings under it are true of. The header counts are unchanged: a population is counted exactly as every other finding is.
-- **StatusBarWidget** -- Node count, edge count, doc count, a count of stale doc-code PAIRS rendered as `N stale pair(s)`, watcher status indicator, and last action message. Supports auto-dismissing notifications. It printed a bare `N stale` until BDL-069 `beadloom-rqma.5`; the sentence now comes from the shared `StaleCount`, the same one the `s` key's notification uses.
+- **StatusBarWidget** -- Node count, edge count with how many of the edges come from tests, zero included (`823 edges, 0 from tests`, BDL-UX #371), doc count, a count of stale doc-code PAIRS rendered as `N stale pair(s)`, watcher status indicator, and last action message. Supports auto-dismissing notifications. It printed a bare `N stale` until BDL-069 `beadloom-rqma.5`; the sentence now comes from `stale_pairs_phrase` over the shared `StaleCount`, the same one the `s` key's notification uses. Over an index the sync check could not read the count is not printed: the bar reads `stale pairs not read: <error>` in SQLite's words (`stale pairs not read: database is locked` over a locked index), where it read `0 stale pair(s)` until `beadloom-8rc9`; an index older than the sync table is the empty index it is and reads `0 stale pair(s)`.
 - **Action bar** -- Keybinding hints at the bottom of the screen showing available actions: `[Enter]explore`, `[r]eindex`, `[l]int`, `[s]ync-check`, `[S]napshot`, `[?]help`.
 
 ### Explorer (key: 2)
@@ -86,9 +86,10 @@ The Explorer screen loads the node selected on the Dashboard (tracked via `NodeS
 
 **Widgets:**
 
+- **Header** -- `coverage_header(rows)` in `widgets/doc_health.py`: coverage %, the NODES with a stale pair, and the node total. Every number is over nodes, one row per node, so the stale number is named `N node(s) with a stale pair` (the owner's ruling of 2026-10-20, `beadloom-r9t5`, BDL-UX #362); it printed `N stale` beside a status bar counting pairs. The rows come from `check_sync`, so the number is computed now and not marked `recorded`. When that check could not read the index, the error stands where the number would: `nodes with a stale pair not read: database is locked` (`beadloom-8rc9`).
 - **Screen description** -- A label describing the screen purpose ("Node deep-dive: detail, dependencies, context bundle").
-- **NodeDetailPanel** -- Shows ref_id, kind, summary, source path, a Connections summary (outgoing/incoming edge counts grouped by edge kind), a Symbols list (top-level functions and classes from the code indexer with kind glyphs and line numbers), and documentation status (documented or missing).
-- **DependencyPathWidget** -- Renders upstream or downstream dependency trees with connectors, edge types, and an impact summary (direct/transitive counts, and a `Stale pairs:` row rendering the same count `beadloom why` prints, labelled from the noun that count carries). Toggle between `u`pstream and `d`ownstream views.
+- **NodeDetailPanel** -- Shows ref_id, kind, summary, source path, a Connections summary (outgoing/incoming counts of the code edges, grouped by edge kind), the edges only tests import through under a `Test edges (N)` heading of their own after it, named `src —[depends_on]→ dst` as `beadloom why` names them and printed only when the node has one (BDL-UX #371), a Symbols list (top-level functions and classes from the code indexer with kind glyphs and line numbers), and documentation status (documented or missing).
+- **DependencyPathWidget** -- Renders upstream or downstream dependency trees with connectors, edge types, and an impact summary (direct/transitive counts, and a `Recorded stale pairs:` row rendering the same count `beadloom why` prints, named by that count's own label). A tree line reached through an edge only tests import through reads `[depends_on, from tests]`, as in `beadloom why`; the test edges of the tree shown are listed under a `Test edges` heading when one exists, and the summary ends with `Test edges: N`, zero included. The widget shows one direction at a time, so it names and counts the test edges of that tree, where `beadloom why` counts both (BDL-UX #371). Toggle between `u`pstream and `d`ownstream views.
 - **ContextPreviewWidget** -- Shows the context bundle for a node with estimated token count, character length, bundle keys, and the full bundle content. The widget supports vertical scrolling via `overflow-y: auto` for large context bundles.
 
 ### Doc Status (key: 3)
@@ -96,9 +97,9 @@ The Explorer screen loads the node selected on the Dashboard (tracked via `NodeS
 Documentation health overview with per-node status tracking.
 
 ```
-+------------------------------------------------------+
-|  Documentation Health -- 73% covered, 4 stale         |
-+------------------------------------------------------+
++--------------------------------------------------------------------------+
+|  Documentation Health -- 73% covered, 4 node(s) with a stale pair, 15 total |
++--------------------------------------------------------------------------+
 |  Documentation health: coverage, freshness, ...       |
 +------------------------------------------------------+
 |  Node              Status    Doc Path     Reason      |
@@ -112,6 +113,7 @@ Documentation health overview with per-node status tracking.
 
 **Widgets:**
 
+- **Header** -- `coverage_header(rows)` in `widgets/doc_health.py`: coverage %, the NODES with a stale pair, and the node total. Every number is over nodes, one row per node, so the stale number is named `N node(s) with a stale pair` (the owner's ruling of 2026-10-20, `beadloom-r9t5`, BDL-UX #362); it printed `N stale` beside a status bar counting pairs. The rows come from `check_sync`, so the number is computed now and not marked `recorded`. When that check could not read the index, the error stands where the number would: `nodes with a stale pair not read: database is locked` (`beadloom-8rc9`).
 - **Screen description** -- A label describing the screen purpose ("Documentation health: coverage, freshness, staleness reasons").
 - **DocHealthTable** -- DataTable with columns: Node, Status (indicator + label), Doc Path, Reason. Rows are sorted: stale first, then missing, then fresh. Color-coded by status. Supports row selection for generate/polish actions.
 - **Action bar** -- Keybinding hints at the bottom showing available actions: `[g]enerate`, `[p]olish`, `[Esc]back`.
@@ -131,7 +133,7 @@ Documentation health overview with per-node status tracking.
 | `/` | Search overlay (FTS5 search) |
 | `r` | Trigger reindex (runs `incremental_reindex`, refreshes providers -- debt and activity on a background thread) |
 | `l` | Run lint check (shows violation count notification) |
-| `s` | Run sync-check (notification `Sync: N stale pair(s)` — a count of doc-code pairs, as `sync-check` counts them) |
+| `s` | Run sync-check (notification `Sync: N stale pair(s)` — a count of doc-code pairs, as `sync-check` counts them; `Sync: stale pairs not read: <error>` when the check could not read the index) |
 | `S` | Save snapshot (placeholder) |
 
 ### Dashboard
@@ -170,15 +172,18 @@ Modal screen showing all keybindings organized by context (Global, Dashboard, Ex
 
 ## File Watcher
 
-The TUI includes a background file watcher powered by `watchfiles` (optional dependency). It monitors:
+The TUI includes a background file watcher powered by `watchfiles` (optional dependency). It monitors the paths `beadloom watch` monitors, the application watcher's `watched_paths`:
 
 - The graph YAML directory (`.beadloom/_graph/`)
-- All source directories discovered from `GraphDataProvider.get_source_paths()`
+- The docs directory (`docs_dir` in `.beadloom/config.yml`, default `docs`)
+- Every scan path `.beadloom/config.yml` names (default `src`, `lib`, `app`), those on disk
+
+Its first log line names them, as `beadloom watch`'s first line does: `4 path(s) watched: .beadloom/_graph, docs, backend/src, frontend/src` on the monorepo fixture. With nothing on disk to watch it logs `0 path(s) watched: none; the file watcher is disabled` as a warning and starts no worker. Until BDL-UX #377 (`beadloom-ywff`) it watched the source directories of the graph's nodes (`GraphDataProvider.get_source_paths()`), a population neither the index nor `beadloom watch` reads, and filtered through a copy of the application watcher's filter.
 
 **Behavior:**
 
 - 500ms debounce window to avoid event spam
-- Filters by watched extensions: `.py`, `.yml`, `.yaml`, `.md`, `.ts`, `.tsx`, `.js`, `.jsx`, `.go`, `.rs`
+- Filters through the application watcher's `filter_relevant`, which keeps a change to a file of `WATCH_EXTENSIONS`: the index's code extensions (`infrastructure.scan_paths.CODE_EXTENSIONS`) beside `.yml`, `.yaml` and `.md`. Until BDL-UX #376 it kept its own list of seven code extensions
 - Skips temporary files (`~` prefix, `.tmp` suffix) and hidden directories (except `.beadloom`)
 - Posts `ReindexNeeded` message with changed paths to the app
 - Status bar shows "changes detected (N)" badge when files change
@@ -213,7 +218,7 @@ BeadloomApp
   |-- posts results back via call_from_thread
   |
   FileWatcherWorker (threaded Textual Worker)
-  |-- watches source dirs from graph
+  |-- watches the graph dir, the docs dir and the scan paths
   |-- debounce 500ms
   |-- posts ReindexNeeded -> StatusBar badge
 ```
@@ -304,9 +309,9 @@ Module `src/beadloom/tui/app.py`:
 
 Module `src/beadloom/tui/data_providers.py`:
 
-- `GraphDataProvider` -- `get_nodes()`, `get_edges()`, `get_node(ref_id)`, `get_node_with_source(ref_id)`, `get_hierarchy()`, `get_edge_counts()`, `get_doc_ref_ids()`, `get_source_paths()`, `get_symbols(ref_id)`
+- `GraphDataProvider` -- `get_nodes()`, `get_edges()`, `get_code_edges()`, `get_test_edges()`, `get_node(ref_id)`, `get_node_with_source(ref_id)`, `get_hierarchy()`, `get_edge_counts()`, `get_test_edge_counts()`, `get_doc_ref_ids()`, `get_source_paths()`, `get_symbols(ref_id)`
 - `LintDataProvider` -- `get_violations()`, `get_violation_count()`. Each row carries `rule_name`, `rule_type`, `severity`, `from_ref_id`, `to_ref_id`, `description` and `message`. This provider is one of the two surfaces in the product that call `evaluate_all` without ever building a `LintResult`, so a finding is the only thing that reaches it — and the layer rule states its population IN the message. `rule_type` and `message` were both dropped before BDL-070 A4, which is why the numbers never reached the screen
-- `SyncDataProvider` -- `get_sync_results()`, `get_stale_count()`, `get_coverage()`. Since BDL-061 S4b it passes the project's resolved document-section requirements into `check_sync`, so the dashboard sees the `incomplete` document-shape rows the CI gate sees rather than a quieter view of the same project
+- `SyncDataProvider` -- `get_sync_results()`, `get_stale_count()`, `get_coverage()`, `get_not_read()`. Since BDL-061 S4b it passes the project's resolved document-section requirements into `check_sync`, so the dashboard sees the `incomplete` document-shape rows the CI gate sees rather than a quieter view of the same project. `get_not_read()` is the error the last check could not read past, in its own words, or `None`: only SQLite's `no such table` (asked through `application.graph_reads.is_missing_table_error`) is read as an index with no pair, and every other error — a locked database, any other `OperationalError`, an `OSError` or a `ValueError` the check raises — leaves no result and is named, so no surface prints a zero it did not count (`beadloom-8rc9`, the rule of `evgb` and `vc0c`). It caught `(OSError, ValueError, sqlite3.OperationalError)` and kept `[]` before
 - `DebtDataProvider` -- `get_debt_report()`, `get_score()`
 - `ActivityDataProvider` -- `get_activity()`; passes the `part_of` containers (`graph_reads.get_part_of_containers`), so a box reads with its parts, and the project's `activity.exclude` patterns (`application.activity_settings.activity_exclusions`), as the reindex does (BDL-078); reads git activity through `application/graph_reads.analyze_git_activity`, never `infrastructure.git_activity` directly — the `tui-no-direct-infra` boundary forbids it, and since BDL-UX #172 the rule can actually say so
 - `WhyDataProvider` -- `analyze(ref_id, reverse=False)`
@@ -314,7 +319,7 @@ Module `src/beadloom/tui/data_providers.py`:
 
 Module `src/beadloom/tui/file_watcher.py`:
 
-- `start_file_watcher(app, project_root, source_paths, *, debounce_ms=500)` -- returns `Worker` or `None`
+- `start_file_watcher(app, project_root, *, debounce_ms=500)` -- returns `Worker` or `None`. It took the graph's node sources as `source_paths` until BDL-UX #377
 - `ReindexNeeded(changed_paths)` -- custom Textual message
 
 ## Testing

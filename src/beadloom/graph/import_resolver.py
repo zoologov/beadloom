@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from tree_sitter import Parser
 
 from beadloom.context_oracle.code_indexer import get_lang_config, script_blocks
+from beadloom.graph.edge_origin import edges_from_tests, record_test_edges
 from beadloom.graph.exact_case import first_existing_file
 from beadloom.graph.expo_modules import ExpoModules, refresh_bridge_edges
 from beadloom.graph.go_modules import GoModules
@@ -34,6 +35,7 @@ from beadloom.graph.rules.cross_imports import (
 from beadloom.graph.rules.layers import part_of_ancestors
 from beadloom.graph.swift_packages import SwiftPackages
 from beadloom.graph.tsconfig_paths import TsConfigs
+from beadloom.infrastructure.file_owner import FileOwnership
 from beadloom.infrastructure.repository import get_owning_ref_id
 from beadloom.infrastructure.scan_paths import resolve_scan_paths
 
@@ -863,18 +865,24 @@ def resolve_relative_import(
     importer: str,
     project_root: Path,
     conn: sqlite3.Connection,
+    *,
+    owners: FileOwnership | None = None,
 ) -> str | None:
     """Map a relative JS/TS *specifier* to the node that owns the file it names.
 
     The first candidate of :func:`relative_import_candidates` that exists on
-    disk is the file; its owner is decided by the one ownership rule
-    (``get_owning_ref_id``, most specific source wins) — the rule the importing
-    side of an edge is attributed by. Returns ``None`` when the specifier names
-    no file, or names a file no node owns; the caller records either as an
-    unresolved import rather than dropping it.
+    disk is the file; its owner is decided by the one file-ownership rule
+    (:class:`~beadloom.infrastructure.file_owner.FileOwnership`: the annotation's one
+    claimant, else the most specific source) — the rule the importing side of an edge
+    is attributed by. *owners* is the table one run reads once; without it the table
+    is read from *conn* for this call. Returns ``None`` when the specifier names no
+    file, or names a file no node owns; the caller records either as an unresolved
+    import rather than dropping it.
     """
     found = first_existing_file(relative_import_candidates(specifier, importer), project_root)
-    return get_owning_ref_id(conn, found) if found is not None else None
+    if found is None:
+        return None
+    return (owners if owners is not None else FileOwnership.read(conn)).owner_of(found)
 
 
 def _find_node_by_source_prefix(
@@ -916,20 +924,6 @@ def _find_node_by_source_prefix(
     return None
 
 
-def _find_node_for_file(
-    rel_path: str,
-    conn: sqlite3.Connection,
-) -> str | None:
-    """Find the graph node that *owns* a file by its relative path.
-
-    Delegates to the single ownership rule in ``infrastructure/repository``
-    (most specific source wins). This previously walked up from the file's
-    PARENT directory, so a node whose source IS a file never owned that file —
-    its imports were attributed to the enclosing directory's node instead.
-    """
-    return get_owning_ref_id(conn, rel_path)
-
-
 def resolve_import_to_node(
     import_path: str,
     file_path: Path,
@@ -938,15 +932,17 @@ def resolve_import_to_node(
     *,
     source_files: Collection[str],
     is_ts: bool = False,
+    owners: FileOwnership | None = None,
 ) -> str | None:
     """Map an import path to a graph node ref_id.
 
     Strategy (in order):
-    1. Ownership of the imported FILE — the most specific node whose source
-       covers it. This is the same rule the importing side uses, so an edge
-       always connects the two nodes that actually own the two files. A
-       candidate is the imported file only when it is one of *source_files*,
-       the project-relative POSIX paths of the source files in the tree.
+    1. Ownership of the imported FILE — the node its annotation claims it for,
+       else the most specific node whose source covers it (BDL-UX #342). This is
+       the same rule the importing side uses, so an edge always connects the two
+       nodes that actually own the two files. A candidate is the imported file
+       only when it is one of *source_files*, the project-relative POSIX paths of
+       the source files in the tree.
     2. Code-symbols annotation lookup (``# beadloom:domain=X``).
     3. Hierarchical source-prefix matching against ``nodes.source``.
 
@@ -962,6 +958,9 @@ def resolve_import_to_node(
     resolved ``tui``'s import of ``graph_reads`` to ``application`` and a second
     reindex of the same tree to ``graph-reads``.
 
+    *owners* is the ownership table one run reads once (``beadloom-swov``); without it
+    strategy 1 reads the table from *conn* for this call.
+
     Returns ``None`` if no mapping found.
     """
     effective_scan = scan_paths or ["src", "lib", "app"]
@@ -969,12 +968,13 @@ def resolve_import_to_node(
     possible_files = _import_path_to_file_paths(import_path, scan_paths)
 
     # Strategy 1: the node that owns the imported file.
-    for candidate in possible_files:
-        if candidate not in source_files:
-            continue
-        owner = get_owning_ref_id(conn, candidate)
-        if owner is not None:
-            return owner
+    imported = [candidate for candidate in possible_files if candidate in source_files]
+    if imported:
+        table = owners if owners is not None else FileOwnership.read(conn)
+        for candidate in imported:
+            owner = table.owner_of(candidate)
+            if owner is not None:
+                return owner
 
     # Strategy 2: code_symbols annotation match.
     for candidate in possible_files:
@@ -1024,16 +1024,22 @@ def resolve_go_import(
     project_root: Path,
     conn: sqlite3.Connection,
     modules: GoModules,
+    *,
+    owners: FileOwnership | None = None,
 ) -> str | None:
     """Map a Go *import_path* to the node that owns the package it names (BDL-076 B5).
 
     *importer* is the importing file's project-relative POSIX path. The package's
     directory comes from the project's Go modules (:mod:`.go_modules`: the module
-    path stripped, the rest read under that module's ``go.mod``); its owner is
-    decided by the one ownership rule, applied to the package's first non-test
-    ``.go`` file in name order, so a node sourced at a directory or at a file of
-    the package are both found. ``None`` for the standard library, a module the
-    project does not hold, and a package directory that holds no Go file.
+    path stripped, the rest read under that module's ``go.mod``). The package is
+    attributed to the owner of its first non-test ``.go`` file in name order, by the
+    one file-ownership rule (:class:`~beadloom.infrastructure.file_owner.FileOwnership`:
+    the annotation's one claimant, else the most specific source), the rule the
+    importing side of the edge is attributed by (BDL-UX #383). A node sourced at the
+    package's directory, at that file, or named by the file's ``// beadloom:``
+    annotation is found. *owners* is the table one run reads once; without it the
+    table is read from *conn* for this call. ``None`` for the standard library, a
+    module the project does not hold, and a package directory that holds no Go file.
 
     Go imports never go through :func:`resolve_import_to_node`: its dotted-path
     reading turned ``net/http`` into a node whose source is ``net/``.
@@ -1048,7 +1054,8 @@ def resolve_go_import(
     if not files:
         return None
     primary = next((name for name in files if not name.endswith(_GO_TEST_SUFFIX)), files[0])
-    return get_owning_ref_id(conn, posixpath.join(directory, primary))
+    table = owners if owners is not None else FileOwnership.read(conn)
+    return table.owner_of(posixpath.join(directory, primary))
 
 
 #: The extension of a Swift source file.
@@ -1095,6 +1102,7 @@ def resolve_jvm_import(
     packages: JvmPackages,
     *,
     source_files: Collection[str],
+    owners: FileOwnership | None = None,
 ) -> str | None:
     """Map a Java or Kotlin *import_path* to the node that owns the package it names.
 
@@ -1109,13 +1117,23 @@ def resolve_jvm_import(
     the class it names, else all of them, and it resolves only when one node owns
     every folder it reaches: never to a folder picked by the order it was read in
     (the re-review's finding m5).
+
+    *owners* is the ownership table of the run, passed on to
+    :func:`resolve_import_to_node` for an import whose package no file declares.
     """
     if packages.package(import_path) is None:
         return resolve_import_to_node(
-            import_path, file_path, conn, scan_paths=scan_paths, source_files=source_files
+            import_path,
+            file_path,
+            conn,
+            scan_paths=scan_paths,
+            source_files=source_files,
+            owners=owners,
         )
-    owners = {get_owning_ref_id(conn, f"{folder}/") for folder in packages.folders(import_path)}
-    return owners.pop() if len(owners) == 1 else None
+    folder_owners = {
+        get_owning_ref_id(conn, f"{folder}/") for folder in packages.folders(import_path)
+    }
+    return folder_owners.pop() if len(folder_owners) == 1 else None
 
 
 #: Extensions whose files write their imports in one language, mapped to one
@@ -1315,29 +1333,13 @@ def create_import_edges(conn: sqlite3.Connection, *, project_root: Path | None =
     BDL-082 RFC D1): ``via: "@x"`` when every one does, ``partly_via`` and
     ``not_via`` when some do. Without it no edge records the fact.
 
+    Each edge also records whether only tests import through it
+    (:func:`mark_test_edges`, BDL-UX #338), against the test index as it stands; the
+    reindex marks the edges again once it has rebuilt that index.
+
     Returns the number of edges created.
     """
-    rows = conn.execute(
-        "SELECT DISTINCT file_path, resolved_ref_id "
-        "FROM code_imports WHERE resolved_ref_id IS NOT NULL"
-    ).fetchall()
-
-    ancestors = _part_of_ancestors(conn)
-    # Each edge, in the order it is first met, with the importing files behind it.
-    edges: dict[tuple[str, str], list[str]] = {}
-
-    for row in rows:
-        rel_path: str = row[0]
-        target_ref_id: str = row[1]
-
-        source_ref_id = _find_node_for_file(rel_path, conn)
-        if not source_ref_id or source_ref_id == target_ref_id:
-            continue
-        # Drop only parent -> child (the container depending on its own part).
-        if source_ref_id in ancestors.get(target_ref_id, ()):
-            continue
-        edges.setdefault((source_ref_id, target_ref_id), []).append(rel_path)
-
+    edges = _derived_edge_importers(conn)
     facts = _cross_import_facts(conn, edges, project_root) if project_root is not None else {}
     for edge_key in edges:
         conn.execute(
@@ -1347,7 +1349,59 @@ def create_import_edges(conn: sqlite3.Connection, *, project_root: Path | None =
         )
 
     conn.commit()
+    _record_test_edges(conn, edges)
     return len(edges)
+
+
+def _derived_edge_importers(conn: sqlite3.Connection) -> dict[tuple[str, str], list[str]]:
+    """Each derived edge, in the order it is first met, with the importing files behind it.
+
+    The one derivation both the edge set and its ``from_tests`` attribute are read from,
+    so an edge and the files said to import through it cannot come from two answers.
+    """
+    rows = conn.execute(
+        "SELECT DISTINCT file_path, resolved_ref_id "
+        "FROM code_imports WHERE resolved_ref_id IS NOT NULL"
+    ).fetchall()
+
+    ancestors = _part_of_ancestors(conn)
+    # The importing side is attributed by the one ownership rule (BDL-UX #342): the node
+    # the file's annotation claims it for, else the most specific source, read once here.
+    # Before that rule a walk from the file's parent directory meant a node whose source
+    # IS a file never owned that file.
+    owners = FileOwnership.read(conn)
+    edges: dict[tuple[str, str], list[str]] = {}
+
+    for row in rows:
+        rel_path: str = row[0]
+        target_ref_id: str = row[1]
+
+        source_ref_id = owners.owner_of(rel_path)
+        if not source_ref_id or source_ref_id == target_ref_id:
+            continue
+        # Drop only parent -> child (the container depending on its own part).
+        if source_ref_id in ancestors.get(target_ref_id, ()):
+            continue
+        edges.setdefault((source_ref_id, target_ref_id), []).append(rel_path)
+    return edges
+
+
+def _record_test_edges(
+    conn: sqlite3.Connection, importers: Mapping[tuple[str, str], list[str]]
+) -> int:
+    from_tests = edges_from_tests(conn, importers)
+    return record_test_edges(conn, from_tests, derived_by=_DERIVED_BY_IMPORTS)
+
+
+def mark_test_edges(conn: sqlite3.Connection) -> int:
+    """Record, on every derived ``depends_on`` edge, whether only tests import through it.
+
+    Against the test index as it stands now (:mod:`beadloom.graph.edge_origin`). Both
+    reindex paths call this after they rebuild the test index: a full reindex derives the
+    edges before ``test_files`` exists, and an incremental one before a new spec file is
+    recorded as a test. Returns the number of edges recorded as from tests.
+    """
+    return _record_test_edges(conn, _derived_edge_importers(conn))
 
 
 _TS_EXTENSIONS = frozenset({*_SCRIPT_EXTENSIONS, _VUE_EXTENSION})
@@ -1363,6 +1417,9 @@ class _ImportTree:
     manifest readers each read their files once, on first use. *aliases* are the
     ``(alias, folder)`` pairs the project declares under ``imports.aliases:``, read
     by the caller, because the graph domain does not read that block itself.
+    *owners* is the ownership of every file, read from the index once for the run
+    (``beadloom-swov``): the run writes imports, never the nodes, annotations or
+    ``part_of`` edges the table is read from, so one read answers every import.
     """
 
     project_root: Path
@@ -1375,10 +1432,14 @@ class _ImportTree:
     ts_configs: TsConfigs
     aliases: tuple[tuple[str, str], ...]
     expo_modules: ExpoModules
+    owners: FileOwnership
 
 
 def _read_import_tree(
-    project_root: Path, files: Sequence[Path], aliases: Sequence[tuple[str, str]]
+    project_root: Path,
+    files: Sequence[Path],
+    aliases: Sequence[tuple[str, str]],
+    conn: sqlite3.Connection,
 ) -> _ImportTree:
     """Read the tree one run resolves its imports against; *files* are its source files."""
     scan_paths = resolve_scan_paths(project_root)
@@ -1394,6 +1455,7 @@ def _read_import_tree(
         ts_configs=TsConfigs(project_root, files_walked),
         aliases=tuple(aliases),
         expo_modules=ExpoModules(project_root, files_walked),
+        owners=FileOwnership.read(conn),
     )
 
 
@@ -1424,7 +1486,12 @@ def _resolve_import(
     is_ts = suffix in _TS_EXTENSIONS
     if suffix == _GO_EXTENSION:
         return resolve_go_import(
-            import_path, importer_posix, tree.project_root, conn, tree.go_modules
+            import_path,
+            importer_posix,
+            tree.project_root,
+            conn,
+            tree.go_modules,
+            owners=tree.owners,
         )
     if suffix == _SWIFT_EXTENSION and tree.swift_packages.declares(_swift_module(import_path)):
         return resolve_swift_import(
@@ -1438,13 +1505,16 @@ def _resolve_import(
             scan_paths,
             tree.jvm_packages,
             source_files=tree.source_files,
+            owners=tree.owners,
         )
     if is_ts and is_relative_specifier(import_path):
-        return resolve_relative_import(import_path, importer_posix, tree.project_root, conn)
+        return resolve_relative_import(
+            import_path, importer_posix, tree.project_root, conn, owners=tree.owners
+        )
     if is_ts:
         mapped = _mapped_file(tree, importer_posix, import_path)
         if mapped is not None:
-            return get_owning_ref_id(conn, mapped)
+            return tree.owners.owner_of(mapped)
     return resolve_import_to_node(
         import_path,
         file_path,
@@ -1452,6 +1522,7 @@ def _resolve_import(
         scan_paths=scan_paths,
         source_files=tree.source_files,
         is_ts=is_ts,
+        owners=tree.owners,
     )
 
 
@@ -1533,7 +1604,7 @@ def index_imports(
     Returns the count of imports indexed.
     """
     files = _collect_source_files(project_root)
-    tree = _read_import_tree(project_root, files, aliases)
+    tree = _read_import_tree(project_root, files, aliases, conn)
     total = sum(_index_one_file(file_path, tree, conn) for file_path in files)
     conn.commit()
     _record_manifests(conn, tree)
@@ -1577,7 +1648,7 @@ def reindex_file_imports(
     for rel_path in (*touched, *removed):
         conn.execute("DELETE FROM code_imports WHERE file_path = ?", (rel_path,))
 
-    tree = _read_import_tree(project_root, _collect_source_files(project_root), aliases)
+    tree = _read_import_tree(project_root, _collect_source_files(project_root), aliases, conn)
     extensions = _supported_extensions()
     total = 0
     for rel_path in touched:

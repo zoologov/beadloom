@@ -106,7 +106,8 @@ Reads the indexed graph from SQLite (read-only) and emits a deterministic, self-
   "edges": [
     { "src": "...", "dst": "...", "kind": "...", "lifecycle": "...",
       "contract": { "protocol": "amqp", "source_file": "...", "direction": "...", "message_type": "..." } },
-    { "src": "...", "dst": "...", "kind": "depends_on", "lifecycle": "...", "via": "@x" }
+    { "src": "...", "dst": "...", "kind": "depends_on", "lifecycle": "...", "via": "@x" },
+    { "src": "...", "dst": "...", "kind": "depends_on", "lifecycle": "...", "from_tests": true }
   ]
 }
 ```
@@ -114,7 +115,8 @@ Reads the indexed graph from SQLite (read-only) and emits a deterministic, self-
 - Nodes are sorted by `ref_id`; edges by `(src, dst, kind)`; JSON keys are sorted (`sort_keys=True`, 2-space indent) — so identical graphs serialize **byte-identically** (reviewable diffs).
 - The `edges` array unions the local `edges` table **and** the `foreign_edges` table, so declared cross-repo `@repo:` links reach the artifact.
 - An edge's optional `contract` metadata (carried under the `contract` key of the edge's `extra` JSON) is surfaced as a top-level `contract` field; edges without it omit the key entirely. Two protocols are carried: AMQP (`protocol: amqp` + `exchange` / `routing_key` / `message_type` / `direction` — plus an additive optional `body` JSON-Schema, see §6) and GraphQL (`protocol: graphql` + `schema` + the producer's `exposed` SDL surface / a consumer's `references` — and, when the optional `graphql-core` extra is installed, an additive **typed `fields` block**, see §5). The protocol-prefixed `contract_key` is derived at the hub.
-- An edge's optional `via` (BDL-082 S1a) is surfaced the same way: `"via": "@x"` on a derived `depends_on` edge whose every import goes through the target's `@x` cross-import API, the fact the reindex recorded in the edge's `extra` (see the [import-resolver SPEC](../import-resolver/SPEC.md#edge-generation)); edges without it omit the key. A mixed edge's `partly_via` / `not_via` stay in the index and are not exported. The key is additive, so `schema_version` stays 2. `export.py` names the key as its own constant `_VIA_KEY` rather than importing `cross_imports.VIA_KEY`, because the rule engine already reaches this module and importing back would close a dependency cycle. The hub's `aggregate_exports` does not carry it into the federated edge, which keeps `src`, `dst`, `kind`, `lifecycle`, `repo`, `landscape` and `contract`.
+- An edge's optional `via` (BDL-082 S1a) is surfaced the same way: `"via": "@x"` on a derived `depends_on` edge whose every import goes through the target's `@x` cross-import API, the fact the reindex recorded in the edge's `extra` (see the [import-resolver SPEC](../import-resolver/SPEC.md#edge-generation)); edges without it omit the key. A mixed edge's `partly_via` / `not_via` stay in the index and are not exported. The key is additive, so `schema_version` stays 2. `export.py` names the key as its own constant `_VIA_KEY` rather than importing `cross_imports.VIA_KEY`, because the rule engine already reaches this module and importing back would close a dependency cycle. The hub's `aggregate_exports` does not carry it into the federated edge, which keeps `src`, `dst`, `kind`, `lifecycle`, `repo`, `landscape`, `contract` and `from_tests`.
+- An edge's optional `from_tests` (BDL-UX #338, `beadloom-rq15`, the owner's ruling of 2026-10-21) is the index's `edges.from_tests` attribute: `"from_tests": true` on a derived `depends_on` edge every importing file of which is a recorded test file (see the [import-resolver SPEC](../import-resolver/SPEC.md#test-edges)); an edge from code, a foreign edge and every edge of an index written before the column omit the key, so the export of a project without test edges is byte-identical to before and `schema_version` stays 2. The hub tolerates the field and carries it onto the federated edge when it is `true` (`_resolve_edge`), so a federated graph tells a satellite's test edge from its code edge; an older hub drops it, as it drops `via`.
 
 #### Provenance fields (`commit_sha`, `exported_at`)
 
@@ -188,7 +190,13 @@ Aggregation (`aggregate_exports`):
 
   The contract-level `UNDECLARED_PRODUCER` is **complementary** to F1's edge-level `EdgeVerdict.UNDECLARED` (an additional projection over the same fact, not a replacement); both stay intact and never contradict. For GraphQL, a contract dict also carries `exposed` / `references` / `missing` (the field/arg descriptors that triggered `BREAKING` — typed `"<field>"` / `"<field>(<arg>)"` when the typed verdict ran, else bare missing names). For AMQP, when a `body` was declared the dict carries `missing` with the body-diff field paths (`field` / `parent.child` / `field[]` / `field[].child`); a name-level AMQP contract keeps its byte-identical F1 shape with no `missing` key.
 - **Landscape scoping — product vs company (BDL-038 / U5).** An optional `landscape` provenance (resolved like `repo`: config `landscape:` key > repo name) names the *product* a satellite belongs to. `reconcile_contracts` groups by `(landscape, contract_key)`, so **implicit** same-key matching is scoped *within* a landscape: two unrelated products that happen to share a coincidental `message_type` / schema name reconcile in separate groups → **zero** mutual DRIFT / UNDECLARED / false-CONFIRMED. A **genuine** cross-product contract is declared with an explicit `@otherrepo:<ref>` consumer edge — its `contract_key` is promoted *cross-landscape* (one shared, landscape-agnostic group via `cross_landscape_keys` / `edge_group_key`) and resolves with a both-sides verdict regardless of landscape. An export with no declared landscape (or one equal to its repo) shares a single default group, so a single-product run is byte-identical to F1. The hub's edge-level UNDECLARED sweep (`_mark_undeclared`) uses the same `(landscape, contract_key)` group scope, so a producer is UNDECLARED only when *its own* landscape has no consumer (honest per-product signal, never silenced by an unrelated product's coincidental consumer). `federate` composes either one product-landscape (all satellites share/omit a landscape) or a company-landscape (several); the text report groups satellites by landscape with a `product`/`company`-landscape label.
-- **Per-satellite staleness** (`_repo_provenance`). For each satellite: `repo`, `commit_sha`, `exported_at`, `schema_version`, and `age_seconds` = `now − exported_at` in whole seconds. An unparseable/missing timestamp yields `None` (honest unknown); a missing `commit_sha` is reported, never faked. `now` is injectable for deterministic tests; the CLI passes wall-clock UTC.
+- **Per-satellite staleness** (`_repo_provenance`). Each satellite carries `repo`,
+  `commit_sha`, `exported_at`, `schema_version` and `age_seconds`, the difference between
+  `now` and `exported_at` in whole seconds. Missing or invalid timestamps give an unknown
+  age. The hub preserves the original timestamp and reports a missing commit SHA.
+  The CLI supplies the UTC clock. Both the injected clock and the satellite timestamp
+  accept a trailing `Z` as UTC on Python 3.10 and later. A date without a time followed
+  by `Z` remains invalid (BDL-UX #539, `beadloom-ba9w.34`).
 
 #### `FederatedGraph`
 
@@ -317,7 +325,7 @@ The AMQP sibling of §5: an AMQP contract edge may declare an optional `body` �
 
 **Native body-diff verdict (`amqp_body`).** When **both** sides carry a body, `contracts.Contract.body_breaking_fields` (folded into `missing_references` for AMQP) names the consumer-read fields the producer body breaks: **absent**, **type-incompatible** (scalar / object / array structural type), **required-by-consumer-but-now-optional/removed**, **enum-narrowed**, or **nested/array-broken** — pathing `field` / `parent.child` / `field[]` / `field[].child` → `BREAKING`. Additive producer fields and widened requiredness are benign. Absent a body on either side the AMQP verdict honestly degrades to the both-sides name-presence check (BDL-038 parity — `CONFIRMED`). Beadloom computes the verdict itself; no external schema tool.
 
-**AsyncAPI ingestion (source-only).** `asyncapi.extract_payload_body(document, channel=None)` extracts a message payload JSON-Schema out of an AsyncAPI 2.x/3.x doc into the SAME internal body model (so teams describing messages with AsyncAPI aren't left out). It reads YAML or JSON via the core `yaml.safe_load` (no optional extra); an unparseable / payload-less / remote-`$ref` doc degrades honestly to `None` — never a fabricated body. The internal model stays the minimal JSON-Schema body; AsyncAPI is just a source.
+**AsyncAPI adapter — an unwired building block.** `asyncapi.extract_payload_body(document, channel=None)` extracts a message payload JSON-Schema out of an AsyncAPI 2.x/3.x document into the same internal body model. No code path calls it: nothing under `src/` imports `beadloom.graph.asyncapi`, and its only callers are its two unit test files. The loader reads no AsyncAPI document. A contract that names one with `body_from:` has that key carried into the export unread, so the export holds no `body` and the AMQP verdict for that contract is the name-level fallback. That verdict is `CONFIRMED` even against a consumer body that the same payload, declared inline, makes `BREAKING`. The body diff compares bodies only when both sides declare them inline as `body:`. Wiring the adapter is the work of `beadloom-g79p`. Called directly, the function reads YAML or JSON via the core `yaml.safe_load` (no optional extra), and an unparseable / payload-less / remote-`$ref` document returns `None` — never a fabricated body.
 
 ```python
 # amqp_body.py — strict body model + native diff
@@ -327,7 +335,7 @@ def parse_body(payload: object) -> BodySchema            # tolerant; empty unkno
 def serialize_body(payload_or_schema) -> dict[str, object]  # deterministic sorted body payload
 def breaking_body_descriptors(producer_body, consumer_body) -> list[str]  # sorted broken field paths
 
-# asyncapi.py — source-only ingestion
+# asyncapi.py — unwired building block: no code path calls it
 def extract_payload_body(document: str, channel: str | None = None) -> dict | None
 ```
 
@@ -355,7 +363,7 @@ def extract_payload_body(document: str, channel: str | None = None) -> dict | No
 
 **Delivered in F2 (BDL-038):**
 
-- **AMQP + GraphQL contracts.** AMQP reconciles on full exchange identity (`amqp:<exchange>/<routing>:<mt>`, not just `message_type`); GraphQL reconciles on `graphql:<schema>` with a `BREAKING` check caught before it ships (not a version diff). The GraphQL check has two depths (BDL-060 S2, §5): a **typed** field/type-level verdict (absence + structured type / list / nullability narrowing + arg breaks, subscriptions first-class) when the optional `graphql-core` extra parsed both sides, and a **name-presence** fallback (consumer `references ⊄` producer `exposed`) otherwise. AMQP likewise has two depths (BDL-060 S3, §6): a **strict body-diff** verdict (absence + type-incompatible + required-narrowed + enum-narrowed + nested/array breaks) when both sides declare a `body` JSON-Schema, and a **name-level both-sides presence** fallback otherwise; teams on AsyncAPI ingest the payload schema via the source-only `asyncapi.extract_payload_body` adapter. Native rigor inside the federated landscape — not a GraphQL schema-registry / AsyncAPI-tooling replacement.
+- **AMQP + GraphQL contracts.** AMQP reconciles on full exchange identity (`amqp:<exchange>/<routing>:<mt>`, not just `message_type`); GraphQL reconciles on `graphql:<schema>` with a `BREAKING` check caught before it ships (not a version diff). The GraphQL check has two depths (BDL-060 S2, §5): a **typed** field/type-level verdict (absence + structured type / list / nullability narrowing + arg breaks, subscriptions first-class) when the optional `graphql-core` extra parsed both sides, and a **name-presence** fallback (consumer `references ⊄` producer `exposed`) otherwise. AMQP likewise has two depths (BDL-060 S3, §6): a **strict body-diff** verdict (absence + type-incompatible + required-narrowed + enum-narrowed + nested/array breaks) when both sides declare a `body` JSON-Schema, and a **name-level both-sides presence** fallback otherwise. A body is compared only when it is declared inline as `body:`. The `asyncapi.extract_payload_body` adapter is an unwired building block, and a `body_from:` that points at an AsyncAPI document is carried unread (§6). Native rigor inside the federated landscape — not a GraphQL schema-registry / AsyncAPI-tooling replacement.
 - **Paradigm-agnostic.** Arbitrary node/edge `kind` round-trips through `export`/`federate` without loss or rejection (DDD `domain/service` *and* FSD `page/feature/entity/repository`; the DDD-only DB CHECK was dropped, U1).
 - **Nested landscapes.** A single product-landscape *or* a company-landscape composing several products; contract-less products never cross-pollute verdicts (U5).
 - **`external` / `unmapped` lifecycle.** Present-but-not-ours (native bridges) and present-but-undescribed nodes are honest categories, never silent DRIFT (U4).
@@ -390,8 +398,8 @@ enum-narrowed / nested+array breaks vs additive-benign),
 `tests/unit/graph/amqp_body/test_amqp_body_determinism.py` (sorted byte-stable body serialization),
 `tests/test_amqp_body_federation.py` (body carry + normalize through export → federate, name-level
 fallback when no body), `tests/unit/graph/asyncapi/test_asyncapi_ingest.py` +
-`tests/unit/graph/asyncapi/test_asyncapi_fidelity.py` (AsyncAPI 2.x/3.x payload-schema ingestion
-incl. one-hop `$ref`, honest degradation to `None`), `tests/test_graph_loader.py` (foreign-edge
+`tests/unit/graph/asyncapi/test_asyncapi_fidelity.py` (AsyncAPI 2.x/3.x payload-schema extraction
+incl. one-hop `$ref`, honest degradation to `None` — the adapter's only callers), `tests/test_graph_loader.py` (foreign-edge
 recording, `lifecycle` load/default/invalid, contract-key unification),
 `tests/integration/graph/rules/test_lifecycle_rules.py` (cycle/layer rule lifecycle-awareness),
 `tests/integration/infrastructure/db/test_db.py` (`lifecycle` column + `foreign_edges` migrations +

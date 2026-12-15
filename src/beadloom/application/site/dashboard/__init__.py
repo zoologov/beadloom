@@ -56,6 +56,9 @@ from beadloom.application.site.dashboard.assemble import (
     serialize_dashboard_data,
 )
 from beadloom.application.site.dashboard.gate_metrics import (
+    _doctor_metrics as _doctor_metrics,
+)
+from beadloom.application.site.dashboard.gate_metrics import (
     _federated_metrics as _federated_metrics,
 )
 from beadloom.application.site.dashboard.gate_metrics import (

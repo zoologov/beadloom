@@ -25,7 +25,13 @@ from beadloom.graph.rule_engine import (
     stated_populations,
     suppressed_crossings,
 )
-from beadloom.infrastructure.db import connection, create_schema, readonly_connection
+from beadloom.infrastructure.db import (
+    connection,
+    create_schema,
+    is_missing_table_error,
+    readonly_connection,
+)
+from beadloom.infrastructure.declared_doc_path import read_refused_docs
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -54,6 +60,12 @@ _TEXT_MARKERS = {
 #: The workflow-command level of each severity: ``info`` is a ``notice``, which does not
 #: colour a pull request, as a layer population's statement does not.
 _GITHUB_LEVELS = {"error": "error", "warn": "warning", "info": "notice"}
+
+#: The name a refused ``docs:`` entry is reported under. No rule in ``rules.yml`` declares it:
+#: a document inside ``docs_dir`` is the graph's contract (BDL-UX #449), so lint states it on
+#: every project, rules or none, as reindex and doctor do.
+DOCS_DIR_RULE_NAME = "docs-inside-docs-dir"
+DOCS_DIR_RULE_TYPE = "declared_doc_outside_docs_dir"
 
 
 # ---------------------------------------------------------------------------
@@ -206,7 +218,10 @@ def lint(
     if rules_path is None:
         rules_path = project_root / ".beadloom" / "_graph" / "rules.yml"
     if not rules_path.is_file():
-        return LintResult(elapsed_ms=(time.monotonic() - start) * 1000)
+        return LintResult(
+            violations=_refusals_of_an_index(project_root / ".beadloom" / "beadloom.db"),
+            elapsed_ms=(time.monotonic() - start) * 1000,
+        )
 
     try:
         rules = load_rules(rules_path)
@@ -227,6 +242,23 @@ def lint(
     with connection(db_path) as conn:
         create_schema(conn)
         return _evaluate(conn, rules, project_root=project_root, start=start)
+
+
+@contextmanager
+def _reading_the_index() -> Iterator[None]:
+    """Turn a database error raised while the index is read into a :class:`LintError`.
+
+    Only a missing table is an index that predates the schema; a locked or corrupt database
+    blamed on the schema sends the reader to rebuild an index that is current (S4R Minor 6,
+    ``beadloom-vc0c``).
+    """
+    try:
+        yield
+    except sqlite3.OperationalError as exc:
+        msg = f"index cannot be read ({exc})"
+        if is_missing_table_error(exc):
+            msg += " — it predates the current schema. Run `beadloom reindex` to rebuild it."
+        raise LintError(msg) from exc
 
 
 @contextmanager
@@ -251,7 +283,7 @@ def _evaluate(
     start: float,
 ) -> LintResult:
     """Evaluate *rules* against an open index connection and time the run."""
-    try:
+    with _reading_the_index():
         # Which rules cannot fire at all. `evaluate_all` reports each one as a
         # `rule_liveness` finding; the count is carried separately so the
         # summary line can qualify "N rules evaluated" instead of leaving the
@@ -302,12 +334,9 @@ def _evaluate(
         # module-coverage rule (closes the zero-symbol false-negative —
         # BDL-051 S3a / BEAD-17).
         violations = evaluate_all(conn, rules, project_root=project_root)
-    except sqlite3.OperationalError as exc:
-        msg = (
-            f"index cannot be read ({exc}) — it predates the current schema. "
-            "Run `beadloom reindex` to rebuild it."
+        violations = sorted(
+            violations + docs_dir_findings(conn), key=lambda v: (v.rule_name, v.file_path or "")
         )
-        raise LintError(msg) from exc
 
     return LintResult(
         violations=violations,
@@ -320,6 +349,41 @@ def _evaluate(
         layer_populations=populations,
         elapsed_ms=(time.monotonic() - start) * 1000,
     )
+
+
+def docs_dir_findings(conn: sqlite3.Connection) -> list[Violation]:
+    """One ``error`` finding per ``docs:`` entry the reindex refused (BDL-UX #449).
+
+    The rule is :mod:`beadloom.infrastructure.declared_doc_path`'s and the reindex applies it;
+    the finding carries the sentence the reindex printed, located at the graph file that
+    declares the node.
+    """
+    return [
+        Violation(
+            rule_name=DOCS_DIR_RULE_NAME,
+            rule_description="A node's docs: entries resolve inside the docs directory",
+            rule_type=DOCS_DIR_RULE_TYPE,
+            severity="error",
+            file_path=refusal.graph_file,
+            line_number=None,
+            from_ref_id=refusal.ref_id,
+            to_ref_id=None,
+            message=refusal.sentence(),
+            remediation=refusal.remedy,
+        )
+        for refusal in read_refused_docs(conn)
+    ]
+
+
+def _refusals_of_an_index(db_path: Path) -> list[Violation]:
+    """The refusals an index holds, for a project that declares no rules.
+
+    "No rules" still needs no index: a project without one has nothing recorded to refuse.
+    """
+    if not db_path.is_file():
+        return []
+    with _reading_the_index(), readonly_connection(db_path) as conn:
+        return docs_dir_findings(conn)
 
 
 # ---------------------------------------------------------------------------
@@ -596,7 +660,9 @@ def format_porcelain(result: LintResult) -> str:
 
     Each layer rule's population leads the output on its own line, marked with
     :data:`POPULATION_MARKER` and shaped
-    ``# layer_population:rule:edge_kind:evaluated:total:skipped``. The
+    ``# layer_population:rule:edge_kind:evaluated:total:skipped:from_tests:excluded_tests``
+    (the last two since BDL-UX #338: the edges only tests import through that the rule
+    was handed, and the ones its ``test_edges: exclude`` left out). The
     marker is what keeps the two forms apart — a rule name cannot begin with
     ``"# "`` — so a consumer that reads violation records drops the marked
     lines and reads exactly the seven-field records it read before. Returns an
@@ -605,7 +671,7 @@ def format_porcelain(result: LintResult) -> str:
     lines: list[str] = [
         f"{POPULATION_MARKER}layer_population:{reach.rule_name}:{reach.edge_kind}"
         f":{reach.population.evaluated}:{reach.population.total}"
-        f":{reach.population.skipped_untagged}"
+        f":{reach.population.skipped_untagged}:{reach.from_tests}:{reach.excluded_tests}"
         for reach in _stated_populations(result)
     ]
     for v in result.violations:

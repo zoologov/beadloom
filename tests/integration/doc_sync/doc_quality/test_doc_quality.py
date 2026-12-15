@@ -812,3 +812,66 @@ class TestAnUnreadableDocumentIsUnverifiedNotAbsent:
         good.write_text("# Goal\n\nShip it in under 200ms.\n", encoding="utf-8")
         report = check_documents([good], project_root=tmp_path)
         assert report.unreadable == ()
+
+
+class TestTheDecisionTablePopulationIsPrinted:
+    """``docs quality`` states the tables ``decision-reason`` judged and did not (BDL-UX #367).
+
+    Printed on every run, zero included: the subsection tables of an ``## Axes`` section moved
+    from the NOT CLASSIFIED list into the judged population, and a line that printed only above
+    zero could not show a reader that the move happened.
+    """
+
+    @staticmethod
+    def _run(tmp_path: Path, text: str) -> str:
+        from click.testing import CliRunner
+
+        from beadloom.services.cli import main
+
+        doc = tmp_path / ".claude/development/docs/features/ACME-1/RFC.md"
+        doc.parent.mkdir(parents=True)
+        doc.write_text(text, encoding="utf-8")
+        result = CliRunner().invoke(main, ["docs", "quality", "--project", str(tmp_path)])
+        assert result.exit_code == 0, result.output
+        return result.output
+
+    def test_a_subsection_table_is_counted_as_placed_by_its_section(
+        self, tmp_path: Path
+    ) -> None:
+        from tests.support.axes_subsections import subsection_axes
+
+        output = self._run(tmp_path, subsection_axes())
+
+        assert (
+            "decision-reason tables: 3 judged (2 placed by the declared section enclosing "
+            "their heading), 0 not classified (0 row(s))"
+        ) in output
+        assert "NOT CLASSIFIED:" not in output
+
+    def test_the_line_names_the_tables_nothing_placed(self, tmp_path: Path) -> None:
+        from tests.support.axes_subsections import subsection_of_notes
+
+        output = self._run(tmp_path, subsection_of_notes())
+
+        assert (
+            "decision-reason tables: 0 judged (0 placed by the declared section enclosing "
+            "their heading), 1 not classified (1 row(s))"
+        ) in output
+
+    def test_the_json_carries_the_same_population(self, tmp_path: Path) -> None:
+        import json
+
+        from click.testing import CliRunner
+
+        from beadloom.services.cli import main
+        from tests.support.axes_subsections import subsection_axes
+
+        doc = tmp_path / ".claude/development/docs/features/ACME-1/RFC.md"
+        doc.parent.mkdir(parents=True)
+        doc.write_text(subsection_axes(), encoding="utf-8")
+        result = CliRunner().invoke(
+            main, ["docs", "quality", "--json", "--project", str(tmp_path)]
+        )
+        assert result.exit_code == 0, result.output
+        payload = json.loads(result.stdout)
+        assert payload["decision_tables"] == {"judged": 3, "enclosed": 2, "not_classified": 0}

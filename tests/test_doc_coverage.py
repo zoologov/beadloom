@@ -205,6 +205,45 @@ class TestDocCoverageFileSource:
         assert results == []
 
 
+class TestDocCoverageAModuleAnotherNodeOwns:
+    """A module another node owns is that node's document's to name (BDL-UX #347).
+
+    ``beadloom-su66``. The directory's ``*.py`` were each a module its document had to
+    name, whoever owned them, so once a file with its own node stopped reading as the
+    directory's untracked file it read as the directory's missing module instead.
+    """
+
+    def test_a_module_that_is_another_nodes_source_is_not_missing(
+        self, conn: sqlite3.Connection, project: Path
+    ) -> None:
+        _insert_node(conn, "mymod", "src/mymodule/")
+        _insert_doc(conn, "mymodule.md", "mymod")
+        _insert_node(conn, "auth", "src/mymodule/auth.py", kind="component")
+        (project / "src" / "mymodule" / "engine.py").write_text("def run(): pass\n")
+        (project / "src" / "mymodule" / "auth.py").write_text("def may_read(): pass\n")
+        (project / "docs" / "mymodule.md").write_text("# My module\n\nThe `engine`.\n")
+
+        assert check_doc_coverage(conn, project) == []
+
+    def test_a_module_a_part_owns_is_still_the_containers_to_name(
+        self, conn: sqlite3.Connection, project: Path
+    ) -> None:
+        _insert_node(conn, "mymod", "src/mymodule/")
+        _insert_doc(conn, "mymodule.md", "mymod")
+        _insert_node(conn, "auth", "src/mymodule/auth.py", kind="component")
+        conn.execute(
+            "INSERT INTO edges (src_ref_id, dst_ref_id, kind) VALUES ('auth', 'mymod', 'part_of')"
+        )
+        conn.commit()
+        (project / "src" / "mymodule" / "engine.py").write_text("def run(): pass\n")
+        (project / "src" / "mymodule" / "auth.py").write_text("def may_read(): pass\n")
+        (project / "docs" / "mymodule.md").write_text("# My module\n\nThe `engine`.\n")
+
+        results = check_doc_coverage(conn, project)
+
+        assert [(r["ref_id"], r["missing_modules"]) for r in results] == [("mymod", ["auth"])]
+
+
 class TestDocCoverageMissingDir:
     """Source directory doesn't exist on disk -> skipped gracefully."""
 

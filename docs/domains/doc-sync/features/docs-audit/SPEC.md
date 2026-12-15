@@ -32,7 +32,7 @@ The audit pipeline has three stages:
 | `version` | `pyproject.toml` / `package.json` / `Cargo.toml` | 0.0 (exact) | Project version string |
 | `node_count` | graph DB `nodes` table | 0.10 (+/-10%) | Total graph nodes |
 | `edge_count` | graph DB `edges` table | 0.10 (+/-10%) | Total graph edges |
-| `language_count` | `code_symbols` file extensions | 0.0 (exact) | Distinct programming languages |
+| `language_count` | `code_symbols` file extensions, named through the index's `infrastructure.scan_paths.LANGUAGE_OF` | 0.0 (exact) | Distinct programming languages, as the index names them. A file of an extension the index does not read names none. Until BDL-UX #377 the audit kept a mapping of its own, without `.mjs`, `.cjs`, `.vue`, `.kts` and `.mm` and with `.cc`; on a tree of one `.py`, `.ts`, `.mjs` and `.vue` file it counted 2 where the index reads 4 |
 | `test_count` | `nodes.extra` JSON `tests.test_count` | 0.05 (+/-5%) | Total test count |
 | `nodes_with_framework` | `nodes.extra` JSON `tests.framework` | 0.0 (exact) | Nodes with detected test frameworks |
 | `mcp_tool_count` | `infrastructure.mcp_tools.MCP_TOOL_CATALOG` | 0.0 (exact) | Number of MCP tools. **Declared only for Beadloom itself** -- see Facts about the running package |
@@ -622,7 +622,9 @@ class ExcludedDoc: ...
 Test files: `tests/integration/doc_sync/audit/test_docs_audit_cli.py`,
 `tests/integration/doc_sync/test_doc_scanner.py`,
 `tests/integration/doc_sync/test_doc_scanner_tokenization.py`, `tests/test_docs_audit_coverage.py`,
-`tests/integration/doc_sync/audit/test_audit_ignore.py`
+`tests/integration/doc_sync/audit/test_audit_ignore.py`,
+`tests/integration/doc_sync/audit/test_the_language_count_reads_the_index_mapping.py` and the
+scenario of `tests/acceptance/doc-sync/docs-audit/the_language_count_is_the_languages_the_index_reads.feature`
 
 Key scenarios:
 

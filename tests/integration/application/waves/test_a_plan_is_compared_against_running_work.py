@@ -28,6 +28,7 @@ from beadloom.application.waves import (
     REASON_UNRESOLVED_SCOPE,
     RUNNING_NO_WORK_ITEM,
     RUNNING_STATUS_UNOBSERVED,
+    RUNNING_WAVE,
     TRACKER_IN_PROGRESS,
     BeadRecord,
     RunningConflict,
@@ -42,6 +43,7 @@ from beadloom.application.waves import (
     running_lines,
     running_population,
     running_summary,
+    running_wave_line,
 )
 from beadloom.infrastructure.db import create_schema, open_db
 from beadloom.services.bd_seam import BdResult
@@ -219,6 +221,154 @@ class TestThePlanCarriesTheComparison:
         plan = plan_waves([_record("new", "billing")], conn=conn)
         assert not plan.running.derived
         assert running_findings(plan.running) == ()
+
+
+class TestRunningWorkHoldsTheFirstWave:
+    """BDL-UX #453 — a bead serialised against running work is not placed beside it.
+
+    Measured at `2f99ca11`: `waves beadloom-3x0f beadloom-tek4` with `beadloom-m0eg`
+    in progress printed `2 against 1 running bead(s)` and `Wave 1: beadloom-3x0f`,
+    and the coordinator launched `3x0f` beside `m0eg`. The pair was compared — the
+    same derivation and the same four questions as within a plan — but the shape
+    was laid out from the plan's own conflicts only, so the running conflict moved
+    no bead. A running bead is in progress NOW, which is what wave 1 means.
+    """
+
+    def test_a_bead_sharing_a_node_with_a_running_bead_is_placed_after_wave_one(
+        self, conn: Any
+    ) -> None:
+        plan = plan_waves(
+            [_record("new", "billing")],
+            conn=conn,
+            census=CENSUS,
+            work_item="epic",
+            running=[_record("running", "billing")],
+        )
+        assert plan.running.conflicts == (
+            RunningConflict("new", "running", REASON_SHARED_NODE, "billing"),
+        )
+        assert plan.wave_of("new") == RUNNING_WAVE + 1
+
+    def test_a_bead_independent_of_the_running_one_stays_beside_it(
+        self, conn: Any
+    ) -> None:
+        plan = plan_waves(
+            [_record("new", "billing"), _record("free", "shipping")],
+            conn=conn,
+            census=CENSUS,
+            work_item="epic",
+            running=[_record("running", "billing")],
+        )
+        assert plan.wave_of("free") == RUNNING_WAVE
+        assert plan.wave_of("new") == RUNNING_WAVE + 1
+        assert plan.conflicts == ()
+
+    def test_the_pair_is_judged_the_same_in_the_plan_and_against_running_work(
+        self, conn: Any
+    ) -> None:
+        """One derivation and one comparison: the same pair, the same reason and detail."""
+        within = plan_waves(
+            [_record("new", "billing"), _record("running", "billing")], conn=conn
+        )
+        beside = plan_waves(
+            [_record("new", "billing")],
+            conn=conn,
+            census=CENSUS,
+            work_item="epic",
+            running=[_record("running", "billing")],
+        )
+        (in_plan,) = within.conflicts
+        (against_running,) = beside.running.conflicts
+        assert (in_plan.reason, in_plan.detail) == (
+            against_running.reason,
+            against_running.detail,
+        )
+        assert within.wave_of("new") != within.wave_of("running")
+        assert beside.wave_of("new") != RUNNING_WAVE
+
+    def test_a_running_bead_with_no_declaration_holds_every_planned_bead_back(
+        self, conn: Any
+    ) -> None:
+        """Unknown is not independent, so nothing of the plan starts beside it."""
+        plan = plan_waves(
+            [_record("new", "billing"), _record("free", "shipping")],
+            conn=conn,
+            census=CENSUS,
+            work_item="epic",
+            running=[_record("running")],
+        )
+        assert plan.wave_of("new") == RUNNING_WAVE + 1
+        assert plan.wave_of("free") == RUNNING_WAVE + 1
+
+    def test_a_bead_the_running_one_blocks_starts_after_it(self, conn: Any) -> None:
+        plan = plan_waves(
+            [_record("new", "billing", ("running",))],
+            conn=conn,
+            census=CENSUS,
+            work_item="epic",
+            running=[_record("running", "shipping")],
+        )
+        assert plan.wave_of("new") == RUNNING_WAVE + 1
+
+    def test_the_plans_own_serialisations_follow_the_held_back_bead(
+        self, conn: Any
+    ) -> None:
+        """The measured plan (a): 3x0f behind m0eg, then tek4 behind 3x0f."""
+        plan = plan_waves(
+            [_record("a", "billing"), _record("b", "billing, shipping")],
+            conn=conn,
+            census=_census_with("running", ("a", "b")),
+            work_item="epic",
+            running=[_record("running", "billing")],
+        )
+        assert [(wave.index, wave.beads) for wave in plan.waves] == [
+            (2, ("a",)),
+            (3, ("b",)),
+        ]
+        assert plan.wave_count == 3
+
+    def test_a_plan_no_running_bead_holds_back_is_numbered_as_before(
+        self, conn: Any
+    ) -> None:
+        plan = plan_waves(
+            [_record("new", "billing")],
+            conn=conn,
+            census=CENSUS,
+            work_item="epic",
+            running=[_record("running", "shipping")],
+        )
+        assert [(wave.index, wave.beads) for wave in plan.waves] == [(1, ("new",))]
+        assert plan.wave_count == 1
+
+
+class TestTheFirstWaveNamesTheRunningWork:
+    def test_the_line_names_the_running_beads_compared(self) -> None:
+        work = RunningWork(
+            work_item="epic",
+            in_progress=("r1", "r2"),
+            compared=("r1", "r2"),
+            conflicts=(RunningConflict("new", "r1", REASON_SHARED_NODE, "billing"),),
+            reason="",
+        )
+        assert running_wave_line(work) == "  in progress, not in this plan: r1, r2"
+
+    def test_no_line_when_running_work_holds_nothing_back(self) -> None:
+        work = RunningWork(
+            work_item="epic", in_progress=("r",), compared=("r",), reason=""
+        )
+        assert running_wave_line(work) is None
+
+
+def _census_with(running: str, ready: tuple[str, ...]) -> TrackerCensus:
+    """An epic holding *running* in progress and *ready* open beads."""
+    return TrackerCensus(
+        beads=(
+            TrackerBead(bead_id="epic", status="open"),
+            TrackerBead(bead_id=running, parent="epic", status=TRACKER_IN_PROGRESS),
+            *(TrackerBead(bead_id=b, parent="epic", status="open") for b in ready),
+        ),
+        ready=("epic", *ready),
+    )
 
 
 class TestWhatTheComparisonSays:

@@ -88,7 +88,7 @@ Raw counts aggregated from all data sources.
 | `error_count` | `int` | Lint rule errors |
 | `warning_count` | `int` | Lint rule warnings; a finding at `info` is not one (below) |
 | `undocumented_count` | `int` | Nodes without docs |
-| `stale_count` | `int` | Stale sync pairs |
+| `stale_count` | `int` | Stale sync pairs, one per pair, not per node (the code counted nodes until `beadloom-r9t5`, BDL-UX #362) |
 | `untracked_count` | `int` | Untracked source files |
 | `oversized_count` | `int` | Oversized domains |
 | `high_fan_out_count` | `int` | High fan-out nodes |
@@ -201,7 +201,7 @@ is not debt.
 |----------|--------|--------|
 | Rule violations | `evaluate_all(conn, rules)` | `graph/rules/` (re-exported via the `graph.rule_engine` shim) |
 | Doc gaps -- undocumented | Nodes without docs (LEFT JOIN) | `application/debt_report/collect.py` |
-| Doc gaps -- stale | `sync_state` entries with `status='stale'` | `application/debt_report/collect.py` |
+| Doc gaps -- stale | Pairs the index records as `stale`, one per `sync_state` row (`count_stale_pairs`); the nodes owning them are listed for the offenders (`stale_node_refs`). Printed as `recorded stale pairs` (`beadloom-r9t5`) | `application/debt_report/collect.py` |
 | Doc gaps -- untracked | Nodes with source but no sync_state | `application/debt_report/collect.py` |
 | Complexity -- oversized | Symbol count per node vs threshold | `application/debt_report/collect.py` |
 | Complexity -- fan-out | Edge count per node vs threshold | `application/debt_report/collect.py` |

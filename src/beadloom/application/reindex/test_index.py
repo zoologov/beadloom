@@ -45,6 +45,7 @@ from beadloom.context_oracle.test_binding import (
     PLACEMENT_UNPLACED,
     BoundTestFile,
     bind_test_file,
+    describe_mirror_ambiguity,
     name_frameworks,
     summarize_tests,
     union_over_descendants,
@@ -53,6 +54,8 @@ from beadloom.context_oracle.test_file_reader import TestFileContents, read_test
 from beadloom.context_oracle.test_layout import TestLayout, load_test_layout
 from beadloom.graph.import_resolver import resolve_import_to_node
 from beadloom.infrastructure.db import get_meta, set_meta
+from beadloom.infrastructure.file_owner import FileOwnership
+from beadloom.infrastructure.path_patterns import is_test_path
 from beadloom.infrastructure.repository import (
     TEST_LAYOUT_KEY,
     RecordedTestLayout,
@@ -77,10 +80,6 @@ TEST_INDEX_VERSION = "1"
 
 #: The node key a ``tests:`` declaration is stored under by the graph loader.
 _TESTS_KEY = "tests"
-
-#: Directories that hold no test source: bytecode, jest snapshots (whose
-#: ``x.test.ts.snap`` names match ``*.test.*``) and installed packages.
-_SKIP_DIRS = frozenset({"__pycache__", "__snapshots__", "node_modules"})
 
 
 @dataclass(frozen=True)
@@ -205,8 +204,7 @@ def _under_a_test_root(path: str, layout: TestLayout) -> bool:
 
 
 def _is_test_path(relative: str, layout: TestLayout) -> bool:
-    parts = PurePosixPath(relative).parts
-    return not _SKIP_DIRS.intersection(parts) and layout.is_test_file(relative)
+    return is_test_path(relative, (pattern for _, group in layout.patterns for pattern in group))
 
 
 def _read(path: Path) -> str:
@@ -318,7 +316,11 @@ def index_test_files(
         by_placement[binding.placement] = by_placement.get(binding.placement, 0) + 1
     return IndexedTestFiles(
         by_placement=by_placement,
-        warnings=(*problems, *_declarations_binding_nothing(overrides, files)),
+        warnings=(
+            *problems,
+            *_declarations_binding_nothing(overrides, files),
+            *(note for binding in bound if (note := describe_mirror_ambiguity(binding))),
+        ),
     )
 
 
@@ -377,15 +379,23 @@ def _memoised_resolver(
     resolver's answer for a Python import depends on the import path alone.
     Whether an imported module exists is read from *code_files*, the tree this
     run indexed, and not from a table an earlier run filled (``beadloom-nh7h``).
+    Who owns the imported file is read once for the run, as the code's imports
+    read it (``beadloom-swov``), not once per import path.
     """
     source_files = frozenset(code_files)
     anchor = project_root / root
+    owners = FileOwnership.read(conn)
     cache: dict[str, str | None] = {}
 
     def resolve(import_path: str) -> str | None:
         if import_path not in cache:
             cache[import_path] = resolve_import_to_node(
-                import_path, anchor, conn, scan_paths=scan_paths, source_files=source_files
+                import_path,
+                anchor,
+                conn,
+                scan_paths=scan_paths,
+                source_files=source_files,
+                owners=owners,
             )
         return cache[import_path]
 

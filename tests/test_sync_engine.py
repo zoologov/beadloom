@@ -182,7 +182,15 @@ class TestCheckSync:
         stale = [r for r in results if r["status"] == "stale"]
         assert len(stale) >= 1
 
-    def test_stale_doc(self, conn: sqlite3.Connection, project: Path) -> None:
+    def test_a_document_changed_after_the_index_reads_doc_changed(
+        self, conn: sqlite3.Connection, project: Path
+    ) -> None:
+        """The document's hash moved and the code's did not: not stale (BDL-UX #392).
+
+        This test read ``stale`` until ``beadloom-597t``. The pair's writer has just made the
+        document current, so the verdict is ``doc_changed``, which names the reindex and
+        does not block.
+        """
         code_content = "# beadloom:feature=F1\ndef handler():\n    pass\n"
         _setup_linked_data(conn, project, code_content=code_content)
         conn.execute(
@@ -201,8 +209,8 @@ class TestCheckSync:
         )
         conn.commit()
         results = check_sync(conn, project_root=project)
-        stale = [r for r in results if r["status"] == "stale"]
-        assert len(stale) >= 1
+        pair = [r for r in results if r["code_path"] == "src/api.py"]
+        assert [(r["status"], r["reason"]) for r in pair] == [("doc_changed", "doc_changed")]
 
     def test_no_sync_state(self, conn: sqlite3.Connection, project: Path) -> None:
         """If no sync_state entries, check_sync returns empty."""

@@ -85,16 +85,22 @@ class TestARunThatClearedEverythingSaysSo:
         assert result.exit_code == 0, result.output
         assert project.stale(root) == []
         assert "Still stale" not in result.output
-        assert "no pair of widgets is still stale" in result.output
+        # BDL-UX #395: the all-clear names every verdict, not stale alone.
+        assert "Re-checked after attesting: every row of widgets reads ok." in result.output
 
     def test_nothing_to_attest_prints_no_recheck(self, tmp_path: Path) -> None:
-        """No attestation happened, so there is no 'after' to report on."""
+        """No attestation happened, so there is no 'after' to report on.
+
+        The project's one document carries none of the sections the shipped templates name,
+        so ``--all`` names that row, which is about the node kind and no ref (BDL-UX #395),
+        and attests nothing.
+        """
         root = project.build(tmp_path / "proj")
 
         result = _sync_update(root, "--yes", "--all")
 
         assert result.exit_code == 0, result.output
-        assert "No stale refs to re-baseline." in result.output
+        assert "Sync update of 0 ref(s): 0 pair(s) attested, 1 row(s) named" in result.output
         assert "Re-checked" not in result.output
 
 
@@ -112,6 +118,11 @@ class TestAPairOutsideTheRunsScopeIsNotBlamedOnTheReason:
         assert result.exit_code == 0, result.output
         left = project.stale(root)
         assert [row["doc_path"] for row in left] == [_SECOND_DOC], left
-        line = next(ln for ln in result.output.splitlines() if _pair(left[0]) in ln)
+        # The first line naming the pair is its row; the re-check's line follows it (#395).
+        line = next(
+            ln
+            for ln in result.output.splitlines()
+            if _pair(left[0]) in ln and not ln.startswith("  [")
+        )
         assert "not claimed by this run" in line
         assert "re-attesting cannot clear" not in line

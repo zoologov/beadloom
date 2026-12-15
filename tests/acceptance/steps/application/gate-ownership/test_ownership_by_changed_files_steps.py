@@ -225,7 +225,16 @@ def _layer_unattributed(world: dict[str, Any]) -> None:
 @then("it says M owns no finding because no commit carries its trailer")
 def _m_owns_nothing(world: dict[str, Any]) -> None:
     assert all("bd-m" not in row["beads"] for row in _ownership(world)["findings"])
-    assert _ownership(world)["claims"] == [{"bead": "bd-m", "commits": 0, "unread_bead_lines": []}]
+    assert _ownership(world)["claims"] == [
+        {
+            "bead": "bd-m",
+            "commits": 0,
+            "introduced": 0,
+            "present_before": 0,
+            "not_compared": 0,
+            "unread_bead_lines": [],
+        }
+    ]
     assert (
         "bd-m owns no finding: no commit on main..HEAD carries `Bead: bd-m`"
         in (world["outputs"]["rich"])
@@ -253,6 +262,9 @@ def _p_claim_names_the_commit(world: dict[str, Any]) -> None:
         {
             "bead": "bd-p",
             "commits": 0,
+            "introduced": 0,
+            "present_before": 0,
+            "not_compared": 0,
             "unread_bead_lines": [
                 {
                     "placement": "outside_final",
@@ -314,7 +326,7 @@ def _rich_names_the_rule(world: dict[str, Any]) -> None:
     rich = world["outputs"]["rich"]
     assert ATTRIBUTION_RULE in rich
     assert "main..HEAD" in rich
-    assert "finding(s), by the files its commits changed" in rich
+    assert "present before this commit, by the files its commits changed" in rich
 
 
 @then("the GitHub notices name the rule beside each owner")
@@ -322,7 +334,7 @@ def _github_names_the_rule(world: dict[str, Any]) -> None:
     github = world["outputs"]["github"]
     owned = [line for line in github.splitlines() if line.startswith("::notice::owned by bd-a:")]
     assert owned, github
-    assert owned[0].endswith("finding(s), by the files its commits changed")
+    assert owned[0].endswith("present before this commit, by the files its commits changed")
 
 
 @then("the JSON report carries the rule and the base")

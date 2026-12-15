@@ -174,7 +174,7 @@ class TestTheGateSaysIt:
             main, ["ci", "--project", str(tmp_path), "--format", "rich"]
         )
         assert out.exit_code == 0
-        assert "PASS — gate clean" in out.output
+        assert "— gate clean" in out.output  # the instrument sits between (#374)
         assert "Not run by this gate:" in out.output
         assert f"the test suite — `{_SUITE}`" in out.output
         assert ".github/workflows/ci.yml: tests" in out.output

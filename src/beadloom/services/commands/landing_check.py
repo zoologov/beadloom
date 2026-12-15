@@ -11,7 +11,8 @@ types before pushing (BDL-083 S2g, BDL-UX #354, RFC D12).
 
 The first line is always the verdict, led by
 :data:`~beadloom.application.landing_slot.VERDICT_LEAD`, so a hook written in ``sh`` reads
-the verdict on a shape rather than on the exit code alone.
+the verdict on a shape rather than on the exit code alone. It ends naming the beadloom that
+judged the push (BDL-UX #374).
 
 Codes (the contract a caller may rely on):
 
@@ -30,7 +31,7 @@ from pathlib import Path
 
 import click
 
-from beadloom.services.commands._root import main
+from beadloom.services.commands._root import announce_instrument, main
 
 _EXIT_CLEAN = 0
 _EXIT_REFUSED = 1
@@ -76,18 +77,23 @@ def landing_check(*, from_stdin: bool, project: Path | None) -> None:
     )
 
     project_root = project or Path.cwd()
+    instrument = announce_instrument(project_root)
     if from_stdin:
         try:
             pushes = pushed_refs(sys.stdin.read())
         except ValueError as exc:
-            click.echo(f"{VERDICT_LEAD}{VERDICT_NOT_CHECKED} -- {exc}")
+            click.echo(instrument.measured(f"{VERDICT_LEAD}{VERDICT_NOT_CHECKED} -- {exc}"))
             sys.exit(_EXIT_NOT_CHECKED)
     else:
         # A branch no remote holds yet: every commit no remote-tracking ref holds is
         # carried. git resolves `HEAD` wherever an object id is read.
         pushes = (PushedRef("HEAD", "HEAD", "HEAD", _NO_REMOTE_TIP),)
     verdict = check_push(project_root, pushes)
-    for line in verdict.lines:
+    # The verdict line names the beadloom that judged the push (BDL-UX #374); the
+    # pre-push hook prints that line, and the lines after it are the remedy.
+    first, *rest = verdict.lines
+    click.echo(instrument.measured(first))
+    for line in rest:
         click.echo(line)
     codes = {
         VERDICT_CLEAN: _EXIT_CLEAN,

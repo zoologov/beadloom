@@ -92,7 +92,9 @@ def test_every_step_function_the_orchestrator_names_is_listed_here() -> None:
     """A step added to the orchestrator without a row here would never be broken by a test."""
     import inspect
 
-    source = inspect.getsource(gate.run_ci_gate)
+    # The steps are listed in `_gate_steps`, which the run and its run over the base
+    # both call (BDL-083 S4, beadloom-5hp4).
+    source = inspect.getsource(gate._gate_steps)
     called = {
         name
         for name in dir(gate)

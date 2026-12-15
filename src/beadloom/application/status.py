@@ -30,7 +30,11 @@ class StatusData:
     docs_count: int
     chunks_count: int
     symbols_count: int
+    #: Pairs the index records as ``stale`` — the population of the health snapshot
+    #: the trend arrow compares, and of MCP ``get_status``'s ``stale_count``.
     stale_count: int
+    #: Pairs the index records as ``missing``: a document or code file gone (#174).
+    missing_count: int
     isolated_count: int
     empty_summaries: int
     covered: int
@@ -92,17 +96,18 @@ def gather_status(conn: sqlite3.Connection, project_root: Path) -> StatusData:
     """
     from beadloom.infrastructure.db import get_meta
     from beadloom.infrastructure.health import compute_trend, get_latest_snapshots
+    from beadloom.infrastructure.repository import count_unfresh_pairs
 
     nodes_count: int = conn.execute("SELECT count(*) FROM nodes").fetchone()[0]
     edges_count: int = conn.execute("SELECT count(*) FROM edges").fetchone()[0]
     docs_count: int = conn.execute("SELECT count(*) FROM docs").fetchone()[0]
     chunks_count: int = conn.execute("SELECT count(*) FROM chunks").fetchone()[0]
     symbols_count: int = conn.execute("SELECT count(*) FROM code_symbols").fetchone()[0]
-    stale_count: int = conn.execute(
-        # ``missing`` counts as not-fresh: a pair whose file is gone is not
-        # one less thing to worry about (BDL-UX #174).
-        "SELECT count(*) FROM sync_state WHERE status IN ('stale', 'missing')"
-    ).fetchone()[0]
+    # Two populations, two numbers: one row counted stale AND missing pairs beside an
+    # arrow the snapshot took over stale pairs alone (BDL-UX #362). The owner's
+    # ruling of 2026-10-20 (`beadloom-r9t5`, decision (a)) keeps missing pairs
+    # visible (#174) as a number of their own.
+    unfresh = count_unfresh_pairs(conn)
 
     # Per-kind breakdown.
     kind_rows = conn.execute(
@@ -157,7 +162,8 @@ def gather_status(conn: sqlite3.Connection, project_root: Path) -> StatusData:
         docs_count=docs_count,
         chunks_count=chunks_count,
         symbols_count=symbols_count,
-        stale_count=stale_count,
+        stale_count=unfresh.stale,
+        missing_count=unfresh.missing,
         isolated_count=isolated_count,
         empty_summaries=empty_summaries,
         covered=covered,

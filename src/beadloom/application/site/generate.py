@@ -108,6 +108,7 @@ from beadloom.application.site.scaffold import ScaffoldReport, write_scaffold
 from beadloom.application.site.site_config import render_site_module, site_config_of
 from beadloom.application.site.site_logo import copy_logo
 from beadloom.graph.c4 import filter_c4_nodes, map_to_c4, render_c4_mermaid
+from beadloom.infrastructure.repository import UnfreshCount, count_unfresh_pairs
 
 if TYPE_CHECKING:
     import sqlite3
@@ -161,7 +162,8 @@ class _HealthSummary:
     edges: int
     docs: int
     coverage_pct: float
-    stale: int
+    #: The pairs the index records as not fresh, with the split (Rule A, name 2).
+    unfresh: UnfreshCount
 
 
 def _count_kinds(nodes: list[NodeRow]) -> dict[str, int]:
@@ -184,14 +186,14 @@ def _compute_health(conn: sqlite3.Connection) -> _HealthSummary:
         ).fetchone()[0]
     )
     coverage = (covered / nodes * 100.0) if nodes > 0 else 0.0
-    stale = int(
-        # ``missing`` counts as not-fresh (BDL-UX #174).
-        conn.execute(
-            "SELECT count(*) FROM sync_state WHERE status IN ('stale', 'missing')"
-        ).fetchone()[0]
-    )
+    # ``missing`` counts as not-fresh (BDL-UX #174), and the line says how many of
+    # each it holds, under the name the owner ruled for it (`beadloom-r9t5`).
     return _HealthSummary(
-        nodes=nodes, edges=edges, docs=docs, coverage_pct=coverage, stale=stale
+        nodes=nodes,
+        edges=edges,
+        docs=docs,
+        coverage_pct=coverage,
+        unfresh=count_unfresh_pairs(conn),
     )
 
 
@@ -283,7 +285,7 @@ def _render_index(conn: sqlite3.Connection, nodes: list[NodeRow]) -> str:
         "",
         (
             f"- {health.nodes} nodes, {health.edges} edges, {health.docs} docs "
-            f"— coverage {health.coverage_pct:.0f}%, {health.stale} stale"
+            f"— coverage {health.coverage_pct:.0f}%, {health.unfresh.phrase}"
         ),
         "",
         "## Top-level diagram",

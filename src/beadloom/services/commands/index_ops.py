@@ -11,7 +11,12 @@ from typing import TYPE_CHECKING
 
 import click
 
-from beadloom.services.commands._root import _echo_unread_code, _warn_missing_parsers, main
+from beadloom.services.commands._root import (
+    _echo_unread_code,
+    _warn_missing_parsers,
+    announce_instrument,
+    main,
+)
 
 if TYPE_CHECKING:
     from beadloom.infrastructure.git_activity import GitHistory
@@ -130,10 +135,10 @@ def _echo_tests_line(project_root: Path) -> None:
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     try:
+        # Both reads answer an index without the test tables with empty counts and raise for
+        # every other database error, so a locked index is never a count of zero (S4R Minor 6).
         counts = placement_counts(conn)
         kinds = kind_counts(conn)
-    except sqlite3.OperationalError:
-        return  # an index without the test tables states nothing about tests
     finally:
         conn.close()
     click.echo(f"Tests:   {describe_placements(counts, kinds)}")
@@ -152,10 +157,11 @@ def doctor(*, project: Path | None) -> None:
 
     Exit codes: 0 = no check reads ERROR, 1 = a check reads ERROR or the index is missing.
     """
-    from beadloom.application.doctor import Severity, run_checks
+    from beadloom.application.doctor import Severity, doctor_summary, run_checks
     from beadloom.infrastructure.db import open_db
 
     project_root = project or Path.cwd()
+    instrument = announce_instrument(project_root)
     db_path = project_root / ".beadloom" / "beadloom.db"
 
     if not db_path.exists():
@@ -171,11 +177,14 @@ def doctor(*, project: Path | None) -> None:
         Severity.INFO: "[info]",
         Severity.WARNING: "[warn]",
         Severity.ERROR: "[ERR]",
+        Severity.NOT_RUN: "[not run]",
     }
 
     for check in checks:
         icon = icons.get(check.severity, "[?]")
         click.echo(f"  {icon} {check.description}")
+    # The line the Gate's doctor step prints, naming what measured it (BDL-UX #374).
+    click.echo(instrument.measured(f"Doctor: {doctor_summary(checks)}"))
 
     # An ERROR row fails the command, the rule the Gate's doctor step applies to the same rows.
     # No row read ERROR before BDL-083 S2e, so the git root above the project root (#325) is

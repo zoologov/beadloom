@@ -22,22 +22,34 @@ from beadloom.doc_sync.doc_shape import (
     check_section_shape,
 )
 from beadloom.doc_sync.git_baseline import changed_paths
+from beadloom.doc_sync.source_reach import SourceRead, read_sources
+from beadloom.doc_sync.symbol_surface import (
+    annotated_symbols,
+    describe_move,
+    file_surface,
+    read_recorded,
+    record,
+)
+from beadloom.doc_sync.sync_rows import SyncRun
+from beadloom.infrastructure.content_digest import content_digest, file_digest
 from beadloom.infrastructure.doc_roots import (
     SPACE_WORKING,
     DocSpaces,
     resolve_doc_spaces,
     resolve_docs_dir,
 )
+from beadloom.infrastructure.file_owner import FileOwnership, decided_owners
 from beadloom.infrastructure.repository import (
     covering_prefix,
-    get_node_sources,
     get_owned_code_files,
-    most_specific_owner,
+    read_recorded_tests,
 )
 
 if TYPE_CHECKING:
     import sqlite3
-    from collections.abc import Collection, Mapping
+    from collections.abc import Collection, Mapping, Sequence
+
+    from beadloom.infrastructure.repository import RecordedTests
 
 
 def _compute_symbols_hash(
@@ -56,17 +68,10 @@ def _compute_symbols_hash(
     ``source``, not through an annotation), and the caller must NOT read that as
     "unchanged".
     """
-    sql = (
-        "SELECT file_path, symbol_name, kind FROM code_symbols WHERE annotations LIKE ?"
-    )
-    params: tuple[str, ...] = (f'%"{ref_id}"%',)
-    if file_path is not None:
-        sql += " AND file_path = ?"
-        params = (*params, file_path)
-    rows = conn.execute(sql + " ORDER BY file_path, symbol_name", params).fetchall()
+    rows = annotated_symbols(conn, ref_id, file_path=file_path)
     if not rows:
         return ""
-    data = "|".join(f"{r['file_path']}:{r['symbol_name']}:{r['kind']}" for r in rows)
+    data = "|".join(f"{path}:{name}:{kind}" for path, name, kind in rows)
     return hashlib.sha256(data.encode()).hexdigest()
 
 
@@ -111,6 +116,7 @@ def _code_files_of(
     ref_id: str,
     annotated_here: list[tuple[str, str]],
     annotated_anywhere: Collection[str],
+    claimed: Mapping[str, str | None],
 ) -> list[tuple[str, str]]:
     """The ``(path, hash)`` files a node's document is held to.
 
@@ -120,10 +126,18 @@ def _code_files_of(
     owned ones, so one ``// beadloom:component=`` line in one ``.vue`` file took
     the site theme's node from 17 pairs to 1 and nothing said so. A node that
     claims nothing by annotation keeps every file it owns, annotated elsewhere
-    or not (the #146 fallback, unchanged). Boilerplate (``_COVERAGE_EXCLUDE``)
-    joins only through that fallback, as before.
+    or not (the #146 fallback), except a file an annotation *claims* for another
+    node (*claimed*, the decided claims of :mod:`beadloom.infrastructure.file_owner`):
+    one owner per file, so a module annotated to a node whose source does not hold it
+    pairs with that node's document and no longer with the directory's as well
+    (BDL-UX #342). Boilerplate (``_COVERAGE_EXCLUDE``) joins only through that fallback,
+    as before.
     """
-    owned = get_owned_code_files(conn, ref_id)
+    owned = [
+        (path, file_hash)
+        for path, file_hash in get_owned_code_files(conn, ref_id)
+        if claimed.get(path, ref_id) == ref_id
+    ]
     if not annotated_here:
         return owned
     held = {path for path, _hash in annotated_here}
@@ -153,6 +167,12 @@ def build_sync_state(conn: sqlite3.Connection) -> list[SyncPair]:
     Nodes that still yield no pair are not silently dropped: see
     :func:`find_unchecked_doc_nodes`, which names them. A file that no pair
     holds is named by :func:`check_source_coverage`.
+
+    A test is the node's test, not its code, and pairs with no document: a test
+    beside the code (BDL-UX #349) and a file under a test root declared inside a
+    source (BDL-UX #366), which the code scan reads, so ``file_index`` holds it as
+    code, and a one-line test edit read ``stale (hash_changed)`` on a document that
+    does not describe the test. The test binding still holds it.
     """
     doc_rows = conn.execute(
         "SELECT ref_id, path, hash FROM docs WHERE ref_id IS NOT NULL"
@@ -162,11 +182,19 @@ def build_sync_state(conn: sqlite3.Connection) -> list[SyncPair]:
 
     annotated = _annotated_files_by_ref(conn)
     annotated_anywhere = {path for files in annotated.values() for path, _hash in files}
+    claimed = decided_owners(conn)
+    tests = read_recorded_tests(conn)
     pairs: list[SyncPair] = []
 
     for doc_row in doc_rows:
         ref_id = str(doc_row["ref_id"])
-        code_files = _code_files_of(conn, ref_id, annotated.get(ref_id, []), annotated_anywhere)
+        code_files = [
+            (path, file_hash)
+            for path, file_hash in _code_files_of(
+                conn, ref_id, annotated.get(ref_id, []), annotated_anywhere, claimed
+            )
+            if path not in tests
+        ]
         pairs.extend(
             SyncPair(
                 ref_id=ref_id,
@@ -181,6 +209,34 @@ def build_sync_state(conn: sqlite3.Connection) -> list[SyncPair]:
     return pairs
 
 
+#: The status token of a document :func:`find_unchecked_doc_nodes` names: the one
+#: ``sync-check --porcelain`` prints in its first column for the row, and the badge's status.
+STATUS_UNCHECKED = "unchecked"
+
+#: The reason :func:`find_unchecked_doc_nodes` gives a node that declares no source: a
+#: document tied to no code, which the portal badges as a reference.
+REASON_NO_SOURCE = "no_source"
+
+#: Why a node contributes no pair, in the reader's terms, keyed by the reason token of
+#: :func:`find_unchecked_doc_nodes`; ``{source}`` is the row's ``details``.
+_NOT_CHECKED_WHY = {
+    "no_indexed_code": "no indexed code under '{source}'",
+    "files_owned_by_nested_nodes": "every file under '{source}' belongs to a nested node",
+    "only_test_files": "every file under '{source}' is a test, and a test pairs with no document",
+    REASON_NO_SOURCE: "the node declares no source path",
+}
+
+
+def why_not_checked(row: Mapping[str, str]) -> str:
+    """The sentence ``sync-check`` prints after ``not checked:`` for a row of
+    :func:`find_unchecked_doc_nodes`.
+
+    One function, so the command's ``[warn]`` row and the portal's badge of the same document
+    say the same thing (BDL-UX #409, under the owner's #390 ruling).
+    """
+    return _NOT_CHECKED_WHY[row["reason"]].format(source=row["details"])
+
+
 def find_unchecked_doc_nodes(conn: sqlite3.Connection) -> list[dict[str, str]]:
     """Nodes that declare a doc but contribute no sync pair.
 
@@ -193,6 +249,7 @@ def find_unchecked_doc_nodes(conn: sqlite3.Connection) -> list[dict[str, str]]:
     today does not turn red on upgrade.
     """
     paired = {str(row["ref_id"]) for row in conn.execute("SELECT DISTINCT ref_id FROM sync_state")}
+    tests = read_recorded_tests(conn)
     rows = conn.execute(
         "SELECT DISTINCT d.ref_id AS ref_id, d.path AS doc_path, n.source AS source "
         "FROM docs d JOIN nodes n ON n.ref_id = d.ref_id "
@@ -202,15 +259,17 @@ def find_unchecked_doc_nodes(conn: sqlite3.Connection) -> list[dict[str, str]]:
         {
             "ref_id": str(row["ref_id"]),
             "doc_path": str(row["doc_path"]),
-            **_unchecked_reason(conn, str(row["source"] or "")),
+            **_unchecked_reason(conn, str(row["source"] or ""), tests=tests),
         }
         for row in rows
         if str(row["ref_id"]) not in paired
     ]
 
 
-def _unchecked_reason(conn: sqlite3.Connection, source: str) -> dict[str, str]:
-    """Say WHY a node contributes no pair, distinguishing the two causes.
+def _unchecked_reason(
+    conn: sqlite3.Connection, source: str, tests: RecordedTests | None = None
+) -> dict[str, str]:
+    """Say WHY a node contributes no pair, distinguishing the three causes.
 
     "No indexed code under X" would be false for a container whose every file
     belongs to a nested node — the reader would go looking for missing code
@@ -224,52 +283,48 @@ def _unchecked_reason(conn: sqlite3.Connection, source: str) -> dict[str, str]:
     It was the ONE place in this repository where the reason was exercised, and
     naming the residue accurately is the whole mechanism by which "clean means
     checked, and where it cannot, it says so" is worth anything.
+
+    A file of *tests* is indexed as code and pairs with no document (BDL-UX
+    #349, #366), so a source whose indexed files are all tests is neither empty
+    nor owned elsewhere: it reads ``only_test_files``, a reason of its own.
+    *tests* is read from *conn* when the caller has not read it once for many
+    nodes.
     """
     if not source:
-        return {"reason": "no_source", "details": ""}
+        return {"reason": REASON_NO_SOURCE, "details": ""}
+    if tests is None:
+        tests = read_recorded_tests(conn)
     prefix = covering_prefix(source)
     if prefix.endswith("/"):
-        indexed = conn.execute(
-            "SELECT COUNT(*) FROM file_index WHERE kind = 'code' AND path LIKE ?",
+        rows = conn.execute(
+            "SELECT path FROM file_index WHERE kind = 'code' AND path LIKE ?",
             (f"{prefix}%",),
-        ).fetchone()
+        ).fetchall()
     else:
-        indexed = conn.execute(
-            "SELECT COUNT(*) FROM file_index WHERE kind = 'code' AND path = ?",
+        rows = conn.execute(
+            "SELECT path FROM file_index WHERE kind = 'code' AND path = ?",
             (prefix,),
-        ).fetchone()
-    if indexed is not None and int(indexed[0]) > 0:
+        ).fetchall()
+    indexed = [str(row[0]) for row in rows]
+    if any(path not in tests for path in indexed):
         return {"reason": "files_owned_by_nested_nodes", "details": source}
+    if indexed:
+        return {"reason": "only_test_files", "details": source}
     return {"reason": "no_indexed_code", "details": source}
 
 
-#: The one rule by which **both** sides of every hash comparison in this module
-#: are decoded: the working tree and the content at a git ref.
-#:
-#: The codec is stated because the alternative is ``text=True``, which consults
-#: ``locale.getpreferredencoding(False)`` -- the image speaking, not the tool --
-#: while the working-tree side has always read UTF-8. A comparison whose two
-#: sides are decoded by different rules reports a difference that is an artefact
-#: of the environment: MEASURED on this repo with ``docs/architecture.md``
-#: unchanged at HEAD, an ambient latin-1 made ``sync-check --since`` report drift
-#: in a file nobody touched, and an ambient ascii raised an uncaught
-#: ``UnicodeDecodeError`` out of a command that runs inside ``beadloom ci``.
-#:
-#: ``surrogateescape`` rather than ``strict`` because the Gate must have an
-#: answer for every file: bytes that are not UTF-8 round-trip to exactly
-#: themselves, so the digest stays the digest of the file's own bytes and one
-#: latin-1 source file cannot crash ``sync-check``. ``replace`` is rejected here
-#: for the usual reason -- it is not injective, so two different files could
-#: hash equal, which is a comparison handed a wrong answer.
-_TEXT_CODEC = "utf-8"
-_TEXT_ERRORS = "surrogateescape"
-
-
 def _file_hash(path: Path) -> str | None:
-    """Compute SHA-256 hash of a file, or None if file doesn't exist."""
+    """The file's digest as the index records it, or ``None`` when no file is there.
+
+    The digest of the bytes as stored, from the one function the reindex hashes with
+    (:func:`~beadloom.infrastructure.content_digest.file_digest`), so a pair's baseline and
+    the file it was taken from compare equal whatever the file's line endings (BDL-UX #370).
+    Nothing is decoded, so no codec, error handler or newline rule can stand between the two
+    readers, and bytes that are not UTF-8 have a digest like any others.
+    """
     if not path.is_file():
         return None
-    return _hash_text(path.read_text(encoding=_TEXT_CODEC, errors=_TEXT_ERRORS))
+    return file_digest(path)
 
 
 #: The four verdicts a pair can carry, and the distinction the whole of BDL-UX
@@ -290,6 +345,28 @@ STATUS_UNVERIFIED = "unverified"
 #: ``doc_roots`` and never inferred from a missing pair, because an absence is
 #: evidence of nothing and deleting a pair must not make a check quieter.
 STATUS_EXEMPT = "exempt"
+
+#: A pair whose DOCUMENT changed after the index was built, beside code that did not move
+#: from the pair's baseline (BDL-UX #392, the owner's rule of 2026-10-24). Not ``stale``:
+#: ``stale`` says the code moved after the document was last brought current, and here the
+#: document moved after the code, so its writer has just made it current. Not ``ok`` either:
+#: the index still holds the document's old hash, and the reindex that records the new one is
+#: the remedy the row names. Deliberately absent from :data:`BLOCKING_STATUSES`, because no
+#: verdict is lost — the reindex reads the pair ``ok``, by its own rule that a document edit
+#: it reads takes the code beside it as the pair's baseline (#361, #373). The engine assigns it
+#: only where every other comparison read ``ok``, so it is the ``ok`` a reindex would record
+#: and never hides a verdict a reindex would not clear. The status and its reason are one
+#: token, as ``ok`` is: there is one way for a pair to be in this state.
+STATUS_DOC_CHANGED = "doc_changed"
+REASON_DOC_CHANGED = "doc_changed"
+
+#: The details of a ``doc_changed`` row: what happened and what records it, in one sentence,
+#: so a surface that prints the details (``sync-check``, the MCP ``sync_check`` rows) names
+#: the remedy without a lookup of its own.
+DOC_CHANGED_DETAILS = (
+    "the document changed after the index was built and its code did not; "
+    "`beadloom reindex` records the document's new hash"
+)
 
 #: Why an exempt pair was not checked — one reason token, so a caller reads
 #: the same field it reads for every other outcome.
@@ -352,10 +429,41 @@ _CONTENT_REMEDIES: Mapping[str, str] = {
     ),
 }
 
+#: The ``untracked_files`` remedy when the index has not read a file it names (the row's
+#: ``unread``): a reindex is the first outcome, since it pairs a file under the node's
+#: source, and the annotation and the marker are for a file it still leaves untracked.
+#: Before, the remedy named only those two, and an adopter's new file needed neither
+#: (BDL-UX #348).
+_UNREAD_UNTRACKED_REMEDY = (
+    "pair {details} with {doc_path}: run `beadloom reindex --full` first, because the "
+    "index has not read {unread}; for a file still untracked after it, annotate each "
+    "file with `# beadloom:<kind>={ref_id}`, or add `<!-- beadloom:track=<path> -->` "
+    "to the document for each; re-attesting cannot clear untracked_files, because no "
+    "pair exists for such a file to attest"
+)
+
 _UNMEASURED_REMEDY = (
     "revise {doc_path} against the code and re-run `beadloom sync-check`; "
     "re-attesting is not known to clear {reason}, because nothing has measured it"
 )
+
+
+def _untracked_details(
+    ownership: FileOwnership, ref_id: str, untracked: Collection[str]
+) -> str:
+    """The ``untracked_files`` details of *ref_id*'s row: each file's name and its owner.
+
+    The owner is the one *ownership* names (:mod:`beadloom.infrastructure.file_owner`),
+    *ref_id* or a part of it (BDL-UX #347), so the reader sees which node the check
+    counted the file for rather than finding it in the engine. Files are grouped by owner
+    in their order, the groups joined by ``; ``:
+    ``a.py, b.py (owned by x); c.py (owned by x-part)``.
+    """
+    groups: dict[str, list[str]] = {}
+    for path in untracked:
+        owner = ownership.owner_of(path) or ref_id
+        groups.setdefault(owner, []).append(Path(path).name)
+    return "; ".join(f"{', '.join(names)} (owned by {owner})" for owner, names in groups.items())
 
 
 def attestation_clears(reason: str) -> bool:
@@ -372,15 +480,23 @@ def content_remedy(row: Mapping[str, Any]) -> str:
 
     The one wording every surface prints — the gate's remediation, the report
     footer, and ``sync-update``'s account of what it left — so the instruction
-    and the reason it answers cannot drift apart between them.
+    and the reason it answers cannot drift apart between them. An
+    ``untracked_files`` row whose ``unread`` names files the index has not read
+    is told to reindex first (BDL-UX #348), and its files are named from the
+    row's ``untracked``, the details without what the check read (BDL-UX #375).
     """
     reason = str(row.get("reason", ""))
-    template = _CONTENT_REMEDIES.get(reason, _UNMEASURED_REMEDY)
+    unread = row.get("unread")
+    if reason == REASON_UNTRACKED_FILES and unread:
+        template = _UNREAD_UNTRACKED_REMEDY
+    else:
+        template = _CONTENT_REMEDIES.get(reason, _UNMEASURED_REMEDY)
     return template.format(
-        details=row.get("details") or "the files the check named",
+        details=row.get("untracked") or row.get("details") or "the files the check named",
         doc_path=row.get("doc_path") or "the document",
         ref_id=row.get("ref_id", ""),
         reason=reason,
+        unread=unread,
     )
 
 
@@ -413,8 +529,34 @@ BASELINE_NONE = "none"
 #: Statuses that must fail a gate: the tree does not meet the bar (``stale``) or
 #: the thing to check is gone (``missing``). ``unverified`` is deliberately NOT
 #: here — it is reported by name and never counted as fresh, but a project that
-#: cannot supply a baseline is not thereby broken.
+#: cannot supply a baseline is not thereby broken. Nor is ``doc_changed``: its
+#: pair reads ``ok`` after the reindex it names (BDL-UX #392).
 BLOCKING_STATUSES = frozenset({STATUS_STALE, STATUS_MISSING})
+
+#: Every verdict a ``sync-check`` row can carry, worst first: the owner's order of 2026-10-24
+#: (BDL-UX #390, amended after #392). ``exempt`` is a declaration rather than a finding, so it
+#: ranks above ``ok`` alone. ``unchecked`` (BDL-UX #409) stands beside ``incomplete``, the other
+#: row ``sync-check`` marks ``[warn]``, and after it: a document lacking a section is a finding on
+#: the text itself. The portal's badge names a document's worst row by this order, and the
+#: ``--report`` table counts the verdicts in it (BDL-UX #419), so the two cannot rank one row
+#: differently.
+VERDICTS_WORST_FIRST: tuple[str, ...] = (
+    STATUS_MISSING,
+    STATUS_STALE,
+    STATUS_INCOMPLETE,
+    STATUS_UNCHECKED,
+    STATUS_UNVERIFIED,
+    STATUS_DOC_CHANGED,
+    STATUS_EXEMPT,
+    STATUS_OK,
+)
+
+#: The verdicts a check that needs no baseline may overrule with its own stale reason
+#: (``untracked_files``, ``missing_modules``): a comparison that found nothing, or could
+#: not be made. ``doc_changed`` is one of them, since it is an ``ok`` the index has not
+#: recorded yet, and a non-blocking verdict that kept a blocking one off the row would lose
+#: it, the way a ``hash_changed`` row keeps ``untracked_files`` off its own.
+_OVERRULED_BY_CONTENT = frozenset({STATUS_OK, STATUS_UNVERIFIED, STATUS_DOC_CHANGED})
 
 #: Re-exported so a caller that already imports the status vocabulary from the
 #: engine finds the structural one beside the five content ones, rather than
@@ -440,36 +582,57 @@ BASELINE_SOURCE_ATTESTED = "attested"
 _UNREAD: Any = object()
 
 
+def _own_file_move(
+    conn: sqlite3.Connection,
+    ref_id: str,
+    code_path: str,
+    stored_hash: str,
+    stored_surface: str,
+) -> tuple[bool | None, str]:
+    """Whether *code_path*'s own symbol surface moved since its baseline, and how.
+
+    ``(None, "")`` when the baseline recorded nothing to compare with. The recorded
+    surface is read first because it can also say WHICH symbols moved, and because it
+    holds an empty surface as ``[]``, which the hash cannot: a file that declares no
+    symbol of the node used to store ``''`` and read as a fact nobody recorded
+    (BDL-UX #346). A row that recorded only the hash says that the surface moved,
+    not how.
+    """
+    recorded = read_recorded(stored_surface)
+    if recorded is not None:
+        move = describe_move(recorded, file_surface(conn, ref_id, code_path))
+        return bool(move), move
+    if stored_hash:
+        return _compute_symbols_hash(conn, ref_id, file_path=code_path) != stored_hash, ""
+    return None, ""
+
+
 def _files_whose_symbols_moved(conn: sqlite3.Connection, ref_id: str) -> tuple[str, ...]:
     """The node's own code files whose symbol surface differs from its baseline.
 
     A follower pair is told which file to look at instead of being handed
     ``sync-update`` for a document nobody has grounds to re-attest. Two
-    populations count as moved: a paired file whose file-level hash no longer
+    populations count as moved: a paired file whose recorded surface no longer
     matches, and a file the node has gained since the baseline — the arrival is
     exactly what moved the node hash, so leaving it unnamed would report an
     effect with no cause.
     """
-    baselined: dict[str, str] = {
-        str(row["code_path"]): str(row["file_symbols_hash"] or "")
+    baselined = {
+        str(row["code_path"]): (
+            str(row["file_symbols_hash"] or ""),
+            str(row["file_symbols"] or ""),
+        )
         for row in conn.execute(
-            "SELECT code_path, file_symbols_hash FROM sync_state WHERE ref_id = ?",
+            "SELECT code_path, file_symbols_hash, file_symbols FROM sync_state WHERE ref_id = ?",
             (ref_id,),
         )
     }
     moved = {
         code_path
-        for code_path, stored in baselined.items()
-        if stored and _compute_symbols_hash(conn, ref_id, file_path=code_path) != stored
+        for code_path, (stored_hash, stored_surface) in baselined.items()
+        if _own_file_move(conn, ref_id, code_path, stored_hash, stored_surface)[0]
     }
-    moved |= {
-        str(row["file_path"])
-        for row in conn.execute(
-            "SELECT DISTINCT file_path FROM code_symbols WHERE annotations LIKE ?",
-            (f'%"{ref_id}"%',),
-        )
-        if str(row["file_path"]) not in baselined
-    }
+    moved |= {path for path, _, _ in annotated_symbols(conn, ref_id) if path not in baselined}
     return tuple(sorted(moved))
 
 
@@ -477,21 +640,21 @@ def _symbol_drift_verdict(
     conn: sqlite3.Connection,
     ref_id: str,
     code_path: str,
-    stored_file_symbols: str,
+    stored: tuple[str, str],
     moved: tuple[str, ...],
 ) -> tuple[str, str, str]:
     """Verdict for a pair whose NODE's symbol surface moved: did it move here?
 
-    A row with no file-level baseline (an index written before BDL-061 S6, or a
-    file paired through the node's declared ``source`` rather than through an
-    annotation) keeps the node-level answer. Reading a missing fact as
-    "unchanged" would make an un-rebuilt index quieter than a rebuilt one, which
-    is the one failure worse than the noise this replaces.
+    *stored* is the pair's ``(file_symbols_hash, file_symbols)``. A stale pair's
+    details name the symbols that moved when the baseline recorded them. A row
+    that recorded neither (an index written before BDL-061 S6, or one the reindex
+    left unrecorded while its node was in drift) keeps the node-level answer.
+    Reading a missing fact as "unchanged" would make an un-rebuilt index quieter
+    than a rebuilt one, which is the one failure worse than the noise this replaces.
     """
-    if not stored_file_symbols:
-        return STATUS_STALE, REASON_SYMBOLS_CHANGED, ""
-    if _compute_symbols_hash(conn, ref_id, file_path=code_path) != stored_file_symbols:
-        return STATUS_STALE, REASON_SYMBOLS_CHANGED, ""
+    moved_here, move = _own_file_move(conn, ref_id, code_path, *stored)
+    if moved_here is None or moved_here:
+        return STATUS_STALE, REASON_SYMBOLS_CHANGED, move
     others = ", ".join(Path(f).name for f in moved if f != code_path)
     return STATUS_UNVERIFIED, REASON_SIBLING_SYMBOLS_CHANGED, others
 
@@ -534,6 +697,18 @@ def check_sync(
     *,
     section_requirements: Mapping[str, tuple[str, ...]] | None = None,
 ) -> list[dict[str, Any]]:
+    """The rows of :func:`run_sync_check`, for a caller that states no population."""
+    return run_sync_check(
+        conn, project_root, section_requirements=section_requirements
+    ).rows
+
+
+def run_sync_check(
+    conn: sqlite3.Connection,
+    project_root: Path | None = None,
+    *,
+    section_requirements: Mapping[str, tuple[str, ...]] | None = None,
+) -> SyncRun:
     """Check sync_state entries against actual file hashes on disk.
 
     Reads files directly from disk to detect changes since last sync,
@@ -554,8 +729,12 @@ def check_sync(
         than read here because the templates live in the ``onboarding`` peer
         domain, which this one must not import.
 
-    Returns list of dicts with doc_path, code_path, ref_id, status,
-    reason, and optional details.
+    Returns the run: its rows, dicts with doc_path, code_path, ref_id, status,
+    reason, baseline and optional details, and what the untracked-file check
+    read, so a caller that states the population, or runs the check again in
+    the same run, reads those files instead of walking the scan paths again
+    (``beadloom-j93v``). A surface publishes a row through
+    :func:`beadloom.doc_sync.sync_rows.public_row`.
     """
     # An empty sync_state is NOT a clean project: phases 2 and 3 below check
     # doc coverage against files on disk and need no pairs to do it. Returning
@@ -650,39 +829,37 @@ def check_sync(
             and bool(doc_hash_at_last_edit)
             and current_doc_hash != doc_hash_at_last_edit
         )
+        # The two facts the verdict is taken from: the document differs from the hash the
+        # index recorded for it, and the code differs from the pair's baseline.
+        doc_unrecorded = current_doc_hash != stored_doc_hash
+        code_moved = current_code_hash != stored_code_hash
 
-        if current_code_hash and current_code_hash != stored_code_hash:
-            status = "stale"
-            reason = REASON_HASH_CHANGED
-        if current_doc_hash and current_doc_hash != stored_doc_hash:
-            status = "stale"
-            reason = REASON_HASH_CHANGED
-
-        # Update doc_hash_at_last_edit when doc changes.
-        if doc_edited and current_doc_hash:
-            # Doc was edited: record new doc hash and reset code
-            # baseline so future checks measure drift from here. An OBSERVED doc
-            # edit is evidence, so this baseline stops being the tree's own echo
-            # and becomes attested (BDL-UX #175).
+        # Record an observed document edit BEFORE judging, and judge against what was
+        # recorded. Judging first compared the code with the baseline this run was about
+        # to replace, so the pair read stale once and ok on the next run over the same
+        # tree, and the Gate runs sync-check once (BDL-UX #361).
+        #
+        # An OBSERVED doc edit is evidence, so this baseline stops being the tree's own echo
+        # and becomes attested (BDL-UX #175), and its hash becomes the pair's last edit. The
+        # code baseline is never moved here (S4R on #361): a reindex that read the edit
+        # wrote it beside the code it was observed with, and a code edit made after that
+        # reindex is drift the document edit does not excuse.
+        #
+        # An edit the index has not recorded, observed beside code that moved, records
+        # nothing (BDL-UX #392). Recording its hash as the last edit would leave the next
+        # run no way to tell that the code moved before it, so the pair would read stale
+        # once and doc_changed after; left unrecorded, it reads stale on every run, and the
+        # reindex that reads the document takes the code beside it as the baseline, as it
+        # does when no check ran between the edits and the reindex.
+        observed_beside_moved_code = doc_unrecorded and code_moved
+        if doc_edited and current_doc_hash and not observed_beside_moved_code:
             conn.execute(
-                "UPDATE sync_state SET baseline_source = ? "
+                "UPDATE sync_state SET baseline_source = ?, doc_hash_at_last_edit = ? "
                 "WHERE doc_path = ? AND code_path = ?",
-                (BASELINE_SOURCE_ATTESTED, doc_path, code_path),
+                (BASELINE_SOURCE_ATTESTED, current_doc_hash, doc_path, code_path),
             )
             baseline_source = BASELINE_SOURCE_ATTESTED
-            conn.execute(
-                "UPDATE sync_state "
-                "SET doc_hash_at_last_edit = ?, "
-                "code_hash_at_sync = ? "
-                "WHERE doc_path = ? AND code_path = ?",
-                (
-                    current_doc_hash,
-                    current_code_hash or stored_code_hash,
-                    doc_path,
-                    code_path,
-                ),
-            )
-        elif not doc_hash_at_last_edit and current_doc_hash:
+        elif not doc_hash_at_last_edit and current_doc_hash and not observed_beside_moved_code:
             # Legacy/first run: initialize doc_hash_at_last_edit.
             conn.execute(
                 "UPDATE sync_state "
@@ -691,15 +868,22 @@ def check_sync(
                 (current_doc_hash, doc_path, code_path),
             )
 
+        if code_moved:
+            status = "stale"
+            reason = REASON_HASH_CHANGED
+
         # Symbol-level drift detection, at the granularity of the file that moved.
         # The node hash answers "did this document's subject move at all"; the
         # file hash answers "did it move HERE". Only the second one can make THIS
         # pair stale (BDL-UX #182).
         stored_symbols_hash = row["symbols_hash"] if "symbols_hash" in row.keys() else ""  # noqa: SIM118 - sqlite3.Row `in` checks values, not keys
-        stored_file_symbols: str = (
-            row["file_symbols_hash"] or ""
+        stored_file_symbols = (
+            str(row["file_symbols_hash"] or "")
             if "file_symbols_hash" in row.keys()  # noqa: SIM118 - sqlite3.Row `in` checks values, not keys
-            else ""
+            else "",
+            str(row["file_symbols"] or "")
+            if "file_symbols" in row.keys()  # noqa: SIM118 - sqlite3.Row `in` checks values, not keys
+            else "",
         )
         if stored_symbols_hash and status == STATUS_OK:
             current_symbols_hash = _compute_symbols_hash(conn, ref_id)
@@ -719,10 +903,17 @@ def check_sync(
                 doc_path, code_path, git_changed, spaces.docs_dir
             )
 
-        # Update status in DB.
+        # Every comparison read ok, and the document is not the one the index recorded: the
+        # ok a reindex would record, which the row names until one does (BDL-UX #392).
+        if status == STATUS_OK and doc_unrecorded:
+            status, reason, details = STATUS_DOC_CHANGED, REASON_DOC_CHANGED, DOC_CHANGED_DETAILS
+
+        # Update status in DB. The column records the pair's freshness, and a doc_changed
+        # pair is not behind its code, so it records ok: what the reindex the row names would
+        # write, and what `status`, `doctor` and the portal read as not stale.
         conn.execute(
             "UPDATE sync_state SET status = ? WHERE doc_path = ? AND code_path = ?",
-            (status, doc_path, code_path),
+            (STATUS_OK if status == STATUS_DOC_CHANGED else status, doc_path, code_path),
         )
 
         results.append(
@@ -740,29 +931,48 @@ def check_sync(
     conn.commit()
 
     # --- Phase 2: Source coverage checks ---
-    source_gaps = check_source_coverage(conn, project_root)
+    source_gaps, source_reads = _source_coverage(conn, project_root)
+    # The files the index has read: an untracked file outside them is one a
+    # reindex pairs, so its remedy names the reindex first (BDL-UX #348).
+    read_by_index = {
+        str(row[0]) for row in conn.execute("SELECT path FROM file_index WHERE kind = 'code'")
+    }
 
     # Build a lookup of ref_ids already in results and their indices.
     ref_id_indices: dict[str, list[int]] = {}
     for i, r in enumerate(results):
         ref_id_indices.setdefault(r["ref_id"], []).append(i)
 
+    # Who owns each untracked file: read once, by the first row that names one.
+    ownership: FileOwnership | None = None
     for gap in source_gaps:
         gap_ref_id: str = gap["ref_id"]
         gap_doc_path: str = gap["doc_path"]
         untracked: list[str] = gap["untracked_files"]
-        details = ", ".join(Path(f).name for f in untracked)
+        if ownership is None:
+            ownership = FileOwnership.read(conn)
+        files = _untracked_details(ownership, gap_ref_id, untracked)
+        # The details state what the check read under the source as well as the files it
+        # found untracked (BDL-UX #375); the remedy names the files alone.
+        details = f"{files}; {source_reads[gap_ref_id].sentence()}"
+        # The files, and those the index has not read, ride the row for the remedy alone:
+        # the JSON pairs name their keys, so the output's shape does not move (#348).
+        unread_names = ", ".join(Path(f).name for f in untracked if f not in read_by_index)
+        unread: dict[str, str] = {"untracked": files}
+        if unread_names:
+            unread["unread"] = unread_names
 
         if gap_ref_id in ref_id_indices:
             # Update existing results: if any are "ok", change to "stale"
             for idx in ref_id_indices[gap_ref_id]:
-                # ``unverified`` is included: a pair nothing could be compared
-                # against is still allowed to be found stale by a check that
-                # does not need a baseline.
-                if results[idx]["status"] in (STATUS_OK, STATUS_UNVERIFIED):
+                # ``unverified`` and ``doc_changed`` are included: a pair nothing
+                # could be compared against, or one whose document the index has not
+                # recorded, is still found stale by a check that needs no baseline.
+                if results[idx]["status"] in _OVERRULED_BY_CONTENT:
                     results[idx]["status"] = "stale"
                     results[idx]["reason"] = REASON_UNTRACKED_FILES
                     results[idx]["details"] = details
+                    results[idx].update(unread)
                     # Update DB status
                     conn.execute(
                         "UPDATE sync_state SET status = 'stale' "
@@ -780,6 +990,7 @@ def check_sync(
                     "reason": REASON_UNTRACKED_FILES,
                     "details": details,
                     "baseline": BASELINE_INDEX,
+                    **unread,
                 }
             )
 
@@ -798,10 +1009,10 @@ def check_sync(
 
         if gap_ref_id in ref_id_indices:
             for idx in ref_id_indices[gap_ref_id]:
-                # ``unverified`` is included: a pair nothing could be compared
-                # against is still allowed to be found stale by a check that
-                # does not need a baseline.
-                if results[idx]["status"] in (STATUS_OK, STATUS_UNVERIFIED):
+                # ``unverified`` and ``doc_changed`` are included: a pair nothing
+                # could be compared against, or one whose document the index has not
+                # recorded, is still found stale by a check that needs no baseline.
+                if results[idx]["status"] in _OVERRULED_BY_CONTENT:
                     results[idx]["status"] = "stale"
                     results[idx]["reason"] = REASON_MISSING_MODULES
                     results[idx]["details"] = details
@@ -850,7 +1061,7 @@ def check_sync(
         )
 
     conn.commit()
-    return results
+    return SyncRun(results, tuple(source_reads.values()))
 
 
 def _validate_git_ref(project_root: Path, ref: str) -> bool:
@@ -876,17 +1087,19 @@ def _validate_git_ref(project_root: Path, ref: str) -> bool:
     return result.returncode == 0
 
 
-def _file_content_at_ref(project_root: Path, rel_path: str, ref: str) -> str | None:
-    """Return *rel_path* content at *ref* via ``git show``, or None if absent.
+def _file_content_at_ref(project_root: Path, rel_path: str, ref: str) -> bytes | None:
+    """The bytes a checkout of *ref* writes for *rel_path*, or None if absent at *ref*.
 
-    Non-destructive: reads from the object store, never touches the working
-    tree or any beadloom DB.
+    Non-destructive: reads from the object store through ``git cat-file --filters``, never
+    touches the working tree or any beadloom DB.
 
-    Decoded by :data:`_TEXT_CODEC` / :data:`_TEXT_ERRORS` -- the same rule the
-    working-tree side uses -- so the two sides of the comparison in
-    :func:`check_sync_since` cannot disagree about what the bytes say. Text mode
-    is kept (rather than hashing raw bytes) because it also applies universal
-    newline translation on both sides, so a CRLF checkout does not read as drift.
+    The bytes are hashed by the same function as the working-tree side
+    (:func:`~beadloom.infrastructure.content_digest.content_digest`), and ``--filters``
+    applies the conversions a checkout applies (``core.autocrlf``, ``.gitattributes``
+    ``eol``), so the two sides are the same kind of content: the file's bytes as the working
+    tree stores them. A checkout that writes CRLF over an LF commit reads no drift, which git
+    does not see either, and a line-ending conversion git does see reads as drift
+    (BDL-UX #370). Nothing is decoded, so the image's locale codec has no say (BDL-061.40).
 
     ``None`` means *absent at that ref* and nothing else. An unreachable ``git``
     is deliberately not caught into ``None``: that would report drift in a file
@@ -895,11 +1108,9 @@ def _file_content_at_ref(project_root: Path, rel_path: str, ref: str) -> str | N
     reachable case is answered there.
     """
     result = subprocess.run(  # noqa: S603
-        ["git", "show", f"{ref}:{rel_path}"],  # noqa: S607
+        ["git", "cat-file", "--filters", f"{ref}:{rel_path}"],  # noqa: S607
         cwd=project_root,
         capture_output=True,
-        encoding=_TEXT_CODEC,
-        errors=_TEXT_ERRORS,
         check=False,
     )
     if result.returncode != 0:
@@ -907,13 +1118,10 @@ def _file_content_at_ref(project_root: Path, rel_path: str, ref: str) -> str | N
     return result.stdout
 
 
-def _hash_text(text: str) -> str:
-    """SHA-256 of *text*, and the single definition of "the digest of a file".
-
-    :func:`_file_hash` routes through here so the working-tree side and the
-    at-ref side cannot drift apart: same codec, same error handler, one place.
-    """
-    return hashlib.sha256(text.encode(_TEXT_CODEC, _TEXT_ERRORS)).hexdigest()
+#: The verdicts :func:`check_sync_since` gives. It compares each pair's code and document at the
+#: ref with the tree now, so a pair moved or did not; it judges no section, no exemption and no
+#: baseline, so the report against a ref counts these two and no other (BDL-UX #419).
+SINCE_VERDICTS: frozenset[str] = frozenset({STATUS_STALE, STATUS_OK})
 
 
 def check_sync_since(
@@ -957,13 +1165,13 @@ def check_sync_since(
 
         code_at_ref = _file_content_at_ref(project_root, code_path, since)
         current_code_hash = _file_hash(project_root / code_path)
-        ref_code_hash = _hash_text(code_at_ref) if code_at_ref is not None else None
+        ref_code_hash = content_digest(code_at_ref) if code_at_ref is not None else None
         code_drifted = ref_code_hash != current_code_hash
 
         doc_rel = str(Path(docs_dir) / doc_path)
         doc_at_ref = _file_content_at_ref(project_root, doc_rel, since)
         current_doc_hash = _file_hash(project_root / docs_dir / doc_path)
-        ref_doc_hash = _hash_text(doc_at_ref) if doc_at_ref is not None else None
+        ref_doc_hash = content_digest(doc_at_ref) if doc_at_ref is not None else None
         doc_changed = ref_doc_hash != current_doc_hash
 
         stale = code_drifted and not doc_changed
@@ -972,7 +1180,7 @@ def check_sync_since(
                 "doc_path": doc_path,
                 "code_path": code_path,
                 "ref_id": ref_id,
-                "status": "stale" if stale else "ok",
+                "status": STATUS_STALE if stale else STATUS_OK,
                 "reason": REASON_HASH_CHANGED if stale else "ok",
             }
         )
@@ -1009,18 +1217,20 @@ def mark_synced(
     file_symbols_hash = (
         _compute_symbols_hash(conn, row["ref_id"], file_path=code_path) if row else ""
     )
+    file_symbols = record(file_surface(conn, row["ref_id"], code_path)) if row else ""
 
     now = datetime.now(tz=timezone.utc).isoformat()
     conn.execute(
         "UPDATE sync_state SET doc_hash_at_sync = ?, code_hash_at_sync = ?, "
-        "symbols_hash = ?, file_symbols_hash = ?, synced_at = ?, status = 'ok', "
-        "doc_hash_at_last_edit = ?, baseline_source = ? "
+        "symbols_hash = ?, file_symbols_hash = ?, file_symbols = ?, synced_at = ?, "
+        "status = 'ok', doc_hash_at_last_edit = ?, baseline_source = ? "
         "WHERE doc_path = ? AND code_path = ?",
         (
             doc_hash,
             code_hash,
             symbols_hash,
             file_symbols_hash,
+            file_symbols,
             now,
             doc_hash,
             BASELINE_SOURCE_ATTESTED,
@@ -1043,9 +1253,13 @@ class Attestation:
     #: ``(doc_path, code_path)`` pairs recorded as read: ``baseline_source``
     #: becomes ``attested`` and ``synced_at`` moves.
     attested: tuple[tuple[str, str], ...]
-    #: Pairs whose node-level ``symbols_hash`` was carried forward and about
-    #: which nothing was claimed.
+    #: Pairs about which nothing was claimed: their baseline stands.
     carried: tuple[tuple[str, str], ...]
+    #: The part of :attr:`carried` that was given the node's current ``symbols_hash``
+    #: and nothing else, which clears a ``sibling_symbols_changed`` verdict whose mover
+    #: has been read. Empty whenever a pair left unclaimed has a symbol move of its own
+    #: that nobody read (BDL-UX #372).
+    refreshed: tuple[tuple[str, str], ...] = ()
 
 
 def pairs_of_ref(conn: sqlite3.Connection, ref_id: str) -> list[tuple[str, str]]:
@@ -1071,15 +1285,21 @@ def attest_ref(
 
     **A fact and a claim were one UPDATE, and this splits them.** The node-level
     ``symbols_hash`` is a fact about the index — what the node's symbol surface
-    was when this ran — and it is carried forward for EVERY pair the ref owns,
-    so the ``unverified``/``sibling_symbols_changed`` verdict bead ``.78``
+    was when this ran — and it is carried forward to the pairs the run does not
+    claim, so the ``unverified``/``sibling_symbols_changed`` verdict bead ``.78``
     created clears once the file that caused it has been re-baselined. Leaving
     it behind would leave a verdict that names no mover (its cause is now
     re-baselined) standing on every later run, and a signal that cannot be
     cleared by reading is a signal people clear with ``--all-pairs``.
 
+    **The fact is carried only when it can hide no move nobody read.** The check
+    judges symbol drift only where a pair's node hash differs from the node's, so
+    carrying it to a pair whose OWN file moved turned that pair ok without anybody
+    having read it: one narrowed attestation cleared the document's other pairs
+    (BDL-UX #372). See :func:`_carry_the_node_surface`.
+
     The attestation is a claim about a DOCUMENT somebody read: ``doc_hash_at_sync``,
-    ``code_hash_at_sync``, ``file_symbols_hash``, ``synced_at`` and
+    ``code_hash_at_sync``, ``file_symbols_hash``, ``file_symbols``, ``synced_at`` and
     ``baseline_source = attested``. It is written only for the pairs in *scope*.
     An un-attested pair keeps whatever baseline it had, which is not cosmetic:
     :func:`check_sync` corroborates an ``index_build`` baseline against git
@@ -1100,11 +1320,6 @@ def attest_ref(
 
     for doc_path, code_path in pairs:
         if (doc_path, code_path) not in claimed:
-            conn.execute(
-                "UPDATE sync_state SET symbols_hash = ? "
-                "WHERE doc_path = ? AND code_path = ?",
-                (symbols_hash, doc_path, code_path),
-            )
             continue
         doc_hash = _file_hash(project_root / docs_dir / doc_path)
         code_hash = _file_hash(project_root / code_path)
@@ -1114,14 +1329,15 @@ def attest_ref(
         file_symbols_hash = _compute_symbols_hash(conn, ref_id, file_path=code_path)
         conn.execute(
             "UPDATE sync_state SET doc_hash_at_sync = ?, code_hash_at_sync = ?, "
-            "symbols_hash = ?, file_symbols_hash = ?, synced_at = ?, status = 'ok', "
-            "doc_hash_at_last_edit = ?, baseline_source = ? "
+            "symbols_hash = ?, file_symbols_hash = ?, file_symbols = ?, synced_at = ?, "
+            "status = 'ok', doc_hash_at_last_edit = ?, baseline_source = ? "
             "WHERE doc_path = ? AND code_path = ?",
             (
                 doc_hash,
                 code_hash,
                 symbols_hash,
                 file_symbols_hash,
+                record(file_surface(conn, ref_id, code_path)),
                 now,
                 doc_hash,
                 BASELINE_SOURCE_ATTESTED,
@@ -1130,11 +1346,56 @@ def attest_ref(
             ),
         )
 
+    carried = tuple(p for p in pairs if p not in claimed)
+    refreshed = _carry_the_node_surface(conn, ref_id, carried, symbols_hash)
     conn.commit()
     return Attestation(
         attested=tuple(p for p in pairs if p in claimed),
-        carried=tuple(p for p in pairs if p not in claimed),
+        carried=carried,
+        refreshed=refreshed,
     )
+
+
+def _carry_the_node_surface(
+    conn: sqlite3.Connection,
+    ref_id: str,
+    unclaimed: tuple[tuple[str, str], ...],
+    symbols_hash: str,
+) -> tuple[tuple[str, str], ...]:
+    """Give the *unclaimed* pairs the node's current *symbols_hash*, or none of them.
+
+    Only a pair whose stored node hash is behind the node's can be moved by the carry.
+    If any such pair has a symbol move of its own — its recorded file surface differs
+    from the tree's, or no file surface was recorded to tell — the move is one nobody
+    read, and the carry is withheld from every pair: that pair keeps reading
+    ``symbols_changed``, and its siblings keep naming it in ``sibling_symbols_changed``
+    until somebody attests it. Returns the pairs the carry moved.
+    """
+    behind = [
+        (row, (str(row["doc_path"]), str(row["code_path"])))
+        for row in conn.execute(
+            "SELECT doc_path, code_path, symbols_hash, file_symbols_hash, file_symbols "
+            "FROM sync_state WHERE ref_id = ?",
+            (ref_id,),
+        )
+        if (str(row["doc_path"]), str(row["code_path"])) in set(unclaimed)
+        and str(row["symbols_hash"] or "") != symbols_hash
+    ]
+    for row, (_, code_path) in behind:
+        moved_here, _ = _own_file_move(
+            conn,
+            ref_id,
+            code_path,
+            str(row["file_symbols_hash"] or ""),
+            str(row["file_symbols"] or ""),
+        )
+        if moved_here is None or moved_here:
+            return ()
+    conn.executemany(
+        "UPDATE sync_state SET symbols_hash = ? WHERE doc_path = ? AND code_path = ?",
+        [(symbols_hash, doc_path, code_path) for _, (doc_path, code_path) in behind],
+    )
+    return tuple(sorted(pair for _, pair in behind))
 
 
 def mark_synced_by_ref(
@@ -1257,6 +1518,15 @@ def build_reference_state(conn: sqlite3.Connection, project_root: Path) -> int:
     return len(discovered)
 
 
+#: The verdict of a reference document whose watched surface moved after its baseline
+#: (BDL-057 Layer 2): a warning, never an exit code.
+STATUS_SURFACE_DRIFT = "surface_drift"
+
+#: Every verdict a reference row can carry, worst first: the order the ``--report`` counts them
+#: in beside :data:`VERDICTS_WORST_FIRST`, which orders the pair rows (BDL-UX #425).
+REFERENCE_VERDICTS_WORST_FIRST: tuple[str, ...] = (STATUS_SURFACE_DRIFT, STATUS_OK)
+
+
 def check_reference_drift(
     conn: sqlite3.Connection,
     project_root: Path,
@@ -1268,6 +1538,12 @@ def check_reference_drift(
     ``status='surface_drift'`` with ``reason='surface_drift'`` and
     ``severity='warning'`` (never a hard failure); a match yields ``'ok'``. The
     new status is persisted. Returns one result dict per reference doc.
+
+    Each row also names the node whose document it is, when the graph declares it for one:
+    ``declared_by`` is that ref and ``pair_doc_path`` the document as the ref's pair rows spell
+    it, both ``None`` for a document no node declares. A node's own document that carries a
+    ``watches`` line is a reference document too, and what a narrowed ``sync-check`` says of
+    that ref's documentation depends on it (BDL-UX #445).
     """
     from beadloom.doc_sync.surface import aggregate_hash
 
@@ -1276,6 +1552,7 @@ def check_reference_drift(
     ).fetchall()
     if not rows:
         return []
+    declared = _declarations_by_path(conn)
 
     results: list[dict[str, Any]] = []
     for row in rows:
@@ -1285,12 +1562,13 @@ def check_reference_drift(
 
         current = aggregate_hash(watches, conn, project_root)
         drifted = current != baseline
-        status = "surface_drift" if drifted else "ok"
+        status = STATUS_SURFACE_DRIFT if drifted else STATUS_OK
 
         conn.execute(
             "UPDATE reference_state SET status = ? WHERE doc_path = ?",
             (status, doc_path),
         )
+        declared_by, pair_doc_path = declared.get(doc_path, (None, None))
         results.append(
             {
                 "doc_path": doc_path,
@@ -1298,11 +1576,26 @@ def check_reference_drift(
                 "status": status,
                 "reason": "surface_drift" if drifted else "ok",
                 "severity": "warning",
+                "declared_by": declared_by,
+                "pair_doc_path": pair_doc_path,
             }
         )
 
     conn.commit()
     return results
+
+
+def _declarations_by_path(conn: sqlite3.Connection) -> dict[str, tuple[str, str]]:
+    """Each declared document's ref and docs-relative path, keyed by its project-relative path.
+
+    The key is the spelling a reference row carries: both are the document under the docs
+    directory, relative to the project root. The cache is written on reindex from the graph's
+    ``docs:`` lists, so this is the graph's declaration, not a guess from a file's location.
+    """
+    return {
+        str(row["declared_path"]): (str(row["ref_id"]), str(row["doc_path"]))
+        for row in conn.execute("SELECT declared_path, doc_path, ref_id FROM declared_docs")
+    }
 
 
 def describe_reference_doc(
@@ -1338,7 +1631,7 @@ def describe_reference_doc(
     return {
         "doc_path": row["doc_path"],
         "watches": watches,
-        "status": "surface_drift" if drifted else "ok",
+        "status": STATUS_SURFACE_DRIFT if drifted else STATUS_OK,
         "baseline_hash": row["aggregate_hash"],
         "current_hash": current,
     }
@@ -1460,16 +1753,6 @@ def _doc_paths_by_ref_id(conn: sqlite3.Connection) -> dict[str, str]:
     return doc_paths
 
 
-def _children_by_parent(conn: sqlite3.Connection) -> dict[str, list[str]]:
-    """Prefetch ``part_of`` child ref_ids grouped by their parent ref_id."""
-    children: dict[str, list[str]] = {}
-    for row in conn.execute(
-        "SELECT src_ref_id, dst_ref_id FROM edges WHERE kind = 'part_of'"
-    ):
-        children.setdefault(row["dst_ref_id"], []).append(row["src_ref_id"])
-    return children
-
-
 def _sync_paths_by_ref_id(conn: sqlite3.Connection) -> dict[str, set[str]]:
     """Prefetch tracked ``code_path`` sets from ``sync_state`` per ref_id."""
     sync_paths: dict[str, set[str]] = {}
@@ -1498,107 +1781,100 @@ def _symbol_paths_by_ref_id(conn: sqlite3.Connection) -> dict[str, set[str]]:
     return symbol_paths
 
 
-def _indexed_code_paths_by_owner(conn: sqlite3.Connection) -> dict[str, set[str]]:
-    """Prefetch the indexed code files grouped by the node that OWNS each one.
-
-    Read from ``file_index``, which holds every file the reindex read as code,
-    in every language it reads, so this module keeps no list of extensions of
-    its own to fall behind the indexer's (``beadloom-oo4m``). Ownership is the
-    most-specific-source rule every other reader applies, so a file under a
-    nested node is that node's, not its container's.
-    """
-    sources = sorted(get_node_sources(conn).items())
-    by_owner: dict[str, set[str]] = {}
-    for row in conn.execute("SELECT path FROM file_index WHERE kind = 'code'"):
-        path = str(row["path"])
-        owner = most_specific_owner(sources, path)
-        if owner is not None:
-            by_owner.setdefault(owner, set()).add(path)
-    return by_owner
-
-
 def check_source_coverage(
     conn: sqlite3.Connection,
     project_root: Path,
+    *,
+    reads: Sequence[SourceRead] | None = None,
 ) -> list[dict[str, Any]]:
     """Check if all source files in a node's directory are tracked in sync_state.
 
-    For each node with a ``source`` field ending in ``/`` (a directory),
-    compares its files against code_paths tracked in sync_state for that
-    ref_id. Its files are the Python files on disk directly inside the
-    directory, which catches one added since the last reindex, and every code
-    file the index holds that the node owns, at any depth and in every language
-    the reindex reads. Before ``beadloom-oo4m`` only the first set was read, so
-    a ``.vue`` or ``.js`` file that lost its pair was never named.
+    For each node with a ``source`` field ending in ``/`` (a directory) and a
+    document, compares its files against code_paths tracked in sync_state for
+    that ref_id. Its files are every file the index would read under the
+    directory, in every extension the index reads and at any depth
+    (:mod:`beadloom.doc_sync.source_reach`), so a file added since the last
+    reindex is judged as the reindex will judge it. Before BDL-UX #375 only the
+    ``*.py`` directly in the directory was read from the disk, and a ``.ts`` file
+    or a module a folder deeper waited for a reindex to be seen.
+
+    *reads* are the reads a run already took (:attr:`SyncRun.reads`), which the
+    check judges instead of walking the scan paths again; ``None`` walks them.
 
     Returns list of dicts with ``ref_id``, ``doc_path``, ``untracked_files``
     for nodes that have gaps.
     """
-    docs_dir = resolve_docs_dir(project_root)
-    # 1. Query nodes with directory-based source (ending in /)
-    node_rows = conn.execute(
-        "SELECT ref_id, source FROM nodes WHERE source IS NOT NULL AND source LIKE '%/'"
-    ).fetchall()
+    return _source_coverage(conn, project_root, reads)[0]
 
-    if not node_rows:
-        return []
+
+def _source_coverage(
+    conn: sqlite3.Connection,
+    project_root: Path,
+    reads: Sequence[SourceRead] | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, SourceRead]]:
+    """The gaps of :func:`check_source_coverage`, and what was read for each node judged.
+
+    Returns the gaps, dicts with ``ref_id``, ``doc_path`` and ``untracked_files``,
+    and each judged node's :class:`SourceRead` by ``ref_id``, whose sentence the
+    rows' details end with.
+    """
+    docs_dir = resolve_docs_dir(project_root)
+    if reads is None:
+        reads = read_sources(conn, project_root, _doc_paths_by_ref_id(conn))
+    reads_by_ref = {read.ref_id: read for read in reads}
+    if not reads:
+        return [], reads_by_ref
 
     # Set-based prefetch of all per-node lookups (#123): replaces the former
     # ~5N per-node queries (doc lookup, sync_state, edges, child sync_state,
     # per-ref_id symbol LIKE) with a small fixed number of scans.
-    doc_paths = _doc_paths_by_ref_id(conn)
-    children_by_parent = _children_by_parent(conn)
+    ownership = FileOwnership.read(conn)
+    children_by_parent = ownership.parts
     sync_paths_by_ref = _sync_paths_by_ref_id(conn)
     symbol_paths_by_ref = _symbol_paths_by_ref_id(conn)
-    indexed_by_owner = _indexed_code_paths_by_owner(conn)
+    tests = read_recorded_tests(conn)
 
     results: list[dict[str, Any]] = []
 
-    for node in node_rows:
-        ref_id: str = node["ref_id"]
-        source: str = node["source"]
+    for read in reads:
+        ref_id = read.ref_id
+        doc_path = read.doc_path
 
-        # 2. Resolve directory on disk
-        source_dir = project_root / source
-        if not source_dir.is_dir():
-            continue
-
-        # 3. Find doc_path for this ref_id (sync_state precedence, then docs)
-        doc_path = doc_paths.get(ref_id)
-        if doc_path is None:
-            # No linked doc — skip, nothing to mark stale
-            continue
-
-        # 4. The node's files, excluding boilerplate: *.py on disk directly in
-        #    the directory, and every indexed code file the node owns.
+        # The node's files, excluding boilerplate, the tests, which pair with no
+        # document wherever they lie (BDL-UX #349, #366), and every file a node
+        # outside it owns, by an annotation's claim (BDL-UX #342) or by a more
+        # specific source such as a file that is the source of its own node
+        # (BDL-UX #347), which pairs with that node's document instead.
         disk_files = {
-            py_file.relative_to(project_root).as_posix() for py_file in source_dir.glob("*.py")
+            f
+            for f in read.files
+            if Path(f).name not in _COVERAGE_EXCLUDE
+            and f not in tests
+            and ownership.owned_within(ref_id, f)
         }
-        disk_files |= indexed_by_owner.get(ref_id, set())
-        disk_files = {f for f in disk_files if Path(f).name not in _COVERAGE_EXCLUDE}
 
         if not disk_files:
             continue
 
-        # 5. Collect tracked code_paths from sync_state for this ref_id and
-        #    its part_of children.
-        child_ref_ids = children_by_parent.get(ref_id, [])
+        # Collect tracked code_paths from sync_state for this ref_id and its
+        # part_of children.
+        child_ref_ids = children_by_parent.get(ref_id, ())
         all_ref_ids = [ref_id, *child_ref_ids]
 
         tracked: set[str] = set()
         for rid in all_ref_ids:
             tracked |= sync_paths_by_ref.get(rid, set())
-            # 6. Also include files from code_symbols annotated with this
-            #    ref_id OR any child ref_id.
+            # Also include files from code_symbols annotated with this ref_id
+            # OR any child ref_id.
             tracked |= symbol_paths_by_ref.get(rid, set())
 
-        # 6b. (#90) Honor explicit `beadloom:track=path` markers in the doc.
+        # (#90) Honor explicit `beadloom:track=path` markers in the doc.
         owned_ref_ids = set(all_ref_ids)
         tracked |= _tracked_paths_from_doc(
             project_root / docs_dir / doc_path, project_root
         )
 
-        # 6c. (#89) Honor file-level `# beadloom:domain/feature=` annotations.
+        # (#89) Honor file-level `# beadloom:domain/feature=` annotations.
         #     Symbol-less files (e.g. pure constants modules) produce no
         #     code_symbols rows, so the annotation is the only ownership
         #     signal — count the file as tracked when it declares this node.
@@ -1608,10 +1884,7 @@ def check_source_coverage(
             if _file_annotation_ref_ids(project_root / disk_file) & owned_ref_ids:
                 tracked.add(disk_file)
 
-        # 7. Find untracked files
         untracked = sorted(disk_files - tracked)
-
-        # 8. Report if gaps exist
         if untracked:
             results.append(
                 {
@@ -1621,7 +1894,7 @@ def check_source_coverage(
                 }
             )
 
-    return results
+    return results, reads_by_ref
 
 
 def check_doc_coverage(
@@ -1645,6 +1918,8 @@ def check_doc_coverage(
     if not node_rows:
         return []
 
+    ownership = FileOwnership.read(conn)
+    tests = read_recorded_tests(conn)
     results: list[dict[str, Any]] = []
 
     for node in node_rows:
@@ -1674,10 +1949,16 @@ def check_doc_coverage(
 
         doc_content = doc_file.read_text(encoding="utf-8")
 
-        # 5. List *.py files on disk (non-recursive), excluding boilerplate
+        # 5. List *.py files on disk (non-recursive), excluding boilerplate,
+        #    a test, which is no module of the node (BDL-UX #366), and a module
+        #    a node outside this one owns, which that node's document names
+        #    instead (BDL-UX #347).
         missing_modules: list[str] = []
         for py_file in sorted(source_dir.glob("*.py")):
-            if py_file.name in _COVERAGE_EXCLUDE:
+            module_path = py_file.relative_to(project_root).as_posix()
+            if py_file.name in _COVERAGE_EXCLUDE or module_path in tests:
+                continue
+            if not ownership.owned_within(ref_id, module_path):
                 continue
 
             # 6. Get stem and check if it appears as a word in doc content

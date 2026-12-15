@@ -119,7 +119,7 @@ bd close <bead-id> --suggest-next
 <!-- beadloom:auto-start project-info -->
 - **Stack:** Python (>=3.10) — click, rich, pyyaml, tree-sitter, tree-sitter-python, mcp
 - **Tests:** pytest + pytest-cov
-- **Linter/formatter:** ruff (lint + format)
+- **Linter/formatter:** ruff (lint)
 - **Type checking:** mypy --strict
 - **Architecture:** DDD packages -- `ai_agents/`, `application/`, `context_oracle/`, `doc_sync/`, `graph/`, `infrastructure/`, `onboarding/`, `services/`, `tui/`
 - **Current version:** 9.0.0
@@ -256,7 +256,7 @@ beadloom install-hooks           # pre-commit (lint + sync-check + coherence) + 
 ## 3. File Memory (protection against auto-compaction)
 
 <!-- beadloom:auto-start doc-language -->
-**Document language:** ALL documents (PRD, RFC, CONTEXT, PLAN, ACTIVE, BRIEF) MUST be written in English — set by `language: en` in `.beadloom/flow.yml`.
+**Document language:** ALL documents (PRD, RFC, CONTEXT, PLAN, ACTIVE, BRIEF) MUST be written in English — Beadloom's default: `.beadloom/flow.yml` sets no `language:` tag.
 <!-- beadloom:auto-end -->
 
 ```
@@ -424,12 +424,20 @@ the anti-patterns that only mean something in Python.
 
 ### Commands the completion checklist refers to
 
+Each command is written for a tool the project declares, with what its configuration says,
+and a tool with no command is named with the reason. They are read from the project's
+manifest and tool configuration, and `beadloom setup-rules --refresh` renders them again
+when those change.
+
+<!-- beadloom:auto-start stack-commands -->
 ```bash
 uv run pytest                      # 1. tests pass
-uv run ruff check src/ tests/      # 2. lint (same check as CI)
+uv run ruff check src/ tests/      # 2. lint
 uv run mypy src/                   # 2. types (strict)
+for v in $(beadloom rooms --dimension python); do uv run mypy --python-version "$v" src/; done
 beadloom ci                        # the full pre-push Gate (rc 0 required)
 ```
+<!-- beadloom:auto-end -->
 
 ### Anti-patterns (Python)
 
@@ -521,9 +529,9 @@ the slot for a bead the push carries (BDL-UX #354).
 
 `README.ru.md` is where positioning is decided and reviewed. `README.md` is
 brought into line with it afterwards. This is the opposite of the flow documents
-— PRD, RFC, CONTEXT, PLAN, ACTIVE, BRIEF are English, set by `language: en` in
-`.beadloom/flow.yml` — and the two rules are about different files. Do not
-merge them.
+— PRD, RFC, CONTEXT, PLAN, ACTIVE, BRIEF are English, which is Beadloom's
+default: this repository's `.beadloom/flow.yml` sets no `language:` tag — and
+the two rules are about different files. Do not merge them.
 
 **The Gate checks the correspondence, and it blocks.** The leg is `readme-pair`,
 and the pair it reads is declared in `.beadloom/config.yml` under

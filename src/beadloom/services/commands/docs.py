@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from beadloom.application.site.scaffold import ScaffoldReport
     from beadloom.application.site.source_ref import SourceRef
 
-from beadloom.services.commands._root import main
+from beadloom.services.commands._root import announce_instrument, main
 
 
 # beadloom:domain=onboarding
@@ -893,6 +893,7 @@ def docs_quality(
     from beadloom.application.planning_report import CHECK_NAMES, planning_report
 
     project_root = project or Path.cwd()
+    instrument = announce_instrument(project_root)
     unknown = [c for c in only_checks if c not in CHECK_NAMES]
     if unknown:
         click.echo(
@@ -949,6 +950,13 @@ def docs_quality(
                     "kinds_read_by_nothing": list(
                         report.quality.kinds_that_read_nothing
                     ),
+                    # The table population `decision-reason` was offered, both halves,
+                    # zero included (BDL-UX #367).
+                    "decision_tables": {
+                        "judged": report.quality.decision_tables,
+                        "enclosed": report.quality.enclosed_tables,
+                        "not_classified": len(report.quality.unclassified),
+                    },
                     "unclassified": [
                         {
                             "path": table.path,
@@ -974,6 +982,7 @@ def docs_quality(
                         }
                         for f in findings
                     ],
+                    "instrument": instrument.payload(),
                 },
                 ensure_ascii=False,
                 indent=2,
@@ -983,16 +992,19 @@ def docs_quality(
         # A skip always says why (S1's discipline): "no findings" over no
         # documents is not a clean bill of health.
         click.echo(
-            "No planning documents found under "
-            f"{', '.join(planning_document_globs(project_root))} — nothing checked. "
-            "Set `doc_quality.paths` in .beadloom/config.yml to point at yours."
+            instrument.measured(
+                "No planning documents found under "
+                f"{', '.join(planning_document_globs(project_root))} — nothing checked. "
+                "Set `doc_quality.paths` in .beadloom/config.yml to point at yours."
+            )
         )
     else:
         for f in findings:
             click.echo(f"  [warn] {f.path}:{f.line} ({f.check}) {f.why}")
             click.echo(f"         {f.excerpt}")
         click.echo("")
-        for table in report.quality.unclassified:
+        quality = report.quality
+        for table in quality.unclassified:
             # A verdict, not a finding: the table states reasons and the check
             # cannot see whether its rows are decisions, so it names the table
             # instead of judging it (BDL-UX #213).
@@ -1001,8 +1013,17 @@ def docs_quality(
                 f"({table.rows} row(s)) under '{table.section}' — "
                 f"{table.header}; judged by nothing"
             )
-        if report.quality.unclassified:
+        if quality.unclassified:
             click.echo("")
+        # Printed on every run, zero included: a population line that printed only
+        # above zero could not show the subsection tables of an `## Axes` section
+        # leaving the list above for the judged population (BDL-UX #367).
+        click.echo(
+            f"  decision-reason tables: {quality.decision_tables} judged "
+            f"({quality.enclosed_tables} placed by the declared section enclosing their "
+            f"heading), {len(quality.unclassified)} not classified "
+            f"({sum(table.rows for table in quality.unclassified)} row(s))"
+        )
         for name in CHECK_NAMES:
             count = sum(1 for f in all_findings if f.check == name)
             read = report.applicable.get(name, 0)
@@ -1024,7 +1045,7 @@ def docs_quality(
                 f"anything for these to read"
             )
         _echo_per_kind(report.quality)
-        click.echo(f"  {report.documents} document(s) read")
+        click.echo(f"  {instrument.measured(f'{report.documents} document(s) read')}")
 
     if strict and findings:
         sys.exit(1)

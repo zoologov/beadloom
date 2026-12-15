@@ -99,7 +99,8 @@ def _then_prime_health_counts_pairs(world: dict[str, Any]) -> None:
     pairs = _pairs_outnumbering_documents(world["project"])
     health = [line for line in world["prime"].splitlines() if line.startswith("Health:")]
     assert len(health) == 1, world["prime"]
-    assert f"Health: {len(pairs)} stale pair(s)," in health[0], health[0]
+    # The number is the verdict the index holds (`beadloom-r9t5`, Rule B).
+    assert f"Health: {len(pairs)} recorded stale pair(s)," in health[0], health[0]
 
 
 # --- the site dashboard ----------------------------------------------------------
@@ -122,7 +123,9 @@ def _then_alert_counts_pairs(world: dict[str, Any]) -> None:
     pairs = _pairs_outnumbering_documents(world["project"])
     alerts = [a for a in world["dashboard"]["alerts"] if a["kind"] == "stale_doc"]
     assert len(alerts) == 1, world["dashboard"]["alerts"]
-    assert str(alerts[0]["message"]).startswith(f"{len(pairs)} stale pair(s)"), alerts[0]
+    message = str(alerts[0]["message"])
+    # The dashboard reads the index, so its number is marked recorded (`beadloom-r9t5`).
+    assert message.startswith(f"{len(pairs)} recorded stale pair(s)"), alerts[0]
 
 
 # --- the terminal dashboard ------------------------------------------------------

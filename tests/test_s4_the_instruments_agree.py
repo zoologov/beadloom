@@ -174,9 +174,10 @@ class TestOneApprovalIsReadOnce:
 
 #: A leg of a hook template that captures a Beadloom command's porcelain output.
 #: Read out of the template text so that a leg added after this file is covered
-#: by existing, not by an edit here.
+#: by existing, not by an edit here. The command is the executable the hook resolved,
+#: ``"$beadloom_bin"``, since BDL-UX #374: a bare ``beadloom`` let PATH choose the copy.
 _PRODUCER = re.compile(
-    r"(\w+)_report=\$\((?:[^)]*?\|\s*)?beadloom "
+    r'(\w+)_report=\$\((?:[^)]*?\|\s*)?"\$beadloom_bin" '
     r"((?:[a-z][a-z-]*)(?:\s+--[a-z-]+)*)"
 )
 

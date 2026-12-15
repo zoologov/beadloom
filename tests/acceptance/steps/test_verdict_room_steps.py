@@ -250,7 +250,7 @@ def _same_result(world: dict[str, Any]) -> None:
         world["root"], fail_on=None, hub_exports=[], no_reindex=False
     )
     assert result.ok is (world["exit_code"] == 0)
-    assert ("PASS — gate clean" in world["verdict"]) is result.ok
+    assert ("— gate clean" in world["verdict"]) is result.ok  # instrument between (#374)
 
 
 @then("naming the room adds no finding")

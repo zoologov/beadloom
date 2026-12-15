@@ -34,7 +34,7 @@ from beadloom.application.doc_shape import planning_documents
 from beadloom.application.impact.answer import source_root_of
 from beadloom.application.impact.boundary import open_boundary
 from beadloom.application.scope_base import working_branch
-from beadloom.application.waves.models import WorkItemAxes
+from beadloom.application.waves.models import AxesBlock, WorkItemAxes
 from beadloom.doc_sync.axes_section import (
     AXES_HEADING,
     AxesSection,
@@ -47,6 +47,7 @@ from beadloom.doc_sync.scope_check import (
     ScopeVerdict,
     check_commit_scope,
     declared_scope,
+    reads_no_axes,
 )
 
 if TYPE_CHECKING:
@@ -157,10 +158,15 @@ def scope_of_branch(
             "item declares no scope — `routed-without-axes` and "
             "`missing-section` own that fault"
         )
+    relative, section = found
+    if not section.axes:
+        # Also before the index, for the same reason: a section read as zero rows is
+        # the document's fault, and judging every owned path against it would report
+        # each one outside an approval nobody wrote (BDL-UX #316).
+        return None, reads_no_axes(relative, section)
     boundary = open_boundary(project_root)
     if not boundary.readable:
         return None, NO_INDEX
-    relative, section = found
     return (
         declared_scope(
             section,
@@ -286,6 +292,23 @@ def work_item_axes(project_root: Path, *, branch: str | None = None) -> WorkItem
         ruled_out=frozenset(scope.ruled_out),
         undecided=_undecided(section),
         unattributed=_unattributed(section),
+        blocks=_blocks(section),
+    )
+
+
+def _blocks(section: AxesSection | None) -> tuple[AxesBlock, ...]:
+    """The section's derivation blocks, each with the seed and the limits it states."""
+    if section is None:
+        return ()
+    return tuple(
+        AxesBlock(
+            heading=block.heading,
+            line=block.line,
+            seed=block.seed,
+            unresolved=block.unresolved,
+            rows=len(block.axes),
+        )
+        for block in section.blocks
     )
 
 

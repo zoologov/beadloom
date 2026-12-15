@@ -19,6 +19,11 @@ from beadloom.onboarding.scanner.constants import (
     _SOURCE_DIRS,
     _is_in_skip_dir,
 )
+from beadloom.onboarding.scanner.project_facts import (
+    _MANIFEST_ENCODING,
+    _PYPROJECT_TABLES,
+    _table_body,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
@@ -386,22 +391,46 @@ def _read_manifest_deps(package_dir: Path) -> list[str]:
     return deps
 
 
+#: The table of ``Cargo.toml`` that declares the package's name.
+_CARGO_PACKAGE_TABLES: tuple[str, ...] = ("[package]",)
+
+#: ``name = "..."`` in the body of a manifest's project table, captured.
+_TOML_NAME_RE = re.compile(r'^\s*name\s*=\s*["\']([^"\']+)["\']', re.MULTILINE)
+
+
+def _toml_table_name(path: Path, tables: tuple[str, ...]) -> str | None:
+    """The ``name`` the first of *tables* that declares one declares in the TOML file *path*.
+
+    Each table is read through :func:`project_facts._table_body`, BDL-UX #480's reader: a
+    table ends at the next table header or array of tables, so the ``name`` of another table
+    is never the project's. Until BDL-UX #482 (``beadloom-v3os``) the first ``name =`` line of
+    the file was taken, whichever table held it: a ``[tool.custom]`` before ``[project]``, a
+    ``[[bin]]`` before ``[package]``.
+    """
+    text = path.read_text(encoding=_MANIFEST_ENCODING)
+    for table in tables:
+        body = _table_body(text, table)
+        match = _TOML_NAME_RE.search(body) if body is not None else None
+        if match:
+            return match.group(1)
+    return None
+
+
 def manifest_project_name(project_root: Path) -> tuple[str, str] | None:
     """The name a root manifest declares, and the manifest's file name; ``None`` if none does.
 
-    Checks (in order): pyproject.toml, package.json, go.mod, Cargo.toml. There
-    is no directory-name fallback here: a caller that must not take the name
-    from where the files happen to sit (a clean room, a worktree, BDL-UX #334)
-    reads this, and one that wants a name in any case reads
-    :func:`_detect_project_name`.
+    Checks (in order): pyproject.toml (``[project]``, then ``[tool.poetry]``), package.json
+    (its top-level ``name``), go.mod (its ``module`` line), Cargo.toml (``[package]``). A
+    manifest whose project table declares no name names nothing, and the next one is read.
+    There is no directory-name fallback here: a caller that must not take the name from
+    where the files happen to sit (a clean room, a worktree, BDL-UX #334) reads this, and
+    one that wants a name in any case reads :func:`_detect_project_name`.
     """
-    # pyproject.toml — [project] or [tool.poetry] name.
     pyproject = project_root / "pyproject.toml"
     if pyproject.is_file():
-        text = pyproject.read_text(encoding="utf-8")
-        match = re.search(r'^\s*name\s*=\s*["\']([^"\']+)["\']', text, re.MULTILINE)
-        if match:
-            return match.group(1), pyproject.name
+        name = _toml_table_name(pyproject, _PYPROJECT_TABLES)
+        if name:
+            return name, pyproject.name
 
     # package.json.
     pkg_json = project_root / "package.json"
@@ -420,7 +449,8 @@ def manifest_project_name(project_root: Path) -> tuple[str, str] | None:
     go_mod = project_root / "go.mod"
     if go_mod.is_file():
         text = go_mod.read_text(encoding="utf-8")
-        match = re.search(r"^module\s+(\S+)", text, re.MULTILINE)
+        # Spaces and tabs before the directive are read, as go.mod's own lexer skips them (#480).
+        match = re.search(r"^[ \t]*module\s+(\S+)", text, re.MULTILINE)
         if match:
             # Handle full paths: github.com/org/name → name.
             return match.group(1).split("/")[-1], go_mod.name
@@ -428,10 +458,9 @@ def manifest_project_name(project_root: Path) -> tuple[str, str] | None:
     # Cargo.toml.
     cargo = project_root / "Cargo.toml"
     if cargo.is_file():
-        text = cargo.read_text(encoding="utf-8")
-        match = re.search(r'^\s*name\s*=\s*["\']([^"\']+)["\']', text, re.MULTILINE)
-        if match:
-            return match.group(1), cargo.name
+        name = _toml_table_name(cargo, _CARGO_PACKAGE_TABLES)
+        if name:
+            return name, cargo.name
     return None
 
 

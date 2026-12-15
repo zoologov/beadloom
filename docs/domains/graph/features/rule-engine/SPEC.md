@@ -32,7 +32,7 @@ The package is decomposed by responsibility (BDL-059 S3, cohesion-driven):
 - `rules/slices.py` — the two Feature-Sliced Design slice rules, `slice_public_api` and `slice_shape`, judged per slice over the slice's folder on disk, and `slice_rule_inert_reason`, which `liveness.py` reads (BDL-080 S3c). Since BDL-082 S1b they read feature-sliced.design 2.1: `@x` cross-import APIs, the segments of `shared` and `app` with per-component indexes, and `slice_shape` as a deny-list by purpose (see **The slice rules** below).
 - `rules/slice_units.py` — what the two slice rules judge, read off the graph and the folders (BDL-082 S1b): `read_units` returns a `SliceUnits` whose carriers are split into **slices**, **containers** (a carrier another carrier sharing one of its tags is `part_of`: the `shared` or `app` layer node) and **segments** (a carrier `part_of` a container), plus the slice **groups** no node claims. It also holds the helpers both slice modules share: `INDEX`, `SLICED_LAYER_FOLDERS`, `stem`, `inside`, `has_index`, `node_sources`, `carriers`. `is_index_file` is the one reader of what an `index` is — a code file whose name before its first dot is `index`, over the import resolver's `MODULE_EXTENSIONS` — used by `has_index` and, through the package's re-export, by `init`'s FSD layout, so `init` and `fsd-public-api` agree on which folder has a public API (BDL-082 S2 fix).
 - `rules/cross_imports.py` — feature-sliced.design's `@x` notation, read once for two rules (BDL-082 S1a): `located` (which file of a slice an import reaches) and `cross_import_name` (whether that file is an `@x` API, and for which slice), which `slice_public_api` reads; and the **edge fact** the reindex records from the same two answers (`edge_cross_import`, `edge_extra`) and the layer rule reads back (`read_cross_import_facts` → `CrossImportFact`). See **`@x` on a same-layer edge** below.
-- `rules/suite_tables.py` — the `test_files` and `test_imports` tables read for the suite rules (`IndexedTestFile` carries each file's `path`, `ref_id`, `placement` and, since BDL-074 F1, its recorded `kind`), and `NodeSelection` (which nodes a matcher selects, and whether a node is one of them or `part_of` one). Every reader returns `None` for an index written before those tables existed, so a rule says "reindex" rather than reporting every node untested (BDL-074 C3).
+- `rules/suite_tables.py` — the `test_files` and `test_imports` tables read for the suite rules (`IndexedTestFile` carries each file's `path`, `ref_id`, `placement` and, since BDL-074 F1, its recorded `kind`), and `NodeSelection` (which nodes a matcher selects, and whether a node is one of them or `part_of` one). Every reader returns `None` for an index written before those tables existed, so a rule says "reindex" rather than reporting every node untested (BDL-074 C3). Only the missing table reads as `None`: every other `sqlite3.OperationalError`, a locked database among them, raises through `infrastructure.db.is_missing_table_error`, so a lock is never an index that predates the suite (S4R Minor 6, `beadloom-vc0c`).
 - `rules/listed_exemptions.py` — `ExemptionLedger`: what a `ListedExemption` does — which entry excuses a subject, which entries excuse nothing (dead) and which exemptions are past their `until` date while still excusing something (expired). `excused` counts the subjects the entries excused in a run, and `exemptions_used` (BDL-074 F1) how many exemptions excused at least one, which the `files` leg states as `excused by K exemption(s)`. The counterpart of `exemptions.py` for exemptions that list paths or node ids rather than a from/to glob pair (BDL-074 C3).
 - `rules/__init__.py` — `evaluate_all` orchestration + the remediation post-pass + stable public re-exports. Since BDL-082 S2a the re-exports include `DEFAULT_SLICE_SEGMENTS` and `DEFAULT_DISCOURAGED_SEGMENTS` (from `types.py`), which `init` reads to write `fsd-slice-shape` and to tell a slice by its standard segments, and since the S2 fix `is_index_file` (from `slice_units.py`); the `rule_engine.py` shim re-exports all three.
 
@@ -419,6 +419,7 @@ Enforces dependency direction between ordered architecture layers.
 | `exempt`     | `tuple[LayerExemption, ...]` | Same-layer crossings the rule excuses (default empty). |
 | `scope`      | `str \| None`         | The node whose `part_of` subtree the rule judges inside (BDL-080 S1b); `None` for the whole graph. |
 | `title`      | `str \| None`         | The name the portal shows the rule by (BDL-080 S1e); `None` shows the `name`. |
+| `test_edges` | `str`                 | `"include"` (default) or `"exclude"`: whether the edges only tests import through are judged (BDL-UX #338). |
 
 **`scope:` — a rule that judges inside one container (BDL-080 S1b).** A frontend's layering
 declared beside a backend's names its own service, so a node elsewhere that carries one of its
@@ -445,6 +446,34 @@ Rule '<name>': 'title' must be a non-empty string, the name the portal shows the
 
 This repository titles `architecture-layers` `DDD architecture` and `site-fsd-layers`
 `FSD architecture`.
+
+**`test_edges:` — whether a rule judges the edges only tests import through (BDL-UX #338).**
+A derived `depends_on` edge whose importing files are all recorded tests carries
+`edges.from_tests = 1` (see the [import-resolver SPEC](../import-resolver/SPEC.md), **Test
+Edges**). A recorded test is what `repository.read_recorded_tests` answers, the reader
+doc-sync's pairs read, so a helper under a test root counts (`beadloom-evgb`). `test_edges: include`, the value when the key is absent, judges such an edge like any
+other, which is the verdict every layer rule gave before the key existed: a layer violation in a
+test is a finding. `test_edges: exclude` hands the rule none of them. An excluded edge is in no
+count the rule states and no finding it makes, and it stays in the graph, marked. The exclusion
+applies inside the rule's `scope:`, so an edge outside the scope is neither judged nor counted as
+excluded. Any other value is refused at load (the owner's ruling of 2026-10-21):
+
+```
+Rule '<name>': invalid test_edges value '<value>', must be one of ['exclude', 'include']: whether the rule judges the edges only tests import through
+```
+
+The reindex writes the key into the indexed rule only when it is `exclude`, and the architecture
+view reads it back, so the portal draws the verdict the Gate gives. Measured on copies of the
+monorepo fixture on 2026-10-21: as written, `fsd-layers judged 7 of 9 live depends_on edge(s),
+1 from tests only, 0 test edge(s) excluded`; with `test_edges: exclude` on `fsd-layers`, 6 of 8,
+0 from tests only, 1 excluded. With the KPI panel's spec file importing `@/app/styles`,
+`lint --strict` exits 1 on `widgets-kpi-panel -> app-styles` by default and 0 under `exclude`,
+the edge still in the graph with `from_tests = 1`. With `backend/src/file_history/checks`
+declared a test root and a helper under it importing `digest.sections`, measured on
+2026-10-21: before `beadloom-evgb` the edge `file-history -> digest` read from code and
+`backend-layers` under `exclude` found against it as a peer edge, `lint --strict` exit 1,
+`judged 3 of 9, 0 from tests only, 1 excluded`; after it, exit 0 and `judged 2 of 8, 0 from
+tests only, 2 excluded`. This repository declares no `test_edges:`.
 
 #### `LayerExemption`
 
@@ -1545,9 +1574,19 @@ class LayerReach:
     rule_name: str
     edge_kind: str
     population: LayerPopulation   # what the rule decides on, by own tag or by container
+    from_tests: int = 0           # handed edges only tests import through (BDL-UX #338)
+    excluded_tests: int = 0       # edges `test_edges: exclude` kept back
 
-def reach_of(rule, edges, parents, tags) -> LayerReach  # pure; narrows to the rule's scope first
-def scoped_reach(rule, scoped_edges, parents, scoped_tags) -> LayerReach  # already narrowed
+@dataclass(frozen=True)
+class HandedEdges:                # the edges a rule is handed after its `test_edges:` key
+    edges: tuple[tuple[str, str], ...]
+    from_tests: int
+    excluded: int
+
+def handed_edges(rule, edges, test_edges) -> HandedEdges  # pure; on edges already scoped
+def live_test_edges_of_kind(conn, edge_kind) -> frozenset[tuple[str, str]]
+def reach_of(rule, edges, parents, tags, *, test_edges=frozenset()) -> LayerReach  # scope, then test_edges
+def scoped_reach(rule, handed, parents, scoped_tags) -> LayerReach  # already narrowed
 def layer_rule_reach(conn, rule) -> LayerReach
 def layer_rule_reaches(conn, rules) -> list[LayerReach]   # one read of the graph for the whole list
 def population_statement(rule, reach) -> list[Violation]  # the finding, with its remediation
@@ -1609,7 +1648,10 @@ graph nobody edited.
   that declares one — and moves to the next edge only when an end is in no declared layer at all.
   Measured on this repository on 2026-09-13 over a warm full rebuild of the index: **365** live
   `depends_on` edges, **357 judged**, **8 skipped** because an end is inside nothing that declares
-  a layer. The porcelain record is `# layer_population:architecture-layers:depends_on:357:365:8`.
+  a layer. The porcelain record was `...:357:365:8`; in the shape BDL-UX #338 gave it, which adds
+  the edges from tests only and the excluded ones, it reads
+  `# layer_population:architecture-layers:depends_on:357:365:8:0:0` — this repository derives no
+  edge only tests import through (0 of 529 derived edges, measured 2026-10-21).
   The lineage is part of the figure and not a detail of how it was taken — see the note below on
   BDL-UX #290, which is why older measurements quoted in this section read 362 and 363 over the
   same repository.
@@ -1644,10 +1686,10 @@ own idiom rather than parsing another's prose:
 
 | Rendering | How the population appears |
 |---|---|
-| `format_rich` | a clause on the summary line, on the GREEN line and the RED one alike: `, architecture-layers judged 357 of 365 live depends_on edge(s)` |
-| `format_json` | `summary.layer_populations[]` — `rule`, `edge_kind`, `evaluated`, `total`, `skipped_untagged`. Additive against the keys `lint --format json` carried before BDL-070 |
+| `format_rich` | a clause on the summary line, on the GREEN line and the RED one alike: `, architecture-layers judged 357 of 365 live depends_on edge(s), 0 from tests only, 0 test edge(s) excluded` |
+| `format_json` | `summary.layer_populations[]` — `rule`, `edge_kind`, `evaluated`, `total`, `skipped_untagged`, `from_tests`, `excluded_tests`. Additive against the keys `lint --format json` carried before BDL-070; the last two since BDL-UX #338 |
 | `format_github` | one leading `::notice::` per rule — `notice`, not `warning`, because the fraction is not a finding against anyone's code and must not colour a pull request |
-| `format_porcelain` | one leading marked line, `# layer_population:rule:edge_kind:evaluated:total:skipped`. The `# ` marker is the same one `scope-check --porcelain` leads its verdict with, and a rule name cannot begin with it, so a consumer drops the marked lines and reads exactly the seven-field records it read before |
+| `format_porcelain` | one leading marked line, `# layer_population:rule:edge_kind:evaluated:total:skipped_untagged:from_tests:excluded_tests`. The `# ` marker is the same one `scope-check --porcelain` leads its verdict with, and a rule name cannot begin with it, so a consumer drops the marked lines and reads exactly the seven-field records it read before |
 | `beadloom lint`'s clean line | `0 violations, N rules evaluated` gains the same clause |
 
 The number the clause prints has a lineage: an index carried forward and an index built fresh over
@@ -1683,7 +1725,7 @@ Five surfaces report a lint result without being `beadloom lint`, and two of the
 | Surface | How the population appears |
 |---|---|
 | `application/gate.py` `lint_step` | the clause, appended to the step summary beside `_suppressed_note`, from the linter's own formatter so the Gate line cannot drift from the command it summarises |
-| `services/mcp_server.py` `handle_lint` | `summary.layer_populations[]`, the same five keys `lint --format json` carries — it emits `reach.to_dict()`, so there is one shape and not a copy of it. Additive, and outside the severity filter: a finding filter must not be able to hide something that is not a finding |
+| `services/mcp_server.py` `handle_lint` | `summary.layer_populations[]`, the same seven keys `lint --format json` carries — it emits `reach.to_dict()`, so there is one shape and not a copy of it. Additive, and outside the severity filter: a finding filter must not be able to hide something that is not a finding |
 | `tui/data_providers.py` + `widgets/lint_panel.py` | past `lint()`. The provider carries the finding's `rule_type` and `message`, which it dropped before, and the panel leads its list with the population rows, rendering the MESSAGE — a population row carries no `from_ref_id`, and the rule description beside it describes the boundary rather than how much of it was looked at |
 | `application/debt_report/collect.py` | past `lint()`. Counts the reaches over the same rules it evaluated and carries `population_phrase` on `DebtData` → `DebtReport`; the Rich report prints `counted over: ...` under Rule Violations, and `format_debt_json` carries `layer_populations` |
 | `onboarding/scanner/prime.py` | the clause on the `Health:` line, and `health.layer_populations` in `--format json`. One clause per DECLARED layer rule rather than per finding, so the list `prime` caps at ten findings can grow without this growing with it |
@@ -1692,6 +1734,13 @@ Five surfaces report a lint result without being `beadloom lint`, and two of the
 single "is there anything to say" filter. `linter._population_note` and `format_github` were
 rewritten to call them, so the six places that state the fraction cannot drift into six wordings —
 the defect this epic is about, at the scale of a sentence.
+
+**The clause names the test edges, zero included (BDL-UX #338).** Since the owner's ruling of
+2026-10-21 the clause reads
+`<rule> judged N of M live <kind> edge(s), K from tests only, J test edge(s) excluded`
+on every run that states the rule: `K` counts the handed edges only tests import
+through, `J` the ones `test_edges: exclude` kept back, and `M` holds `K` and not `J`. A count printed
+only above zero cannot be told from a count nobody took, so both numbers are printed at zero too.
 
 **A4 states; it does not re-count.** Every number these five surfaces printed before it, they
 print after it — the population advisory is still counted among the warnings, exactly as A2 left
@@ -1732,6 +1781,25 @@ def evaluate_all(conn: sqlite3.Connection, rules: list[Rule], *, project_root: P
 ```
 
 Owned by `rules/__init__.py`. Partitions rules by type into `DenyRule`, `RequireRule`, `CycleRule`, `ImportBoundaryRule`, `ForbidEdgeRule`, `LayerRule`, `CardinalityRule`, `UnregisteredFeatureCandidateRule`, `ModuleCoverageRule`, `ScenarioCoverageRule`, `DocAreaCoherenceRule`, `SummaryFactsRule`, `TestBindingRule`, `TestImportBoundaryRule` and `ScenarioBindingRule` lists. Calls the corresponding `evaluate_*` function for each type. Enriches each `Violation` with a deterministic `remediation` hint (via `_remediation_for`, a post-pass), then concatenates and sorts by `(rule_name, file_path or "")`. `project_root` (default: cwd) roots the on-disk module enumeration the `module-coverage` rule uses, and the feature glob `scenario_binding` reads.
+
+#### A `docs:` entry outside the docs directory (BDL-UX #449)
+
+```python
+def docs_dir_findings(conn: sqlite3.Connection) -> list[Violation]
+```
+
+Owned by `graph/linter.py`. No rule in `rules.yml` declares it: the owner ruled on 2026-10-25
+that a document a node declares lives inside `docs_dir`, so the finding is the graph's contract
+and `lint` states it on every project it reads an index of, a project with no `rules.yml`
+included. The rule is `infrastructure.declared_doc_path.docs_relative` and the reindex applies
+it, recording each refused entry in the `refused_docs` table. This function reads that table
+and returns one finding per entry: rule `docs-inside-docs-dir`, kind
+`declared_doc_outside_docs_dir`, severity `error`, located at the graph file that declares the
+node. Its message is the sentence the reindex printed and `doctor` prints, and its remediation
+reads `move the document under <docs_dir>/ and declare it there`. `linter._evaluate` merges it
+into `evaluate_all`'s list under the same sort, so `lint --strict` exits 1 on it. `evaluate_all`
+itself does not read it, so the TUI rule panel and the debt report, which call `evaluate_all`
+directly, do not show it; `doctor` does.
 
 ### Internal Helpers
 
@@ -2014,7 +2082,7 @@ beadloom lint [--format {rich,json,porcelain}] [--strict] [--no-reindex] [--stag
 - `rules.yml` must declare a version in `SUPPORTED_SCHEMA_VERSIONS` ({1, 2, 3}). Unsupported versions are rejected with `ValueError`.
 - `NodeMatcher` must have at least one of `ref_id`, `kind`, `tag`, or `tag_prefix` in deny rules; providing none raises `ValueError`, and so does an empty or non-string `tag_prefix`. In require rules, `has_edge_to` accepts empty `{}` for "any node" matching.
 - Deny rules depend on the `code_imports` table being populated (typically via a prior `reindex` step).
-- Without a reindex callback `lint()` opens the index **read-only** and leaves `beadloom.db` byte-identical; a missing index raises `LintError` (exit 2) instead of reporting `0 violations` against a database it had just created (BDL-UX #147). "No rules file" still returns an empty result without touching the index at all.
+- Without a reindex callback `lint()` opens the index **read-only** and leaves `beadloom.db` byte-identical; a missing index raises `LintError` (exit 2) instead of reporting `0 violations` against a database it had just created (BDL-UX #147). An index that cannot be read raises `LintError` naming the SQLite error, and only a missing table adds that the index predates the current schema and names `beadloom reindex`; a locked database is not sent to be rebuilt (S4R Minor 6, `beadloom-vc0c`). "No rules file" evaluates no rule and needs no index: it reads an index only when one exists, for the `docs-inside-docs-dir` findings (BDL-UX #449), read-only, and returns an empty result when none does.
 - Plain `lint` keeps exit 0 when error-severity violations are found without `--strict` — the exit code is unchanged so an adopter's pipeline does not turn red on upgrade — but the omission is now named on stderr.
 - Require rules depend on the `nodes` and `edges` tables.
 - `validate_rules` is advisory: it returns warnings but does not raise exceptions. A caller that ignores its return value has silently disabled it (BDL-UX #172).
@@ -2116,6 +2184,13 @@ beadloom lint [--format {rich,json,porcelain}] [--strict] [--no-reindex] [--stag
   title is refused at load.
 - **Scenarios** (`tests/acceptance/graph/rule-engine/layer_scope.feature`, three scenarios, one of
   them the unscoped control).
+- **Test edges** (`tests/unit/graph/rules/test_a_layer_rule_includes_or_excludes_test_edges.py`,
+  BDL-UX #338). The key read and refused, the edges a rule is handed, a test edge outside the scope
+  neither judged nor excluded, the phrase and the porcelain record at zero, and the verdict with and
+  without `exclude`. The indexed rule keeps the key
+  (`tests/unit/application/site/layer_rules_view/test_an_indexed_layer_rule_keeps_its_test_edges_key.py`),
+  and `tests/acceptance/graph/rule-engine/a_layer_rule_includes_or_excludes_test_edges.feature`
+  holds the four scenarios on the monorepo fixture.
 
 ### Liveness Tests (`tests/integration/graph/rules/test_rule_liveness_all_types.py`)
 

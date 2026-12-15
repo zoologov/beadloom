@@ -163,6 +163,7 @@ def _status_json(data: object) -> dict[str, object]:
         "coverage_pct": round(data.coverage_pct, 1),
         "covered_count": data.covered,
         "stale_count": data.stale_count,
+        "missing_count": data.missing_count,
         "isolated_count": data.isolated_count,
         "empty_summaries": data.empty_summaries,
         "by_kind": {kr["kind"]: kr["cnt"] for kr in data.kind_rows},
@@ -178,6 +179,7 @@ def _render_status(data: object) -> None:
     from rich.table import Table
 
     from beadloom.application.status import StatusData
+    from beadloom.infrastructure.repository import UnfreshCount
 
     assert isinstance(data, StatusData)
 
@@ -250,7 +252,11 @@ def _render_status(data: object) -> None:
 
     stale_trend = trends.get("stale_count", "")
     iso_trend = trends.get("isolated_count", "")
-    health_table.add_row("Stale docs", str(data.stale_count), stale_trend)
+    # Recorded: both numbers are read from the index, and the arrow beside the stale
+    # row compares the same population the snapshot took (`beadloom-r9t5`).
+    pairs = UnfreshCount(stale=data.stale_count, missing=data.missing_count, recorded=True)
+    health_table.add_row(pairs.stale_label.capitalize(), str(pairs.stale), stale_trend)
+    health_table.add_row(pairs.missing_label.capitalize(), str(pairs.missing), "")
     health_table.add_row("Isolated nodes", str(data.isolated_count), iso_trend)
     health_table.add_row("Empty summaries", str(data.empty_summaries), "")
     console.print(health_table)

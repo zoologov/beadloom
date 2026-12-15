@@ -104,7 +104,7 @@ def _build_alerts(
             _alert(
                 "stale_doc",
                 "warn",
-                f"{StaleCount.of_pairs(stale).phrase} — refresh and re-run "
+                f"{StaleCount.of_pairs(stale, recorded=True).phrase} — refresh and re-run "
                 f"`beadloom sync-check`",
             )
         )

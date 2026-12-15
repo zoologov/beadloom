@@ -94,7 +94,7 @@ export function nearestOfKind(id, kind, byId, parents) {
  */
 const DOC_RISK = Object.freeze({
   ok: null,
-  stale: "stale docs",
+  stale: "recorded stale pair",
   unpaired: "docs not checked",
   unverified: "docs not checked",
   missing: "docs not checked",
@@ -118,7 +118,7 @@ export function risksOf(node) {
       if (risk) risks.add(risk);
     }
   } else if (node.doc_status === "stale") {
-    risks.add("stale docs");
+    risks.add("recorded stale pair");
   }
   if (Array.isArray(node.findings) && node.findings.length > 0) risks.add("open findings");
   return [...risks].sort();

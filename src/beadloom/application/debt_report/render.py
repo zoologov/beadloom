@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from beadloom.infrastructure.repository import StaleCount
+
 if TYPE_CHECKING:
     from beadloom.application.debt_report.models import (
         DebtReport,
@@ -129,7 +131,12 @@ _CATEGORY_DISPLAY_NAMES: dict[str, str] = {
 
 _CATEGORY_DETAIL_LABELS: dict[str, dict[str, str]] = {
     "rule_violations": {"errors": "errors", "warnings": "warnings"},
-    "doc_gaps": {"undocumented": "undocumented", "stale": "stale", "untracked": "untracked"},
+    # The stale count is of pairs the index records (`beadloom-r9t5`, Rules A and B).
+    "doc_gaps": {
+        "undocumented": "undocumented",
+        "stale": StaleCount.of_pairs(0, recorded=True).label,
+        "untracked": "untracked",
+    },
     "complexity": {"oversized": "oversized", "high_fan_out": "high fan-out", "dormant": "dormant"},
     "test_gaps": {"untested": "untested"},
     "meta_doc_staleness": {"meta_doc_stale": "stale doc mentions"},

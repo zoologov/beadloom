@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -17,6 +16,7 @@ from tree_sitter import Language, Parser
 # facilities through this module only (the one declared `import-resolver ->
 # code-indexer` crossing in rules.yml), rather than adding a second one.
 from beadloom.context_oracle.vue_sfc import script_blocks as script_blocks
+from beadloom.infrastructure.content_digest import file_digest
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -624,7 +624,9 @@ def extract_symbols(file_path: Path) -> list[dict[str, Any]]:
     if not content.strip():
         return []
 
-    walk = _SymbolWalk(file_hash=hashlib.sha256(content.encode()).hexdigest())
+    # The digest of the bytes, not of *content*: ``read_text`` translated the newlines, and
+    # ``sync-check`` compares an annotated pair's baseline with the bytes (BDL-UX #370).
+    walk = _SymbolWalk(file_hash=file_digest(file_path))
     if suffix in _SFC_SCRIPT_EXTENSIONS:
         return _component_symbols(file_path, content, walk)
 

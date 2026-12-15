@@ -552,11 +552,16 @@ class TestNothingPassesByHavingLessToCheck:
             conn.close()
 
         sync_checks = [c for c in checks if c.name == "stale_sync"]
-        assert sync_checks
-        assert all(c.severity is Severity.WARNING for c in sync_checks), (
-            "'No stale sync entries' over a deleted document is the same false "
+        # One warning per pair the index records as missing, then the INFO line that
+        # names the command computing the current verdict (`beadloom-r9t5`, #362).
+        warnings, closing = sync_checks[:-1], sync_checks[-1]
+        assert warnings, sync_checks
+        assert all(c.severity is Severity.WARNING for c in warnings), (
+            "a clean line over a deleted document is the same false "
             "green the verdict exists to end"
         )
+        assert any("recorded missing" in c.description for c in warnings), warnings
+        assert closing.severity is Severity.INFO, closing
 
     def test_the_status_counter_does_not_treat_a_missing_doc_as_fresh(
         self, project: Path

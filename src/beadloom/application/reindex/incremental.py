@@ -34,8 +34,7 @@ from beadloom.application.reindex.indexing import (
     _index_single_doc,
     _resolve_docs_dir,
     index_to_be_space,
-    read_declared_docs,
-    store_declared_docs,
+    record_declared_docs,
 )
 from beadloom.application.reindex.models import (
     _IMPORT_PROVENANCE_KEY,
@@ -178,7 +177,7 @@ def incremental_reindex(
             docs_dir,
         )
         result.warnings.extend(doc_ref_warns)
-        store_declared_docs(conn, read_declared_docs(graph_dir, project_root, docs_dir))
+        result.errors.extend(record_declared_docs(conn, graph_dir, project_root, docs_dir))
     else:
         ref_map = {}
 
@@ -276,6 +275,29 @@ def incremental_reindex(
     # Re-extract routes after code changes and update nodes.extra.
     _extract_and_store_routes(project_root, conn)
 
+    # Write this run's files into file_index BEFORE anything derives ownership
+    # from it, as the full path does (its step 3g): a node's files are read from
+    # file_index, so rebuilding sync_state first left a file added under a node's
+    # source with no pair and a deleted one with a pair (BDL-UX #348).
+    _update_file_index(conn, current_files, changed, added, deleted)
+
+    # Rebuild the test index and extra["tests"] (BDL-074 C1). Wholesale, like the
+    # TO-BE space: a code file added or removed can change what a mirror names.
+    # After file_index, because a test's imports resolve through it, and before
+    # sync_state, because a test beside the code pairs with no document and
+    # test_files is where the pairing learns which files those are (BDL-UX #349).
+    tests = index_test_files(project_root, conn, code_files=code_paths(current_files))
+    result.test_files_indexed = tests.total
+    result.test_files_unplaced = tests.unplaced
+    result.warnings.extend(tests.warnings)
+
+    # Record which derived edges only tests import through (BDL-UX #338), after the
+    # test index for the reason the full path gives: the edges were refreshed above,
+    # before a new spec file was recorded as a test.
+    from beadloom.graph.import_resolver import mark_test_edges
+
+    mark_test_edges(conn)
+
     # Rebuild sync_state (cheap full rebuild) using preserved baselines.
     conn.execute("DELETE FROM sync_state")
     _build_initial_sync_state(
@@ -310,17 +332,6 @@ def incremental_reindex(
     # Clear persistent bundle cache (conservative invalidation).
     conn.execute("DELETE FROM bundle_cache")
     conn.commit()
-
-    # Update file_index.
-    _update_file_index(conn, current_files, changed, added, deleted)
-
-    # Rebuild the test index and extra["tests"] (BDL-074 C1). Wholesale, like the
-    # TO-BE space: a code file added or removed can change what a mirror names.
-    # After file_index, because a test's imports resolve through it.
-    tests = index_test_files(project_root, conn, code_files=code_paths(current_files))
-    result.test_files_indexed = tests.total
-    result.test_files_unplaced = tests.unplaced
-    result.warnings.extend(tests.warnings)
 
     # Update meta.
     now = datetime.now(tz=timezone.utc).isoformat()
@@ -373,6 +384,4 @@ def _refresh_imports(
     if not touched and not removed and not manifests_moved:
         return
 
-    reindex_file_imports(
-        project_root, conn, touched=touched, removed=removed, aliases=aliases
-    )
+    reindex_file_imports(project_root, conn, touched=touched, removed=removed, aliases=aliases)

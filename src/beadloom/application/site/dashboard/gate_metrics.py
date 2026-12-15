@@ -21,7 +21,12 @@ from beadloom.application.debt_report import (
     compute_debt_trend,
     load_debt_weights,
 )
-from beadloom.application.doctor import Severity, run_checks
+from beadloom.application.doctor import (
+    Severity,
+    checks_not_run,
+    checks_partly_run,
+    run_checks,
+)
 from beadloom.application.site.dashboard._common import _UNHEALTHY_VERDICTS
 from beadloom.application.site.lint_reach import lint_reach_of
 from beadloom.application.site.metrics_history import MetricsPoint, read_history
@@ -109,18 +114,34 @@ def _docs_metrics(conn: sqlite3.Connection) -> dict[str, object]:
 def _doctor_metrics(
     conn: sqlite3.Connection, project_root: Path
 ) -> dict[str, object]:
-    """Integrity pass/fail summary via the exact ``beadloom doctor`` path."""
+    """Integrity pass/fail summary via the exact ``beadloom doctor`` path.
+
+    ``passed`` is the Gate's verdict: only an ``ERROR`` row fails it. A check that could not
+    read the index fails nothing and is no clean result either, so ``not_run`` counts those
+    checks and ``not_run_checks`` names them, read by the function the closing line of
+    ``beadloom doctor`` reads them by (BDL-UX #384, ``beadloom-zw6d``). A check with a
+    finding beside a row not run ran in part: ``partly_run`` counts those checks and
+    ``partly_run_checks`` names them, read the same way (BDL-UX #387, ``beadloom-2hd2``), and
+    such a check is in neither ``not_run`` figure. ``by_severity`` counts rows, a ``not_run``
+    key among them, and the other four count checks.
+    """
     checks = run_checks(conn, project_root=project_root)
     by_severity: dict[str, int] = {}
     for check in checks:
         by_severity[check.severity.value] = by_severity.get(check.severity.value, 0) + 1
     errors = sum(1 for c in checks if c.severity is Severity.ERROR)
     warnings = sum(1 for c in checks if c.severity is Severity.WARNING)
+    not_run = checks_not_run(checks)
+    partly_run = checks_partly_run(checks)
     return {
         "total": len(checks),
         "errors": errors,
         "warnings": warnings,
         "passed": errors == 0,
+        "not_run": len(not_run),
+        "not_run_checks": not_run,
+        "partly_run": len(partly_run),
+        "partly_run_checks": partly_run,
         "by_severity": dict(sorted(by_severity.items())),
     }
 

@@ -38,7 +38,7 @@ is what holds that line.
 
 | Module | Commands |
 |---|---|
-| `_root.py` | the shared `main` group and the two missing-parser helpers — no command of its own. `_warn_missing_parsers` prints `⚠ No parser available for <extensions> files.`; `_echo_unread_code` (BDL-082 S2a) prints the unread-code line described under `reindex` below and returns whether it printed one; both name `_INSTALL_LANGUAGES`, the install command, runnable as printed. The summary `beadloom --help` prints is `help=_HELP`, derived from the package docstring rather than written as the group's own docstring: it was a third hand-written copy of the product description and shipped the 1.x sentence through both 3.0 patch releases (BDL-UX #211) |
+| `_root.py` | the shared `main` group, the two missing-parser helpers and `announce_instrument` — no command of its own. `announce_instrument(project_root)` (BDL-UX #374) measures the beadloom the run is taken with, prints the `Instrument mismatch: …` line on stderr when the project's `.venv/bin/beadloom` imports another copy, and returns the `Instrument` the command names in its verdict line. `_warn_missing_parsers` prints `⚠ No parser available for <extensions> files.`; `_echo_unread_code` (BDL-082 S2a) prints the unread-code line described under `reindex` below and returns whether it printed one; both name `_INSTALL_LANGUAGES`, the install command, runnable as printed. The summary `beadloom --help` prints is `help=_HELP`, derived from the package docstring rather than written as the group's own docstring: it was a third hand-written copy of the product description and shipped the 1.x sentence through both 3.0 patch releases (BDL-UX #211) |
 | `query.py` | `ctx`, `graph`, `why`, `search`, `prime` |
 | `index_ops.py` | `reindex`, `doctor`, `diff`, `link` |
 | `status.py` | `status` |
@@ -68,7 +68,7 @@ is what holds that line.
 
 `link` reads `.beadloom/_graph/` through `onboarding.graph_files.each_graph_file`, which is where the skip policy is stated: BDL-069 measured that it reads the directory for NODES, so a graph file it cannot parse must leave the answer "that node is not in the graph" rather than a traceback at whoever ran the command.
 
-`reindex` ends its output with a `Tests:` line (BDL-074 C1): `_echo_tests_line` opens the index read-only and prints `application.reindex.test_index.describe_placements` over `placement_counts` and, since BDL-074 F1, `kind_counts`, so the bound and unplaced counts come from the `test_files` table — the bound count naming the files bound beside the code in parentheses when there are any (BDL-074 G2) — and each kind of the `other_kind` files is named with its own count (`72 acceptance step, 103 self-check`) instead of "bound by other means". An index without that table prints no line. Tested in `tests/integration/services/commands/index_ops/test_the_tests_line_names_each_kind.py`. Since BDL-078 the bound count also names the flat Python tests bound by the module named or imported (`beadloom-76mk`), and `_echo_activity_line` prints `Activity: <note>` after `Tests:` when a full reindex measured activity on a shallow clone, the note from `infrastructure.git_activity.activity_history_note` over `ReindexResult.activity_history` (`beadloom-btkd.9`); a full history prints nothing. Since BDL-080 S1a `reindex` prints `ReindexResult.infos` as an `[info]` block after the `[warn]` block: one line per graph node read through a kind alias, such as `[info] Node 'X' declares kind 'site', read as 'service' (an accepted alias)`. Nothing in it is to fix, and it does not change the exit code.
+`reindex` ends its output with a `Tests:` line (BDL-074 C1): `_echo_tests_line` opens the index read-only and prints `application.reindex.test_index.describe_placements` over `placement_counts` and, since BDL-074 F1, `kind_counts`, so the bound and unplaced counts come from the `test_files` table — the bound count naming the files bound beside the code in parentheses when there are any (BDL-074 G2) — and each kind of the `other_kind` files is named with its own count (`72 acceptance step, 103 self-check`) instead of "bound by other means". Both reads answer an index without that table with empty counts, and a locked index raises rather than printing a count of zero (S4R Minor 6, `beadloom-vc0c`). Tested in `tests/integration/services/commands/index_ops/test_the_tests_line_names_each_kind.py`. Since BDL-078 the bound count also names the flat Python tests bound by the module named or imported (`beadloom-76mk`), and `_echo_activity_line` prints `Activity: <note>` after `Tests:` when a full reindex measured activity on a shallow clone, the note from `infrastructure.git_activity.activity_history_note` over `ReindexResult.activity_history` (`beadloom-btkd.9`); a full history prints nothing. Since BDL-080 S1a `reindex` prints `ReindexResult.infos` as an `[info]` block after the `[warn]` block: one line per graph node read through a kind alias, such as `[info] Node 'X' declares kind 'site', read as 'service' (an accepted alias)`. Nothing in it is to fix, and it does not change the exit code.
 
 Since BDL-082 S2a `reindex` prints, before its `Tests:` line and whether or not anything
 changed, one line per language whose code files the index holds and no installed parser reads,
@@ -99,6 +99,10 @@ through `git rev-parse --show-prefix`. Tested in
 `ctx` states the node's activity in the node card's words (`_describe_activity`, BDL-078 F-activity): `Activity: <mark> <level> (N lines changed in 30 days)`, with `ACTIVITY_MARKS` giving one mark per level (`hot`, `warm`, `cool`, `quiet`, `dormant`), `no change in 30 days` / `no change in 90 days` for `quiet` / `dormant` from `NO_CHANGE_WORDS`, and the count through `count_in_words` (`1 line`, `1 commit`; `beadloom-btkd.18`). An activity recorded before changed lines were counted is said in commits.
 
 `ctx` prints the node's `Tests:` line from the bundle's `tests` key and, when any test file is unplaced, one line under it (BDL-074 C2): `_format_markdown` prints the bundle's `test_unplaced` sentence, which the builder stated against the test layout the index recorded (BDL-074 G2), and appends ", so the count above can be short". A bundle built before that key existed — the context cache keeps bundles — falls back to `context_oracle.test_binding.describe_unplaced` over its `test_placements`, which names the default layout's folders. A bundle with no unplaced file, or with neither key, prints no such line. Since `beadloom-2mj3.15` `_format_markdown` also prints the bundle's `test_recognition` clause under `Tests:`, capitalised, after the unplaced line when there is one, whether or not any file is unplaced: which paths a test file is read under, because a count of bound files is a count of the files those patterns matched. A bundle without that key (built before it, or over an index with no recorded test layout) prints no such line. Tested in `tests/unit/services/commands/test_the_ctx_markdown_states_the_tests_line.py` (moved there by BDL-074 F2), `tests/unit/services/commands/test_the_ctx_markdown_prints_the_bundles_unplaced_sentence.py` and `tests/unit/services/commands/test_the_ctx_markdown_says_which_files_count_as_tests.py`.
+
+`sync-check`'s closing line (`_population_line`, imported into `docsync.py` from `application/ref_attestation.py`) ends, outside `--since`, with what the untracked-file check read, `untracked check read: F file(s) under S source(s), K extension(s), depth unlimited`, from `SyncRun.reach`, the reads the verdict was taken from, so one `sync-check` walks the scan paths once (`beadloom-j93v`), and `--json` carries the same population as `summary.untracked_check` (BDL-UX #375). `--since` runs no such check and states no such clause. The human output prints what the check read for one node once, after the node's last `untracked_files` pair (`_read_lines`), and the pair lines carry only the files after `untracked:`. `--json` pairs and the MCP `sync_check` rows go through one key selection, `doc_sync.sync_rows.public_row`. The human lines of the rows go through one formatter, `_row_lines` over `_row_line` (BDL-UX #394): `sync-update <ref> --check` prints the ref's rows through it, from a `run_sync_check` given the same section requirements, and closes with `_population_line` led by `Sync check of <ref>` with `narrowed=True`, so its reach clause reads `untracked check read across the project: …` (BDL-UX #410), and a row of one command is the row of the other. `sync-check` takes its lead and its reach label from one `CheckPopulation` (`application/ref_attestation.py`), built from `--ref` and a `--staged` narrowing that happened: a narrowed line is led `Sync check of <ref>`, `Sync check of the staged pairs` or `Sync check of the staged pairs of <ref>` and labels the reach as the project's, the whole-project line keeps `Sync check:` and `untracked check read: …`, and the stored-baseline `--json` summary carries the same population as `scope` (`project`, `ref:<ref>`, `staged`, `ref:<ref>+staged`; BDL-UX #412). `sync-update <ref> --check` takes its lead from the same object, so the two commands share the words. A narrowed run that matched no pair prints that lead over zero rows, and `--check` over a ref no pair names and no reference document answers to prints the same line, so `No sync pairs found` is printed only when `CheckPopulation.narrowed` is false (BDL-UX #420). A status no marker is written for prints its own token in brackets, not `[ok]`. Every declared entry `declared_docs` counts and no row shows is printed by one function, `_declared_without_row_line`, after the unchecked nodes in the human output and under `### Declared documents no row shows` in `--report`, and `--json` carries the same entries as `declared_without_row` beside `summary.refused_docs` (BDL-UX #455).
+
+`ctx` lists an edge whose bundle entry carries `from_tests: true` (BDL-UX #338) under `### Test edges`, after `### Edges`, and leaves it out of `### Edges`; the heading is printed only when such an edge exists, because the markdown has no population line (`beadloom-ba9w.31`). `graph`'s Mermaid (`_format_mermaid`) draws the same edge dotted, `src -.->|depends_on, from tests| dst`.
 
 `status --debt-report --category` narrows the Rich report with `dataclasses.replace(report, categories=...)`. The hand-built `DebtReport` it replaced named five fields and dropped every later one, `layer_populations` included; `replace` keeps `layer_populations` and `test_population`.
 
@@ -188,7 +192,7 @@ also covers an unreadable change or survivor list, `--sample-of` without `--stat
 larger than its population, and a missing index. `--json` gains `change`,
 `survivors_by_node` and `sample`, each `null` when unused.
 
-`waves.py` gathers what the graph cannot see and renders what `application.waves` decided, at every wave size. It reads six things at the services edge and hands them over as a `WaveEnvironment`: what differs from `HEAD`, what the installed pre-commit hook judges, how many doc pairs are already stale, every instruction of the landing lock in the composed flow artifacts, the rows of the document every route of the composed `/task-init` writes, and the node population of the graph itself -- from the files through `each_graph_file` and from the index through `get_all_nodes`, held apart so that a difference between the plan's own two inputs is a verdict the application layer takes rather than one this edge takes for it (BDL-UX #261). The last population is DERIVED rather than listed, by `bd_seam.population.flow_artifacts` -- the agent directories come from `TOOL_AGENT_DIRS`, the slash commands from `COMMAND_FILES` and the project layer from `.beadloom/flow` -- so a tool added to the flow is read by the same act. The instructions are parsed by the seam's one grammar (`text_invocations`) and judged by `application.waves.landing`, which since BDL-068 S5 carries no grammar of its own. The composed file on disk is read rather than the composition, because what decides an agent's behaviour is the file it is handed: a template fixed and never recomposed leaves the instruction wrong and the check red, which is the correct verdict. Since BDL-083 S2g `_tracker_census` also returns who holds the landing slot, read by `application.landing_slot.slot_hold` from the same `bd list --all --json` answer the census reads, and `_environment` hands it over as `WaveEnvironment.landing_slot`: a second call for it would be a second population of one fact. Each
+`waves.py` gathers what the graph cannot see and renders what `application.waves` decided, at every wave size. It reads six things at the services edge and hands them over as a `WaveEnvironment`: what differs from `HEAD`, what the installed pre-commit hook judges, the doc baseline's rows counted by verdict (the run `sync-check` takes, read through `read_pairs` with the section requirements, so a document the check reads `incomplete` is counted as the check counts it, BDL-UX #396), every instruction of the landing lock in the composed flow artifacts, the rows of the document every route of the composed `/task-init` writes, and the node population of the graph itself -- from the files through `each_graph_file` and from the index through `get_all_nodes`, held apart so that a difference between the plan's own two inputs is a verdict the application layer takes rather than one this edge takes for it (BDL-UX #261). The last population is DERIVED rather than listed, by `bd_seam.population.flow_artifacts` -- the agent directories come from `TOOL_AGENT_DIRS`, the slash commands from `COMMAND_FILES` and the project layer from `.beadloom/flow` -- so a tool added to the flow is read by the same act. The instructions are parsed by the seam's one grammar (`text_invocations`) and judged by `application.waves.landing`, which since BDL-068 S5 carries no grammar of its own. The composed file on disk is read rather than the composition, because what decides an agent's behaviour is the file it is handed: a template fixed and never recomposed leaves the instruction wrong and the check red, which is the correct verdict. Since BDL-083 S2g `_tracker_census` also returns who holds the landing slot, read by `application.landing_slot.slot_hold` from the same `bd list --all --json` answer the census reads, and `_environment` hands it over as `WaveEnvironment.landing_slot`: a second call for it would be a second population of one fact. Each
 wave prints its beads, the `gate_owner` that measures the combined tree, and the clean room
 each bead owes — `room-<bead-id>`, also under `rooms` in `--json`. Before BDL-068 S4 the gate
 owner and the shared media were printed only for a wave of more than one bead, so the
@@ -204,7 +208,20 @@ show is left out, and the plan reports it as `running_not_compared` rather than 
 decide a shape over beads it was not asked to plan. The first line carries the comparison
 beside the plan's own count — `0 serialisation(s), 1 against 1 running bead(s)` — each wave
 names the running beads a bead of it waits for, and `--json` carries the same facts under
-`running`.
+`running`. Since BDL-UX #453 the running work holds wave 1: `_render_waves` prints
+`Wave 1: no bead of this plan` and the `running_wave_line` when that work holds every planned
+bead back, and `_render_serialisations` prints the rows against running work directly after the
+plan's own, through the one `_serialisation_row` both blocks use, so a pair reads the same
+whether its second bead is planned or running. The first line counts `WavePlan.wave_count`.
+
+Since BDL-UX #458 `_read_bead` records the id the tracker ANSWERED with (`_tracker_id`), not
+the one typed: bd resolves `gy2n` to `beadloom-gy2n`, and a plan that kept the typed form held
+`gy2n` against a census keyed by the full id, so `waves gy2n flt2` derived no work item and
+printed `running work not compared`. `_read_beads` keeps one record per answered id, so a bead
+typed twice is planned once, and the ids the running records are compared against are the
+records' own. `_work_item_id` resolves a `--parent` through the same `bd show` call form, and an
+id bd cannot show keeps its typed form, so the flag's answer for an id nobody holds is unchanged.
+Which bead is a candidate work item is decided in `application.waves.population`, not here.
 
 It also gathers the work item's `## Axes` at this edge, beside the three machine-observed
 media and for the same reason — the application layer keeps taking its input as data — and
@@ -215,7 +232,9 @@ arrived with BDL-UX #250, when a node stopped being approved for having been swe
 such a node `not_derived` would state something false, so it is counted under a name of its
 own. That block is printed for a clean plan too, because the
 counts are how a reader tells a plan whose declarations agreed from one whose declarations
-nothing could be compared against (BDL-UX #232).
+nothing could be compared against (BDL-UX #232). The seed and what the derivation could not
+reach below those counts are the lines `WorkItemAxes.derivation_lines()` returns, printed as
+they are; `--json` carries the same blocks under `axes.blocks` (BDL-UX #368).
 
 `clean_room.py` builds the room `waves.py` names. It is the same spelling — the path comes
 from `room_for`, so the room a plan prints and the room a command creates cannot diverge — and
@@ -323,11 +342,12 @@ hook body is reachable as `pre_commit_hook_body(blocking=...)` so a test asserts
 the text that is actually installed rather than over a copy of it (BDL-UX #207).
 
 Since BDL-083 S1a no leg of the composed hooks passes without running (BDL-UX #326, #327).
-The pre-push hook without `beadloom` on the PATH git runs it with prints three sentences on
-standard error — the Gate did not run and the push is refused, how to put `beadloom` on that
-PATH or remove the hook, and `git push --no-verify` — and exits `1`; it exited `0` in silence
-before, and the move is one of BDL-083's three MAJOR ones. With `beadloom` present it runs
-`beadloom ci --format rich --tee <temporary file>`, because the rich format is the one that
+The pre-push hook without a beadloom — no `.venv/bin/beadloom` beside the repository and none
+on the PATH git runs it with — prints three sentences on standard error — the Gate did not run
+and the push is refused, how to create the project's environment, put `beadloom` on that PATH or
+remove the hook, and `git push --no-verify` — and exits `1`; it exited `0` in silence before,
+and the move is one of BDL-083's three MAJOR ones. With a beadloom present it runs
+`"$beadloom_bin" ci --format rich --tee <temporary file>`, because the rich format is the one that
 prints a verdict line whatever git's standard output is. The verdict is found in the copy by
 `GATE_VERDICT_PATTERN`, which a test holds against `_format_gate_rich`; an exit code with no
 verdict line is reported as "the Gate did not run" and refused whatever the code was, never as
@@ -345,7 +365,7 @@ crashed checked nothing" rather than "the findings above name their fixes", by t
 `step(s) crashed` clause a test holds against `crashed_clause`.
 
 Since BDL-083 S2g (`beadloom-89gm`, BDL-UX #354, RFC D12) the pre-push hook runs
-`beadloom landing-check --stdin` before the Gate, with git's own input: one line per pushed ref.
+`"$beadloom_bin" landing-check --stdin` before the Gate, with git's own input: one line per pushed ref.
 `landing_check.py` reads those lines with `application.landing_slot.pushed_refs` and prints the
 verdict `check_push` returns, led by `Landing lock: ` (`LANDING_VERDICT_LEAD` in the template):
 exit `1` and `REFUSED` when the export at the pushed commit still holds the merge slot for a
@@ -365,7 +385,7 @@ with each step's exception. `--format json` adds `error` to every step and a top
 `crashed` list, and `--format github` adds one `::notice::` with the clause.
 
 The pre-commit hook gained an architecture-lint leg, `_hook_architecture_lint`, that runs
-`beadloom lint --staged --strict --format rich` and finds its verdict by
+`"$beadloom_bin" lint --staged --strict --format rich` and finds its verdict by
 `graph.lint_scope.COMMIT_SCOPE_LEAD`. An error on a node the commit touches warns in the warn
 mode and blocks in the blocking one; no verdict line is `NOT CHECKED` and never blocks.
 Measured on this repository: 1.2 s with a warm index, 4.5 s when the incremental reindex
@@ -379,6 +399,40 @@ nearest configuration above each file by itself. Outermost rather than nearest, 
 repository holds whole projects as test data under `tests/fixtures/`, where `uv run` would
 build an environment inside the fixture.
 
+Since BDL-UX #374 (`beadloom-ub74`) both hooks run the project's own environment's beadloom.
+`HOOK_BEADLOOM`, the block each template opens with after the scope marker, sets
+`beadloom_bin` to `.venv/bin/beadloom` (or `.venv/Scripts/beadloom.exe`) beside
+`git rev-parse --show-toplevel` when it is executable, and to the bare `beadloom` otherwise, so
+PATH chooses only when the project holds no environment; `beadloom_ran` is the path the choice
+resolved to, by `command -v`. Every call and every presence check goes through
+`"$beadloom_bin"`, and `tests/unit/services/commands/test_the_hooks_call_no_bare_beadloom.py`
+fails on a line that runs `beadloom` by name. The choice is made when the hook runs, so an
+environment created after `install-hooks` is used without re-running it. Measured on this
+repository on 2026-10-21 before the change: both installed hooks called a bare `beadloom`, PATH
+resolved it to the released version installed as a tool, the pre-push `landing-check` answered
+`No such command`, the pre-commit lint leg read `Architecture lint: NOT CHECKED` because that
+release has no `lint --staged`, and its scope leg warned about two paths the tree's own scope
+check did not. The pre-commit hook opens with `Beadloom pre-commit checks run <path>`; the
+pre-push hook names the path in `Running Beadloom Gate (<path> ci)...`, after the landing verdict
+(`-- run by <path>`) and in its own verdict line, `Beadloom Gate: <verdict> -- run by <path>` on
+a pass and `Beadloom Gate blocked this push: <verdict> -- run by <path>` on a block.
+
+Every command that prints a verdict or a population line names the beadloom that produced it in
+that line, through `Instrument.measured`: `; measured by beadloom <version> from <import path>`.
+`ci` puts it inside its verdict line (`PASS — measured by … — gate clean`) so the line still
+ends where `GATE_VERDICT_PATTERN` looks; `lint` in its rich summary line, in its commit-scope
+sentence and in the clean `0 violations` sentence; `sync-check` in a closing population line,
+`Sync check: N row(s): a ok, b stale, c missing, d unverified, e exempt, f incomplete`, which the
+human output did not have, and in the `--report` footer; `doctor` in a closing
+`Doctor: <doctor_summary>` line, the sentence the Gate's doctor step prints; `scope-check` in
+its verdict, plain and `# `-marked porcelain alike, which the pre-commit hook prints;
+`landing-check` in its first line; `docs quality` in its `N document(s) read` line and in the
+no-documents sentence; `config-check` in both its verdicts; `waves` in its first line. Each
+`--json` (`ci`, `sync-check`, `lint`, `scope-check`, `docs quality`, `waves`) carries an
+`instrument` object, `{version, path, mismatch}`. Porcelain and github records other than those
+verdict lines are left as they were, because their consumers parse fixed fields. No exit code
+moves on any of it.
+
 `lint --staged`, in `federation.py`, composes git's staged paths (`doc_sync.git_baseline`)
 with the index's ownership rule (`infrastructure.repository.get_owning_ref_id`) and hands
 both to `graph.lint_scope.scope_lint_to_commit`. Its sentence leads the output in every
@@ -391,10 +445,107 @@ list kept here (BDL-069, BDL-UX #282). `REATTEST_INSTRUCTION` names the reasons 
 backticks turned into quotes because the hook echoes it inside double quotes) and the
 `sync-check --report` footer print it only as far as it is true; every other stale pair gets
 `content_remedy`, and under `--since` every stale pair gets `_SINCE_REF_REMEDY`, because that
-mode reads git history and no attestation writes it. `sync-update --yes` re-runs the check after attesting and `_report_left_stale`
-names each pair the verdict did not move for, choosing between three causes in `_why_left`: the
-reason is one re-attesting cannot clear, the pair was outside what the run claimed, or it was
-attested and the re-check still found the reason. The exit code does not change. `_pair_label`
+mode reads git history and no attestation writes it. The plain `sync-check` line for
+`stale/symbols_changed` is built by `_symbols_changed_line`: the symbols that moved, from the
+engine's `details` (`added under`), and `_SYMBOLS_CHANGED_REMEDY`, which says a document edit
+does not clear the reason and names `sync-update <ref> --yes` or `--pair <doc>` — before
+BDL-UX #346 only `--report` named the re-attestation. `_report_attestation` prints the count of
+pairs a `sync-update --yes` attested and then each of them on a line of its own,
+`  attested: <doc> <-> <code>`: before BDL-UX #349 it printed `attested 3 pair(s)` and named
+none, so nobody could see that a spec file was one of the three. Under them `_report_documents`
+prints one line per document the run attested a pair of or named by `--pair`: how many of its
+pairs were attested and how many left as they were, zero included, and those given only the
+node's current symbol surface when there are any (BDL-UX #372: a narrowed run printed one pair
+and turned the document's others ok, with nothing in its output to show it). The ref's stale
+and unverified pairs the run did not claim stay a count, printed whatever it is by
+`_report_unclaimed` with how many of them the carry reached. `sync-check` prints a
+`doc_changed` row as `[doc changed]` with the engine's details, counts it on the closing line
+and in `--json`'s summary as `doc_changed`, and in `--report` under its verdict; the row does
+not move the exit code.
+`sync-check` decides its exit code once, after it prints: 2 when a row `--ref` and `--staged`
+left holds a status in the engine's `BLOCKING_STATUSES` (`stale`, `missing`), 1 from the
+refusals before any row is read (no index, an invalid `--since` ref,
+`_refuse_since_below_the_git_root`), and 0 otherwise, whatever the other verdicts, the
+reference rows and the unchecked nodes read (BDL-UX #424).
+
+`_build_sync_report` builds the `sync-check --report` Markdown from the rows the human output
+prints (BDL-UX #419, the #395 ruling applied to the report). `_report_verdicts` gives the
+table's verdicts: `VERDICTS_WORST_FIRST` from the doc-sync engine, or `SINCE_VERDICTS` under
+`--since`, plus any verdict a row carries, zero counts included. `_stale_section` prints the
+`### Stale Pairs` table and its closing instructions as before. `_verdict_section` prints every
+other row that needs attention under `` ### `<verdict>` rows ``, as the lines `_row_line` and
+`_unchecked_line` print for the human output, in a fence longer than any backtick run inside.
+`ClosingSentence` is the one object that decides the report's closing sentence (BDL-UX #450,
+the owner's ruling of 2026-10-25, with #440 folded in): `ClosingSentence.over` counts the pair
+rows read, the `unverified` and the `exempt` ones among them, the reference rows the sentence
+speaks of and whether any of those, or an `unchecked` node, needs attention, and `text` names
+the rows with
+`CheckPopulation.of_clause`. Every pair row `ok` closes `All documentation is up to date.`;
+`ok` rows beside `exempt` ones close
+`All judged documentation is up to date; N row(s) exempt by declaration, not judged.`;
+`exempt` rows alone close `No pair judged; N row(s) exempt by declaration, not judged.`; no
+pair row at all closes `No pair read; nothing judged.`, unless a reference row was read, which
+the check did judge. A row that needs attention withholds the three sentences over pair rows.
+`_report_closing` builds the object for the report from the rows, the `unchecked` nodes, the
+reference rows and the population. `_build_sync_report` builds it once, before the table, and
+the note under the table counts the rows in `ClosingSentence.counted`'s words
+(BDL-UX #461, #465): `the N row(s) the check read`, and beside `unverified` or `exempt` rows
+`the N row(s) the check read: M judged, U not verified, K exempt by declaration`, a part that
+counts no row left out but the judged one. A row is judged when the check reached a verdict on
+it, so `ClosingSentence.judged` counts neither an `unverified` nor an `exempt` row, and the
+note and the sentence call the same rows judged. The heading carries `CheckPopulation.of_clause`, so it
+names the ref or the staging in the words of the closing line's lead, and so does the
+sentence: a narrowed report closes `All documentation of <ref> is up to date.` or
+`... of the staged pairs ...`. A narrowed sentence is judged over the narrowed pair rows and
+the reference rows `CheckPopulation.references_of` picks for them: a reference document that
+is the document of one of those pair rows, which `check_reference_drift` names under
+`declared_by` and `pair_doc_path` (BDL-UX #445). Every other reference row, and the
+`unchecked` nodes under `--staged`, are the project's and decide only the whole project's
+sentence (BDL-UX #442). `_own_references_line` names the picked rows under the project's
+reference table, each with its verdict:
+``1 of the 3 is a document of steady: `docs/steady.md` (surface_drift).``. A whole-project
+report prints no such line. `_stale_remedies` puts a blank line after the re-attest
+instruction only when a content remedy follows it, so no two blank lines stand together in the
+report.
+`_reference_table` counts the reference rows `check_reference_drift` produced, the
+project's under every narrowing, by `REFERENCE_VERDICTS_WORST_FIRST` under a line naming their
+number, and prints nothing when the project declares no reference document, so that report
+carries no reference line; each drifted one is named after the pair sections under
+`` ### `surface_drift` rows ``, as `_reference_line` prints it for the human output
+(BDL-UX #425).
+
+Every mode of `sync-update` reads a ref through `_read_pairs` — `sync-check`'s run, section
+requirements included — and prints its rows through `_row_lines` before it attests anything
+(BDL-UX #395). `_attest_rows` serves `--yes`, `--pair`, `--code`, `--all-pairs` and each ref of
+`--all`, and prints the claim `attest_ref_rows` makes. The reader, the claim, `_is_attestable`,
+`_claimed_by_default`, `_why_named` and the closing line's words are imported from
+`application/ref_attestation.py` under these names, because the MCP `mark_synced` tool, a peer
+service, reads and attests through the same functions (BDL-UX #403); `_attest_interactively` serves the interactive mode; `_update_ref` and `_update_all`
+read the ref again after a write and print the closing line `_closing_line` builds over
+`_population_line`: what the run attested, named and left unclaimed, then every row after the
+run counted as `sync-check` counts it. `_update_ref` passes `of_one_ref=True`, so the line
+names the untracked check's reach as the project's beside the ref's count, and `_update_all`
+passes `False`, because it counts the project's rows (BDL-UX #410). Only a
+`stale` or `unverified` pair is attested (`_is_attestable`), a sibling's `unverified` only when
+the run names it (`_claimed_by_default`). `_report_named` names every other row that is not ok,
+with what clears it from `_why_named`, and writes nothing for it, so a `missing` pair no longer
+fails the attestation's `NOT NULL` code hash (BDL-UX #399). After a write `_report_left` names
+each stale or unverified pair the verdict did not move for, choosing between four causes in
+`_why_left`: a sibling waits for the file that moved, the reason is one re-attesting cannot
+clear, the pair was outside what the run claimed, or it was attested and the re-check still
+found the reason. Every mode exits 0 whatever the verdicts. A reference doc's row is printed by
+`_reference_line`, the one wording of `sync-check` and every `sync-update` mode, and
+`_update_reference_doc` re-baselines the doc only when its surface moved. A run over one ref
+also prints the rows of the ref's own reference documents after its pair rows:
+`_references_spoken_of` reads them with `check_reference_drift` and picks them with
+`CheckPopulation.references_of`, the rule `--report` uses (BDL-UX #445). `_update_ref` passes
+them to `_attest_interactively`, to `_attest_rows` and to `_report_left`, and `_check_only`
+prints them before its closing line; `_update_all` passes none, because it prints the
+project's drifted ones once, after every ref. `All docs for <ref> are up to date.` and
+`Re-checked after attesting: every row of <ref> reads ok.` need each of them `ok` beside every
+pair row; the drifted row names the command that clears it (BDL-UX #447). Both sentences ask
+`ClosingSentence.every_row_ok`, the object the report's sentence is decided by, so an `exempt`
+row withholds them as it keeps the report from calling it up to date (BDL-UX #450). `_pair_label`
 is the one rendering of a pair — `doc_path <-> code_path`, or the document alone for a row with
 no code file — and every `sync-check` line that names a pair goes through it, so two pairs over
 one document never print one line.
@@ -417,7 +568,10 @@ of its slices' and a bead's scope is a SUBSET chosen for that bead, so this line
 a bead's own scope sits inside and never that scope itself. Handing it to every bead would make
 every pair share a node and collapse every wave to a wave of one. `scope-check` exits 2 when a path
 falls outside and 0 otherwise, and a run that could not find a branch, a work item, an index
-or a section prints its reason rather than a clean sheet. `--base [REF]` (BDL-083 S1d) judges
+or a section prints its reason rather than a clean sheet. Every verdict line ends with `axes
+read: N table(s), M row(s), K approved node(s)`, zero included, and `--json` carries the same
+counts as `axes_read: {tables, rows, approved}` (BDL-UX #316); a section read as zero rows is
+`NOT CHECKED` with a reason that opens with `0 axes read:`, exit 0. `--base [REF]` (BDL-083 S1d) judges
 the branch instead of the staged paths: against REF, or without one against the merge-base
 with the branch it was cut from, else the trunk (`application.scope_base`); `--since REF` is
 the same as `--base REF`. The header and the JSON `base` object name the base, the rule that
@@ -454,8 +608,9 @@ nothing about ownership; it supplies the port and renders the block the
 application layer computed, under the verdict beside the room and coverage lines.
 `--format json` carries the same report as `ownership`, and `--format github`
 renders the same sentences one `::notice::` each — the rule the attribution was
-made by first, then one per owning bead:
-`owned by <bead>: N finding(s), by the files its commits changed` (BDL-UX #329).
+made by first, then the commit it was compared against, then one per owning bead:
+`owned by <bead>: N finding(s) introduced, M present before this commit, by the files its commits changed`
+(BDL-UX #329; the base comparison since BDL-083 S4, BDL-UX #400).
 It is the same arrangement `guard` already uses for the flow guards.
 
 ## The one command that ends in a verdict

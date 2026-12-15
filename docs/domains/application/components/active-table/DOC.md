@@ -270,12 +270,32 @@ headings, the Progress Log, and non-Status columns are always left untouched.
   git-tracked) so the tracker artifact stays honest across branch/squash-merge.
   The module also hosts the `sync-check` command, which since BDL-061 S4b
   resolves the project's required document sections and passes them into
-  `check_sync` — the two `sync-update` paths in the same module deliberately do
-  not, because re-baselining a pair cannot fix a missing section. Its renderers
-  own the verdict vocabulary a reader sees: `_STATUS_MARKER` carries one word
-  per verdict (`[exempt]` among them since `beadloom-mr2l.76`, where an excused
-  pair printed `[ok]`), and the `--json` summary counts every verdict so they
-  sum to the total. Every human line that names a pair goes through
+  `check_sync` — so does `sync-update <ref> --check` since BDL-UX #394, and
+  every attesting and interactive mode of `sync-update` since BDL-UX #395,
+  which names a document's missing sections rather than re-baselining over
+  them. Its renderers own the verdict vocabulary a reader sees:
+  `_STATUS_MARKER` carries one word per verdict (`[exempt]` among them since
+  `beadloom-mr2l.76`, where an excused pair printed `[ok]`, and `[doc changed]`
+  since BDL-UX #392, where a document edited alone printed `[stale]`), one row
+  formatter, `_row_lines`, prints a row for `sync-check` and for every mode of
+  `sync-update` alike (BDL-UX #394, where `--check` printed `[ok]` for a
+  missing or unverified pair, and #395, where the attesting modes printed no
+  row), and the `--json` summary counts every verdict
+  so they sum to the total. The `--report` Markdown counts every verdict too,
+  and names each row that needs attention in the line the same formatter prints
+  (BDL-UX #419), and counts the reference documents beside the pairs, naming
+  each drifted one in the line `_reference_line` prints (BDL-UX #425). Its
+  closing sentence names the rows it counts in the words of its heading,
+  `All documentation of <ref> is up to date.` on a narrowed report, judged over
+  those pair rows (BDL-UX #442) and the reference documents that are documents
+  of them, which the report names under its reference table (BDL-UX #445).
+  It says 'up to date' of the `ok` rows only: an `exempt` row is named as a
+  row the check did not judge, and a report over no pair row says that none
+  was read, through one object, `ClosingSentence` (BDL-UX #450, #440).
+  `sync-update <ref>` prints those reference documents of the ref's own rows
+  through `_reference_line` after its pair rows, in every single-ref mode, and
+  holds its own up-to-date sentences to them (BDL-UX #447). Every
+  human line that names a pair goes through
   `_pair_label`, so two code files of one document print two different lines
   (BDL-069).
   The `--stage` flag (via `_restage_within_this_commit`) re-stages the corrected

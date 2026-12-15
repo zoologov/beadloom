@@ -25,6 +25,9 @@ import sqlite3
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from beadloom.infrastructure.db import from_tests_column, is_missing_table_error
+from beadloom.infrastructure.path_patterns import is_test_path
+
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Mapping
 
@@ -46,6 +49,9 @@ class EdgeRow:
     src_ref_id: str
     dst_ref_id: str
     kind: str
+    #: Whether only test files import through the edge (``edges.from_tests``, BDL-UX #338);
+    #: read by :func:`get_all_edges`, the TUI's edge read (BDL-UX #371).
+    from_tests: bool = False
 
 
 @dataclass(frozen=True)
@@ -124,12 +130,21 @@ def get_node_sources(conn: sqlite3.Connection) -> dict[str, str]:
 
 
 def get_all_edges(conn: sqlite3.Connection) -> list[EdgeRow]:
-    """Return every edge ordered by ``src_ref_id``."""
+    """Return every edge ordered by ``src_ref_id``, each saying whether it is from tests.
+
+    ``from_tests`` is read through :func:`~beadloom.infrastructure.db.from_tests_column`,
+    so an index nobody has migrated reads every edge as from code (BDL-UX #371). The order
+    is spelled out to the primary key's: it is the order the covering index gave this
+    query before it read the column, which the index no longer covers.
+    """
     rows = conn.execute(
-        "SELECT src_ref_id, dst_ref_id, kind FROM edges ORDER BY src_ref_id"
+        f"SELECT src_ref_id, dst_ref_id, kind, {from_tests_column(conn)} AS from_tests "  # noqa: S608
+        "FROM edges ORDER BY src_ref_id, dst_ref_id, kind, contract_key"
     ).fetchall()
     return [
-        EdgeRow(str(r["src_ref_id"]), str(r["dst_ref_id"]), str(r["kind"]))
+        EdgeRow(
+            str(r["src_ref_id"]), str(r["dst_ref_id"]), str(r["kind"]), bool(r["from_tests"])
+        )
         for r in rows
     ]
 
@@ -228,30 +243,106 @@ def get_docs_for_ref(conn: sqlite3.Connection, ref_id: str) -> list[tuple[str, s
 # four were called "stale docs" (BDL-069 `beadloom-rqma.5`). The count and the
 # word for it are therefore produced HERE, together, and a population that is not
 # pairs is a differently named function — never an argument to the same one.
+#
+# The owner's ruling of 2026-10-20 on BDL-UX #362 (BDL-083 `beadloom-r9t5`) fixed
+# the four names (Rule A): ``N stale pair(s)``, ``N pair(s) not fresh (S stale, M
+# missing)``, ``N node(s) with a stale pair``, and ``N document(s) with a stale
+# pair``, which no surface counts yet and is reserved. And it fixed when a verdict
+# was decided (Rule B): a number read from ``sync_state`` is the verdict the last
+# ``sync-check`` recorded there, which a full reindex resets, so it carries the word
+# ``recorded``; a number ``check_sync`` has just computed does not. A site that
+# builds a count from a number it already holds states which of the two it is.
+
+#: The noun of a pair count — one ``sync_state`` row each.
+_PAIR = "pair"
+#: The noun of a node count — one node per ``ref_id`` with a stale pair.
+_NODE = "node"
+
+
+def _recorded(recorded: bool) -> str:
+    """The word Rule B puts before ``stale``, or nothing for a computed verdict."""
+    return "recorded " if recorded else ""
 
 
 @dataclass(frozen=True)
 class StaleCount:
-    """A count of stale things together with the noun for what was counted.
+    """A count of stale things together with the name of what was counted.
 
-    Built through :meth:`of_pairs` rather than directly, so the number and the
-    word for it cannot be separated at a call site: a surface that has the count
-    already (the gate's result list, the TUI's sync provider) asks the same class
-    for the sentence as a surface that queried for it.
+    Built through :meth:`of_pairs` or :meth:`of_nodes` rather than directly, so the
+    number and the word for it cannot be separated at a call site: a surface that
+    has the count already (the gate's result list, the TUI's sync provider) asks the
+    same class for the sentence as a surface that queried for it, and says whether
+    the number was recorded in the index or computed now.
     """
 
     count: int
     noun: str
+    recorded: bool
 
     @classmethod
-    def of_pairs(cls, count: int) -> StaleCount:
+    def of_pairs(cls, count: int, *, recorded: bool) -> StaleCount:
         """*count* doc-code PAIRS — one ``sync_state`` row each."""
-        return cls(count=count, noun="pair")
+        return cls(count=count, noun=_PAIR, recorded=recorded)
+
+    @classmethod
+    def of_nodes(cls, count: int, *, recorded: bool) -> StaleCount:
+        """*count* NODES, each owning at least one stale pair."""
+        return cls(count=count, noun=_NODE, recorded=recorded)
+
+    @property
+    def stale_word(self) -> str:
+        """``stale``, or ``recorded stale`` for a verdict read from the index."""
+        return f"{_recorded(self.recorded)}stale"
 
     @property
     def phrase(self) -> str:
-        """``3 stale pair(s)`` — the one spelling every surface prints."""
-        return f"{self.count} stale {self.noun}(s)"
+        """``3 stale pair(s)``, ``3 recorded stale pair(s)``, ``2 node(s) with a stale pair``."""
+        if self.noun == _NODE:
+            return f"{self.count} node(s) with a {self.stale_word} pair"
+        return f"{self.count} {self.stale_word} {self.noun}(s)"
+
+    @property
+    def label(self) -> str:
+        """The name without its number: ``stale pairs``, ``recorded stale pairs``."""
+        if self.noun == _NODE:
+            return f"nodes with a {self.stale_word} pair"
+        return f"{self.stale_word} {self.noun}s"
+
+
+@dataclass(frozen=True)
+class UnfreshCount:
+    """The pairs that are not fresh — stale OR missing — with the split printed.
+
+    Name 2 of the owner's Rule A. A missing pair is a failure of its own (the
+    document or the code file is gone, BDL-UX #174), so a count that includes it
+    says how many of each it holds rather than calling all of them stale.
+    """
+
+    stale: int
+    missing: int
+    recorded: bool
+
+    @property
+    def count(self) -> int:
+        return self.stale + self.missing
+
+    @property
+    def phrase(self) -> str:
+        """``3 recorded pair(s) not fresh (2 stale, 1 missing)``."""
+        return (
+            f"{self.count} {_recorded(self.recorded)}pair(s) not fresh "
+            f"({self.stale} stale, {self.missing} missing)"
+        )
+
+    @property
+    def stale_label(self) -> str:
+        """The stale half as a row name: ``recorded stale pairs``."""
+        return f"{_recorded(self.recorded)}stale pairs"
+
+    @property
+    def missing_label(self) -> str:
+        """The missing half as a row name: ``recorded missing pairs``."""
+        return f"{_recorded(self.recorded)}missing pairs"
 
 
 def count_stale_pairs(
@@ -262,14 +353,14 @@ def count_stale_pairs(
     *ref_ids* narrows the count to those nodes. ``None`` means every node; an
     EMPTY collection counts nothing, because a caller asking about no node
     (``beadloom why`` on a node with no dependents) is not asking about all of
-    them.
+    them. The count is read from the index, so it is a recorded one.
     """
     if ref_ids is None:
         row = conn.execute(
             "SELECT count(*) FROM sync_state WHERE status = 'stale'"
         ).fetchone()
     elif not ref_ids:
-        return StaleCount.of_pairs(0)
+        return StaleCount.of_pairs(0, recorded=True)
     else:
         placeholders = ",".join("?" for _ in ref_ids)
         row = conn.execute(
@@ -277,7 +368,25 @@ def count_stale_pairs(
             f"WHERE ref_id IN ({placeholders}) AND status = 'stale'",
             tuple(ref_ids),
         ).fetchone()
-    return StaleCount.of_pairs(int(row[0]) if row is not None else 0)
+    return StaleCount.of_pairs(int(row[0]) if row is not None else 0, recorded=True)
+
+
+def count_unfresh_pairs(conn: sqlite3.Connection) -> UnfreshCount:
+    """Count the ``sync_state`` rows marked ``stale`` and those marked ``missing``.
+
+    One query for name 2 of Rule A, as :func:`count_stale_pairs` is the one for
+    name 1. Read from the index, so the count is a recorded one.
+    """
+    counts = {
+        str(status): int(count)
+        for status, count in conn.execute(
+            "SELECT status, count(*) FROM sync_state "
+            "WHERE status IN ('stale', 'missing') GROUP BY status"
+        ).fetchall()
+    }
+    return UnfreshCount(
+        stale=counts.get("stale", 0), missing=counts.get("missing", 0), recorded=True
+    )
 
 
 def stale_node_refs(conn: sqlite3.Connection) -> list[str]:
@@ -515,10 +624,14 @@ def read_test_layout(conn: sqlite3.Connection) -> RecordedTestLayout | None:
 
     ``None`` for an index written before BDL-074 G2, or one whose record does not
     parse: the reader then states that the layout is unknown rather than a default.
+    Raises :class:`sqlite3.OperationalError` for every error but the missing ``meta`` table,
+    a locked database among them (S4R Minor 6, ``beadloom-vc0c``).
     """
     try:
         row = conn.execute("SELECT value FROM meta WHERE key = ?", (TEST_LAYOUT_KEY,)).fetchone()
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError as exc:  # an index built before the table existed
+        if not is_missing_table_error(exc):
+            raise
         return None
     if row is None:
         return None
@@ -550,13 +663,17 @@ def count_test_files_by_placement(conn: sqlite3.Connection) -> dict[str, int]:
 
     Empty for an index written before the test tables existed (BDL-074 C1): such
     an index has recorded no placement, and ``ctx`` opens it without creating the
-    schema, so the absent table is a fact about the index, not an error.
+    schema, so the absent table is a fact about the index, not an error. Every other
+    :class:`sqlite3.OperationalError`, a locked database among them, raises: read as no
+    placement it would say the project has no tests (S4R Minor 6, ``beadloom-vc0c``).
     """
     try:
         rows = conn.execute(
             "SELECT placement, count(*) AS n FROM test_files GROUP BY placement"
         ).fetchall()
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError as exc:  # an index built before the table existed
+        if not is_missing_table_error(exc):
+            raise
         return {}
     return {str(row["placement"]): int(row["n"]) for row in rows}
 
@@ -567,7 +684,7 @@ def read_unbound_test_files(conn: sqlite3.Connection) -> list[tuple[str, str]]:
     By path. The ``other_kind`` files are left out: a kind folder places them and
     they bind to no node by design, so they are not files the binding could not
     place (BDL-078 ``beadloom-76mk``). Empty for an index without the test tables,
-    as :func:`count_test_files_by_placement` is.
+    and raising for every other database error, as :func:`count_test_files_by_placement` is.
     """
     try:
         rows = conn.execute(
@@ -575,9 +692,75 @@ def read_unbound_test_files(conn: sqlite3.Connection) -> list[tuple[str, str]]:
             "WHERE ref_id IS NULL AND placement != ? ORDER BY path",
             (PLACEMENT_OTHER_KIND,),
         ).fetchall()
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError as exc:  # an index built before the table existed
+        if not is_missing_table_error(exc):
+            raise
         return []
     return [(str(row[0]), str(row[1])) for row in rows]
+
+
+@dataclass(frozen=True)
+class RecordedTests:
+    """The files the index recorded as tests: its test files and its test roots.
+
+    A file is a test wherever it lies when the test index recorded it, or when a recorded
+    test root or build-tool test tree holds it (the owner's ruling of 2026-10-20, BDL-UX
+    #366). The root decides for a file no pattern recorded, such as a helper or the runner's
+    configuration under a browser-test root, and for a root declared inside a source, where
+    the code scan reads every file and ``file_index`` holds it as code. Membership is the
+    whole interface: ``path in tests``.
+
+    Where the layout reads tests beside the code, a file its patterns name is a test too, so
+    a test added since the last reindex, which ``test_files`` does not hold yet, is the test
+    the next reindex records rather than an untracked file of its node (BDL-UX #375). For a
+    file the index has read the clause adds nothing: the test index recorded every such file.
+    """
+
+    files: frozenset[str]
+    #: The recorded roots, each in its POSIX spelling and ending in ``/``.
+    roots: tuple[str, ...]
+    #: Whether the recorded layout reads tests beside the code, and the patterns it reads by.
+    beside_code: bool = False
+    patterns: tuple[str, ...] = ()
+
+    def __contains__(self, path: object) -> bool:
+        if not isinstance(path, str):
+            return False
+        posix = posix_spelling(path)
+        if posix in self.files or any(posix.startswith(root) for root in self.roots):
+            return True
+        return self.beside_code and is_test_path(posix, self.patterns)
+
+
+def read_recorded_tests(conn: sqlite3.Connection) -> RecordedTests:
+    """The tests the index recorded, read from ``test_files`` and the recorded layout.
+
+    The roots are the recorded layout's test roots and the build tools' test trees. An
+    index that recorded no layout states no root, so its test files alone are its tests.
+    An index without the test tables records no test file, as
+    :func:`count_test_files_by_placement` reads it (BDL-UX #349, #366).
+
+    It is the one answer to whether a file is a test: doc-sync's pairs and coverage and the
+    graph's ``from_tests`` edge flag all read it (BDL-UX #338 with #366, ``beadloom-evgb``).
+
+    Raises :class:`sqlite3.OperationalError` for every error but the missing table, a
+    locked database among them: read as "no test recorded", such an error would turn every
+    test into code for each of those readers and say nothing.
+    """
+    try:
+        rows = conn.execute("SELECT path FROM test_files").fetchall()
+    except sqlite3.OperationalError as exc:  # an index built before the test index existed
+        if not is_missing_table_error(exc):
+            raise
+        rows = []
+    layout = read_test_layout(conn)
+    declared = () if layout is None else (*layout.roots, *layout.mirror_roots)
+    return RecordedTests(
+        files=frozenset(posix_spelling(str(row[0])) for row in rows),
+        roots=tuple(f"{posix_spelling(root).rstrip('/')}/" for root in declared if root),
+        beside_code=layout is not None and layout.beside_code,
+        patterns=() if layout is None else tuple(p for _, group in layout.patterns for p in group),
+    )
 
 
 def count_other_kind_test_files(conn: sqlite3.Connection) -> dict[str, int]:
@@ -585,15 +768,17 @@ def count_other_kind_test_files(conn: sqlite3.Connection) -> dict[str, int]:
 
     The files no mirror binds, by what they are: an acceptance step file and a
     self-check bind to no node for different reasons, and a count that merged them
-    would state neither. Empty for an index without the test tables, as
-    :func:`count_test_files_by_placement` is.
+    would state neither. Empty for an index without the test tables, and raising for
+    every other database error, as :func:`count_test_files_by_placement` is.
     """
     try:
         rows = conn.execute(
             "SELECT kind, count(*) FROM test_files WHERE placement = ? GROUP BY kind",
             (PLACEMENT_OTHER_KIND,),
         ).fetchall()
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError as exc:  # an index built before the table existed
+        if not is_missing_table_error(exc):
+            raise
         return {}
     return {KIND_UNRECORDED if row[0] is None else str(row[0]): int(row[1]) for row in rows}
 

@@ -129,10 +129,13 @@ class TestCoreIsStackNeutral:
     @pytest.mark.parametrize(
         ("role", "token"),
         [
-            ("dev", "ruff"),
+            # Since BDL-UX #490 a role names no linter or type checker as the project's: the
+            # commands are the composed core's `stack-commands` region, so the dev and review
+            # pins read a Python idiom token of the same list instead of `ruff` and `mypy`.
+            ("dev", "pathlib"),
             ("dev", "mypy"),
             ("test", "pytest"),
-            ("review", "mypy"),
+            ("review", "yaml"),
             ("tech-writer", "sync-update"),
         ],
     )

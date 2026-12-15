@@ -203,7 +203,7 @@ Everything lives under `.beadloom/` in your repo.
 |-----|---------|-------------|
 | `scan_paths` | `["src", "lib", "app"]` | Source directories to scan |
 | `languages` | all supported | File extensions to parse (e.g. `[".py", ".ts"]`) |
-| `docs_dir` | `docs/` | Documentation root directory |
+| `docs_dir` | `docs/` | Documentation root directory: every graph `docs:` entry names a document inside it, and one outside it is refused by name (the `docs:` contract in the [architecture model](guides/architecture-model.md)) |
 | `sync.hook_mode` | `warn` | Pre-commit hook mode: `warn` or `block` |
 | `tests` | see below | Where your tests are and which files are tests |
 | `site` | the directory name, base `/`, no repository | The portal's identity: `title`, `description`, `base`, `repo_url`, `forges`; see the [`site:` reference](guides/vitepress-site.md#configuration-reference-site) |
@@ -436,6 +436,8 @@ Installs **both** hooks by default:
   Before the Gate it runs `beadloom landing-check --stdin` and refuses (exit 1) a push whose exported tracker still holds the merge slot for a bead the push carries, naming the landing sequence acquire → commit → release → `bd export` → the export landed → push (BDL-083 S2g, BDL-UX #354). Until this release that push went through, and the next clone's `acquire` was refused.
   `git push --no-verify` is the documented escape hatch. Re-run `beadloom install-hooks` after upgrading: an installed hook keeps the text it was written with.
 
+Both hooks run the project's own `beadloom`: `.venv/bin/beadloom` (or `.venv/Scripts/beadloom.exe`) beside the repository's top level when it is there, and the `beadloom` on the `PATH` only otherwise, chosen each time the hook runs (BDL-UX #374). The pre-commit hook prints which one it runs (`Beadloom pre-commit checks run <path>`), and the pre-push hook adds `-- run by <path>` after the landing-check and the Gate verdicts. A hook written by an earlier release runs the bare `beadloom`, so a copy installed as a tool ahead of the project's environment judges the tree until `install-hooks` rewrites it.
+
 Select one with `--pre-commit` / `--pre-push`; remove with `--remove`.
 
 ### MCP + IDE rules
@@ -466,25 +468,35 @@ beadloom search "stale"     # FTS5 search across nodes, docs, and code symbols
 beadloom status             # node/edge/doc counts, coverage, health trends
 ```
 
-Validate before you commit:
+Validate before you commit. The output below was measured on this repository on 2026-10-24,
+with long lines cut at "…" and the checkout's path shortened to `<checkout>`:
 
 ```bash
 $ beadloom sync-check
-✓ 149/149 doc-code pairs in sync
+  [ok] beadloom: architecture.md <-> src/beadloom/__init__.py
+  …
+Sync check: 811 row(s): 807 ok, 0 stale, 0 missing, 0 unverified, 0 exempt, 4 incomplete; untracked check read: 593 file(s) under 55 source(s), 20 extension(s), depth unlimited; measured by beadloom 9.0.0 from <checkout>/src/beadloom
 
-$ beadloom lint --strict    # exit 1 on error-severity violations (for CI)
-✓ All architecture rules satisfied
+$ beadloom lint --strict --format rich    # exit 1 on error-severity violations (for CI)
+…
+Errors: 0, Warnings: 62 (28 rules evaluated, 14 crossings suppressed by an exemption, …); measured by beadloom 9.0.0 from <checkout>/src/beadloom
 
 $ beadloom ci               # the unified gate, one exit code
-reindex        PASS
-lint           PASS
-sync-check     PASS
-docs-audit     PASS
-docs-quality   WARN
-doc-spaces     WARN
-config-check   PASS
-doctor         PASS
-✓ CI gate passed
+Beadloom CI gate
+
+  [PASS] reindex: reindexed
+  [PASS] lint: 0 error(s), 62 warning(s), 14 crossings suppressed by an exemption, …
+  [PASS] sync-check: 807 pair(s) fresh
+  [PASS] docs-audit: 100 mention(s) fresh; …
+  [WARN] docs-quality: 341 document(s) read; …
+  [PASS] issue-log: 184 entr(ies) uniquely numbered; …
+  [PASS] readme-pair: 1 pair(s) held, 125 block(s) compared, 0 finding(s); …
+  [WARN] doc-spaces: …
+  [PASS] scope-check: 0 path(s) outside the axes BDL-083 declares (…); …
+  [PASS] config-check: no blocking drift; …
+  [PASS] doctor: 16 check(s): 0 error(s), 282 warning(s), 3 info
+…
+PASS — measured by beadloom 9.0.0 from <checkout>/src/beadloom — gate clean
 ```
 
 > `sync-check` exits 2 when docs are stale. `beadloom sync-update <ref> --yes`

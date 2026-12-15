@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from beadloom.context_oracle.builder import suggest_ref_id
+from beadloom.infrastructure.db import from_tests_column
 from beadloom.infrastructure.repository import StaleCount, count_stale_pairs
 
 if TYPE_CHECKING:
@@ -17,6 +18,11 @@ if TYPE_CHECKING:
 
     from rich.console import Console
     from rich.tree import Tree
+
+
+#: The edge a tree node is reached through: its kind, and whether only tests import
+#: through it (BDL-UX #338).
+_Edge = tuple[str, bool]
 
 
 @dataclass(frozen=True)
@@ -37,6 +43,9 @@ class TreeNode:
     summary: str
     edge_kind: str
     children: tuple[TreeNode, ...] = ()
+    #: Whether the edge this node is reached through comes from tests only
+    #: (BDL-UX #338), read from ``edges.from_tests``.
+    edge_from_tests: bool = False
 
 
 @dataclass(frozen=True)
@@ -61,6 +70,63 @@ class WhyResult:
     upstream: tuple[TreeNode, ...]
     downstream: tuple[TreeNode, ...]
     impact: ImpactSummary
+
+
+@dataclass(frozen=True)
+class FromTestsEdge:
+    """An edge a ``why`` tree reaches a node through, when only tests import through it.
+
+    Named in the direction the edge points, whichever tree reached it: an upstream node
+    is the edge's target, a downstream node its source (BDL-UX #338,
+    ``beadloom-ba9w.31``).
+    """
+
+    src: str
+    dst: str
+    kind: str
+
+
+#: What a tree line adds to its edge's kind when only tests import through the edge.
+FROM_TESTS_MARK = ", from tests"
+
+#: The heading the test edges of the trees are listed under, and the summary's label.
+TEST_EDGES_HEADING = "Test edges"
+
+
+def _collect_test_edges(
+    parent: str,
+    trees: tuple[TreeNode, ...],
+    *,
+    upstream: bool,
+    found: dict[FromTestsEdge, None],
+) -> None:
+    for tnode in trees:
+        if tnode.edge_from_tests:
+            src, dst = (parent, tnode.ref_id) if upstream else (tnode.ref_id, parent)
+            found.setdefault(FromTestsEdge(src=src, dst=dst, kind=tnode.edge_kind), None)
+        _collect_test_edges(tnode.ref_id, tnode.children, upstream=upstream, found=found)
+
+
+def tree_test_edges(result: WhyResult) -> tuple[FromTestsEdge, ...]:
+    """The edges from tests the trees of *result* reach their nodes through, each once.
+
+    Upstream first, then downstream, in tree order. An edge both trees reach, which a
+    cycle through the node makes possible, is one edge and is named once.
+    """
+    found: dict[FromTestsEdge, None] = {}
+    root = result.node.ref_id
+    _collect_test_edges(root, result.upstream, upstream=True, found=found)
+    _collect_test_edges(root, result.downstream, upstream=False, found=found)
+    return tuple(found)
+
+
+def _edge_label(tnode: TreeNode) -> str:
+    """The edge a tree line names: its kind, marked when only tests import through it."""
+    return f"{tnode.edge_kind}{FROM_TESTS_MARK}" if tnode.edge_from_tests else tnode.edge_kind
+
+
+def _describe_edge(edge: FromTestsEdge) -> str:
+    return f"{edge.src} —[{edge.kind}]→ {edge.dst}"
 
 
 def _build_tree(
@@ -94,49 +160,49 @@ def _build_tree(
     visited: set[str] = {start_ref_id}
     node_count = 0
 
-    # BFS queue: (current_ref_id, current_depth, parent_ref_id, edge_kind)
-    queue: deque[tuple[str, int, str, str]] = deque()
+    # BFS queue: (current_ref_id, current_depth)
+    queue: deque[tuple[str, int]] = deque()
 
-    # Children map: parent_ref_id -> list of (child_ref_id, edge_kind)
-    children_map: dict[str, list[tuple[str, str]]] = {}
+    # Children map: parent_ref_id -> list of (child_ref_id, the edge reaching it)
+    children_map: dict[str, list[tuple[str, _Edge]]] = {}
     # Node info cache
     node_cache: dict[str, tuple[str, str]] = {}  # ref_id -> (kind, summary)
 
     # Seed the queue with immediate neighbors
     neighbors = _get_neighbors(conn, start_ref_id, direction)
-    for neighbor_id, edge_kind in neighbors:
+    for neighbor_id, edge in neighbors:
         if neighbor_id not in visited and node_count < max_nodes:
             visited.add(neighbor_id)
             node_count += 1
-            queue.append((neighbor_id, 1, start_ref_id, edge_kind))
-            children_map.setdefault(start_ref_id, []).append((neighbor_id, edge_kind))
+            queue.append((neighbor_id, 1))
+            children_map.setdefault(start_ref_id, []).append((neighbor_id, edge))
             _cache_node(conn, neighbor_id, node_cache)
 
     # BFS expansion
     while queue:
-        current_id, current_depth, _parent, _ekind = queue.popleft()
+        current_id, current_depth = queue.popleft()
         if current_depth >= depth:
             continue
         if node_count >= max_nodes:
             break
 
         next_neighbors = _get_neighbors(conn, current_id, direction)
-        for neighbor_id, edge_kind in next_neighbors:
+        for neighbor_id, edge in next_neighbors:
             if neighbor_id in visited:
                 continue
             if node_count >= max_nodes:
                 break
             visited.add(neighbor_id)
             node_count += 1
-            queue.append((neighbor_id, current_depth + 1, current_id, edge_kind))
-            children_map.setdefault(current_id, []).append((neighbor_id, edge_kind))
+            queue.append((neighbor_id, current_depth + 1))
+            children_map.setdefault(current_id, []).append((neighbor_id, edge))
             _cache_node(conn, neighbor_id, node_cache)
 
     # Build tree recursively from children_map
     def _build(parent_id: str) -> tuple[TreeNode, ...]:
         child_list = children_map.get(parent_id, [])
         result: list[TreeNode] = []
-        for child_id, edge_kind in child_list:
+        for child_id, (edge_kind, edge_from_tests) in child_list:
             kind, summary = node_cache.get(child_id, ("", ""))
             result.append(
                 TreeNode(
@@ -145,6 +211,7 @@ def _build_tree(
                     summary=summary,
                     edge_kind=edge_kind,
                     children=_build(child_id),
+                    edge_from_tests=edge_from_tests,
                 )
             )
         return tuple(result)
@@ -156,24 +223,22 @@ def _get_neighbors(
     conn: sqlite3.Connection,
     ref_id: str,
     direction: str,
-) -> list[tuple[str, str]]:
+) -> list[tuple[str, _Edge]]:
     """Get neighbors in the given direction.
 
-    Returns list of (neighbor_ref_id, edge_kind).
+    Returns list of (neighbor_ref_id, (edge_kind, edge_from_tests)).
     """
-    if direction == "upstream":
-        # Outgoing edges: this node depends on / uses something
-        rows = conn.execute(
-            "SELECT dst_ref_id, kind FROM edges WHERE src_ref_id = ?",
-            (ref_id,),
-        ).fetchall()
-        return [(row["dst_ref_id"], row["kind"]) for row in rows]
-    # downstream: incoming edges — something depends on this node
+    from_tests = from_tests_column(conn)
+    # Outgoing edges upstream (this node depends on / uses something), incoming
+    # edges downstream (something depends on this node).
+    upstream = direction == "upstream"
+    near, far = ("src_ref_id", "dst_ref_id") if upstream else ("dst_ref_id", "src_ref_id")
     rows = conn.execute(
-        "SELECT src_ref_id, kind FROM edges WHERE dst_ref_id = ?",
+        f"SELECT {far} AS neighbor, kind, {from_tests} AS from_tests "  # noqa: S608
+        f"FROM edges WHERE {near} = ?",
         (ref_id,),
     ).fetchall()
-    return [(row["src_ref_id"], row["kind"]) for row in rows]
+    return [(row["neighbor"], (row["kind"], bool(row["from_tests"]))) for row in rows]
 
 
 def _cache_node(
@@ -333,7 +398,7 @@ def _render_tree(
     from rich.markup import escape
 
     for tnode in tree_nodes:
-        edge = escape(f"--[{tnode.edge_kind}]--")
+        edge = escape(f"--[{_edge_label(tnode)}]--")
         label = f"[bold]{escape(tnode.ref_id)}[/] ({escape(tnode.kind)}) [dim]{edge}[/]"
         if tnode.summary:
             label += f" {escape(tnode.summary)}"
@@ -380,15 +445,25 @@ def render_why(result: WhyResult, console: Console) -> None:
 
     console.print()
 
-    # Impact summary panel. The stale row's label is built from the noun the
-    # count carries, so the number and the word for it cannot drift apart; the
+    # The edges from tests, under a heading of their own, only when one exists.
+    test_edges = tree_test_edges(result)
+    if test_edges:
+        test_tree = Tree(f"[bold magenta]{TEST_EDGES_HEADING}[/]")
+        for test_edge in test_edges:
+            test_tree.add(escape(_describe_edge(test_edge)))
+        console.print(test_tree)
+        console.print()
+
+    # Impact summary panel. The stale row's name is the count's own label, so the
+    # number and the word for it cannot drift apart; the
     # column is padded rather than spaced by hand for the same reason.
-    stale_label = f"Stale {result.impact.stale.noun}s:"
+    stale_label = f"{result.impact.stale.label.capitalize()}:"
     impact_lines = [
         f"Direct dependents:     {result.impact.downstream_direct}",
         f"Transitive dependents: {result.impact.downstream_transitive}",
         f"Doc coverage:          {result.impact.doc_coverage:.0f}%",
         f"{stale_label:<23}{result.impact.stale.count}",
+        f"{TEST_EDGES_HEADING + ':':<23}{len(test_edges)}",
     ]
     console.print(
         Panel(
@@ -412,7 +487,7 @@ def _render_plain_tree(
     for i, tnode in enumerate(tree_nodes):
         is_last = i == len(tree_nodes) - 1
         connector = "\u2514\u2500\u2500 " if is_last else "\u251c\u2500\u2500 "
-        label = f"{tnode.ref_id} ({tnode.kind}) [{tnode.edge_kind}]"
+        label = f"{tnode.ref_id} ({tnode.kind}) [{_edge_label(tnode)}]"
         if tnode.summary:
             label += f" {tnode.summary}"
         lines.append(f"{prefix}{connector}{label}")
@@ -457,12 +532,19 @@ def render_why_tree(result: WhyResult) -> str:
         lines.append("No downstream dependents.")
     lines.append("")
 
+    test_edges = tree_test_edges(result)
+    if test_edges:
+        lines.append(f"{TEST_EDGES_HEADING}:")
+        lines.extend(f"  - {_describe_edge(test_edge)}" for test_edge in test_edges)
+        lines.append("")
+
     lines.append("Impact Summary:")
     lines.append(f"  Direct dependents:     {result.impact.downstream_direct}")
     lines.append(f"  Transitive dependents: {result.impact.downstream_transitive}")
     lines.append(f"  Doc coverage:          {result.impact.doc_coverage:.0f}%")
-    stale_label = f"Stale {result.impact.stale.noun}s:"
+    stale_label = f"{result.impact.stale.label.capitalize()}:"
     lines.append(f"  {stale_label:<23}{result.impact.stale.count}")
+    lines.append(f"  {TEST_EDGES_HEADING + ':':<23}{len(test_edges)}")
 
     return "\n".join(lines)
 
@@ -474,6 +556,7 @@ def _tree_node_to_dict(tnode: TreeNode) -> dict[str, object]:
         "kind": tnode.kind,
         "summary": tnode.summary,
         "edge_kind": tnode.edge_kind,
+        **({"edge_from_tests": True} if tnode.edge_from_tests else {}),
         "children": [_tree_node_to_dict(child) for child in tnode.children],
     }
 
@@ -504,5 +587,8 @@ def result_to_dict(result: WhyResult) -> dict[str, object]:
             "downstream_transitive": result.impact.downstream_transitive,
             "doc_coverage": result.impact.doc_coverage,
             "stale_count": result.impact.stale.count,
+            # The edges from tests the trees reach through, zero included: the
+            # population the text prints under its Impact Summary.
+            "test_edges": len(tree_test_edges(result)),
         },
     }

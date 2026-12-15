@@ -322,6 +322,12 @@ def test_published_directory_source_coverage_counted(
     (src_dir / "b.py").write_text("def b():\n    return 2\n", encoding="utf-8")
     # __init__.py is excluded from the denominator.
     (src_dir / "__init__.py").write_text("", encoding="utf-8")
+    # The figure counts the files the index holds for the node (BDL-UX #413).
+    for name in ("a.py", "b.py", "__init__.py"):
+        conn.execute(
+            "INSERT INTO file_index (path, hash, kind, indexed_at) VALUES (?, 'h', 'code', ?)",
+            (f"src/beadloom/application/{name}", "2026-06-01T00:00:00+00:00"),
+        )
     conn.execute(
         "INSERT INTO docs (path, kind, ref_id, hash) VALUES (?, ?, ?, ?)",
         ("domains/application/README.md", "domain", "application", "dh"),
@@ -353,20 +359,20 @@ def test_published_directory_source_coverage_counted(
 
     # Assert: 1 tracked of 2 counted files -> 50.0%.
     by_path = {d.doc_path: d for d in published}
-    assert by_path["domains/application/README.md"].coverage_pct == 50.0
+    assert by_path["domains/application/README.md"].coverage.pct == 50.0
 
 
 def test_published_untracked_doc_with_no_ref_zero_coverage(
     conn: sqlite3.Connection, tmp_path: Path
 ) -> None:
-    """A doc tracked by no node gets ``untracked`` status and 0.0 coverage."""
+    """A doc no row of the check names is a ``reference``, with no figure (BDL-UX #390, #413)."""
     docs = tmp_path / "docs"
     docs.mkdir()
     (docs / "orphan.md").write_text("# Orphan\n", encoding="utf-8")
     published = build_published_docs(conn, project_root=tmp_path)
     by_path = {d.doc_path: d for d in published}
-    assert by_path["orphan.md"].status == "untracked"
-    assert by_path["orphan.md"].coverage_pct == 0.0
+    assert by_path["orphan.md"].status == "reference"
+    assert by_path["orphan.md"].coverage.pct is None
     assert by_path["orphan.md"].ref_id == ""
 
 

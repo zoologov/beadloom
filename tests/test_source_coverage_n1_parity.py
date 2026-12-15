@@ -24,6 +24,7 @@ import pytest
 
 from beadloom.doc_sync import engine
 from beadloom.doc_sync.engine import check_source_coverage
+from beadloom.infrastructure import file_owner
 from tests.support.source_coverage_rows import (
     insert_code_symbol,
     insert_doc,
@@ -223,8 +224,11 @@ class TestNoSubstringLikeInNewPath:
                 engine.check_source_coverage,
                 engine._symbol_paths_by_ref_id,
                 engine._sync_paths_by_ref_id,
-                engine._children_by_parent,
                 engine._doc_paths_by_ref_id,
+                # The ownership table the check reads once (``beadloom-swov``).
+                file_owner._node_sources,
+                file_owner._claims,
+                file_owner._parts_by_container,
             )
         )
         assert "LIKE ?" not in combined

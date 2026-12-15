@@ -33,12 +33,18 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
+from beadloom.application.gate_base_run import findings_at_base
 from beadloom.application.gate_boundary import crashed_clause, derive_bounded, run_bounded
 from beadloom.application.gate_coverage import GateCoverage, derive_gate_coverage
 from beadloom.application.gate_document_pairs import step_readme_pair
 from beadloom.application.gate_issue_log import step_issue_log
-from beadloom.application.gate_ownership import GateOwnership, derive_gate_ownership
+from beadloom.application.gate_ownership import (
+    BaseFindings,
+    GateOwnership,
+    derive_gate_ownership,
+)
 from beadloom.application.gate_step import Finding, GateStep, gate_step_line
+from beadloom.application.instrument import Instrument, measure_instrument
 from beadloom.application.rooms import RoomCensus, take_census
 from beadloom.doc_sync.declared_docs import count_declared_docs
 from beadloom.doc_sync.doc_shape import (
@@ -50,6 +56,7 @@ from beadloom.doc_sync.doc_shape import (
 from beadloom.doc_sync.engine import (
     BLOCKING_STATUSES,
     REASON_SIBLING_SYMBOLS_CHANGED,
+    STATUS_DOC_CHANGED,
     STATUS_EXEMPT,
     STATUS_MISSING,
     STATUS_OK,
@@ -73,6 +80,7 @@ if TYPE_CHECKING:
     from beadloom.doc_sync.audit import AuditFinding, AuditResult
     from beadloom.doc_sync.declarations import Refusal
     from beadloom.doc_sync.doc_quality import QualityFinding
+    from beadloom.doc_sync.source_reach import SourceRead
 
 
 #: Re-exported so the move that lifted the step shape into
@@ -105,7 +113,10 @@ OWNERSHIP_REPORT = "ownership report"
 
 
 def _run_doctor_checks(
-    conn: sqlite3.Connection, *, project_root: Path | None = None
+    conn: sqlite3.Connection,
+    *,
+    project_root: Path | None = None,
+    source_reads: Sequence[SourceRead] | None = None,
 ) -> list[Check]:
     """Indirection over :func:`beadloom.application.doctor.run_checks`.
 
@@ -115,7 +126,7 @@ def _run_doctor_checks(
     """
     from beadloom.application.doctor import run_checks
 
-    return run_checks(conn, project_root=project_root)
+    return run_checks(conn, project_root=project_root, source_reads=source_reads)
 
 
 def _run_audit(project_root: Path, conn: sqlite3.Connection) -> AuditResult:
@@ -193,6 +204,15 @@ class GateResult:
     prints.
     """
 
+    instrument: Instrument | None = None
+    """The beadloom this run was measured by, and the other copy the project holds.
+
+    BDL-UX #374: the released 9.0.0 on PATH measured this repository's branch for an
+    hour and no verdict said so. Carried on the result for the reason ``room`` is, so
+    every format names the same instrument; ``None`` means nothing measured it, and a
+    surface that was not told makes no claim about it.
+    """
+
     @property
     def ok(self) -> bool:
         """True only if every step passed (honest single verdict)."""
@@ -245,6 +265,61 @@ def run_ci_gate(
     which this layer must not import. Without it the run makes no ownership claim
     at all, rather than reporting every finding as owned by nobody.
     """
+    steps = _gate_steps(
+        project_root, fail_on=fail_on, hub_exports=hub_exports, no_reindex=no_reindex
+    )
+    performed = tuple(step.name for step in steps) + performed_elsewhere
+    # The three reports below describe the finished run and are derived under the
+    # boundary too: one that raises is absent with a reason, and the steps' verdict
+    # stands (BDL-083 S1 fix 1).
+    room, room_reason = derive_bounded(ROOM_REPORT, lambda: take_census(project_root))
+    coverage, coverage_reason = derive_bounded(
+        COVERAGE_REPORT, lambda: derive_gate_coverage(project_root, performed=performed)
+    )
+    result = GateResult(
+        steps=steps,
+        room=room,
+        room_reason=room_reason,
+        coverage=coverage,
+        coverage_reason=coverage_reason,
+        instrument=measure_instrument(project_root),
+    )
+    if tracker is None:
+        return result
+
+    # The same steps over the commit the branch's work starts from, so a finding that
+    # held there too is not called the bead's (BDL-UX #400, #457). Federation stays out:
+    # its findings name no file and no node, so none is ever attributed.
+    def at_base(base: str) -> BaseFindings:
+        return findings_at_base(
+            project_root,
+            base,
+            run_steps=lambda root: _gate_steps(
+                root, fail_on=fail_on, hub_exports=[], no_reindex=False
+            ),
+        )
+
+    # Built from the finished result rather than beside the steps: the report is
+    # about the findings the run produced, and reading them back off the result
+    # is what makes it impossible for it to describe a different set.
+    ownership, ownership_reason = derive_bounded(
+        OWNERSHIP_REPORT,
+        lambda: derive_gate_ownership(
+            project_root, findings=result.findings, tracker=tracker, findings_at=at_base
+        ),
+    )
+    result.ownership = GateOwnership(reason=ownership_reason) if ownership is None else ownership
+    return result
+
+
+def _gate_steps(
+    project_root: Path,
+    *,
+    fail_on: set[str] | None,
+    hub_exports: list[Path],
+    no_reindex: bool,
+) -> list[GateStep]:
+    """Every step of one run over *project_root*, in order, each under the boundary."""
     # Built in execution order rather than as one literal: `sync-check` needs the
     # index `reindex` writes, and the doc-spaces step needs the excused-pair count
     # `sync-check` measured. Order is behaviour here, not layout. Every step runs
@@ -272,39 +347,20 @@ def run_ci_gate(
     )
     steps.append(run_bounded("scope-check", lambda: _step_scope_check(project_root)))
     steps.append(run_bounded("config-check", lambda: _step_config_check(project_root)))
-    steps.append(run_bounded("doctor", lambda: _step_doctor(project_root)))
+    # The doctor step judges the files the sync-check step read: the index and the tree
+    # are the ones that step read, so a second walk would read the same files again.
+    steps.append(
+        run_bounded(
+            "doctor", lambda: _step_doctor(project_root, source_reads=sync.source_reads)
+        )
+    )
     if hub_exports:
         steps.append(
             run_bounded(
                 "federate", lambda: _step_federate(project_root, hub_exports, fail_on)
             )
         )
-    performed = tuple(step.name for step in steps) + performed_elsewhere
-    # The three reports below describe the finished run and are derived under the
-    # boundary too: one that raises is absent with a reason, and the steps' verdict
-    # stands (BDL-083 S1 fix 1).
-    room, room_reason = derive_bounded(ROOM_REPORT, lambda: take_census(project_root))
-    coverage, coverage_reason = derive_bounded(
-        COVERAGE_REPORT, lambda: derive_gate_coverage(project_root, performed=performed)
-    )
-    result = GateResult(
-        steps=steps,
-        room=room,
-        room_reason=room_reason,
-        coverage=coverage,
-        coverage_reason=coverage_reason,
-    )
-    if tracker is None:
-        return result
-    # Built from the finished result rather than beside the steps: the report is
-    # about the findings the run produced, and reading them back off the result
-    # is what makes it impossible for it to describe a different set.
-    ownership, ownership_reason = derive_bounded(
-        OWNERSHIP_REPORT,
-        lambda: derive_gate_ownership(project_root, findings=result.findings, tracker=tracker),
-    )
-    result.ownership = GateOwnership(reason=ownership_reason) if ownership is None else ownership
-    return result
+    return steps
 
 
 def _step_reindex(project_root: Path, *, no_reindex: bool) -> GateStep:
@@ -397,7 +453,7 @@ def lint_step(project_root: Path) -> GateStep:
 def _step_sync_check(project_root: Path) -> GateStep:
     """``sync-check`` — doc<->code freshness; stale pairs fail the gate."""
     from beadloom.application.doc_shape import section_requirements
-    from beadloom.doc_sync.engine import check_sync
+    from beadloom.doc_sync.engine import run_sync_check
     from beadloom.infrastructure.db import connection
 
     db_path = project_root / ".beadloom" / "beadloom.db"
@@ -416,12 +472,13 @@ def _step_sync_check(project_root: Path) -> GateStep:
             summary="database missing",
         )
     with connection(db_path) as conn:
-        results = check_sync(
+        run = run_sync_check(
             conn,
             project_root=project_root,
             section_requirements=section_requirements(project_root),
         )
         declared_docs = count_declared_docs(conn)
+    results = run.rows
 
     pairs = [r for r in results if r.get("code_path")]
     blocking = [r for r in results if r.get("status") in BLOCKING_STATUSES]
@@ -447,6 +504,7 @@ def _step_sync_check(project_root: Path) -> GateStep:
         findings=findings,
         summary=_sync_summary(results, unverified, surface),
         pairs_excused=sum(1 for r in results if r.get("status") == STATUS_EXEMPT),
+        source_reads=run.reads,
     )
 
 
@@ -508,7 +566,11 @@ def _sync_summary(
     """
     missing = [r for r in results if r.get("status") == STATUS_MISSING]
     stale = [r for r in results if r.get("status") == STATUS_STALE]
-    suffix = _excused_clause(results) + (f"; {surface.headline}" if surface.headline else "")
+    suffix = (
+        _excused_clause(results)
+        + _doc_changed_clause(results)
+        + (f"; {surface.headline}" if surface.headline else "")
+    )
     if missing or stale:
         parts = []
         if missing:
@@ -518,7 +580,7 @@ def _sync_summary(
             # pairs over ONE document, and "2 stale doc(s)" named a population
             # that did not exist (BDL-069 Q3). The sentence is built by the count
             # itself, so this surface cannot drift from the others.
-            parts.append(StaleCount.of_pairs(len(stale)).phrase)
+            parts.append(StaleCount.of_pairs(len(stale), recorded=False).phrase)
         # The surface headline rides along HERE too: a run that deleted a doc is
         # precisely the run whose count fell, and suppressing the number in
         # favour of the failure would discard the signal again.
@@ -528,6 +590,22 @@ def _sync_summary(
     if unverified:
         summary += f", {len(unverified)} NOT VERIFIED (no baseline — index rebuilt)"
     return summary + suffix
+
+
+def _doc_changed_clause(results: list[dict[str, object]]) -> str:
+    """How many pairs read ``doc_changed``, and what records them (BDL-UX #392).
+
+    Neither fresh nor stale, so neither count above holds them, and a line that left them
+    out would state a population short of the one the check judged. Empty when there is
+    none, which is every Gate run that reindexed first.
+    """
+    changed = sum(1 for r in results if r.get("status") == STATUS_DOC_CHANGED)
+    if not changed:
+        return ""
+    return (
+        f", {changed} pair(s) whose document changed after the index "
+        f"(`beadloom reindex` records it)"
+    )
 
 
 def _excused_clause(results: list[dict[str, object]]) -> str:
@@ -934,6 +1012,9 @@ def _step_scope_check(project_root: Path) -> GateStep:
     )
     if run.verdict.undecided:
         summary += f", {run.verdict.undecided} declared row(s) nobody decided"
+    # What the paths were judged AGAINST, zero included (BDL-UX #316): a summary that
+    # names only the paths reads the same over an approval of 486 rows and of none.
+    summary += f"; axes read: {run.verdict.axes_read()}"
     if run.base is not None:
         summary += f"; against {run.base.describe()}"
     if not run.verdict.judged:
@@ -1056,15 +1137,20 @@ def _step_config_check(project_root: Path) -> GateStep:
     return GateStep("config-check", passed=passed, findings=findings, summary=summary)
 
 
-def _step_doctor(project_root: Path) -> GateStep:
+def _step_doctor(
+    project_root: Path, *, source_reads: Sequence[SourceRead] | None = None
+) -> GateStep:
     """``doctor`` — graph/data integrity. Only ERROR-severity checks fail the gate.
+
+    *source_reads* are what this run's sync-check step read, which the source-coverage
+    check judges instead of walking the scan paths again; ``None`` walks them.
 
     Reuses :func:`beadloom.application.doctor.run_checks` (the exact path
     ``beadloom doctor`` calls — no reimplementation). WARNING/INFO/OK checks are
     advisory and never block the build (no false gate): the clean Beadloom repo
     carries non-error advisories and MUST still exit 0.
     """
-    from beadloom.application.doctor import Severity
+    from beadloom.application.doctor import Severity, doctor_summary
     from beadloom.infrastructure.db import connection
 
     db_path = project_root / ".beadloom" / "beadloom.db"
@@ -1080,35 +1166,15 @@ def _step_doctor(project_root: Path) -> GateStep:
             summary="database missing",
         )
     with connection(db_path) as conn:
-        checks = _run_doctor_checks(conn, project_root=project_root)
+        checks = _run_doctor_checks(
+            conn, project_root=project_root, source_reads=source_reads
+        )
 
     errors = [c for c in checks if c.severity is Severity.ERROR]
     findings = [_doctor_finding(c) for c in errors]
     return GateStep(
-        "doctor", passed=not errors, findings=findings, summary=_doctor_summary(checks)
+        "doctor", passed=not errors, findings=findings, summary=doctor_summary(checks)
     )
-
-
-def _doctor_summary(checks: list[Check]) -> str:
-    """Count the CHECKS, and never call a warning clean.
-
-    ``run_checks`` returns one entry per FINDING, so ``len(checks)`` counted
-    problems, not checks: deleting a declared doc added a ``nodes_without_docs``
-    warning and the gate reported ``21 check(s) clean`` where it had reported 20
-    — the count rose while the tree shrank (BDL-UX #174). The distinct check
-    names are the number of checks; the severities say what they found.
-    """
-    from beadloom.application.doctor import Severity
-
-    ran = len({c.name for c in checks})
-    errors = sum(1 for c in checks if c.severity is Severity.ERROR)
-    if errors:
-        return f"{errors} integrity error(s) across {ran} check(s)"
-    warnings = sum(1 for c in checks if c.severity is Severity.WARNING)
-    infos = sum(1 for c in checks if c.severity is Severity.INFO)
-    if not warnings and not infos:
-        return f"{ran} check(s) clean"
-    return f"{ran} check(s): 0 error(s), {warnings} warning(s), {infos} info"
 
 
 def _step_federate(

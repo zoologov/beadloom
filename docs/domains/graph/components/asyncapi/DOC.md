@@ -8,20 +8,26 @@ Internal building block of the graph domain.
 
 ## Overview
 
-The source-only AsyncAPI payload-schema ingestion adapter (BDL-060 S3, G1b).
-Teams that already describe their AMQP messages with an AsyncAPI document
-shouldn't be left out of the strict body diff. This adapter is a *source* only:
-it extracts the message **payload JSON-Schema** out of an AsyncAPI doc into the
-SAME internal minimal-JSON-Schema body the rest of S3 reasons over (the
-`amqp_body` component). It does NOT model AsyncAPI itself — operations, bindings,
-servers and the like are out of scope; the internal model stays the minimal
-honest body.
+The AsyncAPI payload-schema adapter (BDL-060 S3, G1b). It extracts the message
+**payload JSON-Schema** out of an AsyncAPI document into the same internal
+minimal-JSON-Schema body the `amqp_body` component reasons over. It does NOT model
+AsyncAPI itself — operations, bindings, servers and the like are out of scope.
 
 Both AsyncAPI layouts are handled:
 
 - **2.x** — `channels.<channel>.{publish,subscribe}.message.payload`;
 - **3.x** — `channels.<channel>.messages.<message>.payload`, with a one-hop local
   `$ref` into `components.messages` resolved.
+
+## Wiring status
+
+The adapter is an unwired building block. No code path calls it: nothing under
+`src/` imports `beadloom.graph.asyncapi`, and its only callers are its two unit test
+files. The loader reads no AsyncAPI document. A contract's `body_from:` key is
+carried into the export unread, so a contract that points at an AsyncAPI document
+exports no `body` and federates on the name-level AMQP verdict. The strict body
+diff compares bodies only when both sides declare them inline as `body:`. Wiring
+the adapter is the work of `beadloom-g79p`.
 
 ## Public surface
 
@@ -36,5 +42,5 @@ Both AsyncAPI layouts are handled:
 AsyncAPI docs are YAML or JSON, both read by the core `yaml.safe_load` (JSON is a
 YAML subset), so this needs **no optional extra**. An unparseable/empty/
 payload-less doc — or a foreign/remote `$ref` that would require a network fetch —
-degrades honestly to `None`; the caller then keeps name-level AMQP and never a
-fabricated body (the DATA-STRICTNESS invariant).
+degrades honestly to `None` and never to a fabricated body (the DATA-STRICTNESS
+invariant).

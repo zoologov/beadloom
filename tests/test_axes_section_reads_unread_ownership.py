@@ -60,6 +60,7 @@ class TestATableWrittenBeforeTheColumnReadsAsItDid:
                 in_scope=False,
                 why="reads the manifest",
                 line=9,
+                table=1,
             ),
             Axis(
                 axis="branches",
@@ -68,6 +69,7 @@ class TestATableWrittenBeforeTheColumnReadsAsItDid:
                 in_scope=True,
                 why="the change",
                 line=10,
+                table=1,
             ),
         )
 

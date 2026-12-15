@@ -18,6 +18,8 @@ import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from beadloom.infrastructure.db import FROM_TESTS_COLUMN, from_tests_column
+
 if TYPE_CHECKING:
     import sqlite3
 
@@ -51,7 +53,8 @@ def _export_edge(row: sqlite3.Row) -> dict[str, object]:
     edges without it omit the key entirely (smaller, stable diffs). The same
     holds for ``via``: ``"@x"`` on a derived edge every import of which goes
     through the target's ``@x`` cross-import API (BDL-082 RFC D1), absent
-    otherwise.
+    otherwise, and for ``from_tests``: ``true`` on an edge only tests import through
+    (BDL-UX #338), absent on an edge from code.
     """
     edge: dict[str, object] = {
         "src": row["src_ref_id"],
@@ -66,6 +69,8 @@ def _export_edge(row: sqlite3.Row) -> dict[str, object]:
     via = extra.get(_VIA_KEY)
     if isinstance(via, str) and via:
         edge[_VIA_KEY] = via
+    if row["from_tests"]:
+        edge[FROM_TESTS_COLUMN] = True
     return edge
 
 
@@ -135,17 +140,22 @@ def _edge_rows(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     Declared ``@repo:`` edges live in ``foreign_edges`` (their endpoint cannot
     satisfy the local FK) and would otherwise never reach the artifact, so the
     hub could not see intent-declared cross-repo links. Both tables expose the
-    same columns; sorting happens in :func:`build_export`.
+    same columns; sorting happens in :func:`build_export`. A foreign edge is declared,
+    never derived from an import, so it is from code (``from_tests`` 0), and so is every
+    edge of an index written before the column existed.
     """
+    from_tests = from_tests_column(conn)
     rows = list(
         conn.execute(
-            "SELECT src_ref_id, dst_ref_id, kind, extra, lifecycle FROM edges"
+            "SELECT src_ref_id, dst_ref_id, kind, extra, lifecycle, "  # noqa: S608
+            f"{from_tests} AS from_tests FROM edges"
         ).fetchall()
     )
     if _has_foreign_edges_table(conn):
         rows.extend(
             conn.execute(
-                "SELECT src_ref_id, dst_ref_id, kind, extra, lifecycle FROM foreign_edges"
+                "SELECT src_ref_id, dst_ref_id, kind, extra, lifecycle, 0 AS from_tests "
+                "FROM foreign_edges"
             ).fetchall()
         )
     return rows

@@ -62,12 +62,24 @@ are a :attr:`GateOwnership.reason` on the whole report rather than a page of
 ``unattributed``: telling every gate owner "not yours" when nobody was asked would
 be the false green this epic exists to remove.
 
+**A finding that held before the commits is nobody's (BDL-083 S4, BDL-UX #400 and #457;
+the owner's rule of 2026-10-25, given again on 2026-10-27).** Twice a bead was named the
+owner of a finding it did not introduce: a lint warning that stood on a node whose SPEC the
+commit edited, and a missing heading on a README the commit added two lines to. Both held at
+the base as well. So the findings on a claimed bead's files are held against the findings the
+same steps produce over the commit ``<base>..HEAD`` starts from — the caller supplies that run
+as *findings_at*, because the steps are the Gate's and this module is beneath it. A finding
+that holds there too, by :func:`finding_key`, is ``present_before``; a bead owns the rest. A
+base that cannot be read is named on the report and those findings are ``not_compared``:
+calling them owned would be the guess this closes.
+
 It is not a step: it has no status, and the exit code is the one the steps produced.
 """
 
 from __future__ import annotations
 
 import re
+from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -78,7 +90,7 @@ from beadloom.infrastructure.repository import get_owned_code_files
 
 if TYPE_CHECKING:
     import sqlite3
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
     from pathlib import Path
 
     from beadloom.application.guards.contract import ClaimedBead, WorkTracker
@@ -88,8 +100,14 @@ if TYPE_CHECKING:
 #: :mod:`beadloom.application.gate`, which imports this module.
 Finding = dict[str, object]
 
-#: A claimed bead's commits changed a file the finding is about.
+#: A claimed bead's commits changed a file the finding is about, and it does not hold at the base.
 OWNED = "owned"
+
+#: A claimed bead's commits changed a file the finding is about, and it holds at the base too.
+PRESENT_BEFORE = "present_before"
+
+#: A claimed bead's commits changed a file the finding is about, and the base was not read.
+NOT_COMPARED = "not_compared"
 
 #: No claimed bead's commits changed a file the finding is about, or it is about none.
 UNATTRIBUTED = "unattributed"
@@ -123,6 +141,21 @@ NO_HISTORY = (
 
 #: Why a finding that locates no file and names no node cannot be attributed.
 _NO_FILE = "it locates no file and names no node"
+
+#: Why nothing was compared when the caller supplied no run over the base.
+NO_BASE_RUN = "nothing ran the gate's steps over the base"
+
+#: The words a finding that holds at the base is named by, on every line that counts one.
+PRESENT_BEFORE_WORDS = "present before this commit"
+
+#: The clause beside a bead whose findings were not held against the base.
+_NOT_COMPARED_CLAUSE = "not compared against the base"
+
+#: What the comparison matches a finding by, stated where the comparison is.
+_MATCHED_BY = "by its kind, rule, severity, node, files and message"
+
+#: A run of digits in a finding's message, read as one number when two findings are matched.
+_NUMBER = re.compile(r"\d+")
 
 #: The ``placement`` token of a ``Bead:`` line outside the message's final paragraph.
 PLACEMENT_OUTSIDE_FINAL = "outside_final"
@@ -193,6 +226,38 @@ class BeadCommits:
 
 
 @dataclass(frozen=True)
+class BaseFindings:
+    """The findings the gate's steps produce over the commit a branch's work starts from.
+
+    Supplied by the caller that owns the steps (:mod:`beadloom.application.gate_base_run`),
+    and defined here because this module is the one that reads it.
+    """
+
+    revision: str | None = None
+    """The commit the steps ran over, short; ``None`` when none could be named."""
+
+    findings: tuple[Finding, ...] = ()
+    """The findings there, in the project's frame; empty whenever ``reason`` is set."""
+
+    reason: str | None = None
+    """Why the base could not be read; ``None`` when ``findings`` is what it holds."""
+
+
+@dataclass(frozen=True)
+class BaseComparison:
+    """The commit the findings on claimed beads' files were held against, or why none."""
+
+    revision: str | None = None
+    reason: str | None = None
+    """Why nothing was compared; ``None`` when the findings were held against ``revision``."""
+
+    @property
+    def compared(self) -> bool:
+        """True when the findings were held against the base."""
+        return self.reason is None
+
+
+@dataclass(frozen=True)
 class GateOwnership:
     """What a gate run found, held against the commits of the beads claimed while it ran."""
 
@@ -211,6 +276,12 @@ class GateOwnership:
     reason: str | None = None
     """Present exactly when nothing was attributed, and never with owners."""
 
+    comparison: BaseComparison | None = None
+    """What the findings on claimed beads' files were held against.
+
+    ``None`` when no finding was on such a file, so nothing needed comparing.
+    """
+
     @property
     def owned(self) -> tuple[FindingOwner, ...]:
         """Findings a claimed bead's commits explain."""
@@ -225,10 +296,17 @@ class GateOwnership:
     def none_owned(self) -> bool:
         """True when findings were attributed and not one of them is owned.
 
-        False when there was nothing to attribute or nobody was asked, because
-        neither of those is the sentence "none of this red is a running bead's".
+        False when there was nothing to attribute, nobody was asked, or a finding on a
+        claimed bead's files was not held against the base, because none of those is the
+        sentence "none of this red is a running bead's".
         """
-        return bool(self.owners) and not self.owned
+        compared = all(o.verdict != NOT_COMPARED for o in self.owners)
+        return bool(self.owners) and not self.owned and compared
+
+    def counts_of(self, bead_id: str) -> tuple[int, int, int]:
+        """How many findings on *bead_id*'s files it introduced, found there, did not compare."""
+        verdicts = Counter(o.verdict for o in self.owners if bead_id in o.beads)
+        return (verdicts[OWNED], verdicts[PRESENT_BEFORE], verdicts[NOT_COMPARED])
 
     def by_bead(self) -> tuple[tuple[str, int], ...]:
         """Each owning bead and how many findings it owns, most first."""
@@ -250,14 +328,19 @@ def derive_gate_ownership(
     findings: Sequence[Finding],
     tracker: WorkTracker,
     base: str | None = None,
+    findings_at: Callable[[str], BaseFindings] | None = None,
 ) -> GateOwnership:
-    """Attribute every finding of a run to the claimed beads whose commits explain it.
+    """Attribute every finding of a run to the claimed beads whose commits introduced it.
 
     *base* is the ref the branch's commits are listed against; ``None`` takes the
     one the scope check compares against (``scope_base``), so the older commits
     of a parent branch not yet merged are nobody's work in flight. The tracker is
     asked only when there is something to attribute: a report that shells out to
     ``bd`` on every push to say nothing is a cost with no reader.
+
+    *findings_at* runs the gate's steps over the commit ``<base>..HEAD`` starts from,
+    and is called once, only when a finding is on a file a claimed bead's commits
+    changed. ``None`` compares nothing, and those findings are ``not_compared``.
     """
     if not findings:
         return GateOwnership()
@@ -284,7 +367,72 @@ def derive_gate_ownership(
         owners = tuple(_owner_of(f, files=files, claims=claims, tree=tree) for f in findings)
     finally:
         connection.close()
-    return GateOwnership(owners=owners, claimed=claimed, claims=claims, base=base)
+    owners, comparison = _held_against_the_base(owners, findings, base, findings_at)
+    return GateOwnership(
+        owners=owners, claimed=claimed, claims=claims, base=base, comparison=comparison
+    )
+
+
+def finding_key(finding: Finding) -> tuple[object, ...]:
+    """What makes a finding at ``HEAD`` the same finding as one at the base.
+
+    Its kind, rule, severity and node, the files its locations name without their
+    lines, and its message with every run of digits read as one number: a line that
+    moved or a count that grew is the same finding, a different list of missing
+    sections is not.
+    """
+    locations = finding.get("locations")
+    located = tuple(
+        str(location.get("file"))
+        for location in (locations if isinstance(locations, list) else ())
+        if isinstance(location, dict) and location.get("file")
+    )
+    message = _NUMBER.sub("#", str(finding.get("why", "")))
+    fields = ("kind", "rule", "severity", "node")
+    return (*(str(finding.get(field) or "") for field in fields), located, message)
+
+
+def _held_against_the_base(
+    owners: tuple[FindingOwner, ...],
+    findings: Sequence[Finding],
+    base: str,
+    findings_at: Callable[[str], BaseFindings] | None,
+) -> tuple[tuple[FindingOwner, ...], BaseComparison | None]:
+    """*owners* with each owned finding that holds at the base too named ``present_before``.
+
+    Matched one for one: two alike findings at ``HEAD`` against one at the base are one
+    of each. A base that could not be read leaves every owned finding ``not_compared``.
+    """
+    if not any(owner.verdict == OWNED for owner in owners):
+        return owners, None
+    found = BaseFindings(reason=NO_BASE_RUN) if findings_at is None else findings_at(base)
+    comparison = BaseComparison(revision=found.revision, reason=found.reason)
+    at_base = Counter(finding_key(finding) for finding in found.findings)
+    held: list[FindingOwner] = []
+    for owner, finding in zip(owners, findings, strict=True):
+        if owner.verdict != OWNED:
+            held.append(owner)
+        elif not comparison.compared:
+            held.append(_reworded(owner, NOT_COMPARED, _NOT_COMPARED_CLAUSE))
+        elif at_base[finding_key(finding)] > 0:
+            at_base[finding_key(finding)] -= 1
+            held.append(_reworded(owner, PRESENT_BEFORE, f"present at {found.revision} too"))
+        else:
+            held.append(owner)
+    return tuple(held), comparison
+
+
+def _reworded(owner: FindingOwner, verdict: str, clause: str) -> FindingOwner:
+    """*owner* under *verdict*, its decisive file kept and *clause* beside it."""
+    return FindingOwner(
+        rule=owner.rule,
+        verdict=verdict,
+        node=owner.node,
+        beads=owner.beads,
+        where=f"{owner.where}; {clause}",
+        files=owner.files,
+        uncommitted=owner.uncommitted,
+    )
 
 
 def _id(bead: ClaimedBead) -> str:
@@ -428,9 +576,11 @@ def ownership_sentences(ownership: GateOwnership) -> list[str]:
     if not ownership.owners:
         return []
     sentences = [f"attributed {ATTRIBUTION_RULE}, over {ownership.base}..HEAD"]
+    if ownership.comparison is not None:
+        sentences.append(_comparison_sentence(ownership.comparison, ownership))
     sentences.extend(
-        f"owned by {bead}: {count} finding(s), {OWNED_CLAUSE}"
-        for bead, count in ownership.by_bead()
+        f"owned by {bead}: {_counts_clause(ownership, bead)}"
+        for bead, _count in ownership.by_bead()
     )
     sentences.extend(_owning_nothing(claim, ownership) for claim in ownership.owning_nothing())
     if ownership.unattributed:
@@ -458,7 +608,8 @@ def ownership_payload(ownership: GateOwnership) -> dict[str, object]:
         "base": ownership.base,
         "claimed": list(ownership.claimed),
         "none_owned": ownership.none_owned,
-        "claims": [_claim_payload(claim) for claim in ownership.claims],
+        "comparison": _comparison_payload(ownership.comparison),
+        "claims": [_claim_payload(claim, ownership) for claim in ownership.claims],
         "findings": [
             {
                 "rule": owner.rule,
@@ -474,17 +625,34 @@ def ownership_payload(ownership: GateOwnership) -> dict[str, object]:
     }
 
 
-def _claim_payload(claim: BeadCommits) -> dict[str, object]:
+def _comparison_payload(comparison: BaseComparison | None) -> dict[str, object] | None:
+    """The commit the findings were held against, whether they were, and why not."""
+    if comparison is None:
+        return None
+    return {
+        "revision": comparison.revision,
+        "compared": comparison.compared,
+        "reason": comparison.reason,
+    }
+
+
+def _claim_payload(claim: BeadCommits, ownership: GateOwnership) -> dict[str, object]:
     """One claimed bead: its bound commits, and the commits whose line git read no trailer from.
 
     ``commits`` stays the bound count. ``unread_bead_lines`` is the fact the text
     names beside it, one row per placement with its count and hashes, and ``[]``
     when every ``Bead: <id>`` line was read as a trailer. ``placement`` is the token a
     script matches; ``stated`` is the text surface's sentence, for a reader.
+    ``introduced``, ``present_before`` and ``not_compared`` count the findings on the
+    files its commits changed by their verdict, the counts its line states.
     """
+    introduced, present_before, not_compared = ownership.counts_of(claim.bead_id)
     return {
         "bead": claim.bead_id,
         "commits": claim.commits,
+        "introduced": introduced,
+        "present_before": present_before,
+        "not_compared": not_compared,
         "unread_bead_lines": [
             {
                 "placement": where,
@@ -497,8 +665,42 @@ def _claim_payload(claim: BeadCommits) -> dict[str, object]:
     }
 
 
+def _comparison_sentence(comparison: BaseComparison, ownership: GateOwnership) -> str:
+    """The commit the findings on claimed beads' files were held against, or why none."""
+    if not comparison.compared:
+        return (
+            f"{_NOT_COMPARED_CLAUSE}: {comparison.reason}; a finding on a claimed bead's "
+            f"files may be {PRESENT_BEFORE_WORDS}"
+        )
+    return (
+        f"compared against {comparison.revision}, where {ownership.base}..HEAD begins: a "
+        f"finding that holds there too, {_MATCHED_BY}, is {PRESENT_BEFORE_WORDS} and owned "
+        "by no bead"
+    )
+
+
+def _counts_clause(ownership: GateOwnership, bead_id: str) -> str:
+    """The findings on *bead_id*'s files, introduced and present before, and by which rule."""
+    introduced, present_before, _not_compared = ownership.counts_of(bead_id)
+    return (
+        f"{introduced} finding(s) introduced, {present_before} {PRESENT_BEFORE_WORDS}, "
+        f"{OWNED_CLAUSE}"
+    )
+
+
 def _owning_nothing(claim: BeadCommits, ownership: GateOwnership) -> str:
-    """Why a claimed bead owns nothing: no commit carries it, or its commits explain none."""
+    """Why a claimed bead owns nothing: no commit carries it, or its commits introduced none."""
+    _introduced, present_before, not_compared = ownership.counts_of(claim.bead_id)
+    if not_compared:
+        return (
+            f"{claim.bead_id}: {not_compared} finding(s) on the files its commits changed, "
+            f"{_NOT_COMPARED_CLAUSE}"
+        )
+    if present_before:
+        return (
+            f"{claim.bead_id} owns no finding: 0 introduced, {present_before} "
+            f"{PRESENT_BEFORE_WORDS}, {OWNED_CLAUSE}"
+        )
     if claim.commits == 0 and (claim.outside_final or claim.unread_final):
         return f"{claim.bead_id} owns no finding: {_stray_clause(claim, ownership)}"
     if claim.commits == 0:

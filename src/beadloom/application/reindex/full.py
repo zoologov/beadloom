@@ -31,8 +31,7 @@ from beadloom.application.reindex.indexing import (
     _index_code_files,
     _resolve_docs_dir,
     index_to_be_space,
-    read_declared_docs,
-    store_declared_docs,
+    record_declared_docs,
 )
 from beadloom.application.reindex.models import (
     _IMPORT_PROVENANCE_KEY,
@@ -155,9 +154,7 @@ def reindex(project_root: Path, *, docs_dir: Path | None = None) -> ReindexResul
                 docs_dir,
             )
             result.warnings.extend(doc_ref_warnings)
-            store_declared_docs(
-                conn, read_declared_docs(graph_dir, project_root, docs_dir)
-            )
+            result.errors.extend(record_declared_docs(conn, graph_dir, project_root, docs_dir))
         else:
             ref_map = {}
         doc_result = index_docs(docs_dir, conn, ref_id_map=ref_map)
@@ -179,7 +176,7 @@ def reindex(project_root: Path, *, docs_dir: Path | None = None) -> ReindexResul
 
     # 3b. Extract and index code imports.
     from beadloom.application.import_aliases import import_aliases
-    from beadloom.graph.import_resolver import index_imports
+    from beadloom.graph.import_resolver import index_imports, mark_test_edges
 
     result.imports_indexed = index_imports(
         project_root, conn, aliases=import_aliases(project_root)
@@ -213,6 +210,11 @@ def reindex(project_root: Path, *, docs_dir: Path | None = None) -> ReindexResul
     result.test_files_indexed = tests.total
     result.test_files_unplaced = tests.unplaced
     result.warnings.extend(tests.warnings)
+
+    # 3i. Record which derived edges only tests import through (BDL-UX #338). After
+    # the test index, because it is the test index that says which files are tests,
+    # and the edges were derived in 3b, before `test_files` existed.
+    mark_test_edges(conn)
 
     # 4. Build initial sync state.
     _build_initial_sync_state(

@@ -26,7 +26,7 @@ The reindex module orchestrates the complete data pipeline that transforms YAML 
 | `test_files_indexed` | `int` | `0` | Test files recorded in `test_files` (BDL-074 C1) |
 | `test_files_unplaced` | `int` | `0` | Of those, the files not under a kind folder, which bind to no node |
 | `nothing_changed` | `bool` | `False` | `True` when incremental reindex detects no file changes |
-| `errors` | `list[str]` | `[]` | Fatal errors encountered during reindex |
+| `errors` | `list[str]` | `[]` | Errors encountered during reindex: a graph declaration the load cannot honour, and since BDL-UX #449 each `docs:` entry refused for resolving outside the docs directory. The CLI prints each as an `[ERR]` line and still exits 0 |
 | `warnings` | `list[str]` | `[]` | Non-fatal warnings (e.g., duplicate doc references) |
 | `infos` | `list[str]` | `[]` | What the graph load read differently from how a file wrote it, with nothing to fix: a kind read through its alias (BDL-080 S1a, from `GraphLoadResult.infos`; filled by the full path, which is the one that loads the graph) |
 | `activity_history` | `GitHistory \| None` | `None` | The history a full reindex measured activity on (BDL-078 `beadloom-btkd.9`); `None` on an incremental run, outside git, or when no node has a source |
@@ -41,13 +41,15 @@ Ordered list of tables dropped during full reindex. Order matters for foreign ke
 _TABLES_TO_DROP = [
     "search_index", "test_imports", "test_files", "test_overrides",
     "sync_state", "code_imports", "rules", "code_symbols", "chunks",
-    "docs", "declared_docs", "edges", "nodes", "meta",
+    "docs", "refused_docs", "declared_docs", "edges", "nodes", "meta",
 ]
 ```
 
 #### `_CODE_EXTENSIONS`
 
-Frozen set of file extensions scanned for code symbols:
+Frozen set of file extensions scanned for code symbols. Since BDL-UX #375 it is
+`infrastructure.scan_paths.CODE_EXTENSIONS`, re-exported here under its old name, so that
+`sync-check`'s untracked-file check, a domain, reads the same set:
 
 ```python
 _CODE_EXTENSIONS = frozenset({
@@ -56,7 +58,11 @@ _CODE_EXTENSIONS = frozenset({
 })
 ```
 
-`.mjs` and `.cjs` joined in BDL-080 S3a (closing `beadloom-zd4m`). The reindex and the change
+`.mjs` and `.cjs` joined in BDL-080 S3a (closing `beadloom-zd4m`). Since BDL-UX #376 every
+other reader of "is this file code" reads this set too: the onboarding scanner (less the `.swift`
+`init` reads through `Package.swift`), `beadloom watch` and the TUI's file watcher (beside the
+graph's YAML and the documents). A test reads the source tree and fails when any other module
+writes a set of extensions spanning two language families. The reindex and the change
 detector both read this one set, so a `.mjs` file is indexed, hashed and re-read like a `.js`
 one. Measured on this repository: the four `.mjs` files under `site_scaffold` became indexed
 and paired with `docs/services/vitepress-site.md`.
@@ -89,14 +95,14 @@ _DEFAULT_SCAN_DIRS = ("src", "lib", "app")
 
 | Step | Action | Module |
 |------|--------|--------|
-| 0 | Snapshot sync baselines (`symbols_hash`, `file_symbols_hash`, two-phase hashes and baseline PROVENANCE from `sync_state`) | `_snapshot_sync_baselines` |
+| 0 | Snapshot sync baselines (`symbols_hash`, `file_symbols_hash`, `file_symbols`, two-phase hashes and baseline PROVENANCE from `sync_state`) | `_snapshot_sync_baselines` |
 | 1 | Drop all tables (`_TABLES_TO_DROP`) | `_drop_all_tables` |
 | 2 | Create schema | `infrastructure.db.create_schema` |
 | 3 | Load YAML graph from `.beadloom/_graph/*.yml` | `graph.loader.load_graph` |
 | 3a | Copy each node's `tests:` declaration into `test_overrides`; a declaration that is not a list of path strings becomes a warning and binds nothing | `test_index.record_declared_test_overrides` |
 | 3b | Store deep config in root node's `extra` | `onboarding.config_reader.read_deep_config` |
 | 4 | Index Markdown documents from docs directory | `doc_sync.doc_indexer.index_docs` |
-| 4b | Cache the DECLARED doc surface (every `docs:` entry, existing or not) | `read_declared_docs` / `store_declared_docs` |
+| 4b | Cache the DECLARED doc surface (every `docs:` entry, existing or not): the documents inside the docs directory in `declared_docs`, the refused entries in `refused_docs` and in `errors` | `record_declared_docs` |
 | 4c | Index the TO-BE space in place, from the configured `doc_roots` | `index_to_be_space` → `doc_sync.doc_indexer.index_space_documents` |
 
 Step 4c runs on BOTH paths. The incremental path rebuilds the TO-BE space
@@ -110,6 +116,7 @@ defect class this project has already paid for twice (BDL-UX #142, #146).
 | 5f | Extract API routes and store in `nodes.extra` | `_extract_and_store_routes` |
 | 5g | Populate `file_index` — BEFORE anything derives ownership from it | `_populate_file_index` |
 | 5h | Index test files into `test_files` / `test_imports` and rebuild every node's `extra["tests"]` from the binding | `test_index.index_test_files` |
+| 5i | Record on every derived `depends_on` edge whether only tests import through it (`edges.from_tests`, BDL-UX #338). After 5h, because the test index says which files are tests and the edges were derived before `test_files` existed | `graph.import_resolver.mark_test_edges` |
 | 6 | Build `sync_state` with preserved symbol hashes for drift detection | `_build_initial_sync_state` |
 | 7 | Populate FTS5 search index | `context_oracle.search.populate_search_index` |
 | 8 | Clear `bundle_cache`, set meta, take health snapshot | Multiple internal functions |
@@ -166,7 +173,9 @@ names (placement `named`), else to the one node its resolved imports reach (`imp
 nothing. The resolved imports are handed to `bind_test_file` as `imported_refs`.
 
 It runs after `file_index` is populated (step 5g), because a test's imports resolve through the
-same ownership as the code's. A file whose hash matches the recorded one is not parsed again.
+same ownership as the code's: one `FileOwnership` table (`infrastructure/file_owner`), read once
+for the step and passed to every resolution, as the code's import index does (`beadloom-swov`).
+A file whose hash matches the recorded one is not parsed again.
 It then rebuilds `nodes.extra["tests"]` for every node with a `source` or a `tests:`
 declaration, in the four-key shape (`framework`, `test_files`, `test_count`,
 `coverage_estimate`). A parent's files are the union of its descendants' along `part_of`.
@@ -181,12 +190,15 @@ The layout is recorded in the index as `meta.test_layout` (`TestLayout.recorded(
 the roots in force that do not as `absent_roots`, both read from disk by
 `_recorded_layout()`, so a reader names only the roots a project has. `is_test_index_current()`
 compares the same record, so a root folder created or removed forces one test re-index. `IndexedTestFiles.warnings` carries a
-sentence for each unusable part of the `tests:` config block and one for each node's `tests:`
-prefix that covers no indexed test file, and both reindex paths add them to
+sentence for each unusable part of the `tests:` config block, one for each node's `tests:`
+prefix that covers no indexed test file and, since `beadloom-5xrz` (BDL-UX #339), one for
+each test file whose mirror several code roots resolved without the module file singling one
+out (`describe_mirror_ambiguity`), and both reindex paths add them to
 `ReindexResult.warnings`:
 
 ```
 Node 'billing': `tests:` prefix 'tests/e2e' covers no indexed test file, so it binds nothing (a folder is declared with a trailing '/')
+Test file 'backend/tests/unit/digest/test_sections.py' mirrors 2 code paths, one under each of 2 roots: backend/src/application/digest/sections.py and backend/src/digest/sections.py. A mirror binds only where exactly one root holds the module file, so it binds to no node; list it in one node's `tests:` to bind it
 ```
 
 `beadloom reindex` prints the placement counts after the other totals, on both the changed and
@@ -235,11 +247,12 @@ placement; `beadloom init` prints them under its own `Tests:` line.
    - Re-index changed and added files individually.
    - **Re-extract imports** for the code files touched, forget those deleted, **re-resolve every stored import of the files not touched** (a file added or removed changes what an untouched importer resolves to; BDL-078 `beadloom-nh7h`), then rebuild the derived `depends_on` edge set and the Expo bridge `uses` edges (`reindex_file_imports`). A manifest change alone re-resolves every stored import without re-reading a file (`_refresh_imports(..., manifests_moved=True)`), since what a file imports does not depend on a manifest. An incremental index and a fresh reindex of the same tree resolve every import identically. Without this step `code_imports` — and therefore every `forbid_import`, cycle and layer rule — described the tree as it was at the last FULL rebuild, so the documented `reindex && lint` loop reported a clean boundary over a real violation (BDL-UX #142).
    - Re-extract API routes and update `nodes.extra`.
-   - Rebuild `sync_state` from scratch (full table delete + rebuild) with preserved `symbols_hash`.
+   - Update `file_index` incrementally, BEFORE anything derives ownership from it, as the full path's step 5g does. A node's files are read from `file_index`, so while the pairs were rebuilt first, a file added under a node's source got no pair and read `untracked_files` until `reindex --full`, and a deleted one kept its pair (BDL-UX #348, `beadloom-js85`).
+   - Rebuild the test index and `extra["tests"]` wholesale (`index_test_files`): a code file added or removed can change what a mirror names. After `file_index`, because a test's imports resolve through it, and before `sync_state`, because a test beside the code pairs with no document and `test_files` is where the pairing learns which files those are (BDL-UX #349).
+   - Record which derived edges only tests import through (`mark_test_edges`, BDL-UX #338), after the test index for the reason the full path gives: the edges were refreshed before a new spec file was recorded as a test.
+   - Rebuild `sync_state` from scratch (full table delete + rebuild) with preserved `symbols_hash`. An incremental index holds the pairs a fresh index of the same tree holds.
    - Rebuild FTS5 search index.
    - Clear `bundle_cache` (conservative invalidation).
-   - Update `file_index` incrementally.
-   - Rebuild the test index and `extra["tests"]` wholesale (`index_test_files`): a code file added or removed can change what a mirror names.
    - Update meta timestamps and take health snapshot.
    - **Backfill result counts**: Populate `nodes_loaded`, `edges_loaded`, and `symbols_indexed` with live-DB totals (not per-run deltas), matching the behavior of the `nothing_changed` path.
 
@@ -263,7 +276,15 @@ Files are classified into three kinds in the `file_index`:
 | `"doc"` | `<docs_dir>/**/*.md` | `.md` |
 | `"code"` | `<scan_paths>/**/*` | `.py`, `.ts`, `.tsx`, `.js`, `.jsx`, `.vue`, `.go`, `.rs`, `.kt`, `.kts`, `.java`, `.swift`, `.m`, `.mm`, `.c`, `.h`, `.cpp`, `.hpp` |
 
-Hashes are computed as: `hashlib.sha256(file_bytes).hexdigest()`
+Hashes are the digest of each file's bytes as stored, from
+`infrastructure/content_digest.file_digest` (`hashlib.sha256(file_bytes).hexdigest()`). The same
+function gives the `file_hash` of `code_symbols` and the `hash` of `docs`, on the full and the
+incremental path, and `sync-check` compares a pair's baselines with it. Until BDL-083 S4 those
+two tables held the digest of the text `read_text()` returns after newline translation, so a
+CRLF file had two hashes in one index and a freshly indexed tree read it `stale (hash_changed)`
+on every run (BDL-UX #370). A line-ending conversion is a change of content, as it is for git:
+the incremental path re-reads the file, and its pairs keep their code baseline and read stale
+until they are re-attested.
 
 ### Doc-to-Node Reference Map
 
@@ -326,7 +347,10 @@ Module `unread_code` (BDL-082 S2a). `unread_code` counts the `kind = 'code'` row
 `file_index` whose extension no installed tree-sitter grammar reads
 (`context_oracle.code_indexer.check_parser_availability`), grouped by language through
 `LANGUAGE_OF` (`.ts`/`.tsx` → `TypeScript`, `.vue` → `Vue`, an unknown extension under its own
-suffix), most files first and then by name. Sentinel rows are skipped through
+suffix), most files first and then by name. `LANGUAGE_OF` is the index's one mapping from a code
+extension to its language, kept beside `CODE_EXTENSIONS` in `infrastructure/scan_paths.py` since
+BDL-UX #377 so that the docs audit's `language_count` fact, a domain, reads it too. The module
+reads it under the same name. Sentinel rows are skipped through
 `is_sentinel_path`. `read_unread_code` opens `.beadloom/beadloom.db` read-only and returns `()`
 when the index does not exist or predates `file_index`. `beadloom reindex` and `beadloom init`
 print the result through `services.commands._root._echo_unread_code`.
@@ -339,7 +363,7 @@ def _snapshot_sync_baselines(
 ) -> tuple[dict[str, str], dict[tuple[str, str], _SyncPairSnapshot]]
 ```
 
-Snapshot `sync_state` before the table drop. Returns `({ref_id: symbols_hash} for entries with a non-empty hash, {(doc_path, code_path): _SyncPairSnapshot})`, or two empty dicts if the table does not exist yet (first run). **Every pair is snapshotted**, not only those carrying two-phase data: the snapshot also carries `baseline_source`, and a baseline that comes back without its provenance is indistinguishable from one that was earned (BDL-UX #175). It also carries `file_symbols_hash`, the pair's own file surface. `_build_initial_sync_state` carries it rather than recomputing it, and where there is none to carry it computes one only when `_node_in_drift` says the node's carried hash still matches the tree — a file fact invented against a node ALREADY in drift would contradict it and silently win, and recomputing a carried one would re-baseline against the tree just indexed, which is how integrating a parallel wave erased the drift it brought in (BDL-UX #133 / #175). Both reindex paths call this one function, so they cannot disagree about what survives a rebuild.
+Snapshot `sync_state` before the table drop. Returns `({ref_id: symbols_hash} for entries with a non-empty hash, {(doc_path, code_path): _SyncPairSnapshot})`, or two empty dicts if the table does not exist yet (first run). The first run is told apart by `infrastructure.db.is_missing_table_error` (since `beadloom-evgb`; read through a `models` alias until `beadloom-mgux`): only SQLite's `no such table` reads as the first run, and a locked or corrupt index raises. The same definition is the one `repository.read_recorded_tests` reads through. **Every pair is snapshotted**, not only those carrying two-phase data: the snapshot also carries `baseline_source`, and a baseline that comes back without its provenance is indistinguishable from one that was earned (BDL-UX #175). It also carries `file_symbols_hash`, the pair's own file surface. `_build_initial_sync_state` carries it rather than recomputing it, and where there is none to carry it computes one only when the pair's carried node hash still matches the tree — a file fact invented against a node ALREADY in drift would contradict it and silently win, and recomputing a carried one would re-baseline against the tree just indexed, which is how integrating a parallel wave erased the drift it brought in (BDL-UX #133 / #175). Since BDL-UX #346 it carries `file_symbols` beside the hash, the same surface recorded as a `[name, kind]` list, and `_file_facts` decides both together: carried when the earlier generation recorded either, so a recorded empty surface (`[]`, no hash) stays recorded across a rebuild and a file that declares no symbol of the node keeps reading `sibling_symbols_changed` rather than `stale` when another file moves; left unrecorded while the node is in drift; computed from the tree otherwise. Since BDL-UX #372 the snapshot also carries the pair's own node-level `symbols_hash`: the pairs of one node can hold two values after a narrowed attestation withheld the carry, and the rebuild used to give every pair of the node the last row's value, which cleared a symbol move nobody had read on the next `reindex`. `_carried_symbols_hash` takes the pair's own hash, else the node's for a pair the earlier generation did not have, and the node is in drift for a pair when that hash differs from the tree's. Both reindex paths call this one function, so they cannot disagree about what survives a rebuild.
 
 ```python
 def _drop_all_tables(conn: sqlite3.Connection) -> None
@@ -370,6 +394,19 @@ def read_declared_docs(
     docs_dir: Path,
 ) -> list[tuple[str, str, str]]
 
+def read_doc_declarations(
+    graph_dir: Path,
+    project_root: Path,
+    docs_dir: Path,
+) -> DocDeclarations  # accepted: the triples above; refused: list[RefusedDoc]
+
+def record_declared_docs(
+    conn: sqlite3.Connection,
+    graph_dir: Path,
+    project_root: Path,
+    docs_dir: Path,
+) -> list[str]
+
 def store_declared_docs(
     conn: sqlite3.Connection,
     declared: list[tuple[str, str, str]],
@@ -377,6 +414,26 @@ def store_declared_docs(
 ```
 
 Read every doc a node DECLARES in its `docs:` list as `(declared_path, doc_path, ref_id)` — *declared_path* resolved project-relative (both spellings, `docs/domains/x/README.md` and `domains/x/README.md`, land on the same file) and *doc_path* docs-dir-relative, the key of the `docs` table — and cache them in `declared_docs`. The `docs` table only holds files found on disk, so without this a deleted doc simply stopped being indexed and the gate had nothing to miss (BDL-UX #174). Both reindex paths write it; a graph-YAML change already forces a full reindex. The graph directory is read through `onboarding.graph_files.each_graph_file`, which is where the skip policy is stated: BDL-069 measured that this body reads the directory for NODES, and it was the frame BDL-UX #220 measured `init` tracebacking in, twice — a hand-edited graph file that does not parse raised `yaml.parser.ParserError` here, and one holding a top-level list raised `AttributeError` on `data.get`, which no `except yaml.YAMLError` catches.
+
+Each entry is judged by `infrastructure.declared_doc_path.docs_relative`, the one rule a
+`docs:` entry is read by (BDL-UX #449, the owner's ruling of 2026-10-25). An entry that begins
+with the docs directory is project-relative, any other entry is docs-relative, so `README.md` is
+`docs/README.md` and not the project's root README. The reading is normalised lexically, which
+applies `..` and drops `./` without following a link. Inside the docs directory the entry is the
+docs-relative key above. Outside it, `../NOTES.md`, `docs/../NOTES.md` or an absolute path
+elsewhere, the entry is refused: `read_doc_declarations` returns it in `refused`, never in the
+triples. `record_declared_docs`, which both reindex paths call, stores the documents in
+`declared_docs` and the refusals in `refused_docs`, and returns one sentence per refusal for
+`ReindexResult.errors`:
+
+```
+Node 'added' declares docs: ../NOTES.md, which resolves outside docs/ (docs_dir); refused: move the document under docs/ and declare it there.
+```
+
+`doctor` and `lint` read `refused_docs` and print the same sentence, so the reindex owns the
+rule and the other two read its record. Before the ruling the entry became `docs/../NOTES.md`,
+matched no indexed document and left no row and no word, and `./README.md` stayed
+`./README.md`, a key no indexed document has.
 
 ```python
 def _index_code_files(
@@ -386,7 +443,9 @@ def _index_code_files(
 ) -> tuple[int, list[str]]
 ```
 
-Scan source files, extract symbols, insert into SQLite, and create `touches_code` edges for annotated symbols. Returns `(symbols_indexed, warnings)`.
+Extract the symbols of every file `infrastructure.scan_paths.scan_code_files` names, insert them into SQLite, and create `touches_code` edges for annotated symbols. Returns `(symbols_indexed, warnings)`.
+
+The files are the walk `file_index` is filled from, since BDL-UX #376 (`beadloom-gzla`, from the review `beadloom-pbi2`). Before, this function walked each scan path itself with `rglob` over the same list, so the two agreed only while nothing told them apart: two scan paths that overlap (`src` and `src/app`) had each file below both read twice and each of its symbols recorded twice in `code_symbols`, while `file_index` held the file once. On this repository, whose only scan path is `src`, the symbol count is the same before and after.
 
 ```python
 def _build_initial_sync_state(
@@ -397,12 +456,14 @@ def _build_initial_sync_state(
 ) -> None
 ```
 
-Populate `sync_state` table from docs and code_symbols with shared ref_ids. When `preserved_symbols` is provided, keeps old `symbols_hash` for drift detection; otherwise computes a fresh baseline. `preserved_pairs` carries the two-phase hashes and, through `_baseline_provenance`, each pair's `baseline_source`:
+Populate `sync_state` table from docs and code_symbols with shared ref_ids. When `preserved_symbols` is provided, keeps old `symbols_hash` for drift detection — the pair's own from `preserved_pairs` where it recorded one, the node's otherwise (BDL-UX #372); otherwise computes a fresh baseline. `preserved_pairs` carries the two-phase hashes and, through `_baseline_provenance`, each pair's `baseline_source`:
 
 - no snapshot -> `index_build` — this pair had no baseline before the build, so the hashes just written ARE the current tree and prove nothing on their own;
 - a snapshot -> its own value, verbatim. `index_build` that survives a reindex is still `index_build`: a fabricated baseline does not become earned by being copied. A pre-provenance row (`''`) reads as `carried`, since it genuinely came from an earlier generation.
 
 `check_sync` corroborates an `index_build` pair against git rather than reporting it fresh.
+
+The pair's code baseline survives the rebuild when its document has not moved since the baseline was recorded (`_keeps_the_code_baseline`). The document's recorded hash is its `doc_hash_at_last_edit` where a check wrote one, and otherwise the `doc_hash_at_sync` the baseline was built with, which the snapshot carries for this reason. Until BDL-083 S4 the rebuild read the last edit alone, and only `check_sync` writes it, so on a tree indexed and never checked a code edit made since the build became the pair's new baseline: the first `sync-check` after `reindex` read a committed edit `ok` where a second run read `stale (hash_changed)` (BDL-UX #373). A document edited since the baseline still takes the code on disk with it, as an observed edit does.
 
 ```python
 def _load_rules_into_db(
@@ -412,7 +473,7 @@ def _load_rules_into_db(
 ) -> None
 ```
 
-Load architecture rules from `rules.yml` into the `rules` table. `_serialize_rule` covers **every** rule type the loader produces — deny, require, cycle, import-boundary, forbid-edge, layer, cardinality, unregistered-feature-candidate, module-coverage, scenario-coverage, doc-area-coherence, summary-facts, since BDL-074 C3 the three suite rules, and since BDL-080 S3c the two slice rules — and raises `TypeError` on a type it does not know, so a rule type added to the loader without a serializer fails loudly instead of vanishing from the `rules` table. Each rule is stored WHOLE: a `forbid_import` exemption, a `scenario_coverage.non_behavioural` declaration and a `doc_area_coherence` threshold are all part of what the rule currently means, and a reader of the table must not see a stricter rule than the one that runs. `summary_facts` stores an empty definition because it has no configuration to store. A layer rule's `exempt:` entries are stored for the same reason, and since BDL-070 B4 there is a reader that needs them: the architecture view reads its layer rule from this table and asks that rule which edges to draw red, so an index without the entries would make the site flag crossings the Gate excuses. The key is written only when the rule declares entries, so the row of a project that excuses none is unchanged. Since BDL-080 a layer rule's `scope` (S1b) and `title` (S1e) are stored the same way, each only when declared: the architecture view reads both from this table, the scope to judge inside it and the title to show the rule by, and an index without them shows the wider verdict and the rule's name until the next reindex. The suite rules are stored whole by `_serialize_suite_rule`, with their exemptions for the same reason: `test_binding` as `{files?, for?, exempt?}`, where each `exempt` entry carries `files` or `nodes` with its `reason` and `until`; `test_import_boundary` as `{from_glob, to_glob, of?, exempt?}`, with `forbid_import`'s `{from, to, reason, until}` entries; and `scenario_binding` as `{features, exempt?}`. A key marked `?` is written only when the rule declares it. The two slice rules are stored as `slice_public_api` `{tags}` and `slice_shape` `{tags, segments, discouraged}`, the segments and, since BDL-082 S1b, the discouraged names written even when defaulted, so a reader of the table sees the shape that runs without knowing the default (69 names when `discouraged:` is omitted). Every node matcher a rule carries is stored by `_serialize_node_matcher` as the fields it sets, among `ref_id`, `kind`, `tag`, `tag_prefix` and `exclude`; `tag_prefix` is written since BDL-080 S2b and only when the matcher sets it, so the row of a rule that selects by `tag` alone is unchanged.
+Load architecture rules from `rules.yml` into the `rules` table. `_serialize_rule` covers **every** rule type the loader produces — deny, require, cycle, import-boundary, forbid-edge, layer, cardinality, unregistered-feature-candidate, module-coverage, scenario-coverage, doc-area-coherence, summary-facts, since BDL-074 C3 the three suite rules, and since BDL-080 S3c the two slice rules — and raises `TypeError` on a type it does not know, so a rule type added to the loader without a serializer fails loudly instead of vanishing from the `rules` table. Each rule is stored WHOLE: a `forbid_import` exemption, a `scenario_coverage.non_behavioural` declaration and a `doc_area_coherence` threshold are all part of what the rule currently means, and a reader of the table must not see a stricter rule than the one that runs. `summary_facts` stores an empty definition because it has no configuration to store. A layer rule's `exempt:` entries are stored for the same reason, and since BDL-070 B4 there is a reader that needs them: the architecture view reads its layer rule from this table and asks that rule which edges to draw red, so an index without the entries would make the site flag crossings the Gate excuses. The key is written only when the rule declares entries, so the row of a project that excuses none is unchanged. Since BDL-080 a layer rule's `scope` (S1b) and `title` (S1e) are stored the same way, each only when declared, and since BDL-UX #338 its `test_edges`, only when it is `exclude`: the architecture view reads both from this table, the scope to judge inside it and the title to show the rule by, and an index without them shows the wider verdict and the rule's name until the next reindex. The suite rules are stored whole by `_serialize_suite_rule`, with their exemptions for the same reason: `test_binding` as `{files?, for?, exempt?}`, where each `exempt` entry carries `files` or `nodes` with its `reason` and `until`; `test_import_boundary` as `{from_glob, to_glob, of?, exempt?}`, with `forbid_import`'s `{from, to, reason, until}` entries; and `scenario_binding` as `{features, exempt?}`. A key marked `?` is written only when the rule declares it. The two slice rules are stored as `slice_public_api` `{tags}` and `slice_shape` `{tags, segments, discouraged}`, the segments and, since BDL-082 S1b, the discouraged names written even when defaulted, so a reader of the table sees the shape that runs without knowing the default (69 names when `discouraged:` is omitted). Every node matcher a rule carries is stored by `_serialize_node_matcher` as the fields it sets, among `ref_id`, `kind`, `tag`, `tag_prefix` and `exclude`; `tag_prefix` is written since BDL-080 S2b and only when the matcher sets it, so the row of a rule that selects by `tag` alone is unchanged.
 
 ### Activity Settings
 
@@ -469,7 +530,8 @@ Module `src/beadloom/application/reindex/test_index.py`:
   `test_files` / `test_imports` and every node's `extra["tests"]`; sets
   `meta.test_index_version` and `meta.test_layout`. `IndexedTestFiles.by_placement` counts
   files per placement, with `total` and `unplaced` properties, and `warnings` holds the layout
-  problems and the `tests:` prefixes that bind nothing.
+  problems, the `tests:` prefixes that bind nothing and the test files several mirror roots
+  resolved and none was bound for.
 - `is_test_index_current(project_root, conn) -> bool` -- whether the recorded layout is the
   one the config declares and `test_files` holds exactly the files under the roots and test
   trees on disk, by hash. It is asked only when no code file changed, so a test beside the
@@ -526,7 +588,8 @@ Analyze git activity via `analyze_git_activity()` and store results in `nodes.ex
 def _compute_file_hash(path: Path) -> str
 ```
 
-Compute SHA-256 hex digest of a file's contents.
+The file's digest as `file_index` records it: `content_digest.file_digest`, the SHA-256 hex
+digest of its bytes as stored.
 
 ```python
 def _scan_project_files(
@@ -535,7 +598,9 @@ def _scan_project_files(
 ) -> dict[str, tuple[str, str]]
 ```
 
-Scan all project files and return `{relative_path: (sha256_hex, kind)}`.
+Scan all project files and return `{relative_path: (sha256_hex, kind)}`. The code files are
+`infrastructure.scan_paths.scan_code_files`, the walk `sync-check`'s untracked-file check
+reads under each node's source too (BDL-UX #375).
 
 ```python
 def _get_stored_file_index(conn: sqlite3.Connection) -> dict[str, tuple[str, str]]
@@ -635,7 +700,7 @@ one line each. A graph node declared `kind: site` reads:
 - Full reindex always drops ALL tables before recreating them (clean slate guarantee).
 - WAL mode is enabled on every database connection opened by `open_db`.
 - Foreign keys are enabled per-connection via `open_db`.
-- File hashes are SHA-256 hex digests.
+- File hashes are SHA-256 hex digests of the bytes as stored, in `file_index`, `code_symbols` and `docs` alike, from one function (`infrastructure/content_digest`, BDL-UX #370).
 - Incremental reindex always rebuilds `sync_state` from scratch (full delete + rebuild) even though only some files changed, using preserved `symbols_hash` values.
 - Incremental reindex always clears `bundle_cache` (conservative invalidation).
 - Incremental reindex re-extracts API routes after code changes.

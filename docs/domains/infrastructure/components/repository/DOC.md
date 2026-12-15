@@ -26,7 +26,10 @@ reaches these reads through the `graph-reads` application facade.
 Typed rows:
 
 - `NodeRow(ref_id, kind, summary, source=None)`
-- `EdgeRow(src_ref_id, dst_ref_id, kind)`
+- `EdgeRow(src_ref_id, dst_ref_id, kind, from_tests=False)` — `from_tests` is set by
+  `get_all_edges` from `edges.from_tests` (an edge only tests import through, BDL-UX #338),
+  read as `False` on an index nobody has migrated; the other edge reads leave it `False`
+  (BDL-UX #371)
 - `SymbolRow(symbol_name, kind, line_start)`
 
 Node reads: `get_all_nodes`, `get_node`, `get_node_with_source`,
@@ -41,7 +44,8 @@ Doc reads: `get_doc_ref_ids`, `count_docs`, `count_docs_for_ref`,
 `get_docs_for_ref`.
 
 Sync-state reads: `get_stale_pairs_for_ref`, `count_stale_pairs`,
-`stale_node_refs`, and the `StaleCount` value they return.
+`count_unfresh_pairs`, `stale_node_refs`, and the `StaleCount` and `UnfreshCount`
+values they return.
 
 **How many stale things there are, and the word for them** — one computation,
 because there is more than one population and they were all called "stale docs".
@@ -52,22 +56,41 @@ fixed the label one surface at a time -- `beadloom-h7b3` changed one place and
 found three, `beadloom-yn6i` changed those and found four more (BDL-069
 `beadloom-rqma.5`).
 
-- `StaleCount(count, noun)` — built through `StaleCount.of_pairs(n)`, never
-  directly, so the number and the word for it cannot be separated at a call site.
-  `.phrase` is the one spelling of `N stale pair(s)`; `.noun` is the word alone,
-  for a column label or a heading.
+The owner's ruling of 2026-10-20 on BDL-UX #362 (BDL-083 `beadloom-r9t5`) fixed the names.
+Rule A: four populations, four names, each built here together with its number —
+`N stale pair(s)`, `N pair(s) not fresh (S stale, M missing)`, `N node(s) with a stale
+pair`, and `N document(s) with a stale pair`, which no surface counts yet and is reserved.
+Rule B: a number read from `sync_state` is the verdict the last `sync-check` recorded there,
+which a full reindex resets, so it carries the word `recorded`; a number `check_sync` has just
+computed does not. `doctor` printed `No stale sync entries.` on a tree where `sync-check`
+reported two stale pairs, and neither surface said which verdict it held.
+
+- `StaleCount(count, noun, recorded)` — built through `StaleCount.of_pairs(n, recorded=...)`
+  or `StaleCount.of_nodes(n, recorded=...)`, never directly, so the number and the word for
+  it cannot be separated at a call site. `recorded` has no default: a site building a count
+  from a number it already holds states which kind it is, and the decision is visible there.
+  `.phrase` is the one spelling of `N stale pair(s)`, `N recorded stale pair(s)` or
+  `N node(s) with a stale pair`; `.label` is the name without its number (`recorded stale
+  pairs`), for a row or a heading; `.stale_word` is `stale` or `recorded stale`; `.noun` is
+  the word alone.
 - `count_stale_pairs(conn, ref_ids=None)` -> `StaleCount` — rows with
-  `status = 'stale'`. `None` means every node; an EMPTY collection counts nothing
+  `status = 'stale'`, recorded. `None` means every node; an EMPTY collection counts nothing
   rather than everything, because a caller asking about no node (`beadloom why`
   on a node with no dependents) is not asking about all of them.
+- `count_unfresh_pairs(conn)` -> `UnfreshCount` — rows with `status IN ('stale',
+  'missing')`, recorded, counted apart: `.stale`, `.missing`, `.count`, `.phrase`
+  (`3 recorded pair(s) not fresh (2 stale, 1 missing)`), and `.stale_label` /
+  `.missing_label` for the two rows `status` prints. The one query for that population,
+  as `count_stale_pairs` is the one for stale pairs.
 - `stale_node_refs(conn)` -> `list[str]` — the NODES that own at least one stale
   pair. A different population, and therefore a different name: one node with
   three stale pairs is one entry here and three there.
 
-Callers: the Gate summary, the site dashboard's alert, docs card and per-node
-recommendations, `beadloom ctx`, `beadloom why` and the TUI dependency path,
-`sync-check`'s own report, the TUI status bar and sync notification, and the MCP
-`get_status` tool. `onboarding/scanner/prime.py` is the one surface that keeps
+Callers, by kind. Recorded: the site dashboard's alert, docs card and per-node
+recommendations, the site overview's health line, `status`, `doctor` (its own row query,
+under Rule B), the debt report, `beadloom ctx`, `beadloom why` and the TUI dependency path,
+and the MCP `get_status` tool. Computed: the Gate summary, `sync-check`'s own report, the TUI
+status bar, sync notification and doc-status header (nodes). `onboarding/scanner/prime.py` is the one surface that keeps
 its own copy of the sentence: `onboarding-no-direct-infra` forbids the import and
 exempts `infrastructure/db` only, and that entry's own exit condition is
 `prime_context()` moving to this seam whole (BDL-UX #150).
@@ -128,8 +151,12 @@ how many indexed test files each placement (`mirror`, `override`, `unowned`, `un
 state the same counts and two of them may not import the reindex: `reindex`'s `Tests:` line
 (through `test_index.placement_counts`), the `test_placements` key of a `ctx` bundle, and the
 debt report's untested count. An index written before the test tables has no `test_files`
-table; the `sqlite3.OperationalError` is caught and the answer is `{}`, because `ctx` opens
-such an index without creating the schema.
+table; that one `sqlite3.OperationalError` is caught and the answer is `{}`, because `ctx`
+opens such an index without creating the schema. Every other operational error, a locked
+database among them, raises: read as `{}` it would state that the project has no tests (S4R
+Minor 6, `beadloom-vc0c`). `read_unbound_test_files`, `read_recorded_tests`,
+`count_other_kind_test_files` and `read_test_layout` below follow the same rule through
+`infrastructure.db.is_missing_table_error`.
 
 **The placement vocabulary** — `PLACEMENT_MIRROR` (`"mirror"`, bound by the mirror of its
 path under a mirrored kind folder or a build tool's test tree), `PLACEMENT_BESIDE_CODE`
@@ -145,7 +172,28 @@ named) and `PLACEMENT_OTHER_KIND` (`"other_kind"`, under a kind folder whose bin
 mirror).
 `read_unbound_test_files(conn)` -> `list[tuple[str, str]]` lists every indexed test file bound
 to no node, by path, with its placement, leaving out the `other_kind` files a kind folder
-places; `init` prints them (BDL-078). `[]` for an index without the test tables.
+places; `init` prints them (BDL-078). `[]` for an index without the test tables; any other
+database error raises.
+`read_recorded_tests(conn)` -> `RecordedTests` is the files the index recorded as tests, read
+by membership (`path in tests`): every path in `test_files`, and every file under the recorded
+layout's test roots and build-tool test trees, recorded or not, so a helper under a root is a
+test as well. A root inside a source counts like any other (the owner's ruling of 2026-10-20,
+BDL-UX #366): the code scan reads its files and `file_index` holds them as code. Doc-sync
+leaves them out of a document's pairs, out of the untracked files and the modules of a node,
+and names a node whose only indexed files are tests `only_test_files`. An index that recorded
+no layout has its test files and no root, and an index without the test tables has no test
+file. It replaces `get_beside_code_test_files` (BDL-UX #349), whose population it contains.
+It is the one answer to whether a file is a test: the graph's `edges.from_tests` flag reads
+it as well (`graph.edge_origin.edges_from_tests`, BDL-UX #338 with #366, `beadloom-evgb`), so
+a helper under a test root inside a source that leaves a document's pairs also makes the edge
+it derives a test edge. Only the missing `test_files` table of an index built before the test
+index reads as no test file; every other `sqlite3.OperationalError`, a locked database among
+them, raises (S4R Minor 6).
+Where the recorded layout reads tests beside the code, a file its recorded patterns name is a
+test too, by `path_patterns.is_test_path` (BDL-UX #375): `sync-check`'s untracked-file check
+reads files the index has not read yet, and a test added beside the code since the last
+reindex is the test the next reindex records, not an untracked file. For a file the index
+has read the clause adds nothing, since the test index recorded every such file.
 They are the values `test_files.placement` holds. Defined here since BDL-074 C3, because two
 peer domains share them: `context_oracle.test_binding` assigns a placement and re-exports the
 names under its old import path, and `graph.rules.test_binding` judges it.
@@ -158,7 +206,7 @@ to no node by design) are the `test_files.kind` values an `other_kind` file carr
 `label_test_kind(kind)` gives the words a count is stated in (`acceptance step`, `self-check`,
 otherwise the kind as recorded). `count_other_kind_test_files(conn)` -> `dict[str, int]` reads
 how many `other_kind` files each kind holds from `test_files`, `{}` for an index without the
-table. They sit beside the placement vocabulary for the same reason: `test_binding` assigns a
+table and raising for any other database error. They sit beside the placement vocabulary for the same reason: `test_binding` assigns a
 kind, and the rule engine, the reindex `Tests:` line and `beadloom mutation --changed-since`
 name it, so a count by kind is read from the index rather than inferred from a folder. The two
 kinds bind to no node for different reasons, and a count that merged them would state neither.
@@ -178,8 +226,9 @@ Python test binds by the module it names, then by its imports, BDL-078 `beadloom
 in an older record). `encode()` gives the JSON the `meta`
 table holds, `patterns` as `[[name, [pattern, ...]], ...]` and `absent_roots` as a list, and a
 changed record forces one test re-index. `read_test_layout(conn)` ->
-`RecordedTestLayout | None` reads it back, `None` for an index written before G2 or a record
-that does not parse, so a reader states that the layout is unknown rather than a default. It
+`RecordedTestLayout | None` reads it back, `None` for an index written before G2, an index
+without the `meta` table, or a record that does not parse, so a reader states that the layout
+is unknown rather than a default; a locked database or any other operational error raises. It
 sits beside the placement vocabulary for the same reason: `context_oracle.test_layout` writes
 it and the rule engine states it, and neither may import the other. Its readers are the
 builder's `test_unplaced` sentence and `test_recognition` clause, the debt report's population,

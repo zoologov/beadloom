@@ -202,7 +202,7 @@ test("every drawn line has one weight on screen: at the overview, zoomed in, at 
   await openEveryBox(page);
   await zoomToOne(page);
   const kinds = new Set((await viewer(page, "lineLooks")).map((look) => look.styleKey));
-  expect([...kinds].sort()).toEqual(["consumes", "depends_on", "produces", "uses", "violation"]);
+  expect([...kinds].sort()).toEqual(["consumes", "depends_on", "from_tests", "produces", "uses", "violation"]);
   expect(await offWeight(page)).toEqual([]);
 
   const busy = busiestSource(data);

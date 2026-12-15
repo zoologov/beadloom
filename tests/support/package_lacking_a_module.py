@@ -69,6 +69,22 @@ def run(project: Path, *args: str) -> Result:
     return CliRunner().invoke(main, [*args, "--project", str(project)])
 
 
+#: The colour codes a Rich surface carries; a step asserts the words without them.
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def plain(text: str) -> str:
+    """*text* without its colour codes."""
+    return _ANSI.sub("", text)
+
+
+def run_after_sync_check(project: Path, *args: str) -> str:
+    """One command's plain output, run after `sync-check` recorded its verdicts."""
+    checked = run(project, "sync-check")
+    assert checked.exit_code == 2, checked.output
+    return plain(run(project, *args).stdout)
+
+
 def stale_pairs(project: Path) -> list[dict[str, Any]]:
     """Every stale pair `sync-check --json` reports."""
     result = run(project, "sync-check", "--json")

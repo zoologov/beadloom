@@ -2132,97 +2132,108 @@ class TestFileWatcherHelpers:
             result = _has_watchfiles()
             assert result is False
 
-    def test_collect_watch_dirs_includes_graph_dir(self, tmp_path: Path) -> None:
-        """_collect_watch_dirs includes .beadloom/_graph if it exists."""
-        from beadloom.tui.file_watcher import _collect_watch_dirs
+    def test_watched_paths_includes_graph_dir(self, tmp_path: Path) -> None:
+        """The TUI watches .beadloom/_graph if it exists."""
+        from beadloom.tui.file_watcher import watched_paths
 
         graph_dir = tmp_path / ".beadloom" / "_graph"
         graph_dir.mkdir(parents=True)
 
-        dirs = _collect_watch_dirs(tmp_path, [])
+        dirs = watched_paths(tmp_path)
         assert graph_dir in dirs
 
-    def test_collect_watch_dirs_includes_source_dirs(self, tmp_path: Path) -> None:
-        """_collect_watch_dirs includes existing source directories."""
-        from beadloom.tui.file_watcher import _collect_watch_dirs
+    def test_watched_paths_includes_scan_paths(self, tmp_path: Path) -> None:
+        """The TUI watches the scan paths config.yml names (BDL-UX #377)."""
+        from beadloom.tui.file_watcher import watched_paths
 
-        src_dir = tmp_path / "src" / "auth"
+        (tmp_path / ".beadloom").mkdir()
+        (tmp_path / ".beadloom" / "config.yml").write_text(
+            "scan_paths:\n- services/auth\n", encoding="utf-8"
+        )
+        src_dir = tmp_path / "services" / "auth"
         src_dir.mkdir(parents=True)
 
-        dirs = _collect_watch_dirs(tmp_path, ["src/auth"])
+        dirs = watched_paths(tmp_path)
         assert src_dir in dirs
 
-    def test_collect_watch_dirs_skips_nonexistent(self, tmp_path: Path) -> None:
-        """_collect_watch_dirs skips source paths that don't exist."""
-        from beadloom.tui.file_watcher import _collect_watch_dirs
+    def test_watched_paths_skips_nonexistent(self, tmp_path: Path) -> None:
+        """A scan path that is not on disk is not watched."""
+        from beadloom.tui.file_watcher import watched_paths
 
-        dirs = _collect_watch_dirs(tmp_path, ["nonexistent/path"])
+        (tmp_path / ".beadloom").mkdir()
+        (tmp_path / ".beadloom" / "config.yml").write_text(
+            "scan_paths:\n- nonexistent/path\n", encoding="utf-8"
+        )
+
+        dirs = watched_paths(tmp_path)
         assert len(dirs) == 0
 
-    def test_collect_watch_dirs_deduplicates(self, tmp_path: Path) -> None:
-        """_collect_watch_dirs returns de-duplicated directories."""
-        from beadloom.tui.file_watcher import _collect_watch_dirs
+    def test_watched_paths_deduplicates(self, tmp_path: Path) -> None:
+        """A scan path named twice is watched once."""
+        from beadloom.tui.file_watcher import watched_paths
 
+        (tmp_path / ".beadloom").mkdir()
+        (tmp_path / ".beadloom" / "config.yml").write_text(
+            "scan_paths:\n- src\n- src\n", encoding="utf-8"
+        )
         src_dir = tmp_path / "src"
         src_dir.mkdir()
-        (src_dir / "app.py").touch()
 
-        dirs = _collect_watch_dirs(tmp_path, ["src", "src"])
-        # Should only have one entry for src
+        dirs = watched_paths(tmp_path)
         src_count = sum(1 for d in dirs if str(d) == str(src_dir))
         assert src_count == 1
 
-    def test_filter_paths_keeps_watched_extensions(self, tmp_path: Path) -> None:
-        """_filter_paths keeps files with watched extensions."""
-        from beadloom.tui.file_watcher import _filter_paths
+    def test_filter_relevant_keeps_watched_extensions(self, tmp_path: Path) -> None:
+        """The TUI's filter keeps files with watched extensions."""
+        from beadloom.tui.file_watcher import filter_relevant
 
         changes: set[tuple[object, str]] = {
             (1, str(tmp_path / "src" / "app.py")),
             (1, str(tmp_path / "docs" / "README.md")),
         }
-        result = _filter_paths(changes, tmp_path)
+        result = filter_relevant(changes, tmp_path)
         assert len(result) == 2
 
-    def test_filter_paths_rejects_unwatched_extensions(self, tmp_path: Path) -> None:
-        """_filter_paths rejects files with unwatched extensions."""
-        from beadloom.tui.file_watcher import _filter_paths
+    def test_filter_relevant_rejects_unwatched_extensions(self, tmp_path: Path) -> None:
+        """The TUI's filter rejects files with unwatched extensions."""
+        from beadloom.tui.file_watcher import filter_relevant
 
         changes: set[tuple[object, str]] = {
             (1, str(tmp_path / "image.png")),
             (1, str(tmp_path / "data.json")),
         }
-        result = _filter_paths(changes, tmp_path)
+        result = filter_relevant(changes, tmp_path)
         assert len(result) == 0
 
-    def test_filter_paths_rejects_temp_files(self, tmp_path: Path) -> None:
-        """_filter_paths rejects temp files (~ prefix and .tmp suffix)."""
-        from beadloom.tui.file_watcher import _filter_paths
+    def test_filter_relevant_rejects_temp_files(self, tmp_path: Path) -> None:
+        """The TUI's filter rejects temp files (~ prefix and .tmp suffix)."""
+        from beadloom.tui.file_watcher import filter_relevant
 
         changes: set[tuple[object, str]] = {
             (1, str(tmp_path / "~lock.py")),
             (1, str(tmp_path / "backup.py.tmp")),
         }
-        result = _filter_paths(changes, tmp_path)
+        result = filter_relevant(changes, tmp_path)
         assert len(result) == 0
 
-    def test_filter_paths_rejects_hidden_dirs(self, tmp_path: Path) -> None:
-        """_filter_paths rejects files in hidden dirs (except .beadloom)."""
-        from beadloom.tui.file_watcher import _filter_paths
+    def test_filter_relevant_rejects_hidden_dirs(self, tmp_path: Path) -> None:
+        """The TUI's filter rejects files in hidden dirs (except .beadloom)."""
+        from beadloom.tui.file_watcher import filter_relevant
 
         changes: set[tuple[object, str]] = {
             (1, str(tmp_path / ".git" / "hooks" / "pre-commit.py")),
         }
-        result = _filter_paths(changes, tmp_path)
+        result = filter_relevant(changes, tmp_path)
         assert len(result) == 0
 
-    def test_filter_paths_allows_beadloom_dir(self, tmp_path: Path) -> None:
-        """_filter_paths allows files in .beadloom directory."""
-        from beadloom.tui.file_watcher import _filter_paths
+    def test_filter_relevant_allows_beadloom_dir(self, tmp_path: Path) -> None:
+        """The TUI's filter allows files in .beadloom directory."""
+        from beadloom.tui.file_watcher import filter_relevant
 
         changes: set[tuple[object, str]] = {
             (1, str(tmp_path / ".beadloom" / "_graph" / "services.yml")),
         }
-        result = _filter_paths(changes, tmp_path)
+        result = filter_relevant(changes, tmp_path)
         assert len(result) == 1
 
 
@@ -2245,7 +2256,7 @@ class TestStartFileWatcher:
         app = BeadloomApp(db_path=db_path, project_root=tmp_path, no_watch=True)
 
         with patch("beadloom.tui.file_watcher._has_watchfiles", return_value=False):
-            result = start_file_watcher(app, tmp_path, [])
+            result = start_file_watcher(app, tmp_path)
             assert result is None
 
     def test_returns_none_when_no_watch_dirs(self, tmp_path: Path) -> None:
@@ -2263,8 +2274,8 @@ class TestStartFileWatcher:
 
         app = BeadloomApp(db_path=db_path, project_root=tmp_path, no_watch=True)
 
-        # No source paths and no graph dir
-        result = start_file_watcher(app, tmp_path, [])
+        # No graph dir, no docs dir and no scan path on disk
+        result = start_file_watcher(app, tmp_path)
         assert result is None
 
 
@@ -4371,40 +4382,43 @@ class TestSearchOverlayExtended:
 class TestFileWatcherEdgeCases:
     """Additional edge case tests for file watcher helpers."""
 
-    def test_collect_watch_dirs_for_file_path(self, tmp_path: Path) -> None:
-        """_collect_watch_dirs resolves file paths to parent directories."""
-        from beadloom.tui.file_watcher import _collect_watch_dirs
+    def test_a_scan_path_that_is_a_file_is_not_watched(self, tmp_path: Path) -> None:
+        """A scan path that is a file is not watched: the index reads nothing from it."""
+        from beadloom.tui.file_watcher import watched_paths
 
+        (tmp_path / ".beadloom").mkdir()
+        (tmp_path / ".beadloom" / "config.yml").write_text(
+            "scan_paths:\n- src/main.py\n", encoding="utf-8"
+        )
         src_dir = tmp_path / "src"
         src_dir.mkdir()
-        src_file = src_dir / "main.py"
-        src_file.touch()
+        (src_dir / "main.py").touch()
 
-        dirs = _collect_watch_dirs(tmp_path, ["src/main.py"])
-        assert src_dir in dirs
+        dirs = watched_paths(tmp_path)
+        assert dirs == []
 
-    def test_filter_paths_rejects_outside_project(self, tmp_path: Path) -> None:
-        """_filter_paths rejects paths outside the project root."""
-        from beadloom.tui.file_watcher import _filter_paths
+    def test_filter_relevant_rejects_outside_project(self, tmp_path: Path) -> None:
+        """The TUI's filter rejects paths outside the project root."""
+        from beadloom.tui.file_watcher import filter_relevant
 
         changes: set[tuple[object, str]] = {
             (1, "/some/other/project/app.py"),
         }
-        result = _filter_paths(changes, tmp_path)
+        result = filter_relevant(changes, tmp_path)
         assert len(result) == 0
 
-    def test_filter_paths_mixed_valid_invalid(self, tmp_path: Path) -> None:
-        """_filter_paths keeps valid paths and rejects invalid ones."""
-        from beadloom.tui.file_watcher import _filter_paths
+    def test_filter_relevant_mixed_valid_invalid(self, tmp_path: Path) -> None:
+        """The TUI's filter keeps valid paths and rejects invalid ones."""
+        from beadloom.tui.file_watcher import filter_relevant
 
         changes: set[tuple[object, str]] = {
             (1, str(tmp_path / "src" / "app.py")),  # valid
             (1, str(tmp_path / "data.json")),  # invalid extension
             (1, str(tmp_path / ".git" / "config.py")),  # hidden dir
         }
-        result = _filter_paths(changes, tmp_path)
+        result = filter_relevant(changes, tmp_path)
         assert len(result) == 1
-        assert "app.py" in result[0]
+        assert "app.py" in result[0][1]
 
     def test_default_debounce_ms_value(self) -> None:
         """DEFAULT_DEBOUNCE_MS is 500."""
@@ -4413,13 +4427,13 @@ class TestFileWatcherEdgeCases:
         assert DEFAULT_DEBOUNCE_MS == 500
 
     def test_watch_extensions_contains_common_types(self) -> None:
-        """_WATCH_EXTENSIONS includes .py, .yml, .md."""
-        from beadloom.tui.file_watcher import _WATCH_EXTENSIONS
+        """The set the TUI's filter reads includes .py, .yml, .md."""
+        from beadloom.application.watcher import WATCH_EXTENSIONS
 
-        assert ".py" in _WATCH_EXTENSIONS
-        assert ".yml" in _WATCH_EXTENSIONS
-        assert ".md" in _WATCH_EXTENSIONS
-        assert ".ts" in _WATCH_EXTENSIONS
+        assert ".py" in WATCH_EXTENSIONS
+        assert ".yml" in WATCH_EXTENSIONS
+        assert ".md" in WATCH_EXTENSIONS
+        assert ".ts" in WATCH_EXTENSIONS
 
 
 # ---------------------------------------------------------------------------
@@ -5116,7 +5130,7 @@ class TestFileWatcherStartWithDirs:
         app = BeadloomApp(db_path=db_path, project_root=tmp_path, no_watch=True)
 
         with patch("beadloom.tui.file_watcher._has_watchfiles", return_value=False):
-            result = start_file_watcher(app, tmp_path, ["src/auth"])
+            result = start_file_watcher(app, tmp_path)
             assert result is None
 
 
@@ -5599,7 +5613,7 @@ class TestFileWatcherShutdownFlag:
         assert app.file_watcher_worker is None
 
     def test_watch_loop_skips_empty_filtered_batch(self, tmp_path: Path) -> None:
-        """_watch_loop continues when _filter_paths returns empty list."""
+        """_watch_loop continues when the filter keeps no change."""
         import threading
         from unittest.mock import MagicMock
 
@@ -5626,7 +5640,7 @@ class TestFileWatcherShutdownFlag:
         ):
             _watch_loop(app, project_root, watch_dirs, 500, stop_event)
 
-        # .txt is not in _WATCH_EXTENSIONS, so nothing should be posted
+        # .txt is not in WATCH_EXTENSIONS, so nothing should be posted
         app.post_message.assert_not_called()
 
 

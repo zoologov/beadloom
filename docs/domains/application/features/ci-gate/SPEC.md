@@ -35,7 +35,12 @@ tracker=None)` runs, in order:
    with (`… 326 pair(s) fresh, 4 exempt — <reason>`). The clause is absent when
    nothing was excused, so a project that declares no exemption keeps its line.
    A failing line counts stale PAIRS (`3 stale pair(s)`), the number of stale
-   entries `sync-check --json` holds, and not documents.
+   entries `sync-check --json` holds, and not documents. A pair whose document
+   changed after the index, beside code that did not move, is neither fresh nor
+   stale (BDL-UX #392): the line names it in a clause of its own,
+   `2 pair(s) whose document changed after the index` with the
+   `beadloom reindex` that records it, and the step passes on it. The Gate
+   reindexes before it checks, so the clause appears only under `--no-reindex`.
 4. **docs-audit** — numeric/version fact freshness; fails on `stale>0`, and
    states how much of the declared fact surface it covered.
 5. **docs-quality** — every check that reads the project's planning documents,
@@ -304,7 +309,10 @@ tracker=None)` runs, in order:
    section, no answer from git, or no changed path a node owns is a NAMED SKIP
    with its reason — never a PASS, because a comparison over an empty
    population has verified nothing. The summary states the findings, the paths
-   judged, the paths no node owns and the declared rows nobody decided.
+   judged, the paths no node owns and the declared rows nobody decided, and
+   since BDL-UX #316 what the paths were judged against — `axes read: N
+   table(s), M row(s), K approved node(s)`, zero included. A section read as
+   zero rows is a named skip whose reason opens with `0 axes read:`.
    Since BDL-083 S1d (RFC D4, BDL-UX #330) the base is not always the trunk: it
    is `scope_base()`'s — the merge-base with the branch this one was cut from,
    else the trunk — and the summary ends with the base, the rule that chose it
@@ -350,7 +358,15 @@ tracker=None)` runs, in order:
 11. **doctor** — graph integrity. The step fails on any `ERROR` row, the rule `beadloom doctor`
     itself applies since BDL-083 S2e. A project root below the git root is such a row (BDL-UX
     #325), so the step, `beadloom ci` and the pre-push hook exit 1 in that layout. On this
-    repository the step reads 15 checks; S2f added `index_separator` and S2e `git_root`.
+    repository the step read 15 checks when S2 landed and reads 17 at `ee8407e8`; S2f added
+    `index_separator`, S2e `git_root`, `beadloom-kela` `file_owner` and `beadloom-3x0f`
+    `docs_inside_docs_dir`.
+    Its source-coverage check judges the files the sync-check step read, carried on
+    `GateStep.source_reads`, because both steps read one index and one tree. Before
+    `beadloom-j93v` each step walked the scan paths for itself. Measured on 2026-10-22 with
+    `ci --no-reindex` over a synthetic tree of 50,402 files, most under a `node_modules`
+    folder, the run went from 3.57 s to 2.33-2.35 s. A sync-check step that raised carries
+    nothing, and the doctor step then walks for itself.
 12. **federate** — `federate --fail-on` when hub exports are supplied.
 
 The **docs-audit** step (BDL-057 Layer 1) reuses
@@ -479,6 +495,26 @@ claim that can pass or fail: the same `ok`, the same exit code, the same finding
 changes is that a green is answerable — a reader can see which of the declared rooms it covers.
 Do not read a room-naming verdict as a stronger one.
 
+### The verdict names the beadloom that measured it
+
+Since BDL-UX #374 (`beadloom-ub74`) `GateResult.instrument` carries the beadloom the run was
+measured by, `beadloom <version> from <import path>`, from
+`application/instrument.measure_instrument` (the
+[Verdict Room DOC](../../components/verdict-room/DOC.md) states the rule). Measured on this
+repository on 2026-10-21: the released version, installed as a tool ahead of `.venv/bin` on PATH,
+measured the branch's tree and index for an hour, and no verdict said which copy ran.
+
+- `rich`: inside the verdict line, `PASS — measured by <instrument> — gate clean`, and
+  `FAIL — [N step(s) crashed: … — ]measured by <instrument> — gate blocked`. Inside rather than
+  after it, because the line still ends on `gate clean` / `gate blocked`, so a pre-push hook
+  installed before this change still finds it by `GATE_VERDICT_PATTERN`.
+- `--format json`: an `instrument` object, `{version, path, mismatch}`.
+- `--format github`: `::notice::measured by <instrument>`, the first notice.
+- When `.venv/bin/beadloom` beside the project root imports another package directory than the
+  running beadloom, one `Instrument mismatch: …` line goes to stderr before the report, naming
+  both import paths and the executable. The exit code is the one the steps decided; whether a
+  mismatch should block is the owner's decision and was not taken.
+
 ### The verdict names what no step of it performed
 
 `beadloom ci` does not run the test suite, and until BDL-UX #247 it never said so — while
@@ -524,6 +560,34 @@ it did not commit to. A tracker that cannot answer, a project with no index and 
 cannot list the branch's commits are a reason on the whole report rather than a page of
 `unattributed`, and every surface prints the rule it attributed by and the base.
 
+**A finding that held at the base is present before the commit, and owned by no bead** (BDL-083
+S4, BDL-UX #400 and #457; the owner's rule of 2026-10-25, given again on 2026-10-27). Until
+then a finding was `owned` by every claimed bead whose commits changed one of its files,
+whether or not the finding held before those commits. Measured twice on 9.0.0: `beadloom-ky4s`
+was named the owner of the lint warning `features-have-bound-tests` on `doc-shape` because its
+commit edited the node's SPEC, and `beadloom-3x0f` was told
+`owned by beadloom-3x0f: 1 finding(s), by the files its commits changed` over a
+`missing_sections: Features` that its base `a14872c2` carried too. The report now runs the same
+steps over the commit `<base>..HEAD` begins at — the merge-base of `HEAD` and the base the
+`scope-check` step judges against — in a temporary detached worktree that is removed before the
+report is written (`gate_base_run.findings_at_base`). A finding on a claimed bead's files that
+holds there too, matched by its kind, rule, severity, node, the files its locations name and
+its message with every run of digits read as one number, is `present_before`. Only the rest is
+`owned`. Each owning bead's line states both counts,
+`owned by <bead>: N finding(s) introduced, M present before this commit, by the files its commits changed`,
+and a bead whose findings all held before reads
+`<bead> owns no finding: 0 introduced, M present before this commit, by the files its commits changed`.
+The run over the base happens only when a finding is on a claimed bead's files, and it adds a
+full reindex and the steps once more: measured 14.8 s on this repository (the base `68e8aa8d`,
+from `88da2ea4`) and under 1 s on the fixture.
+
+A base the run cannot read is named, never guessed. When git names no commit `HEAD` shares with
+the base (a shallow clone is named as shallow), refuses the checkout, or a step raises over the
+base, the report says `not compared against the base: <reason>`, every finding on a claimed
+bead's files is `not_compared`, and the bead's line reads
+`<bead>: N finding(s) on the files its commits changed, not compared against the base`. None of
+it is called owned.
+
 **The claim is a bead, not the branch's approval.** The work item's `## Axes` answer whether a
 change is inside the approval, which the `scope-check` step of this same run already asks, and
 which every agent on one branch shares; a wave's plan names beads that have not started and
@@ -566,17 +630,26 @@ the hook with, the hook exited 0 and printed nothing, measured at `fbc24284` wit
 `PATH=/usr/bin:/bin`. And any non-zero exit of the gate was reported as stale documentation,
 a crash included. The hook text is `services/commands/hook_templates.HOOK_TEMPLATE_PRE_PUSH`.
 
-- Without `beadloom` on the `PATH`, the hook exits 1 with three sentences on stderr: the push
-  was not judged and is refused, how to put `beadloom` on that `PATH` or remove the hook, and
-  `git push --no-verify`.
-- Before the gate, the hook runs `beadloom landing-check --stdin` over the refs git hands it
+- The hook runs the project's own environment's beadloom, `.venv/bin/beadloom` (or
+  `.venv/Scripts/beadloom.exe`) beside the repository's top level, and only without one the
+  `beadloom` on the `PATH` (BDL-UX #374). The choice is made when the hook runs, as
+  `$beadloom_bin`, and every call and presence check goes through it. Through 9.0.0 the hook
+  called a bare `beadloom`: measured on this repository on 2026-10-21, PATH resolved it to the
+  released version installed as a tool, and `landing-check` answered `No such command`.
+- The hook's verdict lines name the executable that ran: `Landing lock: … -- run by <path>`,
+  `Running Beadloom Gate (<path> ci)...`, and `Beadloom Gate: <verdict> -- run by <path>` on a
+  pass, `Beadloom Gate blocked this push: <verdict> -- run by <path>` on a block.
+- Without a beadloom in either place, the hook exits 1 with three sentences on stderr: the push
+  was not judged and is refused, how to create the project's environment, put `beadloom` on that
+  `PATH` or remove the hook, and `git push --no-verify`.
+- Before the gate, the hook runs `"$beadloom_bin" landing-check --stdin` over the refs git hands it
   (BDL-083 S2g, BDL-UX #354, RFC D12). A push whose exported `.beads/issues.jsonl` at the
   pushed commit holds the merge slot for a bead the pushed commits carry by their `Bead:`
   trailer exits 1 with `Landing lock: REFUSED -- ...` and the landing sequence, and the gate
   does not run for that push. 9.0.0 pushed it with exit 0. Any other verdict, `NOT CHECKED`
   included, is printed and never blocks. The reading rule is the
   [Landing Slot DOC](../../components/landing-slot/DOC.md).
-- The gate runs as `beadloom ci --format rich --tee <temporary file>`. `--format rich` because
+- The gate runs as `"$beadloom_bin" ci --format rich --tee <temporary file>`. `--format rich` because
   it is the format that prints a verdict line whatever git's stdout is. The report goes to the
   hook's output through `console_streams.write_whole` and a copy goes to the file, and the
   verdict is read from the copy by `hook_templates.GATE_VERDICT_PATTERN`. A report the shell
@@ -639,6 +712,10 @@ that raised.
   verified.
 - The room census never changes the verdict. It adds no step, no finding and no
   exit code, and `tests/test_gate_verdict_room.py` fails if it starts to.
+- The instrument never changes the verdict: naming it, and naming a project environment that
+  resolves another beadloom, adds no step, no finding and no exit code, and
+  `tests/integration/services/commands/test_every_verdict_names_its_instrument.py` fails if a
+  command's exit code moves with it.
 - The coverage block never changes the verdict either, and
   `tests/test_gate_not_run.py` fails if it starts to. It names a verification
   only when the project's own pipeline declares one this report can read.
@@ -661,7 +738,8 @@ re-exported from `gate.py` so no caller's import path changed:
 
 - `GateStep` — one step: `name`, `passed`, `skipped`, `findings`, `summary`,
   `not_verified`, `error` (the exception a step raised, as `<class>: <message>`, or `None`),
-  and the `status` property (`PASS` / `WARN` / `FAIL` / `SKIP` / `ERROR`). `ERROR` is read
+  `pairs_excused` and `source_reads` (what the sync-check step measured and read, carried to
+  the steps after it), and the `status` property (`PASS` / `WARN` / `FAIL` / `SKIP` / `ERROR`). `ERROR` is read
   first, so a step that raised is not described by a flag it set before raising.
 - `gate_step_line(step) -> str` — the step's own report line, `[STATUS] name: summary`.
   `_format_gate_rich` renders it and `beadloom init` quotes it, so the line `init`
@@ -708,7 +786,8 @@ Module `src/beadloom/application/gate.py`:
 - `GateResult` — aggregate: `steps`, the room census (`room`, a
   `RoomCensus | None`), the coverage statement (`coverage`, a
   `GateCoverage | None`), the ownership report (`ownership`, a
-  `GateOwnership | None`), plus the `ok`, `findings` and `crashed` properties (the last
+  `GateOwnership | None`), the instrument (`instrument`, an `Instrument | None`, the beadloom
+  the run was measured by), plus the `ok`, `findings` and `crashed` properties (the last
   is the steps whose `error` is set, in step order). `None` means nothing derived it, and
   a surface that was not told makes no claim. `room_reason` and `coverage_reason` are the
   sentence a census or a coverage report that raised left in its place, and `None` otherwise.
@@ -724,6 +803,14 @@ Module `src/beadloom/application/gate.py`:
   lives in the services layer this one must not import; a run given none makes no
   ownership claim rather than reporting every finding as owned by nobody.
 
+Module `src/beadloom/application/gate_base_run.py`:
+
+- `findings_at_base(project_root, base, *, run_steps) -> BaseFindings` — `run_steps` over a
+  detached worktree of the merge-base of `HEAD` and `base`, its findings rewritten from the
+  checkout's path to the project's, and the worktree removed. `run_ci_gate` passes the
+  same step list it ran (`_gate_steps`), with a reindex and without federation, whose
+  findings name no file and no node.
+
 Module `src/beadloom/application/gate_coverage.py`:
 
 - `derive_gate_coverage(project_root, *, performed) -> GateCoverage` — the
@@ -732,20 +819,28 @@ Module `src/beadloom/application/gate_coverage.py`:
 
 Module `src/beadloom/application/gate_ownership.py`:
 
-- `derive_gate_ownership(project_root, *, findings, tracker, base=None) -> GateOwnership` —
-  one verdict per finding, held against the files the claimed beads' commits changed on
+- `derive_gate_ownership(project_root, *, findings, tracker, base=None, findings_at=None) -> GateOwnership`
+  — one verdict per finding, held against the files the claimed beads' commits changed on
   `base..HEAD` (`None` takes `scope_base(project_root).ref`, the base the `scope-check` step
-  judges against, so both lines name one base).
+  judges against, so both lines name one base). `findings_at(base) -> BaseFindings` runs the
+  steps over the commit `base..HEAD` begins at; it is called once, only when a finding is on a
+  claimed bead's files, and `None` compares nothing, so those findings are `not_compared`.
+- `OWNED`, `PRESENT_BEFORE`, `NOT_COMPARED`, `UNATTRIBUTED` — the verdict tokens, `owned`,
+  `present_before`, `not_compared` and `unattributed`.
+- `BaseFindings` — `revision` (the commit, short), `findings`, and `reason` when the base
+  could not be read. `finding_key(finding)` is what matches a finding across the two runs.
 - `ownership_sentences(ownership) -> list[str]` — the sentences every surface prints, the
   rule first; `gate_ownership_lines(ownership)` is the rich block built from them.
 - `ownership_payload(ownership) -> dict` — the JSON report's `ownership`, and the MCP
-  `complete_bead` tool's `owners`. Each `claims` entry is `{bead, commits,
-  unread_bead_lines}`: `commits` counts the commits bound by the `Bead:` trailer, and
-  `unread_bead_lines` lists the commits whose `Bead: <id>` line git reads no trailer from,
-  one row `{placement, stated, count, commits}` per placement with the commit hashes newest
-  first, `[]` when there are none (BDL-083 S1 fix 6, the owner's ruling of 2026-10-19).
-  `placement` is a token, `outside_final` or `unread_final`, and `stated` is the text
-  surface's sentence for it (S1 fix 7).
+  `complete_bead` tool's `owners`. `comparison` is `{revision, compared, reason}`, or `null`
+  when no finding was on a claimed bead's files. Each `claims` entry is
+  `{bead, commits, introduced, present_before, not_compared, unread_bead_lines}`: the three
+  counts are the findings on the files its commits changed, by verdict; `commits` counts the
+  commits bound by the `Bead:` trailer, and `unread_bead_lines` lists the commits whose
+  `Bead: <id>` line git reads no trailer from, one row `{placement, stated, count, commits}`
+  per placement with the commit hashes newest first, `[]` when there are none (BDL-083 S1 fix
+  6, the owner's ruling of 2026-10-19). `placement` is a token, `outside_final` or
+  `unread_final`, and `stated` is the text surface's sentence for it (S1 fix 7).
 
 ## Testing
 
@@ -755,6 +850,11 @@ fault injected in each step in turn, and the scenarios in
 `tests/acceptance/application/ci-gate/a_step_that_raises.feature`),
 `tests/test_gate_not_run.py`, `tests/test_gate_finding_owner.py` (and the scenarios in
 `tests/acceptance/application/gate-ownership/ownership_by_changed_files.feature`),
+`tests/integration/application/gate_ownership/test_a_finding_present_before_the_commit.py`
+(and the scenarios in
+`tests/acceptance/application/gate-ownership/present_before_this_commit.feature`),
 `tests/test_f3_gate_coverage.py`, `tests/test_the_gate_blocks_each_break_class.py`,
-`tests/test_a_remediation_can_be_followed.py`, `tests/test_a_stale_line_names_its_pair.py`;
+`tests/test_a_remediation_can_be_followed.py`, `tests/test_a_stale_line_names_its_pair.py`,
+`tests/integration/services/commands/test_every_verdict_names_its_instrument.py` (and the
+scenarios in `tests/acceptance/application/ci-gate/every_verdict_names_its_instrument.feature`);
 scenarios in `tests/acceptance/features/remediation_that_can_be_followed.feature`

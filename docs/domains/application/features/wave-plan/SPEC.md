@@ -228,8 +228,8 @@ off a work-item branch does not exit 1 on every run.
 
 Beads are laid out greedily in tracker order (Kahn over the blocker relation,
 ready set taken sorted), each into the first wave holding no bead it conflicts
-with, and never earlier than the wave after its blockers. Greedy colouring is
-not optimal, and optimal is not what is wanted: the shape has to be the **same**
+with, and never earlier than the wave after its blockers or after the running work
+it conflicts with (see below). Greedy colouring is not optimal, and optimal is not what is wanted: the shape has to be the **same**
 shape every time it is computed, so that two agents reading one plan act on one
 decision.
 
@@ -291,6 +291,29 @@ rather than widest, because the count is only actionable at the unit a wave is
 planned in: BDL-068's S6 slice holds 31 beads and the epic above it holds 94, and
 a plan of three beads is a subset of both.
 
+**A candidate work item is a bead the census names as the parent of another
+bead.** The blocker step extends a closure and never names a work item by itself.
+A bead with no child has no closure of its own: its population would be its
+blockers alone, and it used to win on size. Measured on this repository at
+`26a87656` (BDL-UX #458, the class #275 recorded), `beadloom waves beadloom-btyv`
+printed this line, and `beadloom-d5i5` is a review bead with no child:
+
+```
+every ready bead under beadloom-d5i5 is in this plan (1 of 28 bead(s) under beadloom-d5i5 are ready)
+```
+
+The plan now names `beadloom-ba9w`. The parent is the one `--parent` reads, the
+`parent` field `bd list --all --json` writes beside every `parent-child` edge, so
+a plan and `--parent` walk one tree.
+
+**The beads are named by the id the tracker answers with.** bd resolves a short
+id: `bd show gy2n` answers `beadloom-gy2n`. A plan that kept the typed form held
+`gy2n` against a census keyed by `beadloom-gy2n`, so `beadloom waves gy2n flt2`
+derived no work item and printed `running work not compared` on its first line,
+while the parent of both beads held them (BDL-UX #458). Two ids bd answers with
+one bead are one bead of the plan. A `--parent` id is resolved the same way, and
+an id bd cannot show keeps its typed form.
+
 **One thing here can fail, and it is this report's own population rather than the
 caller's.** A count of ready beads taken from a truncated `bd ready` is a claim
 about the truncation. bd caps that answer at 100 and announces the cap on stderr
@@ -322,25 +345,62 @@ running bead with no declared scope serialises every planned bead behind it: an
 unknown scope is not an empty one.
 
 **A conflict with running work is reported apart from a serialisation within the
-plan**, because the two are acted on differently. A serialisation orders the
-plan's own waves; a conflict with running work holds a bead back until work
-nobody is launching lands, and folding it in would put a bead the plan does not
-contain into its waves. The first line carries both counts, and the block names
-each pair with the planned bead first:
+plan**, because the two are acted on differently. A serialisation orders two beads
+somebody is about to launch; a conflict with running work holds a planned bead back
+until work nobody is launching lands, and folding it in would put a bead the plan
+does not contain into its pairs. The first line carries both counts.
+
+**It places the bead all the same (BDL-UX #453).** A running bead is in progress
+now, which is what wave 1 means, so every running bead the plan compared holds wave
+1, and a planned bead that conflicts with one is laid out no earlier than wave 2 —
+exactly where it would go if the running bead were a planned bead of wave 1. The
+pair is asked the same four questions either way; the difference was only ever the
+placement. Measured by the coordinator at `2f99ca11`, with `beadloom-m0eg` in
+progress, `beadloom waves beadloom-3x0f beadloom-tek4` printed
+`2 wave(s) for 2 bead(s), 1 serialisation(s), 2 against 1 running bead(s)` and
+`Wave 1: beadloom-3x0f`, and the bead was launched beside the running one; at
+`f89629e9` the same pair named in one plan serialised as
+`beadloom-3x0f | beadloom-m0eg — shared_node: axes-section`. The conflict had been
+found the first time too, and was printed only at the foot of the plan, in the
+running block, and given to no placement. Reproduced over a fixture of those
+three beads and four nodes, the plan now reads:
 
 ```
-1 wave(s) for 1 bead(s), 0 serialisation(s), 1 against 1 running bead(s), 0 finding(s).
+3 wave(s) for 2 bead(s), 1 serialisation(s), 2 against 1 running bead(s), 4 finding(s); measured by beadloom <version> from <import path>
 
-Wave 1: epic.2
-  combined-tree gate: epic.2
-  clean room: epic.2 -> room-epic.2
-  waits for running work: epic.2 behind epic.1
+Wave 1: no bead of this plan
+  in progress, not in this plan: beadloom-m0eg
+Wave 2: beadloom-3x0f
+  combined-tree gate: beadloom-3x0f
+  clean room: beadloom-3x0f -> room-beadloom-3x0f
+  waits for running work: beadloom-3x0f behind beadloom-m0eg
+Wave 3: beadloom-tek4
+  combined-tree gate: beadloom-tek4
+  clean room: beadloom-tek4 -> room-beadloom-tek4
+  waits for running work: beadloom-tek4 behind beadloom-m0eg
 
-In progress under this plan's work item, and compared against it:
-  1 in-progress bead(s) under epic and not in this plan: epic.1
-  Serialised against running work:
-    epic.2 waits for epic.1 — shared_node: billing
+Serialised because:
+  beadloom-3x0f | beadloom-tek4 — shared_node: sync-check
+
+Serialised against running work:
+  beadloom-3x0f | beadloom-m0eg — shared_node: axes-section
+  beadloom-m0eg | beadloom-tek4 — shared_node: cli
 ```
+
+- **Wave 1 names the running work only when it holds a planned bead back.** A plan
+  no running bead conflicts with is laid out and printed as before #453. When a
+  planned bead does share wave 1 with the running work, the line
+  `in progress, not in this plan: <ids>` follows its clean room.
+- **The wave count is the number of waves the shape holds** (`WavePlan.wave_count`),
+  so when the running work holds every planned bead back the line counts wave 1
+  and the plan's own waves start at 2. `--json` carries each wave's own `index`.
+- **The rows against running work are worded like the plan's own** — the two ids in
+  sorted order, the reason and its subject — and printed directly after them, so
+  one pair reads the same whether its second bead is planned or running. The
+  running block at the foot of the plan keeps its oriented form,
+  `<planned> waits for <running> — <reason>: <detail>`.
+- **An override applies to the plan's own pairs only.** A `parallel` entry naming a
+  running bead does not release a planned bead from the wave after it.
 
 **Neither count is a finding; what can fail is the comparison's own population.**
 A bead in progress under the work item whose record the tracker could not show is
@@ -768,7 +828,7 @@ check — see below.
 | `landing-order` | every instruction of the landing lock names its holder and asks for no queue, and the slot is not held by a bead the tracker lists as closed | the composed flow artifacts, and `bd list --all --json` for the slot |
 | `focus-document` | the document every route writes carries a row for each bead of the plan | the composed `/task-init` routing table and the work item's folder |
 | `graph-files` | the node population the graph files declare is the one the index resolved these scopes from | `.beadloom/_graph/*.yml` through `each_graph_file`, and `get_all_nodes` on the index |
-| `doc-baseline` | no doc pair is stale before the wave starts | the doc index |
+| `doc-baseline` | no doc pair is stale before the wave starts; every other verdict but `ok` is named with its count and fails nothing (BDL-UX #396) | the run `sync-check` takes, section requirements included, through `read_pairs` |
 | `tracker-ids` | every bead's title numbers it the way the tracker did | the bead records |
 
 The work item's axes are gathered the same way and for the same reason:
@@ -777,6 +837,18 @@ gate already makes into the planner's vocabulary, so the gate and the plan canno
 come to disagree about what one work item approved, and a work item nothing can
 be read from arrives as a `WorkItemAxes` carrying its reason rather than as an
 absence dropped at the edge.
+
+`WorkItemAxes.blocks` carries the section's derivation blocks as `AxesBlock`
+values — one per heading since BDL-UX #316, each with its heading, line, seed,
+unresolved field and the number of rows read under it — and `seed` and
+`unresolved` stay their union. `derivation_lines()` is the one wording of the two
+fields: a flat section prints `seed:` and `the derivation could not reach:` on one
+line each, and a section of several blocks prints one line per block under each,
+naming the block's heading and line beside the number of blocks read. A heading
+stating no seed and reading no row groups other blocks, so it is counted and gets
+no line. The union was printed alone until BDL-UX #368, measured as one `seed:`
+line of 2638 characters on BDL-083's RFC with 19 blocks; per block, its longest
+line is 247.
 
 The six file-observed media are gathered by the command and handed to
 `plan_waves` as a `WaveEnvironment`, so the decision stays runnable without git,
@@ -947,6 +1019,8 @@ not tell them apart.
 - A plan is compared against the beads already in progress under its work item,
   a conflict with one is reported apart from the plan's own serialisations, and a
   running bead that could not be compared is a finding rather than a silence.
+- The running work holds wave 1, and a planned bead that conflicts with it is never
+  placed there (BDL-UX #453).
 - The plan is read-only with respect to the index and the tracker.
 
 ## API
@@ -957,6 +1031,7 @@ not tell them apart.
 | `compare_declarations(scopes, axes)` | one verdict per declared ref, plus one per axis row naming no node |
 | `unguarded_axes(waves, scopes, axes)` | per concurrent wave, the approved nodes none of its beads declares |
 | `remedy_for(reason, *, axes)` | what to do about an unresolved scope, given what else is known |
+| `WorkItemAxes.derivation_lines()` | the seed and what the derivation could not reach, one line per derivation block when the section has several |
 | `resolve_scope(conn, record)` | what one bead occupies, or why that is unknown |
 | `parse_declaration(text)` | the refs a declaration names, the words it dropped, and whether it was anchored |
 | `compose_declaration(record)` | the tracker's four fields as the one string the parser reads |
@@ -995,6 +1070,8 @@ not tell them apart.
 | `running_population(population, census)` | the beads in progress under the plan's work item that the plan does not hold, or why none could be derived |
 | `running_summary(work)` | the clause the first line carries beside the plan's own serialisation count |
 | `running_lines(work)` | the block naming the running work and every planned bead that waits for it |
+| `running_wave_line(work)` | the line wave 1 carries for the running work it holds, or `None` when that work holds no planned bead back |
+| `RUNNING_WAVE` | the wave running work holds, `1` |
 | `running_findings(work)` | a running bead the plan could not be compared against |
 | `lock_sites(invocations)` | what each landing-lock invocation's call form grants |
 | `LockInvocation` | one parsed lock invocation, handed in by the seam's grammar |
@@ -1042,6 +1119,12 @@ population it reports having not been asked about;
 `tests/integration/application/waves/test_a_plan_is_compared_against_running_work.py` cover the
 comparison against beads already in progress, through a tracker double that answers in bd's own
 spelling, and read the real tracker where one is installed;
+`tests/acceptance/application/wave-plan/running_work_holds_the_first_wave.feature` reproduces
+the two plans BDL-UX #453 was measured on over `tests/support/running_bead_plans.py`;
+`tests/acceptance/application/wave-plan/a_plan_finds_its_work_item_by_the_parent_edge.feature`
+and `tests/integration/application/waves/test_a_plan_finds_its_work_item_by_the_parent_edge.py`
+reproduce the plans BDL-UX #458 was measured on over `tests/support/work_item_census.py`,
+and read the parent field and the short-id answer off a real bd rig;
 `tests/integration/application/waves/test_the_wave_guarantee_holds_both_its_clauses.py` holds the
 guarantee to both of its clauses and owns the five findings BDL-061.22 measured;
 `tests/test_each_decision_fails_in_its_stated_direction.py` pins the DIRECTION each of the two S6

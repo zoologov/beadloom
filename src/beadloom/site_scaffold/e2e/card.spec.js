@@ -211,6 +211,28 @@ test("every edge kind the node has is listed by direction, and a click moves the
   await expect.poll(() => viewer(page, "selection")).toBe(outgoing.dst);
 });
 
+test("a test edge is listed under a title of its own, apart from the node's imports", async ({ page, request }) => {
+  // BDL-UX #338: an import only tests make (`from_tests` in the data file) is not the code's.
+  const data = await architectureData(request);
+  const imports = data.edges.filter((e) => e.kind === "depends_on" && !e.from_tests && e.src !== e.dst);
+  const source = imports.map((e) => e.src).find((id) => imports.filter((e) => e.src === id).length >= 2);
+  requireShape(source, "no node with two depends_on edges going out");
+  const [fromTests, code] = imports.filter((e) => e.src === source);
+  fromTests.from_tests = true;
+  await page.route("**/architecture.data.json", (route) => route.fulfill({ json: data }));
+
+  await openArchitecture(page, `?focus=${source}`);
+  const groupOf = async (target) =>
+    field(page, "edges").locator(`[data-edge-direction='out'][data-edge-target='${target}']`).evaluateAll((items) => items.map((i) => i.dataset.edgeGroup));
+  const titles = await field(page, "edges").locator("h5").allTextContents();
+
+  expect(await groupOf(fromTests.dst)).toContain("from_tests");
+  expect(await groupOf(fromTests.dst)).not.toContain("depends_on");
+  expect(await groupOf(code.dst)).toContain("depends_on");
+  expect(titles).toContain("Depends on, in its tests");
+  expect(titles).toContain("Depends on");
+});
+
 test("the card copies the ctx and why commands", async ({ page, request, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const data = await architectureData(request);

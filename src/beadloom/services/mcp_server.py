@@ -27,6 +27,14 @@ from beadloom.application.active_table import (
     split_table_row as _split_table_row,
 )
 from beadloom.application.gate import GateResult, run_ci_gate
+from beadloom.application.ref_attestation import (
+    attest_ref_rows,
+    closing_line,
+    count_by_verdict,
+    pair_of,
+    read_pairs,
+    why_named,
+)
 from beadloom.application.reindex import incremental_reindex
 from beadloom.application.waves import compose_declaration, declared_refs
 from beadloom.context_oracle.builder import bfs_subgraph, build_context
@@ -36,7 +44,7 @@ from beadloom.context_oracle.cache import (
     compute_bundle_mtimes,
     compute_etag,
 )
-from beadloom.doc_sync.engine import check_sync, mark_synced_by_ref
+from beadloom.doc_sync.sync_rows import public_row
 from beadloom.graph.diff import compute_diff
 from beadloom.graph.linter import LintResult, lint
 from beadloom.graph.loader import update_node_in_yaml
@@ -168,22 +176,28 @@ def handle_list_nodes(
 
 def handle_sync_check(
     conn: sqlite3.Connection,
+    project_root: Path,
+    *,
     ref_id: str | None = None,
-    project_root: Path | None = None,
 ) -> list[dict[str, str]]:
-    """Check sync status, optionally for a specific ref_id."""
-    from beadloom.application.doc_shape import section_requirements
+    """Check sync status, optionally for a specific ref_id.
 
-    results = check_sync(
-        conn,
-        project_root=project_root,
-        section_requirements=(
-            section_requirements(project_root) if project_root is not None else None
-        ),
-    )
-    if ref_id:
-        results = [r for r in results if r["ref_id"] == ref_id]
-    return results
+    Read through :func:`~beadloom.application.ref_attestation.read_pairs`, the reader
+    ``mark_synced`` and ``sync-update`` read through, so the rows carry every verdict
+    ``sync-check`` prints. The handler called ``check_sync`` and passed the section
+    requirements only when it was given a project root, so a caller without one received no
+    ``incomplete`` row (BDL-UX #396); the dispatcher now refuses that call, as it refuses
+    ``mark_synced`` without a root.
+
+    Each row carries the keys ``sync-check --json`` gives its pair, through the same
+    :func:`~beadloom.doc_sync.sync_rows.public_row`: the engine's internal ``untracked``
+    and ``unread`` keys stay behind, since the keys a tool returns are public
+    (``beadloom-j93v``).
+    """
+    from beadloom.doc_sync.sync_rows import public_row
+
+    rows = read_pairs(conn, project_root).rows
+    return [public_row(r) for r in rows if not ref_id or r["ref_id"] == ref_id]
 
 
 def handle_get_status(
@@ -253,9 +267,48 @@ def handle_mark_synced(
     *,
     ref_id: str,
 ) -> dict[str, Any]:
-    """Mark all doc-code pairs for ref_id as synced."""
-    count = mark_synced_by_ref(conn, ref_id, project_root)
-    return {"ref_id": ref_id, "pairs_synced": count}
+    """Attest the stale and unverified pairs of *ref_id*, name the rest, and count the ref.
+
+    BDL-UX #403, the owner's #395 rule on this surface: the tool reads the ref through the
+    reader ``sync-update`` reads it through and attests through the function
+    ``sync-update <ref> --yes`` attests through, so it claims what that command claims. It
+    attested every pair through ``mark_synced_by_ref``: it raised ``sqlite3.IntegrityError``
+    over a pair whose code file is gone, and recorded exempt and doc_changed pairs as current.
+
+    ``named`` carries each row left, in ``sync-check --json``'s keys, with the sentence that
+    names what clears it; ``unclaimed`` the attestable pairs a run that names no pair leaves
+    (a sibling's ``unverified``), each with ``carried_surface``, whether the attestation gave it
+    the node's current symbol surface, which clears that verdict; ``counts`` and ``summary`` the
+    ref's rows after the call, the summary in the words of ``sync-update``'s closing line.
+    """
+    run = read_pairs(conn, project_root)
+    claim = attest_ref_rows(conn, project_root, run, ref_id)
+    after = read_pairs(conn, project_root) if claim.wrote else run
+    rows = [r for r in after.rows if r["ref_id"] == ref_id]
+    attested = claim.attestation.attested
+    carried = set(claim.attestation.refreshed)
+    named = claim.named
+    return {
+        "ref_id": ref_id,
+        "pairs_synced": len(attested),
+        "attested": [{"doc_path": doc, "code_path": code} for doc, code in attested],
+        "named": [{**public_row(row), "remedy": why_named(row)} for row in named],
+        "unclaimed": [
+            {**public_row(row), "carried_surface": pair_of(row) in carried}
+            for row in claim.rows
+            if pair_of(row) in claim.unclaimed
+        ],
+        "counts": count_by_verdict(rows),
+        "summary": closing_line(
+            ref_id,
+            attested=len(attested),
+            named=len(named),
+            unclaimed=len(claim.unclaimed),
+            rows=rows,
+            reach=after.reach,
+            of_one_ref=True,
+        ),
+    }
 
 
 def handle_search(
@@ -312,9 +365,10 @@ def handle_why(
     result = analyze_node(conn, ref_id, depth=depth)
     data = result_to_dict(result)
 
-    # Flatten tree nodes to simple lists for MCP consumers
-    def _flatten(tree_nodes: list[dict[str, object]]) -> list[dict[str, str]]:
-        flat: list[dict[str, str]] = []
+    # Flatten tree nodes to simple lists for MCP consumers. A node reached through
+    # an edge only tests import through keeps its mark (BDL-UX #338).
+    def _flatten(tree_nodes: list[dict[str, object]]) -> list[dict[str, object]]:
+        flat: list[dict[str, object]] = []
         for node in tree_nodes:
             flat.append(
                 {
@@ -322,6 +376,7 @@ def handle_why(
                     "kind": str(node["kind"]),
                     "summary": str(node["summary"]),
                     "edge_kind": str(node["edge_kind"]),
+                    **({"edge_from_tests": True} if node.get("edge_from_tests") else {}),
                 }
             )
             children = node.get("children")
@@ -1215,7 +1270,9 @@ _TOOLS = [
         name="mark_synced",
         description=(
             "Mark documentation as synchronized with code for a ref_id. "
-            "Call this after updating stale documentation to reset sync state."
+            "Call this after updating stale documentation: it attests the ref's stale and "
+            "unverified pairs, names every other pair that is not ok with what clears it, "
+            "and counts the ref's pairs by verdict after the call."
         ),
         input_schema={
             "type": "object",
@@ -1683,11 +1740,10 @@ def _dispatch_tool(
     if name == "list_nodes":
         return handle_list_nodes(conn, kind=args.get("kind"))
     if name == "sync_check":
-        return handle_sync_check(
-            conn,
-            ref_id=args.get("ref_id"),
-            project_root=project_root,
-        )
+        if project_root is None:
+            msg = "sync_check requires project_root"
+            raise ValueError(msg)
+        return handle_sync_check(conn, project_root, ref_id=args.get("ref_id"))
     if name == "get_status":
         return handle_get_status(conn)
 

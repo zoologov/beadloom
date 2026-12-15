@@ -269,6 +269,11 @@ Bidirectional BFS from a target node, producing upstream dependency trees and do
 
 Supports a `reverse` mode that emphasizes upstream dependencies: when enabled, upstream traversal uses the full `depth` while downstream traversal is reduced to `max(depth // 2, 1)`. The `render_why_tree` function provides a plain-text tree rendering suitable for CI pipelines and piped output (no Rich markup).
 
+An edge only tests import through is shown apart in every rendering (BDL-UX #338,
+`beadloom-ba9w.31`): its tree line reads `[depends_on, from tests]`, a `Test edges` heading lists
+every such edge the trees reach (`tree_test_edges`) when one exists, and the Impact Summary
+counts them on a `Test edges:` row, zero included, as the JSON's `impact.test_edges` does.
+
 ## Invariants
 
 - BFS does not cycle (visited set)
@@ -316,7 +321,18 @@ def bfs_subgraph(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]
 ```
 
-BFS traversal from focus nodes, expanding by edge priority. Returns `(nodes, edges)`.
+BFS traversal from focus nodes, expanding by edge priority. Returns `(nodes, edges)`. An edge is
+`{src, dst, kind}`, plus `from_tests: true` on an edge only tests import through
+(`edges.from_tests`, BDL-UX #338); an edge from code carries no such key. `ctx`'s markdown lists
+such an edge under `### Test edges`, after `### Edges`, and only when one exists.
+
+```python
+def read_all_edges(conn: sqlite3.Connection) -> list[dict[str, Any]]
+```
+
+Every edge of the index in the shape `bfs_subgraph` returns; `beadloom graph` without a focus
+prints it, so `graph --json` carries `from_tests` the way `ctx --json` does. The Mermaid output
+draws such an edge dotted, `src -.->|depends_on, from tests| dst`.
 
 ```python
 def collect_chunks(
@@ -539,6 +555,7 @@ class BoundTestFile:
     kind: str | None        # unit | integration | acceptance | self_check | None
     ref_id: str | None
     placement: str          # mirror | beside_code | override | named | imported | unowned | unplaced | other_kind
+    candidates: tuple[str, ...] = ()  # the paths several roots resolved, when none was bound
 ```
 
 ```python
@@ -572,8 +589,12 @@ def tree_mirrored_code_path(
 ```
 
 `mirrored_code_path` is the code path a path beneath a kind folder names. The roots are each
-scan path and each package directly beneath one. The deepest resolving root wins, and a tie
-between equally deep roots resolves to `None`. `tree_mirrored_code_path` (BDL-074 G2b) is the
+scan path and each package directly beneath one, and `mirror_resolutions` lists the path each
+resolving root names. One resolving root names its path. Of several, the one whose module file
+exists names it, whatever its depth, and with the module file under none or several of them the
+answer is `None` (BDL-UX #339, `beadloom-5xrz`). `bind_test_file` then records the file
+`unowned` with every competing path in `candidates`, and `describe_mirror_ambiguity` is the
+sentence the reindex warns with. `tree_mirrored_code_path` (BDL-074 G2b) is the
 code path a file below a build tool's test tree names in *code_root*, with the language's test
 affix taken off the name and a SwiftPM test target `<Target>Tests` read as `<Target>`; `None`
 when the mirrored folder holds no code.
@@ -673,7 +694,8 @@ itself or a folder outside it (`.`, `/`, `..`) is refused whole. `TestLayout` an
 keeps, patterns included; its `roots` are *present_roots* (`None`: all of them) and
 `absent_roots` the rest (`beadloom-2mj3.17`). `pattern_matches(pattern, path)` (`beadloom-2mj3.15`) says whether a pattern matches
 the end of a path: the file name for a pattern without `/`, the last folders and the name for
-the folder form (`__tests__/**`), where `**` is any number of folders. Constants:
+the folder form (`__tests__/**`), where `**` is any number of folders; since BDL-UX #375 it lives in
+`infrastructure/path_patterns.py`, which `doc_sync` can read, and is re-exported here. Constants:
 `DEFAULT_ROOTS` (`tests`, `test`, `spec`, `__tests__`), `DEFAULT_PATTERNS` (`pytest`, `go_test`, `jest`, `junit`, `xctest`),
 `DEFAULT_MIRRORS`, `CONFIG_PATH`, `CONFIG_KEY`, `KIND_UNIT`, `KIND_INTEGRATION`,
 `MIRRORED_KINDS`, `KINDS`. The defaults per language are in the
@@ -725,6 +747,12 @@ class TreeNode:
     summary: str
     edge_kind: str
     children: tuple[TreeNode, ...]
+    edge_from_tests: bool = False   # the edge to the parent comes from tests only (BDL-UX #338)
+
+class FromTestsEdge:              # an edge a tree reaches a node through, from tests only
+    src: str
+    dst: str
+    kind: str
 
 class ImpactSummary:
     downstream_direct: int
@@ -767,6 +795,13 @@ def render_why_tree(result: WhyResult) -> str
 Render a WhyResult as a plain-text dependency tree with box-drawing characters. Suitable for CI/piping -- no Rich markup, no panels. Returns a multi-line string.
 
 ```python
+def tree_test_edges(result: WhyResult) -> tuple[FromTestsEdge, ...]
+```
+
+The edges from tests the trees reach their nodes through, each once and in the direction it
+points; the source of the `Test edges` heading and the count both renderers print.
+
+```python
 def result_to_dict(result: WhyResult) -> dict[str, object]
 ```
 
@@ -780,7 +815,7 @@ The context-oracle domain exposes functionality through CLI commands registered 
   - `beadloom ctx REF_IDS... [--json] [--markdown] [--depth N] [--max-nodes N] [--max-chunks N] [--project DIR]` -- Build and display context bundle
   - `beadloom search QUERY [--kind KIND] [--limit N] [--json] [--project DIR]` -- FTS5 search with LIKE fallback. `KIND` is a node kind or one of the three documentation spaces (`to_be`/`as_is`/`working`), because a document bound to no node is indexed under its space (BDL-061 S5)
   - `beadloom why REF_ID [--depth N] [--reverse] [--format panel|tree] [--json] [--project DIR]` -- Impact analysis
-  - `beadloom graph [REF_IDS...] [--json] [--depth N] [--format mermaid|c4|c4-plantuml] [--level context|container|component] [--scope REF_ID] [--project DIR]` -- Architecture graph (Mermaid, C4-Mermaid, C4-PlantUML, or JSON). C4 formats use `--level` for diagram granularity and `--scope` to show internals of one container (only with `--level=component`).
+  - `beadloom graph [REF_IDS...] [--json] [--depth N] [--format mermaid|c4|c4-plantuml] [--level context|container|component] [--scope REF_ID] [--project DIR]` -- Architecture graph (Mermaid, C4-Mermaid, C4-PlantUML, or JSON; a JSON edge carries `from_tests: true` when only tests import through it, BDL-UX #338). C4 formats use `--level` for diagram granularity and `--scope` to show internals of one container (only with `--level=component`).
 - **`services/commands/federation.py`** — federation, gate, and lint commands:
   - `beadloom lint [--strict] [--fail-on-warn] [--no-reindex] [--staged] [--format rich|json|porcelain|github] [--project DIR]` -- Architecture lint rules. `--staged` judges only the nodes that own a path the commit stages and leads with one sentence counting what it left to the pre-push Gate; the composed pre-commit hook runs it (BDL-083 S1a, BDL-UX #326). The `github` format emits GitHub Actions `::error` annotations for CI integration, led by a `::notice` per layer rule stating how much of its edge set that rule judged (BDL-070 A3); `porcelain` states the same fact on a `# `-marked line ahead of its violation records.
   - The Gate renderers live here too. `_format_gate_rich` prints one line per step through `application.gate.gate_step_line` (`[STATUS] name: summary`) rather than spelling that shape itself, because `beadloom init` quotes the same line to say what `beadloom ci` will report about the graph it just judged (BDL-067 `.14`). All three renderers also print the ROOM the verdict was taken in and how many declared rooms the run did not enter (BDL-068 S3.2), from the census `GateResult.room` carries — one computation, three renderings, so the formats cannot say different things about one run. Since BDL-068 S6 they print a second qualification read from the same result — the verifications the project's pipeline declares that no step of the run performed (`GateResult.coverage`), whose block every surface quotes from `application.gate_coverage.gate_coverage_lines` for the same reason (BDL-UX #247). Since BDL-083 S1e each renderer also counts the steps that raised, from `application.gate.crashed_clause` — the rich verdict reads `FAIL — 1 step(s) crashed: <steps> — gate blocked` with a `Crashed` block under it, the JSON carries `error` per step and `crashed`, and the GitHub format one `::notice::` (BDL-UX #318). Since BDL-083 S1e2 `ci` writes the rendered report through `infrastructure.console_streams.write_whole`, which survives a non-blocking pipe whose reader is slow, and `--tee FILE` writes a copy the pre-push hook reads its verdict from (BDL-UX #226). Since BDL-083 S2a a census that derived no room is printed as `rooms: not derived — <reason>` in the rich and GitHub formats and carried as `room.not_derived` in the JSON, where 9.0.0 printed `0 of 0 declared room(s)` (BDL-UX #332).

@@ -61,23 +61,47 @@ def _project(tmp_path: Path) -> Path:
 _WORK_ITEM = "KEY-1"
 
 
-def _work_item(project: Path) -> None:
+#: The axes table both work items below keep, so only the section's shape differs.
+_TABLE = (
+    "| Axis | Node | Sites | In scope | Why |\n|---|---|---|---|---|\n"
+    "| callers | `billing` | 1 | yes | the bead edits it |\n"
+    "| callers | `shipping` | 1 | yes | the other bead edits it |\n"
+)
+
+#: One derivation block: the section's own body states the run and holds the rows.
+_FLAT_AXES = (
+    "# RFC\n\n## Axes\n\n"
+    "> **Derived by:** `beadloom impact` over `src/billing/core.py`\n"
+    "> **Seed:** `none`\n"
+    "> **Unresolved:** none\n\n" + _TABLE
+)
+
+#: Two derivation blocks under one section, each naming its own run (BDL-UX #316, #368).
+_SECTIONED_AXES = (
+    "# RFC\n\n## Axes\n\nOne derivation per target.\n\n"
+    "### `src/billing/core.py`\n\n"
+    "> **Derived by:** `beadloom impact` over `src/billing/core.py`\n"
+    "> **Seed:** `charge` (effect `writes-a-ledger`)\n"
+    "> **Unresolved:** 2 dynamic-dispatch\n\n"
+    "| Axis | Node | Sites | In scope | Why |\n|---|---|---|---|---|\n"
+    "| callers | `billing` | 1 | yes | the bead edits it |\n\n"
+    "### `src/shipping/core.py`\n\n"
+    "> **Derived by:** `beadloom impact` over `src/shipping/core.py`\n"
+    "> **Seed:** `ship` (effect `sends-a-parcel`)\n"
+    "> **Unresolved:** 1 no-seed\n\n"
+    "| Axis | Node | Sites | In scope | Why |\n|---|---|---|---|---|\n"
+    "| callers | `shipping` | 1 | yes | the other bead edits it |\n"
+)
+
+
+def _work_item(project: Path, axes: str = _FLAT_AXES) -> None:
     """A planning document declaring both this project's nodes in scope."""
     folder = project / ".claude" / "development" / "docs" / "features" / _WORK_ITEM
     folder.mkdir(parents=True)
-    (folder / "RFC.md").write_text(
-        "# RFC\n\n## Axes\n\n"
-        "> **Derived by:** `beadloom impact` over `src/billing/core.py`\n"
-        "> **Seed:** `none`\n"
-        "> **Unresolved:** none\n\n"
-        "| Axis | Node | Sites | In scope | Why |\n|---|---|---|---|---|\n"
-        "| callers | `billing` | 1 | yes | the bead edits it |\n"
-        "| callers | `shipping` | 1 | yes | the other bead edits it |\n",
-        encoding="utf-8",
-    )
+    (folder / "RFC.md").write_text(axes, encoding="utf-8")
 
 
-def _measured_project(tmp_path: Path) -> Path:
+def _measured_project(tmp_path: Path, axes: str = _FLAT_AXES) -> Path:
     """A project in which every plan-time precondition can be measured clean.
 
     A branch naming a work item whose `## Axes` keeps both nodes in scope, so
@@ -97,7 +121,7 @@ def _measured_project(tmp_path: Path) -> Path:
     (project / ".git" / "hooks" / "pre-commit").write_text(
         HOOK_TEMPLATE_WARN, encoding="utf-8"
     )
-    _work_item(project)
+    _work_item(project, axes)
     for args in (
         ["init"],
         ["config", "user.email", "t@example.com"],
@@ -287,6 +311,24 @@ class TestOneContractForEveryCaller:
         assert f"{len(payload['waves'])} wave(s)" in human.output
         assert f"{len(payload['conflicts'])} serialisation(s)" in human.output
         assert f"{len(payload['findings'])} finding(s)" in human.output
+
+    def test_the_plan_names_the_beadloom_that_decided_it(
+        self, tmp_path: Path, bd: Any
+    ) -> None:
+        """BDL-UX #374 (`beadloom-ub74`): the verdict line and the JSON name the instrument."""
+        from pathlib import Path as _Path
+
+        import beadloom
+
+        project = _project(tmp_path)
+        bd({"a": _record("a", "billing")})
+        runner = CliRunner()
+        human = runner.invoke(main, ["waves", "a", "--project", str(project)])
+        machine = runner.invoke(main, ["waves", "a", "--json", "--project", str(project)])
+        running = _Path(beadloom.__file__).resolve().parent
+        measured = f"measured by beadloom {beadloom.__version__} from {running}"
+        assert human.stdout.splitlines()[0].endswith(measured), human.stdout
+        assert json.loads(machine.stdout)["instrument"]["path"] == str(running)
 
     def test_the_summary_line_survives_a_pipe(
         self, tmp_path: Path, bd: Any
@@ -614,3 +656,74 @@ class TestALandingSlotHeldByAClosedBead:
         result = self._plan(tmp_path, bd, holder_status="in_progress")
 
         assert result.exit_code == _EXIT_CLEAN, result.output
+
+
+
+class TestTheSeedOfEachDerivationBlock:
+    """BDL-UX #368 — a section of several derivation blocks printed as one seed line.
+
+    Measured on BDL-083's RFC: one `seed:` line of 2479 characters joining 16 Seed
+    fields, and nothing naming the block each came from.
+    """
+
+    def _human(self, tmp_path: Path, bd: Any, axes: str) -> list[str]:
+        project = _measured_project(tmp_path, axes)
+        bd({"a": _record("a", "billing"), "b": _record("b", "shipping")})
+        result = CliRunner().invoke(main, ["waves", "a", "b", "--project", str(project)])
+        return result.output.splitlines()
+
+    def test_each_block_states_its_seed_on_a_line_naming_its_heading(
+        self, tmp_path: Path, bd: Any
+    ) -> None:
+        lines = self._human(tmp_path, bd, _SECTIONED_AXES)
+
+        charge = [line for line in lines if "`charge`" in line]
+        ship = [line for line in lines if "`ship`" in line]
+        assert len(charge) == len(ship) == 1, lines
+        assert "`src/billing/core.py`" in charge[0]
+        assert "`src/shipping/core.py`" in ship[0]
+        assert "`ship`" not in charge[0]
+
+    def test_each_block_states_what_it_could_not_reach_on_a_line_of_its_own(
+        self, tmp_path: Path, bd: Any
+    ) -> None:
+        lines = self._human(tmp_path, bd, _SECTIONED_AXES)
+
+        dispatch = [line for line in lines if "2 dynamic-dispatch" in line]
+        assert len(dispatch) == 1, lines
+        assert "`src/billing/core.py`" in dispatch[0]
+        assert "1 no-seed" not in dispatch[0]
+
+    def test_the_number_of_blocks_read_stands_beside_them(
+        self, tmp_path: Path, bd: Any
+    ) -> None:
+        lines = self._human(tmp_path, bd, _SECTIONED_AXES)
+
+        assert any("3 derivation block(s) read" in line for line in lines), lines
+
+    def test_a_flat_section_prints_as_before(self, tmp_path: Path, bd: Any) -> None:
+        lines = self._human(tmp_path, bd, _FLAT_AXES)
+
+        assert "  seed: `none`" in lines
+        assert not any("derivation block(s) read" in line for line in lines)
+
+    def test_the_json_keeps_the_union_and_gains_the_blocks(
+        self, tmp_path: Path, bd: Any
+    ) -> None:
+        project = _measured_project(tmp_path, _SECTIONED_AXES)
+        bd({"a": _record("a", "billing"), "b": _record("b", "shipping")})
+        result = CliRunner().invoke(
+            main, ["waves", "a", "b", "--json", "--project", str(project)]
+        )
+        axes = json.loads(result.stdout)["axes"]
+
+        assert "blocks" in axes, sorted(axes)
+        assert "`charge`" in axes["seed"]
+        assert "`ship`" in axes["seed"]
+        assert [block["heading"] for block in axes["blocks"]] == [
+            "Axes",
+            "`src/billing/core.py`",
+            "`src/shipping/core.py`",
+        ]
+        assert axes["blocks"][2]["unresolved"] == "1 no-seed"
+        assert [block["rows"] for block in axes["blocks"]] == [0, 1, 1]

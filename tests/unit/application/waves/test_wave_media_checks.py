@@ -89,7 +89,7 @@ DRIFTED_GRAPH = GraphInput(
 CLEAN = WaveEnvironment(
     tree_changed_paths=(),
     commit_gate=GATE_COMMIT_SCOPED,
-    doc_baseline_stale_pairs=0,
+    doc_baseline=(),
     landing_lock_sites=(),
     focus_documents=(),
     graph_input=AGREEING_GRAPH,
@@ -172,7 +172,7 @@ class TestEveryMediumHasACheckThatCanFail:
                 WaveEnvironment(
                     tree_changed_paths=("src/elsewhere.py",),
                     commit_gate=GATE_COMMIT_SCOPED,
-                    doc_baseline_stale_pairs=0,
+                    doc_baseline=(),
                     landing_lock_sites=(),
                     focus_documents=(),
                     graph_input=AGREEING_GRAPH,
@@ -183,7 +183,7 @@ class TestEveryMediumHasACheckThatCanFail:
                 WaveEnvironment(
                     tree_changed_paths=(),
                     commit_gate=GATE_WHOLE_TREE,
-                    doc_baseline_stale_pairs=0,
+                    doc_baseline=(),
                     landing_lock_sites=(),
                     focus_documents=(),
                     graph_input=AGREEING_GRAPH,
@@ -194,7 +194,7 @@ class TestEveryMediumHasACheckThatCanFail:
                 WaveEnvironment(
                     tree_changed_paths=(),
                     commit_gate=GATE_COMMIT_SCOPED,
-                    doc_baseline_stale_pairs=3,
+                    doc_baseline=(("stale", 3),),
                     landing_lock_sites=(),
                     focus_documents=(),
                     graph_input=AGREEING_GRAPH,
@@ -205,7 +205,7 @@ class TestEveryMediumHasACheckThatCanFail:
                 WaveEnvironment(
                     tree_changed_paths=(),
                     commit_gate=GATE_COMMIT_SCOPED,
-                    doc_baseline_stale_pairs=0,
+                    doc_baseline=(),
                     landing_lock_sites=GRANTS_NOTHING,
                     focus_documents=(),
                     graph_input=AGREEING_GRAPH,
@@ -216,7 +216,7 @@ class TestEveryMediumHasACheckThatCanFail:
                 WaveEnvironment(
                     tree_changed_paths=(),
                     commit_gate=GATE_COMMIT_SCOPED,
-                    doc_baseline_stale_pairs=0,
+                    doc_baseline=(),
                     landing_lock_sites=(),
                     focus_documents=NAMES_NOBODY,
                     graph_input=AGREEING_GRAPH,
@@ -227,7 +227,7 @@ class TestEveryMediumHasACheckThatCanFail:
                 WaveEnvironment(
                     tree_changed_paths=(),
                     commit_gate=GATE_COMMIT_SCOPED,
-                    doc_baseline_stale_pairs=0,
+                    doc_baseline=(),
                     landing_lock_sites=(),
                     focus_documents=(),
                     graph_input=DRIFTED_GRAPH,
@@ -412,7 +412,7 @@ class TestTheWorkingTreeCheckAsksBdlux181sQuestion:
         environment = WaveEnvironment(
             tree_changed_paths=("src/reporting/core.py",),
             commit_gate=GATE_COMMIT_SCOPED,
-            doc_baseline_stale_pairs=0,
+            doc_baseline=(),
             landing_lock_sites=(),
         )
         plan = plan_waves(
@@ -432,7 +432,7 @@ class TestTheWorkingTreeCheckAsksBdlux181sQuestion:
         environment = WaveEnvironment(
             tree_changed_paths=("src/billing/core.py",),
             commit_gate=GATE_COMMIT_SCOPED,
-            doc_baseline_stale_pairs=0,
+            doc_baseline=(),
             landing_lock_sites=(),
             focus_documents=(),
             graph_input=AGREEING_GRAPH,
@@ -499,9 +499,52 @@ class TestTheDocBaselineCheckStatesWhatTheWaveInherits:
     ) -> None:
         checks = check_media(
             [_bead("a")],
-            environment=WaveEnvironment(doc_baseline_stale_pairs=stale),
+            environment=WaveEnvironment(doc_baseline=(("stale", stale),)),
         )
         assert _check(checks, MEDIUM_DOC_BASELINE).status == status
+
+    def test_an_incomplete_row_is_named_and_does_not_fail_the_check(self) -> None:
+        """BDL-UX #396: an incomplete row was fresh here; ``sync-check`` warns and exits 0."""
+        checks = check_media(
+            [_bead("a")],
+            environment=WaveEnvironment(
+                doc_baseline=(("ok", 5), ("stale", 0), ("incomplete", 2))
+            ),
+        )
+        check = _check(checks, MEDIUM_DOC_BASELINE)
+
+        assert check.status == STATUS_PASSED
+        assert "other verdicts: 2 incomplete — " in check.detail
+
+    def test_every_verdict_but_ok_and_stale_is_named_in_the_runs_order(self) -> None:
+        checks = check_media(
+            [_bead("a")],
+            environment=WaveEnvironment(
+                doc_baseline=(
+                    ("ok", 5),
+                    ("stale", 1),
+                    ("missing", 1),
+                    ("unverified", 0),
+                    ("exempt", 3),
+                    ("incomplete", 2),
+                )
+            ),
+        )
+        check = _check(checks, MEDIUM_DOC_BASELINE)
+
+        assert check.status == STATUS_FAILED
+        assert check.detail.startswith("1 doc pair(s) are already stale — ")
+        assert "other verdicts: 1 missing, 3 exempt, 2 incomplete — " in check.detail
+
+    def test_a_baseline_of_ok_rows_names_nothing(self) -> None:
+        checks = check_media(
+            [_bead("a")], environment=WaveEnvironment(doc_baseline=(("ok", 5), ("stale", 0)))
+        )
+
+        assert (
+            _check(checks, MEDIUM_DOC_BASELINE).detail
+            == "no doc pair is stale before the wave starts"
+        )
 
 
 class TestTheGuaranteeSentenceMatchesTheCode:

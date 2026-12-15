@@ -20,8 +20,13 @@ Four families of check read the same corpus and answer different questions:
 |--------|--------|--------|
 | Writing standard | `doc_sync.doc_quality` | `measurable-goal`, `decision-reason`, `risk-mitigation`, `pending-in-approved`, `unfilled-placeholder` |
 | Structure | `doc_sync.doc_shape` | `missing-section`, `empty-section` |
-| Axes | `doc_sync.axes_section` | `axes-without-a-seed`, `axis-without-a-scope-decision` |
+| Axes | `doc_sync.axes_section` | `axes-without-a-seed`, `axis-without-a-scope-decision`, and `empty-section` for a section read as zero rows |
 | Route | `doc_sync.work_item_type` | `routed-without-axes`, `route-not-supported-by-the-axes` |
+
+An `## Axes` heading with nothing under it is reported by the structural check and, since
+BDL-UX #316, by the axes check as a section read as zero rows, both under `empty-section`.
+`planning_report` drops the axes check's finding when the structural one names the same document
+and line, so one fault is reported once.
 
 The section requirements the structural checks are held to are **derived** from the composed
 `/templates` command, so a project that appends a section to its own template layer makes it

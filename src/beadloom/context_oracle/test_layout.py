@@ -75,13 +75,12 @@ write. Pure apart from :func:`load_test_layout`, which reads the file.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from fnmatch import fnmatchcase
-from functools import lru_cache
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, TypeGuard
 
 import yaml
 
+from beadloom.infrastructure.path_patterns import pattern_matches as pattern_matches
 from beadloom.infrastructure.repository import KIND_ACCEPTANCE as KIND_ACCEPTANCE
 from beadloom.infrastructure.repository import KIND_SELF_CHECK as KIND_SELF_CHECK
 from beadloom.infrastructure.repository import RecordedTestLayout
@@ -127,10 +126,8 @@ DEFAULT_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ),
     ("xctest", ("*Tests.swift", "*Tests/**/*.swift")),
 )
-#: The folder separator a pattern states a folder with, and the wildcard for any
-#: number of folders.
+#: The folder separator a path states a folder with.
 _FOLDER = "/"
-_ANY_FOLDERS = "**"
 #: The build tools' test trees and the code trees they mirror (see the docstring).
 DEFAULT_MIRRORS: tuple[tuple[str, str], ...] = (
     ("src/test/java", "src/main/java"),
@@ -233,34 +230,6 @@ class TestLayout:
             patterns=self.patterns,
             flat_tests=self.flat_tests,
         )
-
-
-def pattern_matches(pattern: str, path: str) -> bool:
-    """Whether *pattern* matches the end of the project-relative *path*.
-
-    A pattern without a ``/`` matches the file name. One with a ``/`` matches the
-    path's last folders and its name, segment by segment, where a ``**`` segment
-    stands for any number of folders — none between two segments, at least one
-    at the end, because a path names a file. Matching is case-sensitive on every
-    platform, as the binding's paths are.
-    """
-    parts = PurePosixPath(path).parts
-    if _FOLDER not in pattern:
-        return bool(parts) and fnmatchcase(parts[-1], pattern)
-    segments = tuple(segment for segment in pattern.split(_FOLDER) if segment)
-    return any(_segments_match(segments, parts[start:]) for start in range(len(parts)))
-
-
-@lru_cache(maxsize=4096)
-def _segments_match(segments: tuple[str, ...], parts: tuple[str, ...]) -> bool:
-    if not segments:
-        return not parts
-    head, rest = segments[0], segments[1:]
-    if head == _ANY_FOLDERS:
-        if not rest:
-            return bool(parts)
-        return any(_segments_match(rest, parts[skip:]) for skip in range(len(parts) + 1))
-    return bool(parts) and fnmatchcase(parts[0], head) and _segments_match(rest, parts[1:])
 
 
 def load_test_layout(project_root: Path) -> tuple[TestLayout, list[str]]:

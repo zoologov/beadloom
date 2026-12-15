@@ -75,9 +75,9 @@ the slot for a bead the push carries (BDL-UX #354).
 
 `README.ru.md` is where positioning is decided and reviewed. `README.md` is
 brought into line with it afterwards. This is the opposite of the flow documents
-— PRD, RFC, CONTEXT, PLAN, ACTIVE, BRIEF are English, set by `language: en` in
-`.beadloom/flow.yml` — and the two rules are about different files. Do not
-merge them.
+— PRD, RFC, CONTEXT, PLAN, ACTIVE, BRIEF are English, which is Beadloom's
+default: this repository's `.beadloom/flow.yml` sets no `language:` tag — and
+the two rules are about different files. Do not merge them.
 
 **The Gate checks the correspondence, and it blocks.** The leg is `readme-pair`,
 and the pair it reads is declared in `.beadloom/config.yml` under

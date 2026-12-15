@@ -25,6 +25,7 @@ module keeps one responsibility:
 - :mod:`.project_text` — a project's own text on a page, shown as written rather
   than compiled as a Vue template;
 - :mod:`.published_docs` — the ``docs/`` tree published with validation badges;
+- :mod:`.node_coverage` — the coverage figure a published document's badge carries;
 - :mod:`.mermaid_guard` — the generation-time Mermaid validity guard;
 - :mod:`.metrics_history` — the append-store behind the dashboard's trends;
 - :mod:`.dashboard` — the metrics dashboard data and page.

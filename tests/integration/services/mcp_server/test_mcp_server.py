@@ -113,17 +113,28 @@ class TestMcpToolHandlers:
         result = handle_list_nodes(db_conn, kind="domain")
         assert all(n["kind"] == "domain" for n in result)
 
-    def test_handle_sync_check(self, db_conn: sqlite3.Connection) -> None:
+    def test_handle_sync_check(self, db_conn: sqlite3.Connection, project: Path) -> None:
         from beadloom.services.mcp_server import handle_sync_check
 
-        result = handle_sync_check(db_conn)
+        result = handle_sync_check(db_conn, project)
         assert isinstance(result, list)
 
-    def test_handle_sync_check_with_ref(self, db_conn: sqlite3.Connection) -> None:
+    def test_handle_sync_check_with_ref(
+        self, db_conn: sqlite3.Connection, project: Path
+    ) -> None:
         from beadloom.services.mcp_server import handle_sync_check
 
-        result = handle_sync_check(db_conn, ref_id="FEAT-1")
+        result = handle_sync_check(db_conn, project, ref_id="FEAT-1")
         assert isinstance(result, list)
+
+    def test_the_sync_check_tool_refuses_a_call_without_a_project_root(
+        self, db_conn: sqlite3.Connection
+    ) -> None:
+        """BDL-UX #396: without a root the handler read no section requirements."""
+        from beadloom.services.mcp_server import _dispatch_tool
+
+        with pytest.raises(ValueError, match="sync_check requires project_root"):
+            _dispatch_tool(db_conn, "sync_check", {}, project_root=None)
 
     def test_handle_get_status(self, db_conn: sqlite3.Connection) -> None:
         from beadloom.services.mcp_server import handle_get_status
@@ -237,26 +248,28 @@ class TestDispatchTool:
         # Assert
         assert all(n["kind"] == "domain" for n in result)
 
-    def test_dispatch_sync_check(self, db_conn: sqlite3.Connection) -> None:
+    def test_dispatch_sync_check(self, db_conn: sqlite3.Connection, project: Path) -> None:
         # Arrange
         from beadloom.services.mcp_server import _dispatch_tool
 
         args: dict[str, str] = {}
 
         # Act
-        result = _dispatch_tool(db_conn, "sync_check", args)
+        result = _dispatch_tool(db_conn, "sync_check", args, project_root=project)
 
         # Assert
         assert isinstance(result, list)
 
-    def test_dispatch_sync_check_with_ref_id(self, db_conn: sqlite3.Connection) -> None:
+    def test_dispatch_sync_check_with_ref_id(
+        self, db_conn: sqlite3.Connection, project: Path
+    ) -> None:
         # Arrange
         from beadloom.services.mcp_server import _dispatch_tool
 
         args = {"ref_id": "FEAT-1"}
 
         # Act
-        result = _dispatch_tool(db_conn, "sync_check", args)
+        result = _dispatch_tool(db_conn, "sync_check", args, project_root=project)
 
         # Assert
         assert isinstance(result, list)

@@ -18,7 +18,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime, timezone
 
-from beadloom.application.reindex.models import _is_missing_table_error, _SyncPairSnapshot
+from beadloom.application.reindex.models import _SyncPairSnapshot
+from beadloom.infrastructure.db import is_missing_table_error
 
 
 def _snapshot_sync_baselines(
@@ -35,12 +36,9 @@ def _snapshot_sync_baselines(
           preserving two-phase sync data across reindex
     """
     try:
-        rows = conn.execute(
-            "SELECT ref_id, symbols_hash, file_symbols_hash, doc_path, code_path, "
-            "doc_hash_at_last_edit, code_hash_at_sync, baseline_source FROM sync_state"
-        ).fetchall()
+        rows = conn.execute("SELECT * FROM sync_state").fetchall()
     except sqlite3.OperationalError as exc:  # sync_state may not exist on first run
-        if _is_missing_table_error(exc):
+        if is_missing_table_error(exc):
             return {}, {}
         raise
 
@@ -58,14 +56,33 @@ def _snapshot_sync_baselines(
         # PROVENANCE must survive the drop even when there is no two-phase data,
         # otherwise a rebuilt (fabricated) baseline comes back indistinguishable
         # from one that was actually earned.
-        has_file_col = "file_symbols_hash" in row.keys()  # noqa: SIM118
+        columns = set(row.keys())
         pairs[(row["doc_path"], row["code_path"])] = _SyncPairSnapshot(
             doc_hash_at_last_edit=edit_hash,
             code_hash_at_sync=row["code_hash_at_sync"],
             baseline_source=provenance,
-            file_symbols_hash=(row["file_symbols_hash"] or "") if has_file_col else "",
+            file_symbols_hash=(row["file_symbols_hash"] or "")
+            if "file_symbols_hash" in columns
+            else "",
+            file_symbols=(row["file_symbols"] or "") if "file_symbols" in columns else "",
+            symbols_hash=sym_hash,
+            doc_hash_at_sync=row["doc_hash_at_sync"] or "",
         )
     return symbols, pairs
+
+
+def _keeps_the_code_baseline(snapshot: _SyncPairSnapshot, doc_hash: str) -> bool:
+    """Whether the pair's recorded code baseline survives this rebuild (two-phase sync).
+
+    It does when the document has not moved since the baseline was recorded: the code
+    then still has to be judged against what the document last described. The document's
+    recorded hash is its last edit where a check wrote one, and otherwise the hash the
+    baseline was built with. Reading the last edit alone took the code on disk as the new
+    baseline for every pair no check had read, so the first check judged an edit made since
+    the build against itself and read ``ok`` where a second run read ``stale`` (BDL-UX #373).
+    """
+    recorded = snapshot.doc_hash_at_last_edit or snapshot.doc_hash_at_sync
+    return bool(recorded) and recorded == doc_hash
 
 
 def _baseline_provenance(snapshot: _SyncPairSnapshot | None) -> str:
@@ -89,24 +106,57 @@ def _baseline_provenance(snapshot: _SyncPairSnapshot | None) -> str:
     return snapshot.baseline_source or BASELINE_SOURCE_CARRIED
 
 
-def _node_in_drift(
-    conn: sqlite3.Connection,
+def _carried_symbols_hash(
     ref_id: str,
+    snapshot: _SyncPairSnapshot | None,
     preserved_symbols: dict[str, str] | None,
-    cache: dict[str, bool],
-) -> bool:
-    """Whether *ref_id* carries a symbol baseline the current tree no longer matches.
+) -> str:
+    """The node-level symbol baseline this pair carries into the rebuild, ``""`` if none.
 
-    A node with no carried baseline is not in drift: there is nothing for the
-    tree to disagree with. The answer is cached because every pair of a node
-    asks the same question about the same node.
+    The pair's own, when the earlier generation recorded one: the pairs of one node
+    can hold two values after an attestation that withheld the carry (BDL-UX #372).
+    The node's otherwise, for a pair the earlier generation did not have.
     """
+    if snapshot is not None and snapshot.symbols_hash:
+        return snapshot.symbols_hash
+    return (preserved_symbols or {}).get(ref_id, "")
+
+
+def _current_symbols_hash(conn: sqlite3.Connection, ref_id: str, cache: dict[str, str]) -> str:
+    """The node's symbol surface in the tree just indexed, computed once per node."""
     from beadloom.doc_sync.engine import _compute_symbols_hash
 
     if ref_id not in cache:
-        carried = (preserved_symbols or {}).get(ref_id, "")
-        cache[ref_id] = bool(carried) and carried != _compute_symbols_hash(conn, ref_id)
+        cache[ref_id] = _compute_symbols_hash(conn, ref_id)
     return cache[ref_id]
+
+
+def _file_facts(
+    conn: sqlite3.Connection,
+    ref_id: str,
+    code_path: str,
+    snapshot: _SyncPairSnapshot | None,
+    *,
+    in_drift: bool,
+) -> tuple[str, str]:
+    """The pair's ``(file_symbols_hash, file_symbols)`` after a rebuild.
+
+    Carried when the earlier generation recorded either, so a recorded empty
+    surface (``[]`` with no hash) survives the rebuild as recorded (BDL-UX #346).
+    Left unrecorded while the node is in drift, for the reason in
+    :func:`_build_initial_sync_state`; computed from the tree otherwise.
+    """
+    from beadloom.doc_sync.engine import _compute_symbols_hash
+    from beadloom.doc_sync.symbol_surface import NOT_RECORDED, file_surface, record
+
+    if snapshot is not None and (snapshot.file_symbols_hash or snapshot.file_symbols):
+        return snapshot.file_symbols_hash, snapshot.file_symbols
+    if in_drift:
+        return "", NOT_RECORDED
+    return (
+        _compute_symbols_hash(conn, ref_id, file_path=code_path),
+        record(file_surface(conn, ref_id, code_path)),
+    )
 
 
 def _build_initial_sync_state(
@@ -136,26 +186,19 @@ def _build_initial_sync_state(
         current) so that :func:`~beadloom.doc_sync.engine.check_sync` can
         detect code drift relative to the last doc edit.
     """
-    from beadloom.doc_sync.engine import _compute_symbols_hash, build_sync_state
+    from beadloom.doc_sync.engine import build_sync_state
 
     now = datetime.now(tz=timezone.utc).isoformat()
     pairs = build_sync_state(conn)
-    # Whether each node's carried hash still matches the tree, asked once per
-    # node rather than once per pair.
-    drift_by_ref: dict[str, bool] = {}
+    # Each node's surface in the tree, computed once per node rather than once per pair.
+    current_by_ref: dict[str, str] = {}
     for pair in pairs:
         pair_key = (pair.doc_path, pair.code_path)
         snapshot = (preserved_pairs or {}).get(pair_key)
 
-        # Two-phase sync: if doc_hash_at_last_edit is set and doc hasn't
-        # been edited since, preserve the old code_hash_at_sync baseline
-        # so check_sync can detect code drift since last doc edit.
-        if (
-            snapshot is not None
-            and snapshot.doc_hash_at_last_edit
-            and snapshot.doc_hash_at_last_edit == pair.doc_hash
-        ):
-            # Doc unchanged since last edit — keep old code baseline.
+        # Two-phase sync: a document unchanged since the baseline was recorded keeps
+        # the old code baseline, so check_sync can detect code drift since then.
+        if snapshot is not None and _keeps_the_code_baseline(snapshot, pair.doc_hash):
             effective_code_hash = snapshot.code_hash_at_sync
         else:
             effective_code_hash = pair.code_hash
@@ -174,11 +217,10 @@ def _build_initial_sync_state(
                 _baseline_provenance(snapshot),
             ),
         )
-        # Preserve old symbols hash to detect drift, or compute fresh baseline.
-        if preserved_symbols is not None and pair.ref_id in preserved_symbols:
-            symbols_hash = preserved_symbols[pair.ref_id]
-        else:
-            symbols_hash = _compute_symbols_hash(conn, pair.ref_id)
+        # Preserve the pair's old symbols hash to detect drift, or compute a fresh baseline.
+        carried = _carried_symbols_hash(pair.ref_id, snapshot, preserved_symbols)
+        current = _current_symbols_hash(conn, pair.ref_id, current_by_ref)
+        symbols_hash = carried or current
 
         # The per-FILE baseline may never CONTRADICT the node one. A carried node
         # hash that no longer matches the tree beside a file hash computed from
@@ -189,24 +231,25 @@ def _build_initial_sync_state(
         # index already says and recording it adds no claim. A node that IS in
         # drift keeps an empty file fact, which leaves the node-level answer
         # standing until the drift is attested.
-        if snapshot is not None and snapshot.file_symbols_hash:
-            file_symbols_hash = snapshot.file_symbols_hash
-        elif _node_in_drift(conn, pair.ref_id, preserved_symbols, drift_by_ref):
-            file_symbols_hash = ""
-        else:
-            file_symbols_hash = _compute_symbols_hash(
-                conn, pair.ref_id, file_path=pair.code_path
-            )
+        file_symbols_hash, file_symbols = _file_facts(
+            conn,
+            pair.ref_id,
+            pair.code_path,
+            snapshot,
+            in_drift=bool(carried) and carried != current,
+        )
 
         # Preserve doc_hash_at_last_edit from previous state.
         doc_hash_at_last_edit = snapshot.doc_hash_at_last_edit if snapshot else ""
 
         conn.execute(
             "UPDATE sync_state SET symbols_hash = ?, file_symbols_hash = ?, "
-            "doc_hash_at_last_edit = ? WHERE doc_path = ? AND code_path = ?",
+            "file_symbols = ?, doc_hash_at_last_edit = ? "
+            "WHERE doc_path = ? AND code_path = ?",
             (
                 symbols_hash,
                 file_symbols_hash,
+                file_symbols,
                 doc_hash_at_last_edit,
                 pair.doc_path,
                 pair.code_path,

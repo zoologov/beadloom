@@ -18,35 +18,16 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from beadloom.application.reindex.change_detection import is_sentinel_path
-from beadloom.application.reindex.models import _is_missing_table_error
 from beadloom.context_oracle.code_indexer import check_parser_availability
+from beadloom.infrastructure.db import is_missing_table_error
+from beadloom.infrastructure.scan_paths import LANGUAGE_OF
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-#: The language each code extension the reindex reads is written in, by its own name.
-LANGUAGE_OF: dict[str, str] = {
-    ".py": "Python",
-    ".ts": "TypeScript",
-    ".tsx": "TypeScript",
-    ".js": "JavaScript",
-    ".jsx": "JavaScript",
-    ".mjs": "JavaScript",
-    ".cjs": "JavaScript",
-    ".vue": "Vue",
-    ".go": "Go",
-    ".rs": "Rust",
-    ".kt": "Kotlin",
-    ".kts": "Kotlin",
-    ".java": "Java",
-    ".swift": "Swift",
-    ".m": "Objective-C",
-    ".mm": "Objective-C",
-    ".c": "C",
-    ".h": "C",
-    ".cpp": "C++",
-    ".hpp": "C++",
-}
+# ``LANGUAGE_OF``, the index's one mapping from a code extension to its language, is kept beside
+# the extension list in ``infrastructure/scan_paths.py`` since BDL-UX #377, so that the docs
+# audit, a domain, reads it too. Read here under the name this module gave it.
 
 
 @dataclass(frozen=True)
@@ -86,7 +67,7 @@ def read_unread_code(project_root: Path) -> tuple[UnreadCode, ...]:
     try:
         return unread_code(conn)
     except sqlite3.OperationalError as exc:  # an index written before file_index existed
-        if _is_missing_table_error(exc):
+        if is_missing_table_error(exc):
             return ()
         raise
     finally:

@@ -300,6 +300,16 @@ class LayerExemption:
         )
 
 
+#: ``test_edges:`` of a layer rule (BDL-UX #338): the rule judges the edges only tests
+#: import through (``edges.from_tests``) like any other. The value when the key is absent,
+#: which is the verdict every layer rule gave before the key existed.
+TEST_EDGES_INCLUDE = "include"
+#: ``test_edges:`` of a layer rule: the edges only tests import through are not handed to
+#: the rule, and its population states how many it left out. They stay in the graph.
+TEST_EDGES_EXCLUDE = "exclude"
+VALID_TEST_EDGES = frozenset({TEST_EDGES_INCLUDE, TEST_EDGES_EXCLUDE})
+
+
 @dataclass(frozen=True)
 class LayerRule:
     """Enforce dependency direction between ordered architecture layers.
@@ -332,6 +342,10 @@ class LayerRule:
     #: rule's identifier — lint, an exemption and the portal's URL say it — so
     #: a reader's name ("DDD architecture") needs a key of its own.
     title: str | None = None
+    #: Whether the edges only tests import through are judged (BDL-UX #338):
+    #: :data:`TEST_EDGES_INCLUDE` or :data:`TEST_EDGES_EXCLUDE`, declared as
+    #: ``test_edges:``. Absent, they are included.
+    test_edges: str = TEST_EDGES_INCLUDE
 
 
 @dataclass(frozen=True)

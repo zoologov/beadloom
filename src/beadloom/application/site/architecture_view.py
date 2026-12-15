@@ -66,6 +66,7 @@ from beadloom.graph.rule_engine import (
     part_of_parents,
 )
 from beadloom.graph.rules import VIA_CROSS_IMPORT, VIA_KEY, read_cross_import_facts
+from beadloom.infrastructure.db import FROM_TESTS_COLUMN, from_tests_column
 from beadloom.infrastructure.repository import count_symbols_owned_by_node
 
 if TYPE_CHECKING:
@@ -371,7 +372,10 @@ def _arch_edges(
       ``scope:``, so an edge outside the scope is not called judged by it. A
       ``depends_on`` edge every import of which goes through the target's ``@x``
       cross-import API carries ``via: "@x"`` too (BDL-082 RFC D1), the fact the
-      reindex recorded on it; an edge without that fact has no ``via`` key.
+      reindex recorded on it; an edge without that fact has no ``via`` key. A
+      ``depends_on`` edge only tests import through carries ``from_tests: true``
+      (BDL-UX #338, ``beadloom-ba9w.31``), the viewer's test edge; an edge from
+      code has no ``from_tests`` key.
     - the four ``why`` lists, sorted + de-duplicated: what a node imports
       (``depends_on``) and who imports it, kept SEPARATE from what it ``uses``
       at runtime and who uses it. Merging them would assert an import binding
@@ -381,7 +385,8 @@ def _arch_edges(
     """
     # ``touches_code`` is not read: it points at a file, and the viewer draws nodes.
     rows = conn.execute(
-        "SELECT src_ref_id, dst_ref_id, kind, contract_key FROM edges "
+        "SELECT src_ref_id, dst_ref_id, kind, contract_key, "  # noqa: S608 - our column expression
+        f"{from_tests_column(conn)} AS from_tests FROM edges "
         "WHERE kind IN ('part_of', 'depends_on', 'uses', 'consumes', 'produces') "
         "ORDER BY kind, src_ref_id, dst_ref_id, contract_key"
     ).fetchall()
@@ -410,6 +415,8 @@ def _arch_edges(
                 edge["violation"] = (src, dst) in flagged
             if (src, dst) in via_x:
                 edge[VIA_KEY] = VIA_CROSS_IMPORT
+            if row["from_tests"]:
+                edge[FROM_TESTS_COLUMN] = True
         elif kind == "uses":
             uses.setdefault(src, set()).add(dst)
             used_by.setdefault(dst, set()).add(src)

@@ -34,6 +34,13 @@ No branch, no work item, no index, no `## Axes` section and no answer from git a
 facts, and each is reported as itself. `ScopeRun.reason` is present exactly when nothing was
 checked, so a run that reports no findings and states no reason really did compare the paths.
 
+A sixth since BDL-UX #316: a section that reads as zero rows. It is asked before the index, like
+the missing section, because it is the document's fault, and its reason is
+`scope_check.reads_no_axes`, which opens with `0 axes read:`. Before, such a section was judged
+like any other and every owned path came back outside an approval nobody wrote — 29 of 29 on
+BDL-083 against `origin/main` on 2026-10-21. `work_item_axes` reads the same answer, so
+`beadloom waves` states the same reason.
+
 ## Two scopes, one comparison
 
 Without `base` the staged index is judged, which is the commit gate's question. With `base`
@@ -114,6 +121,9 @@ section's own `Unresolved` field, because a plan compared against an incomplete 
 has to say so and `beadloom impact` is measurably incomplete on this layout (BDL-UX #225).
 The undecided rows are also NAMED here rather than counted: `DeclaredScope` carries a count,
 which is all a commit gate needs, while a wave plan compares a named declaration against them.
+The section's derivation blocks travel as `WorkItemAxes.blocks`, one `AxesBlock` per heading
+with its own seed and `Unresolved` field, so the plan can state each run apart rather than
+only their union (BDL-UX #368).
 
 An unreadable work item comes back as a `WorkItemAxes` carrying the reason rather than as
 `None`, so the reason travels with the plan instead of being dropped at the edge.
@@ -151,3 +161,5 @@ opens with a project-relative path, and no path opens with `# `.
   from an unmerged branch, by hand, and in a pull or merge request's CI job.
 - `tests/integration/application/declared_scope/` — the three sources of the parent, the trunk
   fallback and the branch from the CI variables, on real git.
+- `tests/acceptance/doc-sync/scope-check/the_verdict_states_the_axes_it_read.feature` — a
+  section read as zero rows, through `scope_check`, states `0 axes read` and judges no path.

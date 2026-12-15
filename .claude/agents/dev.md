@@ -341,10 +341,10 @@ A new module with no annotation (and no matching node `source`) is invisible to 
 - A module that outgrows one responsibility becomes a package in the SAME domain (`git mv`, then split by responsibility), its public names re-exported from its `__init__` so callers' imports keep working. Callers import from the package, not from the module that happens to hold a name today.
 - When a part of that package has a responsibility of its own, make it its own `component` node, `part_of` the domain: `domain-size-limit` counts the symbols a node OWNS, so a real part carved out relieves the parent. Moving a monster into a new folder without that is gaming the count, not cohesion.
 
-<!-- overlay:python — Python stack idioms + lint/type/test commands. -->
+<!-- overlay:python — Python stack idioms + where the lint/type/test commands are. -->
 ## STACK (Python)
 
-Python 3.10+. Models, exceptions, and IO follow these idioms.
+Models, exceptions, and IO follow these idioms.
 
 ### Code patterns (Python)
 - **Dataclasses** for models (`@dataclass(frozen=True)` for immutable nodes/edges).
@@ -355,11 +355,13 @@ Python 3.10+. Models, exceptions, and IO follow these idioms.
 - No bare `except:` (catch the specific error); no `import *`; no mutable default args (`x: list | None = None`); `str | None` not `Optional[str]`; no unjustified `Any` / `# type: ignore` (annotate the reason if truly needed).
 
 ### Tooling commands
+The test, lint and type-check commands are the `stack-commands` region of the composed core's
+STACK section (`.claude/CLAUDE.md`, and the Cursor core rule where the flow declares Cursor).
+Each is written there for a tool the project declares, with what its configuration says, and a
+tool with no command is named with the reason. The type check is ONE room; say which. Where
+the project declares mypy, the region also holds the loop that runs it once per declared
+Python room.
 ```bash
-uv run pytest                                  # tests
-uv run ruff check src/ tests/                  # lint
-uv run mypy src/                               # types (strict) — ONE room; say which
-for v in $(beadloom rooms --dimension python); do uv run mypy --python-version "$v" src/; done
 beadloom rooms                                 # the rooms declared, the one you are in, the ones you did not enter
 beadloom reindex && beadloom sync-check && beadloom lint --strict && beadloom doctor
 beadloom ci                                    # the full pre-push Gate (rc 0 required); its verdict names its room

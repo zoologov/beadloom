@@ -21,7 +21,7 @@ Four properties, and the last three are what keep the first from lying:
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from click.testing import CliRunner
@@ -34,10 +34,12 @@ from beadloom.application.gate_ownership import (
     PLACEMENT_OUTSIDE_FINAL,
     PLACEMENT_UNREAD_FINAL,
     UNATTRIBUTED,
-    derive_gate_ownership,
+    BaseFindings,
+    GateOwnership,
     gate_ownership_lines,
     ownership_payload,
 )
+from beadloom.application.gate_ownership import derive_gate_ownership as _derive
 from beadloom.application.guards.contract import ClaimedBead
 from beadloom.services.cli import main
 from tests.support.committed_project import commit_project, git
@@ -46,6 +48,22 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from beadloom.application.gate import Finding
+
+
+def _nothing_at_base(_base: str) -> BaseFindings:
+    """A base that holds none of the findings these tests make up (BDL-083 S4, #400)."""
+    return BaseFindings(revision="base")
+
+
+def derive_gate_ownership(root: Path, **arguments: Any) -> GateOwnership:
+    """The report, held against a base where none of the test's findings holds.
+
+    These tests are about which bead's commits changed a finding's files; whether a
+    finding held before those commits is what
+    ``tests/integration/application/gate_ownership/`` tests, over a real base.
+    """
+    arguments.setdefault("findings_at", _nothing_at_base)
+    return _derive(root, **arguments)
 
 
 class _Tracker:
@@ -484,6 +502,9 @@ class TestTheMachineReadableClaimNamesTheCommits:
             {
                 "bead": "bd-1",
                 "commits": 0,
+                "introduced": 0,
+                "present_before": 0,
+                "not_compared": 0,
                 "unread_bead_lines": [
                     {
                         "placement": "outside_final",
@@ -508,7 +529,14 @@ class TestTheMachineReadableClaimNamesTheCommits:
             root, findings=[_on("src/beta/beta.py")], tracker=_Tracker(_bead("bd-1"))
         )
         assert ownership_payload(ownership)["claims"] == [
-            {"bead": "bd-1", "commits": 1, "unread_bead_lines": []}
+            {
+                "bead": "bd-1",
+                "commits": 1,
+                "introduced": 1,
+                "present_before": 0,
+                "not_compared": 0,
+                "unread_bead_lines": [],
+            }
         ]
 
     def test_ci_format_json_carries_the_hashes(
@@ -591,7 +619,11 @@ class TestTheLinesNameTheRule:
         lines = gate_ownership_lines(ownership)
         assert lines[0] == "Findings by owner:"
         assert lines[1] == f"  attributed {ATTRIBUTION_RULE}, over main..HEAD"
-        assert "  owned by bd-a: 1 finding(s), by the files its commits changed" in lines
+        assert lines[2].startswith("  compared against base, where main..HEAD begins: ")
+        assert (
+            "  owned by bd-a: 1 finding(s) introduced, 0 present before this commit, by the "
+            "files its commits changed"
+        ) in lines
         assert "  bd-b owns no finding: no commit on main..HEAD carries `Bead: bd-b`" in lines
 
     def test_a_bead_whose_commits_explain_nothing_is_told_so_in_its_own_words(
@@ -739,7 +771,17 @@ class TestTheSurfacesSayTheSameThing:
         assert ownership["base"] == "main"
         assert {row["verdict"] for row in ownership["findings"]} == {UNATTRIBUTED}
         assert ownership["claimed"] == ["bd-1"]
-        assert ownership["claims"] == [{"bead": "bd-1", "commits": 0, "unread_bead_lines": []}]
+        assert ownership["claims"] == [
+            {
+                "bead": "bd-1",
+                "commits": 0,
+                "introduced": 0,
+                "present_before": 0,
+                "not_compared": 0,
+                "unread_bead_lines": [],
+            }
+        ]
+        assert ownership["comparison"] is None
 
     def test_the_human_surface_prints_the_block_under_the_verdict(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -748,7 +790,7 @@ class TestTheSurfacesSayTheSameThing:
         _claim_beads(monkeypatch, _bead("bd-1", "alpha"))
         result = CliRunner().invoke(main, ["ci", "--project", str(root), "--format", "rich"])
         assert ATTRIBUTION_RULE in result.output
-        assert result.output.index("FAIL — gate blocked") < result.output.index(
+        assert result.output.index("— gate blocked") < result.output.index(
             "Findings by owner"
         )
 

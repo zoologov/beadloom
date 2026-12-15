@@ -2,10 +2,16 @@ name: "Beadloom Doc Sync Check"
 description: "Check documentation freshness and post PR summary"
 inputs:
   comment:
-    description: "Post PR comment with sync report"
+    description: >-
+      Post the sync report as a PR comment on every run that reached the check, whatever it
+      found: up to date, a stale or missing pair, or a run that could not judge
     default: "true"
   fail-on-stale:
-    description: "Fail the check if stale docs are found"
+    description: >-
+      Fail the check when sync-check exits 2: at least one stale or missing documentation
+      pair. The input is named for the stale case, and a missing pair fails the check too. A
+      run that could not judge (exit 1, or any code but 0 and 2) fails the check whatever
+      this input says
     default: "false"
   python-version:
     description: "Python version to use"
@@ -20,18 +26,29 @@ runs:
       shell: bash
     - run: beadloom reindex
       shell: bash
+    # GitHub runs `shell: bash` as `bash --noprofile --norc -eo pipefail`, so a command that
+    # exits non-zero ends the step unless its code is caught. The code is caught and recorded
+    # on every exit, and the steps below decide what it means (BDL-UX #426). One run gives
+    # both the report and the code, so the two cannot disagree. `tee` puts the report in the
+    # step's log as well.
     - id: sync-check
       run: |
-        beadloom sync-check --report > /tmp/beadloom-report.md 2>&1 || true
-        beadloom sync-check --porcelain > /dev/null 2>&1
-        echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+        report="${RUNNER_TEMP:-/tmp}/beadloom-report.md"
+        code=0
+        beadloom sync-check --report 2>&1 | tee "$report" || code=$?
+        echo "report=$report" >> "$GITHUB_OUTPUT"
+        echo "exit_code=$code" >> "$GITHUB_OUTPUT"
       shell: bash
-    - if: inputs.comment == 'true' && github.event_name == 'pull_request'
+    - if: >-
+        ${{ !cancelled() && steps.sync-check.outcome == 'success'
+        && inputs.comment == 'true' && github.event_name == 'pull_request' }}
       uses: actions/github-script@v7
+      env:
+        REPORT: ${{ steps.sync-check.outputs.report }}
       with:
         script: |
           const fs = require('fs');
-          const body = fs.readFileSync('/tmp/beadloom-report.md', 'utf8');
+          const body = fs.readFileSync(process.env.REPORT, 'utf8');
           if (body.trim()) {
             await github.rest.issues.createComment({
               owner: context.repo.owner,
@@ -40,6 +57,22 @@ runs:
               body: body
             });
           }
-    - if: inputs.fail-on-stale == 'true' && steps.sync-check.outputs.exit_code == '2'
-      run: exit 1
+    - if: >-
+        ${{ !cancelled() && steps.sync-check.outcome == 'success'
+        && steps.sync-check.outputs.exit_code != '0'
+        && steps.sync-check.outputs.exit_code != '2' }}
+      run: |
+        message="beadloom sync-check could not judge this project (exit $EXIT_CODE)."
+        echo "::error::$message Its output is in the sync-check step's log."
+        exit 1
+      env:
+        EXIT_CODE: ${{ steps.sync-check.outputs.exit_code }}
+      shell: bash
+    - if: >-
+        ${{ !cancelled() && steps.sync-check.outcome == 'success'
+        && inputs.fail-on-stale == 'true' && steps.sync-check.outputs.exit_code == '2' }}
+      run: |
+        message="beadloom sync-check found a stale or missing documentation pair (exit 2)"
+        echo "::error::$message, and fail-on-stale is true."
+        exit 1
       shell: bash

@@ -65,6 +65,9 @@ CREATE TABLE IF NOT EXISTS nodes (
 -- node pair (BDL-037 #102): defaults to '' for plain edges (so their identity
 -- stays effectively (src,dst,kind)), and carries the contract message_type for
 -- AMQP contract edges so N message types on one pair don't collapse.
+-- ``from_tests`` is 1 on a ``depends_on`` edge derived from imports whose importing
+-- files are ALL recorded test files, and 0 on every other edge (BDL-UX #338): a test's
+-- import and the code's import are told apart by the edge, not by a reader.
 CREATE TABLE IF NOT EXISTS edges (
     src_ref_id TEXT NOT NULL REFERENCES nodes(ref_id) ON DELETE CASCADE,
     dst_ref_id TEXT NOT NULL REFERENCES nodes(ref_id) ON DELETE CASCADE,
@@ -73,6 +76,7 @@ CREATE TABLE IF NOT EXISTS edges (
     lifecycle  TEXT NOT NULL DEFAULT 'active'
         CHECK(lifecycle IN ('active','planned','deprecated','dead','external')),
     contract_key TEXT NOT NULL DEFAULT '',
+    from_tests INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (src_ref_id, dst_ref_id, kind, contract_key)
 );
 
@@ -147,6 +151,10 @@ CREATE TABLE IF NOT EXISTS code_symbols (
 -- file mark every pair the node owns stale, and the followers could not be
 -- revised (BDL-UX #182). ``''`` means the file-level fact was never recorded
 -- (a pre-BDL-061-S6 row), in which case the node-level answer still stands.
+-- ``file_symbols`` is that same surface as a list, ``[name, kind]`` per symbol, so a
+-- verdict can NAME the symbols that moved, and so a file that declares no symbol of
+-- its own records ``[]`` — a recorded empty surface — where ``''`` still means never
+-- recorded (BDL-UX #346).
 -- ``baseline_source`` records where this pair's baseline CAME FROM, which is the
 -- fact #175 turned on: a rebuilt index records the current tree as its own
 -- baseline, so a pair marked ``rebuilt`` proves nothing until it is corroborated
@@ -164,6 +172,7 @@ CREATE TABLE IF NOT EXISTS sync_state (
         CHECK(status IN ('ok','stale','missing','unverified')),
     symbols_hash    TEXT DEFAULT '',
     file_symbols_hash TEXT DEFAULT '',
+    file_symbols    TEXT DEFAULT '',
     doc_hash_at_last_edit TEXT DEFAULT '',
     baseline_source TEXT NOT NULL DEFAULT '',
     UNIQUE(doc_path, code_path)
@@ -178,6 +187,18 @@ CREATE TABLE IF NOT EXISTS declared_docs (
     declared_path TEXT PRIMARY KEY,
     doc_path      TEXT NOT NULL,
     ref_id        TEXT NOT NULL
+);
+
+-- The ``docs:`` entries the reindex REFUSED: each resolves outside the docs
+-- directory, which is where a declared document lives (BDL-UX #449). Kept apart
+-- from ``declared_docs`` so every reader of that table keeps reading documents
+-- inside the docs directory; ``doctor`` and ``lint`` read the refusals here.
+CREATE TABLE IF NOT EXISTS refused_docs (
+    ref_id     TEXT NOT NULL,
+    entry      TEXT NOT NULL,
+    docs_dir   TEXT NOT NULL,
+    graph_file TEXT NOT NULL,
+    PRIMARY KEY (ref_id, entry)
 );
 
 -- Reference doc surface-drift state (BDL-057 Layer 2) — see ``_REFERENCE_STATE_SQL``
@@ -394,6 +415,17 @@ def _table_exists(conn: sqlite3.Connection, table: str) -> bool:
     return row is not None
 
 
+def is_missing_table_error(exc: sqlite3.OperationalError) -> bool:
+    """Whether *exc* is SQLite's "no such table" error, and no other operational error.
+
+    An index built before a table existed holds none of its rows, and a reader may answer
+    that with an empty population. Every other operational error, a locked database, a
+    corrupt file or a failed disk among them, is the caller's to meet and never an empty
+    answer (S4R Minor 6, ``beadloom-evgb``).
+    """
+    return "no such table" in str(exc).lower()
+
+
 def ensure_schema_migrations(conn: sqlite3.Connection) -> None:
     """Apply incremental schema migrations for new columns and tables.
 
@@ -448,14 +480,63 @@ def ensure_schema_migrations(conn: sqlite3.Connection) -> None:
     _ensure_foreign_edges_table(conn)
     _ensure_reference_state_table(conn)
     _ensure_declared_docs_table(conn)
+    _ensure_refused_docs_table(conn)
     _migrate_sync_status_verdicts(conn)
     _migrate_drop_kind_checks(conn)
     _migrate_lifecycle_external(conn)
     _migrate_drop_rule_type_check(conn)
-    # Runs LAST, deliberately: `_migrate_sync_status_verdicts` REBUILDS
+    # These two run LAST, deliberately: `_migrate_sync_status_verdicts` REBUILDS
     # `sync_state` from an explicit column list, so a column added before it
     # would be silently dropped by the rebuild.
     _migrate_file_symbols_hash(conn)
+    _migrate_file_symbols(conn)
+    # After every rebuild of `edges` above, for the same reason: those rebuilds copy
+    # an explicit column list, which predates this column.
+    _migrate_edges_from_tests(conn)
+
+
+#: The edge attribute that says only tests import through the edge (BDL-UX #338).
+FROM_TESTS_COLUMN = "from_tests"
+
+
+def _migrate_edges_from_tests(conn: sqlite3.Connection) -> None:
+    """Add ``edges.from_tests`` to an index written before BDL-UX #338.
+
+    Additive and ``0`` by default, which reads as "from code": every edge of such an
+    index was judged as code before, and is until the next reindex marks it.
+    """
+    columns = _table_columns(conn, "edges")
+    if columns and FROM_TESTS_COLUMN not in columns:
+        conn.execute(
+            f"ALTER TABLE edges ADD COLUMN {FROM_TESTS_COLUMN} INTEGER NOT NULL DEFAULT 0"
+        )
+        conn.commit()
+
+
+def from_tests_column(conn: sqlite3.Connection, *, table_alias: str | None = None) -> str:
+    """The SQL expression that reads ``edges.from_tests`` in a ``SELECT``.
+
+    The column itself where the index has it, and the literal ``0`` (from code) where
+    it does not: a reader opened read-only over an index nobody has migrated yet reads
+    every edge as from code, which is what that index's edges were, instead of failing
+    with ``no such column``. *table_alias* qualifies the column for a joined query.
+    """
+    if FROM_TESTS_COLUMN not in _table_columns(conn, "edges"):
+        return "0"
+    return f"{table_alias}.{FROM_TESTS_COLUMN}" if table_alias else FROM_TESTS_COLUMN
+
+
+def _migrate_file_symbols(conn: sqlite3.Connection) -> None:
+    """Add ``sync_state.file_symbols`` to an index written before BDL-UX #346.
+
+    Additive and ``''`` by default, which reads as "never recorded": the freshness
+    check falls back to the hash and the node-level comparison for such a row, so an
+    index that has not been re-attested reports what it reported before.
+    """
+    columns = _table_columns(conn, "sync_state")
+    if columns and "file_symbols" not in columns:
+        conn.execute("ALTER TABLE sync_state ADD COLUMN file_symbols TEXT DEFAULT ''")
+        conn.commit()
 
 
 def _migrate_file_symbols_hash(conn: sqlite3.Connection) -> None:
@@ -477,6 +558,15 @@ def _ensure_declared_docs_table(conn: sqlite3.Connection) -> None:
     conn.execute(
         "CREATE TABLE IF NOT EXISTS declared_docs ("
         "declared_path TEXT PRIMARY KEY, doc_path TEXT NOT NULL, ref_id TEXT NOT NULL)"
+    )
+    conn.commit()
+
+
+def _ensure_refused_docs_table(conn: sqlite3.Connection) -> None:
+    """Create the ``refused_docs`` table on an index written before BDL-UX #449 (idempotent)."""
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS refused_docs (ref_id TEXT NOT NULL, entry TEXT NOT NULL, "
+        "docs_dir TEXT NOT NULL, graph_file TEXT NOT NULL, PRIMARY KEY (ref_id, entry))"
     )
     conn.commit()
 

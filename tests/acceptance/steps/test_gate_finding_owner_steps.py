@@ -135,4 +135,4 @@ def _verdict_unchanged(world: dict[str, Any]) -> None:
     assert unattributed.ownership is None
     assert unattributed.ok is False
     assert world["exit_code"] == 1
-    assert "FAIL — gate blocked" in world["output"]
+    assert "— gate blocked" in world["output"]  # the instrument sits between (#374)

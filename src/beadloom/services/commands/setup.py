@@ -17,7 +17,12 @@ from typing import TYPE_CHECKING
 
 import click
 
-from beadloom.services.commands._root import _echo_unread_code, _warn_missing_parsers, main
+from beadloom.services.commands._root import (
+    _echo_unread_code,
+    _warn_missing_parsers,
+    announce_instrument,
+    main,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -586,6 +591,7 @@ def config_check(*, fix: bool, project: Path | None) -> None:
     from beadloom.onboarding.config_sync import FixReport, apply_config_fixes
 
     project_root = project or Path.cwd()
+    instrument = announce_instrument(project_root)
 
     report = FixReport()
     if fix:
@@ -629,12 +635,15 @@ def config_check(*, fix: bool, project: Path | None) -> None:
         if warnings:
             notes.append(f"{len(warnings)} warning(s) — see above")
         suffix = f" ({'; '.join(notes)})" if notes else ""
-        click.echo(f"Agent-config in sync — no blocking drift{suffix}.")
+        click.echo(instrument.measured(f"Agent-config in sync — no blocking drift{suffix}."))
         _echo_weakened_verdicts(warnings)
         return
 
     if blocking:
-        click.echo(f"Agent-config drift detected ({len(blocking)}):", err=True)
+        click.echo(
+            f"{instrument.measured(f'Agent-config drift detected ({len(blocking)})')}:",
+            err=True,
+        )
         for drift in blocking:
             click.echo(f"  - {drift.file}: {drift.reason}", err=True)
             if drift.remediation:

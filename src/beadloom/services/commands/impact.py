@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 
 import click
 
-from beadloom.services.commands._root import main
+from beadloom.services.commands._root import announce_instrument, main
 
 if TYPE_CHECKING:
     from beadloom.application.declared_scope import ScopeRun
@@ -232,6 +232,7 @@ def scope_check(
     from beadloom.application.scope_base import scope_base
 
     root = project or Path.cwd()
+    instrument = announce_instrument(root)
     # `--since REF` is `--base REF` under its older name; neither judges the staged index.
     judged_against = (
         None
@@ -241,7 +242,8 @@ def scope_check(
     run = run_scope_check(root, branch=branch, base=judged_against)
 
     if as_json:
-        click.echo(json.dumps(_scope_payload(run), ensure_ascii=False, indent=2))
+        payload = {**_scope_payload(run), "instrument": instrument.payload()}
+        click.echo(json.dumps(payload, ensure_ascii=False, indent=2))
     elif porcelain:
         # The verdict leads, on STDOUT, whether or not anything fell outside.
         # It used to be a `NOT CHECKED` line on stderr, and the pre-commit hook
@@ -250,11 +252,11 @@ def scope_check(
         # there, so the gate printed the same nothing for both and an
         # unattributable commit read as clean. One stream, one statement, and a
         # marker the reader splits on.
-        click.echo(f"{VERDICT_MARKER}{run.describe()}")
+        click.echo(f"{VERDICT_MARKER}{instrument.measured(run.describe())}")
         for finding in run.verdict.findings:
             click.echo(f"{finding.path}:{finding.line}\t{finding.check}\t{finding.excerpt}")
     else:
-        click.echo(run.describe())
+        click.echo(instrument.measured(run.describe()))
         for finding in run.verdict.findings:
             click.echo("")
             click.echo(f"  {finding.path}: {finding.excerpt}")
@@ -277,6 +279,11 @@ def _scope_payload(run: ScopeRun) -> dict[str, object]:
         "judged": run.verdict.judged,
         "unowned": run.verdict.unowned,
         "undecided": run.verdict.undecided,
+        "axes_read": {
+            "tables": run.verdict.tables,
+            "rows": run.verdict.rows,
+            "approved": run.verdict.approved,
+        },
         "findings": [
             {
                 "check": finding.check,
