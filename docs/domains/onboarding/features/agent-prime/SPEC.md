@@ -1059,9 +1059,10 @@ declared rack afterwards. The reader returned just rack and rails in 6 of 120 at
 Tests line and doctor's confirmation of rspec both disappeared.
 
 BDL-UX #537 (`beadloom-ba9w.32`) covers the line boundary and the opening expression.
-The Gemfile reader normalizes CRLF to LF and preserves bare carriage returns and
-other separators inside Ruby text. A form feed cannot start a terminator. On a
-declaration line, `ruby_declaration_text` recognizes an opener in a `#{...}`
+The Gemfile reader in `project_facts._manifest_text` normalizes CRLF to LF and
+preserves bare carriage returns and other separators inside Ruby text. The internal
+helper `ruby_declaration_text` expects that normalized input. A form feed cannot
+start a terminator. On a declaration line the helper recognizes an opener in a `#{...}`
 expression inside double quotes or backticks. A single-quoted or escaped example
 stays literal. This scan does not implement a general Ruby parser.
 
