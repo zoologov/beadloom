@@ -14,6 +14,13 @@ Feature: literal text in a dependency manifest declares no dependency
     Then the refreshed project-info region has no tests line
     And doctor has no test framework row for the literal-only claim
 
+  @bead:beadloom-dni5
+  Scenario: a quoted heredoc delimiter containing a hyphen encloses literal gem text
+    Given the indexed root Gemfile declares rails and names rspec inside a quoted RUBY-1 heredoc
+    When beadloom setup-rules refreshes literal manifest facts and doctor runs
+    Then the refreshed project-info region has no tests line
+    And doctor has no test framework row for the literal-only claim
+
   Scenario: POM CDATA naming testng adds no test tool beside declared junit
     Given the monorepo fixture whose root POM declares junit and whose CDATA names testng, indexed
     When beadloom setup-rules refreshes literal manifest facts and doctor runs

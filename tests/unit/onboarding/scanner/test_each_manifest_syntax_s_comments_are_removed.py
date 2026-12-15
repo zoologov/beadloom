@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from beadloom.onboarding.scanner.manifest_comments import (
     groovy_without_comments,
-    ruby_without_block_comments,
+    ruby_declaration_text,
     toml_without_comments,
     xml_without_comments,
 )
@@ -51,14 +51,14 @@ def test_an_xml_comment_is_removed() -> None:
 
 class TestRuby:
     def test_a_begin_end_block_is_removed(self) -> None:
-        assert ruby_without_block_comments('gem "a"\n=begin\ngem "n"\n=end\ngem "b"\n') == (
+        assert ruby_declaration_text('gem "a"\n=begin\ngem "n"\n=end\ngem "b"\n') == (
             'gem "a"\n\ngem "b"\n'
         )
 
     def test_an_unterminated_block_runs_to_the_end(self) -> None:
-        assert ruby_without_block_comments('gem "a"\n=begin\ngem "n"\n') == 'gem "a"\n'
+        assert ruby_declaration_text('gem "a"\n=begin\ngem "n"\n') == 'gem "a"\n'
 
     def test_begin_inside_a_line_is_no_block(self) -> None:
         text = 'gem "a" # =begin\ngem "b"\n'
 
-        assert ruby_without_block_comments(text) == text
+        assert ruby_declaration_text(text) == text

@@ -69,6 +69,11 @@ def _gemfile(world: dict[str, Any]) -> None:
     _project(world, "Gemfile", _GEMFILE)
 
 
+@given("the indexed root Gemfile declares rails and names rspec inside a quoted RUBY-1 heredoc")
+def _quoted_gemfile(world: dict[str, Any]) -> None:
+    _project(world, "Gemfile", 'gem "rails"\nnotes = <<~"RUBY-1"\n  gem "rspec"\nRUBY-1\n')
+
+
 @given("the monorepo fixture whose root POM declares junit and whose CDATA names testng, indexed")
 def _pom(world: dict[str, Any]) -> None:
     _project(world, "pom.xml", _POM)

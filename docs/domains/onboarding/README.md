@@ -234,7 +234,10 @@ Module `src/beadloom/onboarding/scanner/manifest_comments.py`:
 - `toml_without_comments(text)` -> `str` -- every `#` comment outside a string removed, its line break kept
 - `groovy_without_comments(text)` -> `str` -- every `//` and `/* */` comment outside a string replaced by one space
 - `xml_without_comments(text)` -> `str` -- every `<!-- -->` comment removed
-- `ruby_without_block_comments(text)` -> `str` -- every `=begin` / `=end` block removed, an unterminated one to the end of the text
+- `ruby_declaration_text(text)` -> `str` -- strips Ruby block comments and complete heredoc
+  bodies before `declared_dependency_names` reads a Gemfile. A quoted label can contain
+  punctuation and spaces. A line with multiple openers keeps its declarations, and the
+  bodies are skipped in order. An unterminated block comment runs to the end of the text.
 
 Module `src/beadloom/onboarding/scanner/tool_configuration.py`:
 - `configured_ruff_modes(project_root)` -> `tuple[str, ...]` -- the modes of ruff the project configures or runs as a pre-commit hook, `lint` before `format`; `()` when none is read, and the linter line then names ruff alone

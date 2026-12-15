@@ -5,7 +5,7 @@ a quoted word inside it as a dependency: ``"click",  # replaces 'nose'`` declare
 and the two apostrophes of ``# VitePress's own parser and markdown-it's port`` declared ``s``
 (BDL-UX #475, ``beadloom-xx30``). Every function here returns its text with the comments of
 one syntax removed and every string kept whole, so a comment marker inside a string stays
-and a quote inside a comment opens nothing.
+and a quote inside a comment opens nothing. Ruby also drops literal heredoc bodies.
 
 A string is matched before a comment marker at the same position, and the scan runs left to
 right, so whichever opens first wins — the rule each syntax's own lexer applies. What a
@@ -52,10 +52,16 @@ _C_LIKE_LEXEME_RE = re.compile(
 #: An XML comment (``pom.xml``); XML allows no ``--`` inside one, so the first ``-->`` ends it.
 _XML_COMMENT_RE = re.compile(r"<!--[\s\S]*?-->")
 
-#: A Ruby ``=begin`` / ``=end`` block (``Gemfile``), each marker at the start of its line; an
-#: unterminated block runs to the end of the file, as Ruby reads it. A ``#`` comment needs no
-#: removal: the Gemfile reader reads a ``gem`` only at the start of a line.
-_RUBY_BLOCK_COMMENT_RE = re.compile(r"^=begin\b[\s\S]*?(?:^=end\b[^\n]*|\Z)", re.MULTILINE)
+#: In a Gemfile read openers from left to right. Consume ordinary strings and comments
+#: whole so an example in either cannot hide a real gem. Quoted labels run to the same
+#: quote, including the empty label. Only an unquoted label is an identifier (#536).
+_RUBY_TOKEN_RE = re.compile(
+    r"""(?<![\w)\]}'"`])<<(?P<indent>[-~]?)"""
+    r"""(?:(?P<quote>["'`])(?P<label>[^\n]*?)(?P=quote)|(?P<bare>[^\W\d]\w*))"""
+    r"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|#.*"""
+)
+_RUBY_BLOCK_START = re.compile(r"^=begin\b")
+_RUBY_BLOCK_END = re.compile(r"^=end\b")
 
 
 def _without(pattern: re.Pattern[str], text: str, replacement: str) -> str:
@@ -81,6 +87,38 @@ def xml_without_comments(text: str) -> str:
     return _XML_COMMENT_RE.sub("", text)
 
 
-def ruby_without_block_comments(text: str) -> str:
-    """*text* with every ``=begin`` / ``=end`` block removed."""
-    return _RUBY_BLOCK_COMMENT_RE.sub("", text)
+def _after_heredoc(lines: list[str], start: int, token: re.Match[str]) -> int:
+    """Skip a complete body only. Ruby also uses ``<<`` to append to an array."""
+    label = token["bare"] or token["label"]
+    for index in range(start, len(lines)):
+        line = lines[index]
+        candidate = line.lstrip(" \t") if token["indent"] else line
+        if candidate.rstrip("\r\n") == label:
+            return index + 1
+    return start
+
+
+def ruby_declaration_text(text: str) -> str:
+    """Keep Gemfile declaration lines, skipping block comments and literal heredoc bodies.
+
+    A declaration may be on the opening line. Several heredocs on that line consume
+    successive bodies in order. Only ``<<-`` and ``<<~`` allow indentation on the terminator.
+    """
+    lines = text.splitlines(keepends=True)
+    kept: list[str] = []
+    start = 0
+    in_comment = False
+    for index, line in enumerate(lines):
+        if index < start:
+            continue
+        if in_comment or _RUBY_BLOCK_START.match(line):
+            in_comment = _RUBY_BLOCK_END.match(line) is None
+            if not in_comment:
+                kept.append(line.removeprefix(line.rstrip("\r\n")))
+            continue
+        kept.append(line)
+        start = index + 1
+        for token in _RUBY_TOKEN_RE.finditer(line):
+            if token["indent"] is not None:
+                start = _after_heredoc(lines, start, token)
+    return "".join(kept)

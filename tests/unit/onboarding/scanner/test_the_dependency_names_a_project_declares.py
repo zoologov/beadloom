@@ -13,6 +13,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+import pytest
+
 from beadloom.onboarding.scanner.project_facts import declared_dependency_names
 
 if TYPE_CHECKING:
@@ -158,6 +160,65 @@ def test_a_gemfile_heredoc_declares_no_gem(tmp_path: Path) -> None:
     )
 
     assert declared_dependency_names(tmp_path) == ("rails",)
+
+
+@pytest.mark.parametrize("quote", ['"', "'", "`"])
+@pytest.mark.parametrize("operator", ["<<", "<<-", "<<~"])
+@pytest.mark.parametrize("delimiter", ["RUBY-1", "1", "A B", "#", "A.B+?[]", "λ中", "", "A "])
+def test_quoted_heredoc_uses_the_literal_delimiter(
+    tmp_path: Path, operator: str, quote: str, delimiter: str
+) -> None:
+    indent = "" if operator == "<<" else "  "
+    _write(
+        tmp_path,
+        "Gemfile",
+        f'gem "rails"\nnotes = {operator}{quote}{delimiter}{quote}\n'
+        f'  gem "rspec"\n{indent}{delimiter}\ngem "rack"\n',
+    )
+    assert declared_dependency_names(tmp_path) == ("rack", "rails")
+
+
+def test_a_quoted_terminator_must_occupy_the_whole_line(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        "Gemfile",
+        'notes = <<"END-1"\n  END-1\nEND-1 \ngem "rspec"\nEND-1\ngem "rack"\n',
+    )
+    assert declared_dependency_names(tmp_path) == ("rack",)
+
+
+def test_a_quoted_opener_in_text_or_a_comment_keeps_real_declarations(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        "Gemfile",
+        """# example <<"DOC-1"
+gem "rails"
+DOC-1
+example = '<<"DOC-2"'
+gem "rack"
+DOC-2
+""",
+    )
+    assert declared_dependency_names(tmp_path) == ("rack", "rails")
+
+
+def test_array_append_without_a_terminator_does_not_consume_the_file(tmp_path: Path) -> None:
+    _write(tmp_path, "Gemfile", 'names = []\nnames <<"ITEM-1"\ngem "rack"\n')
+    assert declared_dependency_names(tmp_path) == ("rack",)
+
+
+def test_comment_marker_in_a_heredoc_does_not_start_a_block(tmp_path: Path) -> None:
+    _write(tmp_path, "Gemfile", 'notes = <<"A-1"\n=begin\ngem "rspec"\nA-1\ngem "rack"\n')
+    assert declared_dependency_names(tmp_path) == ("rack",)
+
+
+def test_heredoc_bodies_follow_the_order_of_the_openers(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        "Gemfile",
+        'notes = [<<"A-1", <<~"B B"]\ngem "rspec"\nA-1\ngem "minitest"\n  B B\ngem "rack"\n',
+    )
+    assert declared_dependency_names(tmp_path) == ("rack",)
 
 
 def test_pom_cdata_declares_no_dependency(tmp_path: Path) -> None:

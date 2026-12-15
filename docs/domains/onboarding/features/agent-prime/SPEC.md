@@ -1040,6 +1040,24 @@ All six rows over the two fixtures changed as shown. The real declarations `rail
 are identical before and after. Doctor and the renderer continue to read the one
 `declared_dependency_names` result.
 
+BDL-UX #536 (`beadloom-dni5`) extends that measurement to quoted Gemfile delimiters.
+In `<<"..."`, `<<'...'` and the backtick form the matching quote ends the label.
+The reader compares the whole terminator line literally, including trailing spaces.
+Only `<<-` and `<<~` allow indentation before it. Openers on one line consume bodies
+in order. A comment or ordinary quoted string on the line cannot open a body.
+An unmatched candidate leaves subsequent declarations visible because Ruby also
+uses `<<` to append to an array. This is a manifest scanner. It does not evaluate
+Ruby expressions or resolve local variables to disambiguate shift operators.
+
+On 2026-12-15 Ruby 2.6.10 `-c` accepted 120 of 126 fixtures. Each paired one of
+the three operators and one of the three quote characters with fourteen labels
+(including an empty label, punctuation, non-ASCII text and whitespace). The six
+rejections used a leading space in the label with an indentation-tolerant operator.
+Each valid fixture declared rails before the body, named rspec inside it and
+declared rack afterwards. The reader returned just rack and rails in 6 of 120 at
+`a2f7a5ec` and 120 of 120 after the fix. On the `<<~"RUBY-1"` fixture the refreshed
+Tests line and doctor's confirmation of rspec both disappeared.
+
 One reader changes one more answer: `detect_declared_dependencies` read the array up to the
 first `]`, so a requirement with an extra (`"rich[jupyter]>=13"`) ended it and hid every name
 after it. It now reads the array to its own closing bracket, as `declared_dependency_names`

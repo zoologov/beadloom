@@ -34,7 +34,7 @@ from packaging.version import InvalidVersion, Version
 from beadloom.onboarding.scanner.manifest_comments import (
     TOML_STRING_PATTERN,
     groovy_without_comments,
-    ruby_without_block_comments,
+    ruby_declaration_text,
     toml_without_comments,
     xml_without_comments,
 )
@@ -926,14 +926,6 @@ _GO_MAJOR_RE = re.compile(r"^v\d+$")
 #: ``gem "name"`` in a ``Gemfile``.
 _GEM_RE = re.compile(r"^\s*gem\s+[\"']([^\"']+)[\"']", re.MULTILINE)
 
-#: A Ruby heredoc, its opening line kept because that line can hold a real declaration. The
-#: body and terminator are data, not Gemfile syntax (BDL-UX #531, ``beadloom-7kn9``).
-_GEM_HEREDOC_RE = re.compile(
-    r"(?P<opener><<[-~]?(?P<quote>[\"']?)(?P<delimiter>[A-Za-z_]\w*)(?P=quote)[^\n]*\n)"
-    r"[\s\S]*?^[ \t]*(?P=delimiter)[ \t]*\r?(?=\n|\Z)",
-    re.MULTILINE,
-)
-
 #: ``"group:artifact:version"`` in ``build.gradle``: the artifact.
 _GRADLE_RE = re.compile(r"[\"'][\w.-]+:([\w.-]+)(?::[^\"']*)?[\"']")
 
@@ -1151,10 +1143,7 @@ def _pom_names(text: str) -> list[str]:
 
 
 def _gemfile_names(text: str) -> list[str]:
-    declarations = _GEM_HEREDOC_RE.sub(
-        lambda match: match.group("opener"), ruby_without_block_comments(text)
-    )
-    return _GEM_RE.findall(declarations)
+    return _GEM_RE.findall(ruby_declaration_text(text))
 
 
 def _gradle_names(text: str) -> list[str]:

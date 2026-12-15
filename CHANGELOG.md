@@ -936,6 +936,12 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **Quoted Gemfile heredocs keep literal text out of dependency names (BDL-UX #536,
+  `beadloom-dni5`).** At `a2f7a5ec` a quoted delimiter such as `<<~"RUBY-1"` let
+  `gem "rspec"` inside the body reach both the generated Tests line and doctor's
+  confirmation. On 2026-12-15 the reader kept only the real declarations in 6 of
+  120 fixtures accepted by Ruby 2.6.10 before the fix and in all 120 afterwards.
+
 - **Gemfile heredoc and POM CDATA text declares no dependency (BDL-UX #531,
   `beadloom-7kn9`).** Measured on 2026-11-22 at `ccf1f2b0`, a heredoc containing
   `gem "rspec"` made doctor confirm rspec and `setup-rules --refresh` render

@@ -807,6 +807,11 @@ It reads the same `declared_dependency_names` result as the CLAUDE.md renderer; 
 before/after table over both measured fixtures is in the agent-prime SPEC. A real declaration
 beside the literal text still confirms its own claim.
 
+This includes quoted Gemfile delimiters such as `<<~"RUBY-1"` (BDL-UX #536,
+`beadloom-dni5`). On 2026-12-15 the refresh at `a2f7a5ec` included rspec from the
+body and doctor confirmed it. The same fixture now yields no Tests line and no
+test-framework row. The agent-prime SPEC records the quoted-label population.
+
 The fourth, the stack, comes from
 `beadloom.onboarding.flow_config`.
 `_get_actual_packages(project_root)`, which scanned `src/beadloom/` inside whatever project it
