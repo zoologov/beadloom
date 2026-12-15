@@ -85,6 +85,7 @@
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
 | 525 | 2026-10-28 | low | the MCP `complete_bead` tool (`test suite failed: no tests ran`, remediation `run uv run pytest`), the installed pre-commit hook's ruff leg (`Warning: ruff lint violations` from whichever ruff PATH holds) and the `setup-ai-techwriter` pipelines (`uv sync --extra dev --extra languages` → `Extra dev is not defined`, `uv run pytest`) run this repository's toolchain for a project declaring only `[project]`; #490's class outside the composed flow; S5 | `beadloom-uec1` |
 | 528 | 2026-10-28 | low | doctor's version row reads `Beadloom could not read pyproject.toml (version is not a string)` over a `version = 1` it read, while #487's CLAUDE.md sentence over the same file reads `read no version from`; the class ruling 18 named for #496, left in the number, float and null shapes; S5 by the freeze — owner question 24 asks whether ruling 18 pulls it into S4 | `beadloom-353b` |
+| 537 | 2026-12-15 | medium | a form feed or a heredoc opened in interpolation exposes a literal rspec declaration on refresh and in doctor | `beadloom-ba9w.32` |
 | 536 | 2026-11-22 | medium | a valid quoted Ruby heredoc delimiter `RUBY-1` still leaves `gem "rspec"` as a declaration after #531, rendering Tests rspec and doctor OK; quoted delimiters follow Ruby’s measured rule, not an identifier-only pattern; S4 | `beadloom-dni5` |
 | 535 | 2026-11-22 | low | the S3 parallel override has `until: 2026-11-03`, and `waves` on 2026-11-22 reports both `expired_override` and `inert_override` while continuing to apply it; an expired stand-down must not remain active; S5 | `beadloom-88r5` |
 | 534 | 2026-11-22 | low | the CHANGELOG entry for #487 says 30 projects split 20 without a fact line and 10 with one; the coordinator’s cell-by-cell recount is 16 changed fallback cells and 14 byte-identical fact-line cells; an S4 documentation regression | `beadloom-jtf4` |
@@ -333,6 +334,16 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+537. [2026-12-15] [MEDIUM] physical lines and interpolated Ruby heredocs in a Gemfile
+
+    **Severity:** medium (two regressions of #536 under the S4 boundary)
+    **Command:** on the indexed monorepo fixture run `beadloom setup-rules --refresh` then `beadloom doctor`. Put `gem "rspec"` inside a heredoc opened with `notes = <<~"RUBY"`. Before that gem, put the text `text`, a form feed and `RUBY` on one physical line. A second fixture opens with `notes = "#{<<~'RUBY'}"` and needs no form feed.
+    **Context:** both examples pass Ruby 2.6.10 `-c`. Ripper identifies a complete heredoc in each.
+    **Issue:** `d48fbe3f` wrote a Tests line and confirmed rspec in both. Neither `940715cc` nor `3fd90331` did. Eight additional splitlines boundaries reproduced the first finding.
+    **Expected:** keep real declarations, read physical lines and recognize openers in expressions inside interpolating strings. Literal and escaped examples stay inert.
+    **Bead:** `beadloom-ba9w.32`. Independent review `beadloom-d5i5` pass 6. Pass 7 and the S4 PR depend on this repair.
+    **measured_on:** 2026-12-15, `d48fbe3f`, Darwin arm64, CPython 3.13.7.
 
 536. [2026-11-22] [MEDIUM] a quoted Ruby heredoc delimiter containing a hyphen survives the #531 fix and its body becomes dependencies
 
