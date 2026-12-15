@@ -11,7 +11,9 @@ Features (each with a `SPEC.md`):
 - **[Scenario Binding](features/scenario-binding/SPEC.md)** — `.feature` + doc-reference reader: which node and which bead a scenario binds to.
 - **[Import Resolver](features/import-resolver/SPEC.md)** — code-import → edge resolution.
 - **[C4 Diagrams](features/c4-diagrams/SPEC.md)** — graph → C4/Mermaid mapping.
-- **[Federation](features/federation/SPEC.md)** — cross-repo export + hub aggregation.
+- **[Federation](features/federation/SPEC.md)** — cross-repo export and hub aggregation.
+  The hub reads UTC timestamps with either `Z` or `+00:00` and preserves the satellite's
+  original timestamp. An invalid timestamp leaves the export age unknown.
 - **[Snapshot](features/snapshot/SPEC.md)** — point-in-time graph snapshots + compare.
 
 Components (internal building blocks, each with a `DOC.md`):

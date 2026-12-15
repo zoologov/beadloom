@@ -15,7 +15,7 @@ from __future__ import annotations
 import enum
 import json
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 
 from beadloom.graph.amqp_body import serialize_body
 from beadloom.graph.contracts import (
@@ -119,6 +119,23 @@ def _resolve_endpoint(repo: str, raw: str) -> str:
     return _namespace(repo, ref.ref_id)
 
 
+def _parse_timestamp(value: str) -> datetime:
+    """Read the UTC suffix consistently on Python 3.10 and later."""
+    if not value.endswith("Z"):
+        return datetime.fromisoformat(value)
+    # Validate the time before assigning UTC. On 3.10 appending an offset first
+    # can turn a malformed suffix such as ".Z" into a parseable timestamp.
+    clock = value[:-1]
+    if len(clock) <= len("YYYY-MM-DD") or not clock[-1].isdigit():
+        msg = "A UTC suffix requires a time of day ending in a digit"
+        raise ValueError(msg)
+    parsed = datetime.fromisoformat(clock)
+    if parsed.tzinfo is not None:
+        msg = "A UTC suffix cannot follow another time-zone offset"
+        raise ValueError(msg)
+    return parsed.replace(tzinfo=timezone.utc)
+
+
 def _parse_age_seconds(exported_at: str, now: datetime) -> int | None:
     """Return the satellite export age in whole seconds, or ``None`` if unknown.
 
@@ -126,7 +143,7 @@ def _parse_age_seconds(exported_at: str, now: datetime) -> int | None:
     was exported. An unparseable timestamp yields ``None`` (honest unknown).
     """
     try:
-        exported = datetime.fromisoformat(exported_at)
+        exported = _parse_timestamp(exported_at)
     except (ValueError, TypeError):
         return None
     if exported.tzinfo is None:
@@ -221,11 +238,9 @@ def aggregate_exports(
 
 def _resolve_now(now: str | None) -> datetime:
     """Return a tz-aware reference time (injected ISO string or wall-clock UTC)."""
-    from datetime import timezone
-
     if now is None:
         return datetime.now(tz=timezone.utc)
-    parsed = datetime.fromisoformat(now)
+    parsed = _parse_timestamp(now)
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed

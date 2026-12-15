@@ -936,6 +936,12 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **Federation reads UTC timestamps ending in `Z` on Python 3.10 (BDL-UX #539,
+  `beadloom-ba9w.34`).** At `5b6d6248` the injected UTC clock raised `ValueError`
+  and a satellite timestamp with the same suffix yielded an unknown age. On 2026-12-16
+  the two clocks on the fixture both measured 30 seconds for the equivalent exports.
+  Malformed export timestamps still yield an unknown age.
+
 - **Gemfile heredocs inside Ruby interpolation and across literal line separators
   (BDL-UX #537, `beadloom-ba9w.32`).** At `d48fbe3f` a form feed in a body or
   an opener in string interpolation could expose a literal gem to refresh and doctor.
