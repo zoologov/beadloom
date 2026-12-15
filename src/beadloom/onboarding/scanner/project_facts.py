@@ -108,6 +108,10 @@ def _manifest_text(
 ) -> str | UnreadManifest:
     """The text of the present file at ``path``, or why it was not read, naming it ``file``."""
     try:
+        if file == "Gemfile":
+            # A bare CR is data inside a Ruby label or body. Universal newlines lose it.
+            with path.open(encoding=encoding, newline="\n") as stream:
+                return stream.read().replace("\r\n", "\n")
         return path.read_text(encoding=encoding)
     except UnicodeDecodeError:
         return UnreadManifest(file, "not UTF-8 text")

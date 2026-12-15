@@ -221,6 +221,43 @@ def test_heredoc_bodies_follow_the_order_of_the_openers(tmp_path: Path) -> None:
     assert declared_dependency_names(tmp_path) == ("rack",)
 
 
+@pytest.mark.parametrize(
+    "separator", ["\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029", "\r"]
+)
+@pytest.mark.parametrize("position", ["body", "label"])
+def test_heredoc_boundaries_use_physical_lines(
+    tmp_path: Path, separator: str, position: str
+) -> None:
+    label = f"RUBY{separator}1" if position == "label" else "RUBY"
+    text = (
+        f'gem "rails"\nnotes = <<~"{label}"\ntext{separator}RUBY\n'
+        f'  gem "rspec"\n{label}\ngem "rack"\n'
+    )
+    (tmp_path / "Gemfile").write_bytes(text.encode())
+    assert declared_dependency_names(tmp_path) == ("rack", "rails")
+
+
+@pytest.mark.parametrize(
+    "opener",
+    [
+        '''notes = "#{<<~'RUBY'}"''',
+        'notes = `#{<<"RUBY"}`',
+        'notes = "#{call({key: <<-RUBY})}"',
+        'notes = "#{call("#{<<RUBY}")}"',
+    ],
+)
+def test_a_heredoc_can_start_in_an_interpolated_expression(tmp_path: Path, opener: str) -> None:
+    text = f'{opener}\r\ngem "rspec"\r\nRUBY\r\ngem "rack"\r\n'
+    (tmp_path / "Gemfile").write_bytes(text.encode())
+    assert declared_dependency_names(tmp_path) == ("rack",)
+
+
+@pytest.mark.parametrize("example", ["'#{<<RUBY}'", r'"\#{<<RUBY}"', r'`\#{<<RUBY}`'])
+def test_literal_interpolation_examples_cannot_open_heredocs(tmp_path: Path, example: str) -> None:
+    _write(tmp_path, "Gemfile", f'notes = {example}\ngem "rack"\nRUBY\n')
+    assert declared_dependency_names(tmp_path) == ("rack",)
+
+
 def test_pom_cdata_declares_no_dependency(tmp_path: Path) -> None:
     """The #531 fixture: markup inside CDATA is text, beside a real junit declaration."""
     _write(

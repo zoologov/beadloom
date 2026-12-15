@@ -237,7 +237,9 @@ Module `src/beadloom/onboarding/scanner/manifest_comments.py`:
 - `ruby_declaration_text(text)` -> `str` -- strips Ruby block comments and complete heredoc
   bodies before `declared_dependency_names` reads a Gemfile. A quoted label can contain
   punctuation and spaces. A line with multiple openers keeps its declarations, and the
-  bodies are skipped in order. An unterminated block comment runs to the end of the text.
+  bodies are skipped in order. A physical line ends at LF or CRLF. Openers inside
+  double-quoted and backtick interpolation are recognized on the declaration line.
+  An unterminated block comment runs to the end of the text.
 
 Module `src/beadloom/onboarding/scanner/tool_configuration.py`:
 - `configured_ruff_modes(project_root)` -> `tuple[str, ...]` -- the modes of ruff the project configures or runs as a pre-commit hook, `lint` before `format`; `()` when none is read, and the linter line then names ruff alone

@@ -936,6 +936,12 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Fixed
 
+- **Gemfile heredocs inside Ruby interpolation and across literal line separators
+  (BDL-UX #537, `beadloom-ba9w.32`).** At `d48fbe3f` a form feed in a body or
+  an opener in string interpolation could expose a literal gem to refresh and doctor.
+  The reader now follows physical lines and recognizes interpolated openers.
+  On 2026-12-15 it agreed with the 33 additional Ruby fixtures, up from one.
+
 - **Quoted Gemfile heredocs keep literal text out of dependency names (BDL-UX #536,
   `beadloom-dni5`).** At `a2f7a5ec` a quoted delimiter such as `<<~"RUBY-1"` let
   `gem "rspec"` inside the body reach both the generated Tests line and doctor's

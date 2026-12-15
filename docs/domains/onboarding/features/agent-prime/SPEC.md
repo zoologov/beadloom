@@ -1058,6 +1058,19 @@ declared rack afterwards. The reader returned just rack and rails in 6 of 120 at
 `a2f7a5ec` and 120 of 120 after the fix. On the `<<~"RUBY-1"` fixture the refreshed
 Tests line and doctor's confirmation of rspec both disappeared.
 
+BDL-UX #537 (`beadloom-ba9w.32`) covers the line boundary and the opening expression.
+The Gemfile reader normalizes CRLF to LF and preserves bare carriage returns and
+other separators inside Ruby text. A form feed cannot start a terminator. On a
+declaration line, `ruby_declaration_text` recognizes an opener in a `#{...}`
+expression inside double quotes or backticks. A single-quoted or escaped example
+stays literal. This scan does not implement a general Ruby parser.
+
+On 2026-12-15 Ruby 2.6.10 accepted 33 additional fixtures. Ripper identified a
+heredoc in 32 of them and literal example text in one. The reader agreed on
+1 of 33 at `d48fbe3f` and 33 of 33 after the repair. The fixtures comprised
+nine separators in both a body and a quoted label, twelve combinations of
+operator and delimiter in interpolation, and three enclosing quote forms.
+
 One reader changes one more answer: `detect_declared_dependencies` read the array up to the
 first `]`, so a requirement with an extra (`"rich[jupyter]>=13"`) ended it and hid every name
 after it. It now reads the array to its own closing bracket, as `declared_dependency_names`

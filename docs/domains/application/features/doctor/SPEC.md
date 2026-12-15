@@ -812,6 +812,11 @@ This includes quoted Gemfile delimiters such as `<<~"RUBY-1"` (BDL-UX #536,
 body and doctor confirmed it. The same fixture now yields no Tests line and no
 test-framework row. The agent-prime SPEC records the quoted-label population.
 
+Two more Gemfiles produced the same false confirmation at `d48fbe3f` (BDL-UX #537,
+`beadloom-ba9w.32`). A form feed preceded the label in the middle of a body line
+in one. The other opened the heredoc in string interpolation. On 2026-12-15
+refresh and doctor both ignored the literal rspec declaration after the repair.
+
 The fourth, the stack, comes from
 `beadloom.onboarding.flow_config`.
 `_get_actual_packages(project_root)`, which scanned `src/beadloom/` inside whatever project it

@@ -21,6 +21,18 @@ Feature: literal text in a dependency manifest declares no dependency
     Then the refreshed project-info region has no tests line
     And doctor has no test framework row for the literal-only claim
 
+  @bead:beadloom-ba9w.32
+  Scenario Outline: physical Ruby lines and interpolated openers keep heredoc text literal
+    Given the indexed root Gemfile names rspec inside a heredoc with <shape>
+    When beadloom setup-rules refreshes literal manifest facts and doctor runs
+    Then the refreshed project-info region has no tests line
+    And doctor has no test framework row for the literal-only claim
+
+    Examples:
+      | shape                    |
+      | a form feed in its body  |
+      | an interpolated opener   |
+
   Scenario: POM CDATA naming testng adds no test tool beside declared junit
     Given the monorepo fixture whose root POM declares junit and whose CDATA names testng, indexed
     When beadloom setup-rules refreshes literal manifest facts and doctor runs

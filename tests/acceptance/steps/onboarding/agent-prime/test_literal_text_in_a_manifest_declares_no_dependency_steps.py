@@ -74,6 +74,15 @@ def _quoted_gemfile(world: dict[str, Any]) -> None:
     _project(world, "Gemfile", 'gem "rails"\nnotes = <<~"RUBY-1"\n  gem "rspec"\nRUBY-1\n')
 
 
+@given(parsers.parse("the indexed root Gemfile names rspec inside a heredoc with {shape}"))
+def _literal_body(world: dict[str, Any], shape: str) -> None:
+    opening = {
+        "a form feed in its body": 'notes = <<~"RUBY"\ntext\fRUBY',
+        "an interpolated opener": '''notes = "#{<<~'RUBY'}"''',
+    }[shape]
+    _project(world, "Gemfile", f'gem "rails"\n{opening}\n  gem "rspec"\nRUBY\ngem "rack"\n')
+
+
 @given("the monorepo fixture whose root POM declares junit and whose CDATA names testng, indexed")
 def _pom(world: dict[str, Any]) -> None:
     _project(world, "pom.xml", _POM)
