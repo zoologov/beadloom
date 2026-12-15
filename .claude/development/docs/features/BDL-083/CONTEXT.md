@@ -167,6 +167,6 @@ and `archive/BDL-UX-Issues-closed.md`, `.claude/development/BDL-UX-Issues/` (the
 
 ## Current Phase
 
-- **Phase:** Development — S1 merged into `main` as `ab174d34` on 2026-10-19 (PR #106); S2 merged as `41245dc7` on 2026-10-20 (PR #107); S3 merged as `68e8aa8d` on 2026-10-20 (PR #108); the rulings given and S4–S7 approved 2026-10-20; S4 running on `features/BDL-083-S4`
+- **Phase:** S4 complete. PR #110 merged as `3ee9c460` on 2026-12-16. S5–S7 remain open.
 - **Current bead:** see ACTIVE.md
-- **Blockers:** none
+- **Blockers:** none for S4. Follow the 2026-12-15 portfolio order before claiming S5–S7 work.

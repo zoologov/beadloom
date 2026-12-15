@@ -1,17 +1,17 @@
 # ACTIVE: BDL-083 — Debt to zero
 
 > **Last updated:** 2026-12-16
-> **Phase:** Development — S4 the false-stale family on `features/BDL-083` (S1 merged 2026-10-19 as `ab174d34`, S2 merged 2026-10-20 as `41245dc7`, S3 merged 2026-10-20 as `68e8aa8d`; the 17 rulings given and S4–S7 approved 2026-10-20)
+> **Phase:** S4 complete. PR #110 merged as `3ee9c460` on 2026-12-16. S5–S7 remain open.
 
 ---
 
 ## Current Bead
 
-**Bead:** `7bi4`, the S4 pull request. Pass 7 is complete. The merge waits for
-the final revision to pass CI and for the documentation writer to finish.
+**Bead:** no S4 work remains. The next priority is the agent-independent hand-off.
+See [the current order](../../../ROADMAP.md) and the linked Beads records.
 
-**Goal:** close the frozen S4 scope. Only regressions of the agreed work enter this slice.
-**Done when:** independent review clears the fixes and the S4 PR passes CI and merges.
+**Goal:** reuse the portability tasks already in S5–S7 without expanding the closed slice.
+**Done when:** the S5–S7 measurements and the major release meet the PRD exit criteria.
 
 ## Progress
 
@@ -21,7 +21,8 @@ the final revision to pass CI and for the documentation writer to finish.
 - [x] Step 4: S1 — test `546a1c70`; review in three passes with eight fix beads; docs `a883cccb`; PR #106 merged into `main` as `ab174d34` on 2026-10-19
 - [x] Step 5: S2 — nine dev beads in nine waves of one (S2f, S2a, S2b, S2e, S2F1, S2h, S2g, S2d, S2c), test `a01b0d92`, review in two passes with one fix bead, docs `9324283b` + `fea70af9`; PR #107 merged into `main` as `41245dc7` on 2026-10-20
 - [x] Step 6: S3 — nine beads; the six measure beads in one wave (override recorded), S3z, review in two passes with one fix bead; PR #108 merged into `main` as `68e8aa8d` on 2026-10-20; the S4–S7 sections drafted in PLAN and put to the owner with 17 rulings (pending)
-- [ ] Step 7: S4–S7, one PR each — the owner accepted all 17 rulings and the four sections on 2026-10-20; S4 begun on `features/BDL-083-S4` (cut from `main` at `68e8aa8d`, the close-out commits replayed)
+- [x] S4 — PR #110 merged as `3ee9c460` on 2026-12-16.
+- [ ] S5–S7 — one PR per approved slice.
 - [ ] Step 8: close-out — documents `Done`, ROADMAP re-ranked, the version MAJOR
 
 ## Results
@@ -272,9 +273,12 @@ the final revision to pass CI and for the documentation writer to finish.
 | `beadloom-2o6m` | S5 #418 | ready | created 2026-10-24 from the `mtmh` hand-back: the Gate's room line names `all` over six named extras — the line states how it derived the extras; S5 |
 | `beadloom-ywff` | S4 #377 | done | `a7782d38` (28 files) + `68630f88` (its scenarios made to hold in every room: the fixture copied from `SHIPPED_FROM`, a `pytest.skip` in a step removed); `application/watcher.watched_paths(root)` returns the graph dir, the docs dir and every scan path on disk, each once, `watched_paths_line` prints `N path(s) watched: …` (`none` at zero), `filter_relevant` the one filter (`_get_watch_paths`, `_filter_relevant`, the TUI's `_collect_watch_dirs` and `_filter_paths` removed; `start_file_watcher(app, project_root, *, debounce_ms)` no longer takes `source_paths`, at zero it logs that the watcher is disabled); `LANGUAGE_OF` moved down to `infrastructure/scan_paths` (doc_sync may not import application), `unread_code` and `audit` import it, `audit._EXT_TO_LANGUAGE` removed; the fixture's first line `Watching: .beadloom/_graph, docs` → `4 path(s) watched: .beadloom/_graph, docs, backend/src, frontend/src`, this repository `3 path(s) watched: .beadloom/_graph, docs, src`; the audit's language count on a tree of `.py`, `.ts`, `.mjs`, `.vue` 2 → 4 (the index's), this repository 2 → 3 (Vue added); 22 tests (4 scenarios, 6 pins, 12 others), 5 adapted, red first by assertion (the TUI test by TypeError, the old signature being the defect); eight documents follow; room over 28 files 7025 + 3683 passed over the affected and top-level suites, ruff, mypy 3.10–3.13 (the room held the first commit only); the tree at `68630f88` as gate owner in a fresh worktree: 15653 passed, 150 skipped, 13 xfailed in eight parts (longest 4:51; acceptance and self_check with `UV_OFFLINE=1`), ruff, mypy 3.10–3.13, reindex, sync-check rc 0 twice byte-identical (807 of 811), `lint --strict` (62 warnings, 524 of 534), `doctor`, `ci` rc 0, branch scope-check rc 0; instrument quoted; not run: Linux, Windows, other runtimes, locale legs, the docs-audit scenario without the languages extra, FSD linter, coverage, mutation; judgement calls: `language_count` still counts `code_symbols` files, a scan path that is a file is not watched (the TUI watched its parent before), the docs-audit scenario compares against the languages the index read rather than a fixed 4, two shared-index pairs updated and re-attested; findings outside: `GraphDataProvider.get_source_paths` and `graph_reads.get_source_paths` have no caller left but their tests, `reindex/models._EXT_TO_LANG` and `scanner/entry_points._EP_EXTENSIONS` are two more extension-to-label maps (one extractor each, outside the pin by design), format drift in four files, the infrastructure README's doc-shape warning (missing Features) predates; for the `law7` re-run: the review base `a7782d38` + `68630f88`, the dead `get_source_paths` pair; for S4W: CHANGELOG Fixed #377 (the watch line, the TUI watching the scan paths, `language_count` counting `.mjs`/`.cjs`/`.vue`/`.kts`/`.mm` and dropping `.cc`), the API moves in the API CHANGE comment (none declared public) |
 | `beadloom-swov` | S4R fix 3 | done | `7a8fa8ea` (23 files: 5 source, 8 docs, 10 tests, 18 new cases); `FileOwnership` in `file_owner.py` is the one reader of the ownership rule (every node's source ordered by ref_id, every annotation claim, each node's direct `part_of` children; built once with `read(conn)`; `owner_of`, `owned_within` the #347 scope, `refines`, `decided`), `get_file_owner` removed, `read_file_claims` and `decided_owners` read the table; the import resolver builds it once per run on `_ImportTree` (`owners=` keyword on the three resolvers, `_find_node_for_file` removed), the test-index step one table (308 reads before), `engine._Ownership` and `_children_by_parent` folded in; doctor: a claim by a direct `part_of` child of the node whose source holds the file is no row, the OK row states the claims judged, a remaining row names its remedy; full reindex 14.3 → 13.2 s (three interleaved runs, load average 5.8–6.8 from processes not the agent's), ownership lookups under cProfile 2.83 → 0.73 s over 4495 calls, edges, pairs, imports and test bindings byte-identical; doctor on this repository 4 `file_owner` warnings → 0 (OK row 'claims 4 file(s), 4 of them for a part of the node'), the fixture's sibling layout keeps its warning with the remedy, the part layout 1 → 0; 8 of 9 fixture and self-check cases red first by assertion (two read counts 36 and 34 against a bound of 3), the table's unit cases by ImportError; eight documents follow; room over 23 files 15544 passed (one part 11.4 min), ruff, mypy 3.10–3.13; the tree at `7a8fa8ea` as gate owner in a fresh worktree: 15585 passed, 150 skipped, 13 xfailed in five parts under 8 min, ruff, mypy 3.10–3.13, reindex, sync-check rc 0 twice (807 of 811), `lint --strict` (520 of 530), `doctor`, `ci` rc 0, branch scope-check rc 0; instrument quoted; not run: Linux, other interpreters, locale legs, slow browser tests, FSD linter, the TUI by hand; judgement calls: a part is a direct `part_of` child (a grandchild's claim stays a row), the population sentence on the OK row only, the remedy omits 'move the file', `owners=` optional (an omitted call reads the whole table), sources tie-break by ref_id, two kela assertions loosened to 'contains', a doc-sync README edit reverted on the shared index (it turned 18 neighbour pairs stale); findings outside: a full reindex is dominated by `git_activity._map_file_to_node` (5.7 s, 514k `NodeSource`) and `test_binding.mirror_resolution` (6.7 s) → BDL-UX #378 (`beadloom-idzq`, deferred to S5); Go, Swift, JVM and expo resolution still call `get_owning_ref_id` per import (directory ownership by design); for the `law7` re-run: `FileOwnership`, the `owners=` threading, `doctor._check_file_owner`, `_claims_judged`, `_claim_sentence`, the bound of 3; for S4W: CHANGELOG under #342 (the reindex time, the doctor row), `public-api.md` on `resolve_import_to_node` and the doctor row text, the removed `get_file_owner` |
-| `beadloom-7bi4` | S4P | in progress | PR #110, review passed, waiting for CI after the fixture and UTC clock repairs |
+| `beadloom-7bi4` | S4P | done | PR #110 merged as `3ee9c460` on 2026-12-16 |
 
 ## Notes
+
+- 2026-12-16: PR #110 merged as `3ee9c460` on 2026-12-16. `7bi4` closed. The owner gave portability first place on
+  2026-12-15. S5–S7 and BDL-084 keep their approved scope and follow that priority.
 
 - The owner's rulings of 2026-10-18 are in PRD.md; D1–D9 in RFC.md. Behaviour rules agreed before code: D1 (the hook fails), D4 (the base), D5 (the exit code), D9 (the re-measurement protocol).
 - S2 and S3 beads are created when their slice starts (ruling 6); S4–S7 are designed from S3's result.
