@@ -85,6 +85,7 @@
 | 394 | 2026-10-24 | medium | `sync-update --check` prints `[ok]` for a `missing` or `unverified` pair — the one command that shows what would be attested calls a Gate-blocking pair ok; the row names the pair's own verdict through `sync-check`'s formatter | `beadloom-9r6o` |
 | 525 | 2026-10-28 | low | the MCP `complete_bead` tool (`test suite failed: no tests ran`, remediation `run uv run pytest`), the installed pre-commit hook's ruff leg (`Warning: ruff lint violations` from whichever ruff PATH holds) and the `setup-ai-techwriter` pipelines (`uv sync --extra dev --extra languages` → `Extra dev is not defined`, `uv run pytest`) run this repository's toolchain for a project declaring only `[project]`; #490's class outside the composed flow; S5 | `beadloom-uec1` |
 | 528 | 2026-10-28 | low | doctor's version row reads `Beadloom could not read pyproject.toml (version is not a string)` over a `version = 1` it read, while #487's CLAUDE.md sentence over the same file reads `read no version from`; the class ruling 18 named for #496, left in the number, float and null shapes; S5 by the freeze — owner question 24 asks whether ruling 18 pulls it into S4 | `beadloom-353b` |
+| 538 | 2026-12-15 | high | the S4 ownership test needs the machine to supply an identity for its second git commit | `beadloom-ba9w.33` |
 | 537 | 2026-12-15 | medium | a form feed or a heredoc opened in interpolation exposes a literal rspec declaration on refresh and in doctor | `beadloom-ba9w.32` |
 | 536 | 2026-11-22 | medium | a valid quoted Ruby heredoc delimiter `RUBY-1` still leaves `gem "rspec"` as a declaration after #531, rendering Tests rspec and doctor OK; quoted delimiters follow Ruby’s measured rule, not an identifier-only pattern; S4 | `beadloom-dni5` |
 | 535 | 2026-11-22 | low | the S3 parallel override has `until: 2026-11-03`, and `waves` on 2026-11-22 reports both `expired_override` and `inert_override` while continuing to apply it; an expired stand-down must not remain active; S5 | `beadloom-88r5` |
@@ -334,6 +335,21 @@
 | 95 | 2026-05-28 | medium | Per-bundle full table scan of `code_symbols` won't scale; L2 `bundle_cache` is not on the build path | `beadloom-ay6b` |
 
 ### Entries
+
+538. [2026-12-15] [HIGH] the S4 ownership fixture needs the machine's Git identity
+
+    **Severity:** high (a required PR check stops before the ownership assertion)
+    **Command:** run the gate ownership integration tests under `GIT_CONFIG_GLOBAL=/dev/null`,
+    `GIT_CONFIG_NOSYSTEM=1` and `git -c user.useConfigOnly=true` via the Git config environment.
+    **Context:** [PR #110, tests-locale (C)](https://github.com/zoologov/beadloom/actions/runs/49634385247/job/152863904203)
+    at `ce0cfcb8` exited 128 in the second commit of the delta fixture introduced by #400.
+    **Issue:** the fixture supplied an identity for its baseline, then relied on the
+    developer's Git configuration for the change. The same test failed in isolation.
+    **Expected:** use the fixture's existing commit helper and keep the original claim
+    and ownership assertions.
+    **Bead:** `beadloom-ba9w.33`, S4 regression from `2964a069`.
+    **measured_on:** 2026-12-15, Linux CI and Darwin arm64. With the helper, all 15
+    ownership tests pass under both C and ISO8859-1 without a global identity.
 
 537. [2026-12-15] [MEDIUM] physical lines and interpolated Ruby heredocs in a Gemfile
 

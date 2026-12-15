@@ -44,6 +44,7 @@ from tests.support.findings_on_the_base import (
     SECTION_RULE,
     add_two_lines_to_the_readme,
     build_project,
+    commit_change,
     drop_the_heading,
     edit_the_feature_spec,
 )
@@ -198,9 +199,7 @@ class TestTheBaseRunLeavesNothingBehind:
         self, tmp_path: Path
     ) -> None:
         root = _indexed(tmp_path)
-        (root / "src" / "delta" / "delta.py").write_text("x = 2\n", encoding="utf-8")
-        git(root, "add", "src/delta/delta.py")
-        git(root, "commit", "-q", "-m", "delta", "-m", "Bead: bd-1")
+        commit_change(root, "src/delta/delta.py", "x = 2\n", bead="bd-1")
         asked: list[str] = []
 
         def at_base(base: str) -> BaseFindings:
