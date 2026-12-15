@@ -1,13 +1,13 @@
 # ACTIVE: BDL-084 — Stop-line: a slice has a boundary, red is fixed at the cause, debt lives in a ledger
 
-> **Last updated:** 2026-10-27
+> **Last updated:** 2026-12-16
 > **Phase:** Development
 
 ---
 
 ## Current Bead
 
-**Bead:** none claimed — BEAD-01 (`beadloom-55xq`) and BEAD-03 (`beadloom-7akb`) are the first ready beads and are blocked by BDL-083's S4 PR bead `beadloom-7bi4` until that merge; the order within S1 comes from `beadloom waves` on `features/BDL-084`.
+**Bead:** none claimed. The S4 blocker cleared. The first eligible tasks are `beadloom-55xq` and `beadloom-7akb`. The owner prioritised the portable workflow on 2026-12-15.
 **Goal:** land the stopping rule in the shipped flow, both sides, each part checked by Beadloom.
 **Done when:** the five slice PRs are merged and the MAJOR release is verified on the downloaded wheel.
 
@@ -15,15 +15,16 @@
 
 - [x] PRD, RFC, CONTEXT and PLAN approved by the owner (2026-10-27)
 - [x] Parent bead `beadloom-ryfg` and 34 sub-beads created as one plan (41 edges), the PLAN's Tracker cells filled, every bead's `refs:` set from the RFC Axes rows of its slice
-- [ ] BDL-083's S4 merge; then `git switch -c features/BDL-084` off `main`, `beadloom waves` over S1, the first dev bead launched
+- [x] BDL-083 S4 — PR #110 merged as `3ee9c460` on 2026-12-16.
+- [ ] Plan S1 with `beadloom waves` when the shared workflow contract is ready.
 
 ## Results
 
 | Bead | Status | Details |
 |------|--------|---------|
-| `beadloom-55xq` | blocked | BEAD-01, S1 dev: the ledger keys and refusals; blocked by `beadloom-7bi4` |
+| `beadloom-55xq` | ready | BEAD-01, ledger keys and refusals |
 | `beadloom-1m7x` | blocked | BEAD-02, S1 dev: the Gate leg `ledger` |
-| `beadloom-7akb` | blocked | BEAD-03, S1 dev: the credo, carried; blocked by `beadloom-7bi4` |
+| `beadloom-7akb` | ready | BEAD-03, shared role duties |
 | `beadloom-ryfg` | in progress | the epic |
 
 ## Notes

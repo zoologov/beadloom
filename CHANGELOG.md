@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Branch protection change (2026-12-16, `beadloom-7p1f`).** The default
+`setup-branch-protection` payload now requires eight hosted checks. The optional
+`ai-techwriter` check was removed from the default when this repository retired
+its runner. Reapplying the command replaces the required set. Projects that require
+the writer must pass their full list of checks explicitly with `--check`.
+The writer templates remain available through `setup-ai-techwriter`.
+
 **The next version is major (the owner's ruling of 2026-10-18, BDL-083 RFC D8): BDL-083 S1, the
 gates that lie, gives three commands a different exit code on an input 9.0.0 accepted.** The
 pre-push hook without `beadloom` on its `PATH` and `issue-number check` over a declared log the
@@ -27,8 +34,8 @@ layer and on files composed before this release. Each is under *Breaking* with i
 measurement, taken on 2026-10-19 and 2026-10-20 on Darwin arm64 under CPython 3.13.7 (the 9.0.0
 side by `beadloom-w2v6` under 3.12.12, the interpreter uv chose for that worktree), on the
 monorepo fixture under `tests/fixtures/` or on this repository. Every other line adds a
-command, a key, a value, a file or a sentence, and each names its bead. The S2 pull request is
-to be opened.
+command, a key, a value, a file or a sentence, and each names its bead. PR #107 merged
+into `main` as `41245dc7` on 2026-10-20.
 
 **BDL-083 S4, the false-stale family, moves the exit code of `sync-check` and `scope-check` and
 of `lint` over a `rules.yml` key 9.0.0 ignored, and changes what `status --json` counts as
@@ -41,7 +48,7 @@ rows exits 0 with `NOT CHECKED` (2 → 0). Every verdict names the beadloom that
 the hooks run the project's own `.venv/bin/beadloom`. Each move is under *Breaking* with its
 measurement, taken from 2026-10-20 to 2026-10-24 on Darwin arm64 under CPython 3.12.12 and
 3.13.7, on the monorepo fixture under `tests/fixtures/` or on this repository, against the S3
-merge `68e8aa8d` or the parent of the bead that made it. The S4 pull request is to be opened.
+merge `68e8aa8d` or the parent of the bead that made it. PR #110 merged into `main` as `3ee9c460` on 2026-12-16.
 
 BDL-082, merged before it, is minor by the
 [public-API guide](docs/guides/public-api.md#how-a-change-sets-the-version): it adds keys and

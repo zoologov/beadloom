@@ -149,6 +149,10 @@ S2h: 1 of 1 tool, `.cursor/rules/beadloom-flow.md`, 1 designation, 2 not-judged 
 S2h the `cursor` map is `.cursor/rules/beadloom-flow.mdc`, the composed core, so its counts
 are the `claude` map's for the same declaration (BDL-UX #356).
 
+`setup-branch-protection` uses eight hosted checks by default. A caller that requires
+the self-hosted writer must pass the complete set through repeated `--check` options.
+The [CLI reference](../../cli.md#beadloom-setup-branch-protection) lists the defaults.
+
 `setup.py` holds the writers whose output an adopter commits, and since BDL-083 S2h two of
 them changed what they write. `setup-agentic-flow` writes the composed core and the four
 commands as `.cursor/rules/*.mdc` rules for a flow declaring `cursor`, and prints each

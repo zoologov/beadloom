@@ -3967,3 +3967,1204 @@ are recorded in the dated subsections of Closed Issues.
     **Issue:** `none` is correct for 102 nodes and says nothing about whether lint ran or over what; the 36 project-level findings are invisible on the portal.
     **Expected:** the card names the population (`none — this project: 0 errors, 70 warnings on 28 nodes`) and project-level findings have a home on the project box's card and the dashboard. Tracked on `beadloom-pre3`.
 
+## BDL-083 S4 · 2026-12-16
+
+PR #110 merged as `3ee9c460`.
+
+This is a reconciliation of the S4 branch with the tracker. The original measurements
+follow unchanged. Each resolution cites the commits carrying its Bead trailer and
+the corresponding verification report in Beads. The date is the reconciliation date.
+The report cites the original checks. Commands were not rerun individually during reconciliation.
+
+539. [2026-12-16] [HIGH] a UTC suffix prevents federation on Python 3.10
+
+    **Severity:** high (a required check could not reach the S4 test-edge assertions)
+    **Command:** run the federation test `test_the_hub_carries_from_tests_onto_the_federated_edge`
+    with CPython 3.10. Supply `2026-10-21T00:00:00Z` as the injected UTC clock.
+    **Context:** [PR #110, Python 3.10](https://github.com/zoologov/beadloom/actions/runs/49639459103/job/152882293062)
+    at `5b6d6248`. The #338 regression scenario is unchanged.
+    **Issue:** aggregation raised ValueError on the injected time. The same suffix on
+    `exported_at` made the satellite age unknown when the reference clock used an offset.
+    **Expected:** both UTC spellings give the same age, retain the original export string,
+    and leave invalid timestamps unknown.
+    **Bead:** `beadloom-ba9w.34`
+    **measured_on:** 2026-12-16, CPython 3.10.1, three failing cases before the repair.
+    Review found three malformed suffixes that were incorrectly accepted by an intermediate
+    version. After adding those cases the federation suites passed 100 tests each on
+    3.10.1, 3.12.12 and 3.13.7.
+
+    **Closed 2026-12-16.** Verified in `beadloom-ba9w.34` at `39f98966`.
+
+538. [2026-12-15] [HIGH] the S4 ownership fixture needs the machine's Git identity
+
+    **Severity:** high (a required PR check stops before the ownership assertion)
+    **Command:** run the gate ownership integration tests under `GIT_CONFIG_GLOBAL=/dev/null`,
+    `GIT_CONFIG_NOSYSTEM=1` and `git -c user.useConfigOnly=true` via the Git config environment.
+    **Context:** [PR #110, tests-locale (C)](https://github.com/zoologov/beadloom/actions/runs/49634385247/job/152863904203)
+    at `ce0cfcb8` exited 128 in the second commit of the delta fixture introduced by #400.
+    **Issue:** the fixture supplied an identity for its baseline, then relied on the
+    developer's Git configuration for the change. The same test failed in isolation.
+    **Expected:** use the fixture's existing commit helper and keep the original claim
+    and ownership assertions.
+    **Bead:** `beadloom-ba9w.33`, S4 regression from `2964a069`.
+    **measured_on:** 2026-12-15, Linux CI and Darwin arm64. With the helper, all 15
+    ownership tests pass under both C and ISO8859-1 without a global identity.
+
+    **Closed 2026-12-16.** Verified in `beadloom-ba9w.33` at `297335eb`.
+
+537. [2026-12-15] [MEDIUM] physical lines and interpolated Ruby heredocs in a Gemfile
+
+    **Severity:** medium (two regressions of #536 under the S4 boundary)
+    **Command:** on the indexed monorepo fixture run `beadloom setup-rules --refresh` then `beadloom doctor`. Put `gem "rspec"` inside a heredoc opened with `notes = <<~"RUBY"`. Before that gem, put the text `text`, a form feed and `RUBY` on one physical line. A second fixture opens with `notes = "#{<<~'RUBY'}"` and needs no form feed.
+    **Context:** both examples pass Ruby 2.6.10 `-c`. Ripper identifies a complete heredoc in each.
+    **Issue:** `d48fbe3f` wrote a Tests line and confirmed rspec in both. Neither `940715cc` nor `3fd90331` did. Eight additional splitlines boundaries reproduced the first finding.
+    **Expected:** keep real declarations, read physical lines and recognize openers in expressions inside interpolating strings. Literal and escaped examples stay inert.
+    **Bead:** `beadloom-ba9w.32`. Independent review `beadloom-d5i5` pass 6. Pass 7 and the S4 PR depend on this repair.
+    **measured_on:** 2026-12-15, `d48fbe3f`, Darwin arm64, CPython 3.13.7.
+
+    **Closed 2026-12-16.** Verified in `beadloom-ba9w.32` at `4d2a015a`, `57e37117`.
+
+536. [2026-11-22] [MEDIUM] a quoted Ruby heredoc delimiter containing a hyphen survives the #531 fix and its body becomes dependencies
+
+    **Severity:** medium (a valid Ruby heredoc still renders a phantom Tests line and doctor confirms it; this is an unanswered part of the S4 regression #531, so it remains inside the frozen slice)
+    **Command:** fresh fixture `/tmp/bdl083-d5i5-hyphen-20261122-01` at `3fd90331`: Gemfile `notes = <<~"RUBY-1"` with body `gem "rspec"` gives doctor `[ok] Test framework claim is declared by this project: rspec` and refresh `- **Tests:** rspec`; `ruby -c Gemfile` prints `Syntax OK` on Ruby 2.6.10. d5i5 pass 5 measured the same at 19:58.
+    **Context:** #531 (`7kn9`, closed at `2822a968`) strips heredoc bodies using an identifier-shaped delimiter. Ruby’s quoted form accepts the measured hyphenated delimiter, which that pattern does not cover. Because the original bead is closed, this measured continuation gets a new entry.
+    **Issue:** a valid quoted heredoc body is data and must contribute no dependency name.
+    **Expected:** no identifier-only restriction inside a quoted delimiter; handle the delimiter by Ruby’s measured lexical rule, not by adding only one hyphen character; red first in the reader and doctor/renderer scenario; a dated population of valid quoted delimiter shapes validated by `ruby -c`; the #531 ordinary heredoc and POM cells and real declarations unchanged; doctor and agent-prime SPECs; CHANGELOG Fixed line.
+    **Workaround:** use an identifier-only heredoc delimiter or keep declaration-shaped text out of the body.
+    **Bead:** `beadloom-dni5` (filed by the coordinator on 2026-11-22 from d5i5 pass 5, independently re-measured; S4 regression, before pass 6; `d5i5` and `7bi4` depend on it; wave shape by `waves`)
+    **measured_on:** 2026-11-22 9.0.0 (`3fd90331` by the reviewer and by the coordinator; Ruby 2.6.10 `Syntax OK`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-dni5` at `d48fbe3f`.
+
+534. [2026-11-22] [LOW] the #487 CHANGELOG entry repeats the unrecounted 20/10 population split instead of 16/14
+
+    **Severity:** low (a false population in a release note; the code and the coordinator’s landing record carry the corrected counts)
+    **Command:** d5i5 pass 4 read `CHANGELOG.md` at `79d8d36d` on 2026-11-22: the #487 entry says `20 with no fact line` and `The 10 projects with a line`; the coordinator’s y06r landing note of 2026-10-28 records 16 and 14 from the agent’s own before/after tables
+    **Context:** y06r landed `8eb935bb` with the author’s 20/10 sentence. The coordinator recounted all 30 cells before the landing chore and recorded 16/14 in the ledger, ACTIVE, CONTEXT and the bead notes, but the CHANGELOG correction was not made.
+    **Issue:** the released account contradicts the measured population.
+    **Expected:** the entry states 16 fallback cells changed and 14 fact-line cells byte-identical; every other population claim unchanged; documentation-only correction; docs audit and the relevant self-checks green.
+    **Workaround:** read the coordinator’s 16/14 recount in the y06r bead notes and CONTEXT.
+    **Bead:** `beadloom-jtf4` (filed by the coordinator on 2026-11-22 from d5i5 pass 4; S4 regression, before `d5i5` pass 5; `d5i5` and `7bi4` depend on it; wave 1 of 1 by `waves` at `2822a968`, claimed and launched 2026-11-22; landed `9e99152b` and closed the same day (two population sentences corrected: 30 cells, all 16 fallback cells held the old sentence and changed, the 14 fact-line cells byte-identical; no other release-note claim changed; documentation-only, no attestation); green in a clean room over 1 file (230 documentation self-checks passed, 6 skipped), the fresh gate worktree at `9e99152b` `ci` rc 0 and nine parts 17 773 passed, 150 skipped, 12 xfailed, 0 failed (self_check+release 527.11 s); no outside findings. DEVIATION: the agent’s commit was not path-limited and captured `.beads/issues.jsonl` beside CHANGELOG, so the commit’s export holds the slot; no amend/reset was made, and the coordinator lands the released slot in the following export)
+    **measured_on:** 2026-11-22 9.0.0 (`05bb5648` by the coordinator; `9e99152b` by the tech-writer and verified by the coordinator in CHANGELOG)
+
+    **Closed 2026-12-16.** Verified in `beadloom-jtf4` at `9e99152b`.
+
+531. [2026-11-22] [MEDIUM] Gemfile heredoc and POM CDATA text become dependency declarations
+
+    **Severity:** medium (false dependency names produce a false user-visible Tests line and a false OK; the renderer part is a measured regression of S4 work against `940715cc`, which puts the shared-reader fix inside the frozen slice)
+    **Command:** fresh fixtures under `/tmp/bdl083-d5i5-classify-20261122-01`: current `05bb5648` over the Gemfile heredoc gives doctor `[ok] … rspec` and refresh `- **Tests:** rspec`; base `940715cc` gives the same doctor OK but only the no-facts fallback. Current POM CDATA gives doctor `[ok] … testng` and `- **Tests:** junit, testng`; base gives the same doctor OK and no Tests line. Full outputs in `claim-results.json`
+    **Context:** the manifest readers match declaration syntax inside literal text. The base doctor already confirmed these names, while S4’s renderer began exposing them as fact lines. One root reader feeds both surfaces, so the fix covers the pre-existing doctor half with the S4 renderer regression.
+    **Issue:** heredoc and CDATA contents are data, not Gemfile or POM declarations.
+    **Expected:** heredoc and CDATA text contributes no dependency names; declared names, the renderer and doctor read one result; red first on the two measured fixtures; a dated before/after population over the measured Gemfile and POM shapes with doctor and CLAUDE.md rows side by side; every unaffected declaration byte-identical; doctor and agent-prime SPECs; CHANGELOG Fixed line.
+    **Workaround:** do not place declaration-shaped text in heredocs or CDATA, and remove a Tests claim that only such text supports.
+    **Bead:** `beadloom-7kn9` (filed by the coordinator on 2026-11-22 from d5i5 pass 4; S4 regression, before `d5i5` pass 5; `d5i5` and `7bi4` depend on it; wave 1 of 2 by `waves` at `05bb5648`, claimed and launched 2026-11-22; landed `2822a968` and closed the same day (7 files: `_gemfile_names` removes heredoc bodies and terminators while preserving opening lines, `_pom_names` removes CDATA before matching; the existing shared `declared_dependency_names` remains the one source for doctor and the renderer; two reader tests and two scenarios red first; all 6 measured rows changed, the real rails and junit declarations unchanged; doctor now warns over an unrefreshed phantom claim and the refreshed renderer emits no rspec and junit alone; doctor and agent-prime SPECs, CHANGELOG); green in a clean room over 7 files (14 targeted tests), the fresh gate worktree at `2822a968` `ci` rc 0 and nine parts 17 773 passed, 150 skipped, 12 xfailed, 0 failed (self_check+release 529.59 s); no outside findings; four calls in CONTEXT)
+    **measured_on:** 2026-11-22 9.0.0 (`05bb5648` and `940715cc` by the coordinator before filing; `ccf1f2b0` before and `2822a968` after by the dev agent; `2822a968` by the coordinator: rspec and testng claims WARN, the refreshed Gemfile has no Tests line and POM has junit alone)
+
+    **Closed 2026-12-16.** Verified in `beadloom-7kn9` at `2822a968`.
+
+506. [2026-10-27] [MEDIUM] doctor's test-framework sub-check reads OK for a claim naming any declared dependency
+
+    **Severity:** medium (a false verdict, measured: `**Tests:** click` reads `[ok]` over a project declaring click; the owner's rule, ruled on 2026-10-27 as question 10)
+    **Command:** `beadloom doctor` over a `pyproject.toml` declaring `click` and a CLAUDE.md claiming `**Tests:** click` — measured by `beadloom-geso` as its judgement call 3 (#473, landed `d22c1517` on 2026-10-26): `[ok]`
+    **Context:** since #473 a declared test-framework name is any dependency in any group of the seven manifests — no list of known frameworks — so a claim naming any declared dependency reads OK. The CLAUDE.md renderer decides its `**Tests:**` line by names since #476, so a list of known test tools exists on one surface and not on the other.
+    **Issue:** doctor confirms a test framework the project does not have.
+    **Expected:** one list of known test tools written once and read by the renderer and by doctor, enumerated in the agent-prime SPEC; a claim naming a declared tool on the list reads OK; a declared tool not on the list reads INFO `<name> is declared; Beadloom does not know it as a test framework — not verified` (wording the dev's call, user-visible); an undeclared tool keeps #473's row; red first with the measured manifest; a population table over the seven manifests and the four claim shapes (known declared, unknown declared, undeclared, no claim) before and after, dated with the `measured by` suffix; this repository's doctor byte-identical; the doctor SPEC and the agent-prime SPEC where they describe the sub-check and the Tests line; CHANGELOG Fixed line.
+    **Workaround:** claim only a real test framework.
+    **Bead:** `beadloom-7dsh` (filed by the coordinator on 2026-10-27 from the owner's ruling on question 10; S4, dev, before `d5i5` pass 4; `d5i5` and `7bi4` depend on it; wave shape by `waves`; wave 1 at `2964a069`, claimed 2026-10-28; landed `b6ef3ec0` on 2026-10-28 by the dev agent alone on the tree: `KNOWN_TEST_TOOLS` (26 names over Python, JavaScript, Rust, Go, Ruby and the JVM) in `onboarding/scanner/known_test_tools.py`, read by the renderer's tests line and by doctor's sub-check, enumerated in the agent-prime SPEC with a unit test holding the SPEC table and the code together; a declared name not on the list reads `[info] Test framework claim '<claim>' names <names>, which this project declares and Beadloom does not know as a test framework — not verified.` (the dev's wording); the OK row names only the known declared names; the renderer names every declared known framework with its plugins; 7 scenarios, 31 integration and 31 unit tests, 14 red first; this repository's doctor row and composed CLAUDE.md byte-identical by `cmp`; `fn16`'s scenario 3 now expects the INFO row for `real`; room 17 192 passed over 15 files, gate worktree 17 233 passed, 0 failed; closed)
+    **measured_on:** 2026-10-26 9.0.0 (`d22c1517`), 2026-10-28 (`b6ef3ec0`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-7dsh` at `b6ef3ec0`.
+
+503. [2026-10-27] [MEDIUM] the version Beadloom reports from a `pyproject.toml` is the raw text, while the build normalises it by PEP 440 or fails on an invalid one
+
+    **Severity:** medium (false numbers: the CLAUDE.md `**Current version:**` line and doctor's comparison carry a spelling the published package never has, or a fragment no build produces; the owner's rule)
+    **Command:** `detect_project_version(root)` under a hatch `path`, measured by `beadloom-9uia` (dev, #500) as F2 and F3 on 2026-10-27 at `65c1230c` with hatchling 1.32.4's own code beside it (`scratchpad/9uia/findings.py`): over `__version__ = "1.0.0-rc1"` hatch builds `1.0.0rc1` and Beadloom reports `1.0.0-rc1`, before and after #500; over `__version__ = """1.0.0"""` hatch's pattern matches `"` and the build fails with `InvalidVersion`, Beadloom reported `1.0.0` before #500 and `"` after it, rendered as `- **Current version:** "`
+    **Context:** hatch passes the matched text through `packaging.version.Version` and setuptools normalises a static or dynamic version the same way; Beadloom reports the text it read (#479, #495, #497, #500 each kept it verbatim). `packaging` is not a declared dependency of Beadloom; PEP 440's appendix publishes the canonical regex and the normalisation rules. F3 is also a regression of #500, from one unbuildable number to another.
+    **Issue:** a version with a pre-release, post-release, local or `v` spelling, or an invalid one, is reported as written, not as built.
+    **Expected:** every version Beadloom reads from a `pyproject.toml` (the static `[project] version`, a hatch `path`, a setuptools `attr`) is reported in PEP 440 normal form as the build reports it, and a text PEP 440 does not accept is named through #495's row (dynamic) or #479's static reading with a reason that says so (wording the dev's call, user-visible), never rendered; `package.json` and `Cargo.toml` untouched; red first with the two measured modules; a population table over PEP 440 shapes (pre-release spellings, post, dev, local, a leading `v`, whitespace, an epoch, upper-case `RC`, a dangling `-`, a triple-quoted literal under hatch and under setuptools, a non-version text) with hatch's and setuptools' own results beside each, the doctor row and the CLAUDE.md line before and after, dated with the `measured by` suffix, before measured against `65c1230c`'s src; this repository's doctor and `setup-rules --refresh --dry-run` byte-identical; the doctor SPEC item 1 and the agent-prime SPEC where they describe the version read; CHANGELOG Fixed line. Owner question 21: the PEP's regex and rules in-house (the coordinator's assumption, no new dependency), or `packaging` declared as a dependency — the same visible result either way, so the bead is not held for the answer.
+    **Workaround:** write the version in its PEP 440 normal form.
+    **Bead:** `beadloom-uhbd` (filed by the coordinator on 2026-10-27 from `9uia`'s F2 and F3; S4, dev, before `d5i5` pass 4; `d5i5` and `7bi4` depend on it; wave shape by `waves`; the owner ruled on 2026-10-27, question 21: `packaging` declared as a dependency and `packaging.version.Version` used — the code hatch and setuptools use — not an in-house PEP 440 copy; wave 1 by `waves` over the six remaining members at `e09b704b` after `ihbb` closed, claimed and launched 2026-10-28; landed `4af34c56` (14 files) and `34792412` (two READMEs reworded after the first commit's gate read `1.0.0` and `PEP 440` in their sentences as stale facts — the `docs-audit` leg) on 2026-10-28 by the dev agent alone on the tree: every `pyproject.toml` version — static, hatch `path`, setuptools `attr`, `[tool.poetry]` — reported in PEP 440 normal form through `packaging.version.Version`, `packaging>=24.2` declared (hatchling's own floor; `uv.lock` gained the two `packaging` lines and nothing else); a text PEP 440 refuses named through #479's static row or #495's dynamic row with the reason ``the version `<text>` … is not a PEP 440 version``, never rendered, and it stops the reading order; doctor's claim read in full (`[vV]?\d\S*`, not only `X.Y.Z`) and matched against the normal form in any spelling; `package.json` and `Cargo.toml` untouched and guarded; 91 tests (59 unit, 26 integration, 6 scenarios) red first — `55 failed, 36 passed` against HEAD's source with a pass-through stub; 59 shapes in a population table with hatchling's, setuptools' and poetry-core's own results beside each, 52 changed; this repository's doctor, prime and `setup-rules --refresh --dry-run` byte-identical; release harness 22 of 22 on a wheel built from the tree; green in a clean room over 14 files (17 344 passed, 191 skipped, 12 xfailed, 0 failed), the gate worktree at `34792412` `ci` rc 0 with `beadloom-uhbd owns no finding` and nine parts 17 385 passed, 150 skipped, 12 xfailed, 0 failed; closed 2026-10-28; fourteen calls in CONTEXT; findings F1 and F2 filed as #522 and #523, F3 is owner question 22 (rule first, not blocking): hatchling 1.32.4 normalises the version in its file names and `.dist-info` but keeps the written text in `METADATA`'s `Version:` field (`original_version`, `metadata/spec.py`), while setuptools and poetry-core normalise `METADATA` too — so under hatch `1.0.0-rc1` builds a wheel named `1.0.0rc1` with METADATA `1.0.0-rc1`; the owner confirms the normal form as the reading of `as the build reports it` under hatch, or asks for hatch's METADATA text)
+    **measured_on:** 2026-10-27 9.0.0 (`65c1230c`), 2026-10-28 (`34792412`, the dev agent)
+
+    **Closed 2026-12-16.** Verified in `beadloom-uhbd` at `4af34c56`, `34792412`.
+
+502. [2026-10-27] [MEDIUM] under a hatch `source = "code"` Beadloom reads the first `__version__` statically, while hatch executes the module
+
+    **Severity:** medium (a false number: over a module hatch executes, the first literal is the build's version only by coincidence, and the number reaches doctor's version row and the CLAUDE.md `**Current version:**` line; the owner's rule)
+    **Command:** `detect_project_version(root)` over a `pyproject.toml` with `dynamic = ["version"]` and `[tool.hatch.version]` / `source = "code"` / `path = "src/app/__init__.py"`, the module holding `__version__ = "1.0.0"` then `__version__ = "2.0.0"`, measured by `beadloom-9uia` (dev, #500) as F1 on 2026-10-27 at `65c1230c` with hatchling 1.32.4's own `CodeSource` beside it (`scratchpad/9uia/findings.py`): hatch builds `2.0.0`, Beadloom reports `1.0.0` before and after #500
+    **Context:** hatch's `source = "code"` executes the module and reads the `__version__` (or the `expression`) it leaves, so the version may be computed, reassigned or imported. #500's call 6 kept the pre-#500 reading (the first `__version__` string literal) for a `source` other than `regex`. Beadloom does not execute project code, so the honest reading is none.
+    **Issue:** a project whose version hatch computes gets a literal Beadloom found in the file.
+    **Expected:** a `[tool.hatch.version]` with `source = "code"` is named through #495's row with a reason that says hatch executes the module and Beadloom does not (wording the dev's call, user-visible); the same for any other `source` Beadloom does not follow (`env`, `vcs`, a plugin), with or without a `path`, checked against what #495's no-pointer reason already says for them; `source = "regex"`, an empty `source` and a setuptools `attr` unchanged byte for byte; red first with the measured module; a population table over the `source` values with hatch's own result beside each, the doctor row and the CLAUDE.md line before and after, dated with the `measured by` suffix, before measured against `65c1230c`'s src; this repository's doctor and `setup-rules --refresh --dry-run` byte-identical; the doctor SPEC item 1 and the agent-prime SPEC where they describe the hatch path; CHANGELOG Fixed line.
+    **Workaround:** none; the number is wrong whenever the module computes.
+    **Bead:** `beadloom-58j7` (filed by the coordinator on 2026-10-27 from `9uia`'s F1; S4, dev, before `d5i5` pass 4; `d5i5` and `7bi4` depend on it; wave shape by `waves`; wave 1 at `65c1230c`, claimed 2026-10-27; landed `b657d60d` by the first dev agent (a hatch `source` other than `regex` named, not read — `[tool.hatch.version] sets source "code", which executes the module for its version, and Beadloom does not execute project code`, one wording per source; an empty source named as refused by hatch; #495's no-pointer reason replaced for a hatch table naming a non-regex source; 39 tests red first; population 23 rows, 16 changed, hatchling's own result beside each), the agent stopped by the owner's pause during the gate parts; verified by a second dev agent on 2026-10-27 (RED re-proved against `65c1230c`'s src: 23 failed, 16 guards; the population byte-identical; twelve calls judged, call 9's count corrected from four pre-existing unformatted hunks to two; clean room green over 11 files, 17 104; gate worktree 17 145 passed in nine parts, `beadloom ci` rc 0; no fix commit needed), closed on `b657d60d`)
+    **measured_on:** 2026-10-27 9.0.0 (`65c1230c`), 2026-10-27 (`b657d60d`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-58j7` at `b657d60d`.
+
+501. [2026-10-27] [LOW] a bare setuptools `attr = "VERSION"` is looked up at `src/VERSION/__init__.py`, a path setuptools never reads
+
+    **Severity:** low (the row is true of the two files it names and the verdict is `not verified`; the reason names a lookup setuptools never makes, so a project keeping `VERSION` in its root `__init__.py` gets the row instead of its version — owner question 20 asks whether a true row naming a lookup that cannot succeed is a false word, which would make it S4)
+    **Command:** `beadloom doctor` over a `pyproject.toml` with `dynamic = ["version"]` and `[tool.setuptools.dynamic]` / `version = { attr = "VERSION" }`, measured by `beadloom-acev` (dev, #497) as F4 on 2026-10-27 at `fe5868d4` (population row `bare attr VERSION`): `[info] CLAUDE.md claims version 1.0.0; pyproject.toml declares a dynamic version Beadloom did not follow (neither src/VERSION/__init__.py nor VERSION/__init__.py exists) — not verified.`
+    **Context:** setuptools' `read_attr` splits a bare `attr` into module `__init__` and the attribute, so it reads the package directory's `__init__.py` (under `src/` or the root) for `VERSION`. Beadloom's reader (#495, #497 kept the lookup as a deliberate call) takes the whole string as a module path and looks for `src/VERSION/__init__.py` or `VERSION/__init__.py`.
+    **Issue:** the reason names two files setuptools would never read; the files setuptools reads are never looked at.
+    **Expected:** a bare `attr` looked up as setuptools does — the root or `src/` `__init__.py` for the named attribute; red first with a root `__init__.py` holding `VERSION = "1.0.0"`; the reason for an absent root module names the files setuptools would read; a population row before and after, dated with the `measured by` suffix; the agent-prime SPEC where it names the two lookups; CHANGELOG line.
+    **Workaround:** name the package in the `attr` (`app.VERSION`).
+    **Bead:** `beadloom-ycv8` (filed by the coordinator on 2026-10-27 from `acev`'s F4; re-ranked S4 by the owner's ruling of 2026-10-27 (question 20: a true row naming a lookup setuptools never makes is a false description); P1, before `d5i5` pass 4; `d5i5` and `7bi4` depend on it; one more shape to measure first — for `attr = "app.about.VERSION"` setuptools reads `app/about.py` as well as `app/about/__init__.py`, while Beadloom answers `neither … exists` over an existing `about.py` (#497 call 8), the same class; wave 1 by `waves beadloom-ycv8` at `8eb935bb` after `y06r` closed, alone; re-measured by the coordinator at `8eb935bb` over `scratchpad/ycv8-f/bare1` and `about1`, claimed and launched 2026-10-28; landed `4aefb72c` on 2026-10-28 by the dev agent alone on the tree (12 files, +1195 −32: a new module `scanner/setuptools_attr.py` looks the `attr` module up as setuptools' `read_attr` / `_find_module` / `find_package_path` do — a bare `attr` names the module `__init__`, the path is the most specific `package-dir` mapping else `src/` when setuptools' discovery default applies else the root, `<path>.py` tried before `<path>/__init__.py` and only the first present read, an absent module named by setuptools' two candidates (`neither __init__.py nor __init__/__init__.py exists` for a bare `attr`), a path outside the project named by its first candidate; `project_facts.py` calls it; 73 tests, 43 red first over three new files and one import failure (unit reader cells 37, unit lookup 24, doctor integration 6, 6 scenarios); the population table 37 cells (a bare `attr`, `app.VERSION`, `app.about.VERSION`, `package-dir` in its four spellings, `packages` / `py-modules` / `find`) against setuptools 84.2.1's own `read_attr` and `prepare_metadata_for_build_wheel`, at `5d55efbc` before and `4aefb72c` after: 12 of 37 cells gave setuptools' number (or none where setuptools fails) before and 36 of 37 after, 32 cells changed and 5 byte-identical, 7 before-cells a false number or a false OK, the one cell left differing the `../outside` path #495 call 9 refuses — recounted row by row by the coordinator from `scratchpad/ycv8/pop/compact.txt`, and the hand-off's numbers hold; this repository's `prime` and `setup-rules --refresh --dry-run` byte-identical, `doctor` and `config-check` identical once the instrument path is normalised; the doctor SPEC rule, paragraph and 22-row table, the agent-prime SPEC paragraph, the onboarding README, one CHANGELOG `Fixed` line; two pairs attested after the last edit; `docs audit` 107 verified mentions); green in a clean room over 12 files (17 728 passed, 191 skipped, 12 xfailed, 0 failed), the gate worktree at `4aefb72c` `ci` rc 0 with `beadloom-ycv8 owns no finding`, nine parts 17 769 passed, 150 skipped, 12 xfailed, 0 failed (self_check + release 490 s); closed 2026-10-28; fifteen calls in CONTEXT; F1 (a manifest setuptools refuses still gives a version) folded into #481 by ruling 11; F2 (a silent `python -m` run) → #530)
+    **measured_on:** 2026-10-27 9.0.0 (`fe5868d4`), 2026-10-28 (`8eb935bb` by the coordinator over `scratchpad/ycv8-f/bare1` and `about1`: `neither … exists`; `5d55efbc` before and `4aefb72c` after by the dev agent over 37 cells against setuptools 84.2.1; `4aefb72c` by the coordinator over `bare1` and `about1`: `[ok] Version claim matches: 1.0.0`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-ycv8` at `4aefb72c`.
+
+500. [2026-10-27] [MEDIUM] under a hatch `path` the dynamic version reader reads the module by Beadloom's rule, not hatch's default pattern
+
+    **Severity:** medium (three false numbers: the version hatch builds and the version Beadloom reports differ, or Beadloom reports a version hatch cannot build, and the number reaches doctor's version row and the CLAUDE.md `**Current version:**` line; the owner's rule)
+    **Command:** `detect_project_version(root)` and `beadloom doctor` over a `pyproject.toml` with `dynamic = ["version"]` and `[tool.hatch.version]` / `path = "src/app/__init__.py"`, measured by `beadloom-acev` (dev, #497) as F1–F3 on 2026-10-27 on `75b6d3cd`'s src and on the tree at `fe5868d4`: over `VERSION = "1.0.0"` then `__version__ = "9.9.9"` the version is `9.9.9` and doctor reads `[warn] Version drift: CLAUDE.md claims 1.0.0, this project declares 9.9.9` while hatch builds `1.0.0` (population row `hatch, both names, either order`); over `__version__ = "v1.0.0"` the version is `v1.0.0` while hatch builds `1.0.0`; over `__version__: str = "1.0.0"` or an indented assignment the version is `1.0.0` while hatch's pattern matches nothing and the build fails
+    **Context:** hatchling 1.32.4's `DEFAULT_PATTERN` (`hatchling/version/core.py`, read by `acev`) is `(?i)^(__version__|VERSION) *= *(['"])v?(?P<version>.+?)\2`, applied with `re.search` and MULTILINE: either name, case-insensitive, the first in file order, an optional `v` stripped, no annotation, no indentation. Beadloom's hatch `path` reader (#495, unchanged by #497 — its call 6 kept `__version__` only) reads the first `__version__` assignment, keeps a `v` prefix and accepts an annotation or indentation. #498 had carried hatch's `VERSION =` as a source named and not followed; `acev` measured it as a false number, so that shape moves here and #498 keeps the custom `pattern`, pdm, flit and setuptools `file:` (owner question 19 confirms the move). Entry 497's Expected said hatch's default reads `__version__`; it reads `VERSION` too — the coordinator's imprecision, corrected in that entry.
+    **Issue:** a project whose hatch build reads one number gets another from doctor and CLAUDE.md, or gets a number its build cannot produce.
+    **Expected:** under a hatch `path` the module is read as hatch's default pattern reads it — either name, case-insensitive, the first in file order, `v` stripped, only an unannotated unindented assignment at column 0 with a quoted literal — and a module the pattern matches nowhere is named through #495's row with a reason that says so (its wording proposed by the dev and recorded as a user-visible call for the owner to confirm, like every wording of this chain); a setuptools `attr` keeps #497's reading (the named attribute, an annotation allowed, a chain read); red first with the three measured modules; a population table over the hatch shapes (both names in either order, a `v` prefix, an annotation, indentation, a lower-case `version =`; a custom `pattern` left to #498) with the doctor row and the CLAUDE.md line before and after, dated with the `measured by` suffix, before measured against `fe5868d4`'s src; this repository's doctor and `setup-rules --refresh --dry-run` byte-identical; the doctor SPEC item 1 and the agent-prime SPEC where they describe the hatch path; CHANGELOG Fixed line.
+    **Workaround:** keep one unannotated `__version__ = "<version>"` at column 0 as the module's only version assignment, with no `v` prefix.
+    **Bead:** `beadloom-9uia` (filed by the coordinator on 2026-10-27 from `acev`'s F1–F3; S4, dev, before `d5i5` pass 4; `d5i5` and `7bi4` depend on it; the no-match wording a user-visible call for the owner to confirm; wave shape by `waves`; wave 1 of the four at `fe5868d4`, claimed 2026-10-27; landed `65c1230c` — a hatch `path` read as hatchling 1.32.4's `DEFAULT_PATTERN` reads it (either name in any case, first in file order, `v` or `V` stripped, column 0, spaces only, a quoted literal of at least one character), a module it matches nowhere named `no line of <path> matches hatch's default version pattern`, a non-empty custom `pattern` named, a `source` other than `regex` left as it was (→ #502), the byte-order mark kept as hatch keeps it (#479's expectation flipped), a setuptools `attr` byte-identical; 53 tests red first, 19 existing updated; population 42 rows, 27 changed, hatch's own result beside each; this repository's doctor and `setup-rules --refresh --dry-run` byte-identical; gate worktree 17 106 passed in nine parts, `beadloom ci` rc 0)
+    **measured_on:** 2026-10-27 9.0.0 (`75b6d3cd`'s src, `fe5868d4`), 2026-10-27 (`65c1230c`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-9uia` at `65c1230c`.
+
+497. [2026-10-27] [MEDIUM] the dynamic version reader reads `__version__` whatever attribute the setuptools `attr:` names
+
+    **Severity:** medium (a false number: the version reaches doctor's version row and the CLAUDE.md `**Current version:**` line, so a claim of `1.0.0` is reported as drift against `9.9.9`, a number the manifest never declared, and a claim of `9.9.9` as a match; the owner's rule)
+    **Command:** `detect_project_version(root)` over a `pyproject.toml` with `dynamic = ["version"]`, `[tool.setuptools.dynamic]` / `version = { attr = "app.VERSION" }` and `src/app/__init__.py` holding `__version__ = "9.9.9"` and `VERSION = "1.0.0"`, measured by `beadloom-eeje` (dev, #495) as F1 on 2026-10-27 on `38d1abcf`'s src and on the tree with its change applied (landed `75b6d3cd`): `9.9.9` both times
+    **Context:** `_dynamic_python_version` (`src/beadloom/onboarding/scanner/project_facts.py`) resolves the `attr:`'s module path and reads the module's first `__version__` assignment; the attribute's name is never compared. Closed entry 57 (BDL-027) is where the dynamic reader was added; #479 and #495 made it name what it could not read or follow.
+    **Issue:** the project declares its version in `VERSION`, and Beadloom reports `__version__`.
+    **Expected:** the attribute the `attr:` names is the one read — its last dotted component — and a module whose attribute is absent is named through #495's row (`<path> assigns no VERSION`); hatch's `path` keeps reading `__version__` (hatch's own default; a hatch `pattern` stays unfollowed and named, #498) — hatch's default reads `VERSION` too, the coordinator's imprecision, corrected 2026-10-27 at the `acev` landing (#500); red first with the measured module; a population table over attribute names (`__version__`, `VERSION`, `version`, a dotted attr into a submodule, an attr whose name is absent, both names present in either order) with the doctor row and the CLAUDE.md line before and after, dated with the `measured by` suffix, before measured against `75b6d3cd`'s src; this repository's doctor and `setup-rules --refresh --dry-run` byte-identical; the doctor SPEC item 1 and the agent-prime SPEC where they describe the dynamic reader; CHANGELOG Fixed line.
+    **Workaround:** name `__version__` in the `attr:`.
+    **Bead:** `beadloom-acev` (filed by the coordinator on 2026-10-27 from `eeje`'s F1; S4, dev, before `d5i5` pass 4; `d5i5` and `7bi4` depend on it; wave shape by `waves`; wave 1 of the four at `75b6d3cd`, claimed 2026-10-27; landed `fe5868d4` — the `attr`'s last dotted component is the attribute read, #495's three reasons name it (`<path> assigns no <attr>`, `<attr> in <path> is not a string literal`, `<attr> in <path> is an empty string`, byte-identical when the attribute is `__version__`), a chained assignment read under a setuptools `attr` as setuptools' `StaticModule` reads it, a hatch `path` unchanged; 36 tests red first; population 35 rows, 23 changed; this repository's doctor and `setup-rules --refresh --dry-run` byte-identical; gate worktree 17 054 passed in nine parts, `beadloom ci` rc 0)
+    **measured_on:** 2026-10-27 9.0.0 (`38d1abcf`'s src, `75b6d3cd`), 2026-10-27 (`fe5868d4`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-acev` at `fe5868d4`.
+
+496. [2026-10-27] [LOW] a `Cargo.toml` inheriting its version from the workspace is reported as `could not read … (version is not a string)`
+
+    **Severity:** low (the verdict is INFO, not verified, and the reason names the shape it met; ranked S5 by the coordinator pending owner question 18 — whether `could not read Cargo.toml` over a file that was read, with a value of the wrong type, is a false word, in which case S4 before `d5i5` pass 4)
+    **Command:** `beadloom doctor` over a `Cargo.toml` with `version = { workspace = true }` or `version.workspace = true` under `[package]`, with `**Current version:** 1.0.0` in CLAUDE.md, measured by `beadloom-k33s` (dev, #479) as F2 on 2026-10-27 at `177ef466` (population-table rows `Cargo: version = { workspace = true }` and `Cargo: version.workspace = true`): `[info] CLAUDE.md claims version 1.0.0; Beadloom could not read Cargo.toml (version is not a string) — not verified.`; before #479 both read `this project declares none …`
+    **Context:** #479 gave the version reader one walk and the reason `version is not a string` for a number, a float, a table and null (its call 3). Cargo declares an inherited version as a table whose value lives in `[workspace.package]` of the same file or of the workspace root's `Cargo.toml`; the reader stops at the table.
+    **Issue:** a Rust workspace member declares its version through the workspace, and the row says the version is not a string.
+    **Expected:** the version read from `[workspace.package].version` when `[package].version` inherits it, in the same file and in a workspace root above the package (the walk bounded to the project root); when that table is absent or not read, a row naming the inheritance Beadloom did not follow, not `is not a string`; red first with the two measured manifests; a population table over the inheritance shapes (same file, parent file, absent table, workspace version not a string); the CLAUDE.md `**Current version:**` line the same way; the doctor SPEC and the agent-prime SPEC where they list the reasons; CHANGELOG line.
+    **Workaround:** write the version into `[package]` directly.
+    **Bead:** `beadloom-ihbb` (filed by the coordinator on 2026-10-27 from `k33s`'s F2; S5, dev; re-ranked S4 by the owner's ruling of 2026-10-27 (question 18: `could not read` over a file that was read is a false word); P1, before `d5i5` pass 4; `d5i5` and `7bi4` depend on it; wave shape by `waves`; wave 1 at `661e2a4a` after `gy2n` closed; claimed and launched 2026-10-28; landed `e09b704b` on 2026-10-28 by the dev agent alone on the tree (12 files: the inheritance followed to `[workspace.package].version` in the same file — the project root's `Cargo.toml` is the only one read, so the bound is that file; an unfollowed inheritance named at INFO with three reasons — no table found, the table declares no version, its version not a string; `InheritedVersion` beside `UnfollowedVersion`; the CLAUDE.md line renders the followed version; verdict levels and exit codes unchanged; 40 tests and 5 scenarios red first; 16 shapes in a population table, 10 changed; this repository's doctor, prime and refresh byte-identical); green in a clean room over 12 files (17 253 passed, 0 failed), the gate worktree at `e09b704b` `ci` rc 0 with `beadloom-ihbb owns no finding` and nine parts 17 294 passed, 150 skipped, 12 xfailed, 0 failed; closed 2026-10-28; thirteen calls in CONTEXT; findings F1 and F3 filed as #520 and #521, F2 is #448)
+    **measured_on:** 2026-10-27 9.0.0 (`177ef466`), 2026-10-28 (`e09b704b`, the dev agent)
+
+    **Closed 2026-12-16.** Verified in `beadloom-ihbb` at `e09b704b`.
+
+495. [2026-10-27] [MEDIUM] the version row reads `this project declares none` over a `pyproject.toml` that declares a dynamic version Beadloom does not follow
+
+    **Severity:** medium (a false word in a doctor INFO row — `this project declares none in pyproject.toml, package.json or Cargo.toml` over a manifest that declares `dynamic = ["version"]`; the owner's rule; the class of #479 one step further: #479 named a manifest not read, a dynamic declaration not followed still falls into the declares-none row)
+    **Command:** `beadloom doctor` over a `pyproject.toml` with `dynamic = ["version"]` and `[tool.hatch.version]` / `path = "src/app/__init__.py"` naming a file that does not exist, and over the same with the module holding `__version__ = 1`, with `**Current version:** 1.0.0` in CLAUDE.md, measured by `beadloom-k33s` (dev, #479) as F1 on 2026-10-27 at `177ef466` with its population script (rows `hatch: file absent` and `hatch: __version__ = 1`): `[info] CLAUDE.md claims version 1.0.0; this project declares none in pyproject.toml, package.json or Cargo.toml — not verified.`, before and after #479 alike. By reading the code, not measured: `dynamic = ["version"]` with no `[tool.hatch.version]` and no `[tool.setuptools.dynamic]` table (setuptools-scm, flit, pdm) reads the same row.
+    **Context:** `_dynamic_python_version` (`src/beadloom/onboarding/scanner/project_facts.py`) follows a hatch `path` and a setuptools `attr:` to a module (this line first said `attr:`/`file:`; `eeje` measured `file:` as never followed — the coordinator's error, corrected 2026-10-27) and reads a string-literal `__version__`; every other outcome is the answer for a manifest that declares no version. #479's call 5 recorded `a __version__ that is no string literal still declares none` as a judgement; this entry revisits it. Closed entry 57 (BDL-027) is where the dynamic reader was added.
+    **Issue:** the project declares its version — dynamically — and the row says it declares none.
+    **Expected:** the version row tells three cases apart and names each: a manifest read that declares no version (the old row, byte-identical), a manifest not read (#479's row, byte-identical), and a dynamic version declared and not followed — a new row naming the manifest, the backend or the module path and the reason (the module missing, `__version__` not a string literal, no table Beadloom follows); the CLAUDE.md `**Current version:**` line renders nothing in that case (#183); red first with the measured hatch fixtures; a population table over the dynamic shapes (hatch path missing / not a string literal / no `__version__` line; setuptools `attr:` and `file:` the same; `dynamic` with no table; pdm, flit and setuptools-scm manifests), the doctor row and the CLAUDE.md line before and after, dated with the `measured by` suffix; this repository's doctor and `setup-rules --refresh --dry-run` byte-identical; the doctor SPEC item 1 and the agent-prime SPEC where they describe the version reader; CHANGELOG Fixed line.
+    **Workaround:** write the version into `[project]` as a string.
+    **Bead:** `beadloom-eeje` (filed by the coordinator on 2026-10-27 from `k33s`'s F1; S4, dev, before `d5i5` pass 4; `d5i5` and `7bi4` depend on it; wave shape by `waves`; wave 1 of the four at `177ef466`, claimed 2026-10-27; landed `75b6d3cd` — a dynamic version declared and not followed is carried by the new `UnfollowedVersion(manifest, reason)` from `unfollowed_dynamic_version(root)` and doctor's row reads `CLAUDE.md claims version <claim>; pyproject.toml declares a dynamic version Beadloom did not follow (<reason>) — not verified.`, seven reasons, the two older rows byte-identical; the module read for its first `__version__` assignment, an annotation allowed, only a string literal a version (#479's call 5 revisited; its agent-prime SPEC sentence replaced); a population of 38 rows, 28 changed; 55 tests; three pairs attested after the last code edit; 17 018 passed in nine parts in the gate worktree; closed 2026-10-27; seventeen judgement calls in CONTEXT; its F1 is #497, F2 and F3 #498, F4 #499, F5 a shape of #487)
+    **measured_on:** 2026-10-27 9.0.0 (`177ef466`), 2026-10-27 (`75b6d3cd`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-eeje` at `75b6d3cd`.
+
+491. [2026-10-27] [MEDIUM] the project layer's README-pair paragraph says the flow documents are English set by `language: en` in a `flow.yml` that carries no `language:` key
+
+    **Severity:** medium (a false word in the file an agent treats as authoritative: hand-written prose of this repository's project layer, composed into `.claude/CLAUDE.md`, names a setting its `flow.yml` does not hold — the sentence #489 removed from the rendered region; S4 under the owner's rule; rule first on the direction of the fix)
+    **Command:** `git grep -n 'set by `language:'` at `2d718aa6`, run by `beadloom-byad` (dev, #489) on 2026-10-27: `.beadloom/flow/claude/CLAUDE.md:78` (`— PRD, RFC, CONTEXT, PLAN, ACTIVE, BRIEF are English, set by `language: en` in`), composed into `.claude/CLAUDE.md` line 524; the other hits are the tracker export and CHANGELOG; this repository's `.beadloom/flow.yml` has no `language:` key (measured by `beadloom-byad`, confirmed by the coordinator at `2d718aa6`)
+    **Context:** #489 made the rendered `doc-language` region state the source of the language it renders (over this repository: `Beadloom's default: `.beadloom/flow.yml` sets no `language:` tag.`). The README-pair paragraph of the project layer (BDL-069) was written by hand while the region said `set by `language: en``, and restates that claim outside every auto-region, where `setup-rules --refresh` does not reach.
+    **Issue:** one composed file now says in §3 that `flow.yml` sets no `language:` tag and in its project layer that the language is set by `language: en` in that file.
+    **Expected:** rule first, the owner's word (question 17): (a) the project-layer sentence reworded to name the default and the key-less `flow.yml`, agreeing with the §3 sentence #489 renders; or (b) `language: en` written into this repository's `flow.yml`, after which both sentences read `set by `language: en`` and both are true; then the composed `.claude/CLAUDE.md` and every other adapter regenerated by the shipped command, quoted before and after, dated, with the `measured by` suffix, every other line byte-identical; `git grep` for the shape after: zero hits outside the tracker export and CHANGELOG; no CHANGELOG line (the project layer and `flow.yml` are this repository's own, never distributed)
+    **Workaround:** read §3, not the project-layer paragraph, for where the language came from.
+    **Bead:** `beadloom-dx3h` (filed by the coordinator on 2026-10-27 from `byad`'s F1; S4, rule first — owner question 17; dev; `d5i5` and `7bi4` depend on it; wave 1 by priority in `waves beadloom-k2zt beadloom-x1dl beadloom-k33s beadloom-v3os beadloom-y06r beadloom-dx3h` at `2d718aa6`, left unclaimed while blocked on the owner's word; the other five re-derived without it: the same order; question 17 ruled (a) by the owner on 2026-10-27: the project-layer sentence reworded, no key written; unblocked; CORRECTION 2026-10-28 by the coordinator from the `dx3h` dev agent's F2: the Command line's claim that the other hits are only the tracker export and CHANGELOG was false at `2d718aa6` — `git grep` there also hits `src/beadloom/onboarding/scanner/claude_md.py`, the agent-prime SPEC, the onboarding README, a feature file and a unit test, the renderer's true sentence for a `flow.yml` that sets a tag and its history; the coordinator's error in recording `byad`'s F1; the expected after-state is the two CLAUDE.md hits gone and those hits kept; wave 1 at `b6ef3ec0`, claimed 2026-10-28; the dev agent stopped before committing because the regeneration also rewrites `flow-manifest.json` with one foreign line (#515) — ruled option A by the coordinator: the three files committed as the shipped command produces them, the foreign line named in the commit body; landed `8abfe4d7` on 2026-10-28 by the dev agent alone on the tree, prose only: the sentence now reads `… are English, which is Beadloom's default: this repository's `.beadloom/flow.yml` sets no `language:` tag — and the two rules are about different files.` (the dev's wording, `tag` as in §3), `.claude/CLAUDE.md` and `.beadloom/flow-manifest.json` regenerated by `setup-agentic-flow` and `setup-rules --refresh`, three files +8 −8; the two CLAUDE.md hits gone, the renderer's hits kept; doctor byte-identical by `cmp`, `config-check` rc 0; no CHANGELOG line, `flow.yml` untouched, nothing attested; room 17 192 passed over 3 files, gate worktree 17 233 passed, 0 failed; closed)
+    **measured_on:** 2026-10-27 9.0.0 (`2d718aa6`), 2026-10-28 (`8abfe4d7`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-dx3h` at `8abfe4d7`.
+
+490. [2026-10-27] [LOW] the Python STACK overlay states `uv`, `ruff (lint + format)` and `mypy --strict` as fixed text for every Python project, and this repository's composed `templates.md` now disagrees with its CLAUDE.md §0.1
+
+    **Severity:** low, rule first (whether a prescription of the shipped flow counts as a statement about the project is the owner's call; if it does, S4: the overlay's `ruff (lint + format)` is false for this repository, where `ruff format --check` would reformat 540 files, and `.claude/CLAUDE.md` §0.1 reads `ruff (lint)` since `4ddb5944`)
+    **Command:** `src/beadloom/onboarding/templates/commands/stack/python/templates.md.txt` lines 9–18 at `0b30d7f9`, composed into `.claude/commands/templates.md` lines 428–437: `- **Language:** Python 3.10+`, `- **Package manager:** uv`, `- **Framework:** pytest + pytest-cov`, `- **Linter:** ruff (lint + format)`, `- **Typing:** mypy --strict`; the review overlay says `mypy --strict` clean; `uv run ruff format --check src/ tests/` on this repository: `540 files would be reformatted, 1347 files already formatted` (measured by `beadloom-b0jl`, dev, #488, on 2026-10-27)
+    **Context:** #136 (BDL-061 S3) moved these rows out of the core into `templates/commands/stack/<stack>/` so that the stack chooses them; inside a stack they are still fixed text, this repository's toolchain written for every Python project. #476 and #488 made the §0.1 lines of CLAUDE.md read the project's manifests and configuration, so one composed set now carries a read fact (`ruff (lint)`) and a prescribed one (`ruff (lint + format)`) for the same tool. 2026-10-27, the Explore role's axis (RFC Axes, `beadloom-w2dq`'s notes): the fact rows freeze at compose time in the commands and roles, which carry no auto-region, so the bead must give them a refresh path; the stack-neutral CORE composes Python tooling for every stack (`coordinator.md.txt` 66 and 411) — folded in under the same rule; `uv` has no reader.
+    **Issue:** the overlay's rows are prescriptions of the flow written in the grammar of facts (`Framework:`, `Linter:`, `Typing:`); a Python project on pip, black and pyright is told its linter is ruff.
+    **Expected:** rule first, the owner's word: (a) the rows are facts about the project, read through the same readers as §0.1 (declared tools, tool configuration) and dropped where the project declares nothing; or (b) they are the flow's prescriptions and say so in words, so the two sections of one composed set cannot disagree; then red first, the composed `templates.md` and the review overlay quoted before and after, dated, with the `measured by` suffix; the other stack overlays and the commands they compose swept for the same grammar, as a table; the agentic-flow-setup SPEC; CHANGELOG line.
+    **Workaround:** a project fragment overriding the STACK section.
+    **Bead:** `beadloom-w2dq` (filed by the coordinator on 2026-10-27 from `b0jl`'s F2; S5, rule first — owner question 16; rule (a) by the owner's ruling of 2026-10-27 (question 16): the rows are facts about the project, read through the same readers as §0.1 and dropped where the project declares nothing; re-ranked S4, P1, before `d5i5` pass 4; `d5i5` and `7bi4` depend on it; the `agentic-flow-setup` axis re-derived by the Explore role into the RFC before the dev bead runs; wave 1 by `waves` over the four remaining members at `cdb88665` after `v3os` closed, claimed and launched 2026-10-28; landed `bfb52924` on 2026-10-28 by the dev agent alone on the tree (36 files, +1384 −99: the facts live only in the carriers that refresh — the `stack-commands` auto-region of the composed core's Python overlay, rendered by `scanner/stack_commands.py` from `scanner/declared_tooling.py`, the one reader `_tool_lines` takes too, §0.1 byte-identical, re-rendered by `setup-rules --refresh` and read by `config-check` as `stale: stack-commands` (E3 measured: a fixture that came to declare pytest and ruff after composing drifted, refreshed and read `pytest / ruff check / # no type-check command… / beadloom ci`); uv read from a `uv.lock` or a `[tool.uv]` table, deciding only the `uv run ` prefix; the commands and roles carry no region and state no tool — templates.md's nine rows one pointer paragraph, the dev, test and review overlays pointers, the coordinator core stack-neutral, the JavaScript, TypeScript and Vue roles naming the project's `package.json` scripts as the source; five comment wordings name what Beadloom read and did not; eight fixtures composed before and after, every carrier × row in a table; this repository's composed files regenerated by `setup-agentic-flow` then `setup-rules --refresh` — the STACK region drops `(same check as CI)` and gains the rooms loop, `config-check` and `doctor` byte-identical by `cmp`; 216 new test cases red first — `102 failed, 155 passed` over HEAD's code — in two unit files, two features and a self-check; three existing tests adapted; the onboarding README, the flow-composer, agent-prime and agentic-flow-setup SPECs; CHANGELOG Fixed line; `docs audit` clean before the commit); green in a clean room over 36 files (17 595 passed, 191 skipped, 12 xfailed, 0 failed), the gate worktree at `bfb52924` `ci` rc 0 with `beadloom-w2dq owns no finding` and the `config-check` leg `[PASS]`, nine parts 17 636 passed, 150 skipped, 12 xfailed, 0 failed (self_check + release 489 s); closed 2026-10-28; twenty-four calls in CONTEXT; findings F1–F3 measured by the coordinator and filed as #525, F4 and F5 as #526 (rule first, owner question 23), F6 — `declared surface grew: 815 → 825` — is `7bi4`'s `--record-surface` step)
+    **measured_on:** 2026-10-27 9.0.0 (`0b30d7f9`, `4ddb5944`), 2026-10-28 (`bfb52924`, the dev agent)
+
+    **Closed 2026-12-16.** Verified in `beadloom-w2dq` at `bfb52924`.
+
+489. [2026-10-27] [MEDIUM] the CLAUDE.md doc-language region says the language is set by `language: en` in a `flow.yml` that carries no `language:` key
+
+    **Severity:** medium (a false word in the file an agent treats as authoritative: the region names a setting in `.beadloom/flow.yml` that the file does not hold, and names the file over a project that has none; S4 under the owner's rule)
+    **Command:** `_render_doc_language_section` over a `flow.yml` with no `language:` key, and over a project with no `flow.yml`, run by `beadloom-b0jl` (dev, #488) on 2026-10-27 at `0b30d7f9`: both return the sentence ending `MUST be written in English — set by `language: en` in `.beadloom/flow.yml`.`; this repository's `.beadloom/flow.yml` has no `language:` key and its `.claude/CLAUDE.md` §3 carries that sentence
+    **Context:** #136 (BDL-061 S3) made `language:` a `flow.yml` field and the sentence the `doc-language` auto-region "rendered from `language:`". When the key is absent the region renders the default and names it as the project's setting. The class of #183, #487 and #488: a fact rendered that the project never stated.
+    **Issue:** "set by `language: en` in `.beadloom/flow.yml`" names a key the file does not carry; over a project with no `flow.yml` it names a file that does not exist.
+    **Expected:** the region states the source of the language it renders — the key when `flow.yml` sets one; the default, named as the default, when `flow.yml` has no key; the default and no file when there is no `flow.yml` — each sentence true and judged one by one, every change a named user-visible judgement call; red first with the measured `flow.yml`; a population table over `flow.yml` (absent / present without the key / `language: en` / another language) with the rendered sentence before and after; `setup-rules --refresh` over this repository quoted before and after, dated, with the `measured by` suffix; the other auto-regions swept for a rendered default named as a project setting, as a table with the source of each sentence; the agent-prime SPEC paragraph on the region; every other CLAUDE.md line byte-identical; CHANGELOG line.
+    **Workaround:** write `language: en` into `.beadloom/flow.yml`, after which the sentence is true.
+    **Bead:** `beadloom-byad` (filed by the coordinator on 2026-10-27 from `b0jl`'s F1; S4, dev, before `d5i5` pass 4; after `beadloom-b0jl`; `d5i5` and `7bi4` depend on it; wave 1 by `waves beadloom-k2zt beadloom-x1dl beadloom-k33s beadloom-v3os beadloom-y06r beadloom-byad` at `4ddb5944`, `shared_node: agent-prime` with `k33s`, `v3os` and `y06r`; claimed 2026-10-27; paused by the owner during GREEN and resumed by a second dev agent over the first one's uncommitted work; landed `2d718aa6` — the renderer reads `flow.yml` itself and renders four sentences, one per case (a valid tag, byte-identical to before; no file; a file with no tag, this repository's case; a file the loader refuses), 26 unit cases and 5 scenarios, an 18-row population with 14 changed, the other auto-region swept and clean, this repository's §3 now `Beadloom's default: `.beadloom/flow.yml` sets no `language:` tag.`, 16 913 passed in nine parts in the gate worktree; closed 2026-10-27; its F1, the same sentence in the hand-written project layer, is #491)
+    **measured_on:** 2026-10-27 9.0.0 (`0b30d7f9`, `2d718aa6`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-byad` at `2d718aa6`.
+
+488. [2026-10-27] [MEDIUM] the CLAUDE.md linter and type-checking lines carry Beadloom's own toolchain choices as the project's
+
+    **Severity:** medium (a false word in the file an agent treats as authoritative: `mypy --strict` over a project whose `[tool.mypy]` says `strict = false`, `ruff (lint + format)` over a project that only lints; the class #183 closed for the version line; S4 under the owner's rule)
+    **Command:** `_render_project_info_section(root)` over a `pyproject.toml` declaring `ruff` and `mypy` with a `[tool.mypy]` table holding `strict = false`, run by `beadloom-cjwe` (dev, #476) on 2026-10-27 at `227eab43`: it returns `'- **Linter/formatter:** ruff (lint + format)\n- **Type checking:** mypy --strict\n'`
+    **Context:** #183 (BDL-061 S3b) found Beadloom's own version rendered as the adopter's and closed with five adopter fixtures; its Expected asked for a sweep of every rendered fact computed about Beadloom rather than about the project. The two qualifiers are this repository's toolchain (`.claude/CLAUDE.md` §0.1: `ruff (lint + format)`, `mypy --strict`), written for every project that declares the tool. #476 keeps the three line texts byte-identical by its judgement call 9 and names this as its F2.
+    **Issue:** the line names the tool the project declares and then adds a claim the project never made.
+    **Expected:** every qualifier in the project-info section is read from the project — `[tool.mypy] strict = true`, a ruff format configuration or a pre-commit hook, each judged and measured — or dropped, so the line names the declared tool and nothing the project did not say; a sweep of the whole rendered section for any remaining fact computed about Beadloom, as a table with the source of each line; red first with the measured `pyproject.toml`; the five adopter fixtures of `tests/adopter_project.py` rendered before and after, byte-identical where the fixture declares what the line says; doctor's rows over the same fixtures before and after; the agent-prime SPEC paragraph on the lines; CHANGELOG line.
+    **Workaround:** read the project-info section CLAUDE.md got and correct it by hand.
+    **Bead:** `beadloom-b0jl` (filed by the coordinator on 2026-10-27 from `cjwe`'s F2; S4, dev, before `d5i5` pass 4; after `beadloom-cjwe`; wave 1 by `waves beadloom-k2zt beadloom-x1dl beadloom-k33s beadloom-v3os beadloom-y06r beadloom-b0jl` at `227eab43`, `shared_node: doctor` with `k2zt`, `shared_node: agent-prime` with `k33s`, `v3os` and `y06r`; claimed 2026-10-27; landed `4ddb5944` — a new reader `tool_configuration.py` qualifies ruff by the lint and format modes it finds and mypy by the first configuration mypy itself would read, 145 unit cases and 4 scenarios, 266 population rows of which 168 changed; two premises measured false by the dev: doctor reads neither line, and this repository does not run `ruff format`; the fixture module is `tests/support/adopter_project.py`, not `tests/adopter_project.py`; this repository's line now reads `ruff (lint)`)
+    **measured_on:** 2026-10-27 9.0.0 (`227eab43`, `0b30d7f9`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-b0jl` at `4ddb5944`.
+
+487. [2026-10-27] [MEDIUM] the CLAUDE.md fallback sentence says Beadloom found no manifest over a manifest it read
+
+    **Severity:** medium (a false word in the file an agent treats as authoritative: the project-info section says Beadloom found no pyproject.toml, package.json or Cargo.toml over a project whose `pyproject.toml` the renderer had just read; S4 under the owner's rule)
+    **Command:** `_render_project_info_section(root)` over a `pyproject.toml` holding `[project]`, `name = "app"` and `dependencies = ["click"]`, with no `.beadloom/flow.yml`, run by `beadloom-cjwe` (dev, #476) on 2026-10-27 at `91843ae1` and at `227eab43` alike: it returns the one line `- _No project facts read: Beadloom found no pyproject.toml, package.json or Cargo.toml, and no .beadloom/flow.yml declaring a stack._` (the four file names in code spans in the rendered line)
+    **Context:** the sentence is the renderer's fallback when the section has no other line. Until #476 a tool line decided by a substring (`- **Tests:** pytest` from a `pytest` anywhere in the manifest text) stood in the section on such a project and hid the fallback; #476 writes tool lines only for declared tools, so the fallback is reached and reads as it always did. `declared_dependency_names(root)` over the same project returns `('click',)`: the manifest was found and read. `k33s`'s F3 on 2026-10-27 at `177ef466`: a `package.json` that does not parse (a JSONC comment) reaches the same sentence through `setup-rules --refresh` — `found no … package.json` over a file that is present and unread; the unread case of the three sentences covers it, and the population table measures it.
+    **Issue:** "found no" states a search that failed where the search succeeded and the reading yielded no stack fact. #183 named the rule for this file: unknown is not zero, and nothing is rendered rather than something false.
+    **Expected:** three different sentences, each true and judged one by one — a manifest found and read that declares no stack fact; a manifest found that Beadloom could not read (#478's `unread_manifests`, named with its reason); no manifest at all — and a fourth case, `flow.yml` declaring a stack, judged with them; a project with a read manifest never says "found no"; red first with the measured `pyproject.toml`; a population table over manifest (absent / unread / read with no fact / read with a fact) × `flow.yml` (absent / declaring a stack); `setup-rules --refresh` and doctor output over each quoted before and after, dated, with the `measured by` suffix; the agent-prime SPEC paragraph on the fallback sentence; every other CLAUDE.md line byte-identical; CHANGELOG line.
+    **Workaround:** read the project-info section CLAUDE.md got and correct it by hand.
+    **Bead:** `beadloom-y06r` (filed by the coordinator on 2026-10-27 from `cjwe`'s F1; S4, dev, before `d5i5` pass 4; after `beadloom-cjwe`; wave 6 by `waves beadloom-k2zt beadloom-x1dl beadloom-k33s beadloom-v3os beadloom-y06r beadloom-b0jl` at `227eab43`, `shared_node: agent-prime` with `b0jl`, `k33s` and `v3os`; wave 1 by `waves` over the two remaining members at `58a45dd8` after `x1dl` closed, re-measured by the coordinator over `scratchpad/y06r-f/click2`, claimed and launched 2026-10-28; landed `8eb935bb` on 2026-10-28 by the dev agent alone on the tree (8 files, +591 −12: a new module `scanner/no_facts_sentence.py` (`render_no_facts_line`) assembles the sentence from the readers — `No project facts listed: Beadloom read `pyproject.toml`, which declares no test framework Beadloom knows, no ruff, no mypy and no version. The project has no `.beadloom/flow.yml` file to declare a stack.` over the measured pyproject; `No project facts read: Beadloom could not read `package.json` (<reason>). …` over an unread manifest; `found no` only over a project with no manifest at all, naming all seven the readers look for; `.beadloom/flow.yml` is not a valid flow configuration, so no stack was read from it.` over a refused `flow.yml`; a `flow.yml` the loader accepts always declares a stack, so that cell keeps its `- **Stack:** …` line; 35 tests, 31 red first — 15 unit sentence cases, 11 asserting a read manifest never says `found no`, 3 pinning the unchanged lines, 6 scenarios; the population table 10 manifest shapes × `flow.yml` (absent / declaring python / refused) = 30 cells, 16 fallback cells all changed and the 14 cells with a fact line byte-identical, counted by the coordinator from the agent's tables — the hand-off said 20 and 10; doctor byte-identical over all 30; this repository's `doctor`, `config-check`, `prime` and `setup-rules --refresh --dry-run` identical by `cmp`; the agent-prime SPEC paragraph, the onboarding README, CHANGELOG; `docs audit` 107 verified mentions); green in a clean room over 8 files (17 655 passed, 191 skipped, 12 xfailed, 0 failed), the gate worktree at `8eb935bb` `ci` rc 0 with `beadloom-y06r owns no finding`, nine parts 17 696 passed, 150 skipped, 12 xfailed, 0 failed (self_check + release 489 s); closed 2026-10-28; seventeen calls in CONTEXT, 1–10 user-visible; F1 → #528, the coordinator's reading of its table → #529)
+    **measured_on:** 2026-10-27 9.0.0 (`91843ae1`, `227eab43`), 2026-10-28 (`58a45dd8` by the coordinator over `scratchpad/y06r-f/click2`; `3cb37481` before and `8eb935bb` after by the dev agent over 30 cells; `8eb935bb` by the coordinator over `click2`: `No project facts listed: Beadloom read `pyproject.toml`, …`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-y06r` at `8eb935bb`.
+
+484. [2026-10-27] [MEDIUM] the go.mod reader takes the lines of an `exclude (` or `replace (` block as requirements
+
+    **Severity:** medium (a false word — CLAUDE.md names an excluded module among the dependencies — and a false verdict — a claim naming it reads OK; the owner's rule)
+    **Command:** `declared_dependency_names(root)` (`src/beadloom/onboarding/scanner/project_facts.py`, `_GO_REQUIRE_RE`) over a go.mod that requires `real`, excludes `excluded` and replaces `old`, measured by `beadloom-jdin` (dev, #480) outside its bead on 2026-10-27 at `1dbb6666`: `('excluded', 'old', 'real')`
+    **Context:** the pattern matches the module lines inside an `exclude (` block and a `replace (` block as it matches those of a `require (` block. An excluded module is one the project refuses; a replaced one is a redirection.
+    **Issue:** doctor's test-framework sub-check reads `[ok] Test framework claim is declared by this project: excluded` for a claim naming it, and `setup-rules --refresh` writes the names into the CLAUDE.md project-info line.
+    **Expected:** only `require` lines and the lines of a `require (` block declare; `exclude`, `replace`, `retract` and `tool` lines and blocks do not, and a `replace old => new` line judged; red first with the measured go.mod; the go.mod directive population (single-line and block forms, with and without `// indirect`) judged in a table; doctor's row and the CLAUDE.md project-info line quoted before and after, dated; the agent-prime SPEC where it describes the go.mod reader; CHANGELOG Fixed line.
+    **Workaround:** none.
+    **Bead:** `beadloom-fn16` (filed by the coordinator on 2026-10-27 from `jdin`'s F3; S4, dev, before `d5i5` pass 4; wave 1 by `waves beadloom-k2zt beadloom-x1dl beadloom-k33s beadloom-v3os beadloom-fn16` at `1dbb6666`, `shared_node: doctor` with `k2zt`, `shared_node: agent-prime` with `k33s` and `v3os`; landed `cb78e04f` on 2026-10-27, +426 −7 over 8 files, 41 unit cases and 3 scenarios: the row now reads `[warn] Test framework claim names nothing this project declares: excluded (declared: real)`)
+    **measured_on:** 2026-10-27 9.0.0 (`1dbb6666`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-fn16` at `cb78e04f`.
+
+482. [2026-10-27] [MEDIUM] `manifest_project_name` takes the first `name =` line of any table as the project name
+
+    **Severity:** medium (a false word: the name reaches the CLAUDE.md heading on a first composition and `beadloom init`'s project name; the owner's rule)
+    **Command:** `manifest_project_name(root)` (`src/beadloom/onboarding/scanner/project_facts.py`) over a `pyproject.toml` with `[tool.custom]` / `name = "not-the-project"` before `[project]` / `name = "real"`, and over a `Cargo.toml` with `[[bin]]` / `name = "tool"` before `[package]` / `name = "real"`, measured by `beadloom-jdin` (dev, #480) outside its bead on 2026-10-27 at `1dbb6666`: `('not-the-project', 'pyproject.toml')` and `('tool', 'Cargo.toml')`
+    **Context:** the function matches the first `name =` line in the file, in whatever table it sits. #480 made a header reader that ends a table at the next header or array of tables; the name reader does not use it.
+    **Issue:** a project whose first `name =` belongs to a tool table or a binary is named after it.
+    **Expected:** the name read from the project table only (`[project]`, `[tool.poetry]` where Poetry declares it, `[package]`, go.mod's `module` line) through #480's header reader; red first with the two measured manifests; every manifest the function reads judged for the same class in a population table; the CLAUDE.md heading and init's name quoted before and after, dated; the agent-prime SPEC where it describes the name reader; CHANGELOG Fixed line.
+    **Workaround:** keep `[project]` / `[package]` first in the manifest.
+    **Bead:** `beadloom-v3os` (filed by the coordinator on 2026-10-27 from `jdin`'s F1; S4, dev, before `d5i5` pass 4; wave 4 by `waves beadloom-k2zt beadloom-x1dl beadloom-k33s beadloom-v3os beadloom-fn16` at `1dbb6666`, `shared_node: agent-prime` with `fn16` and `k33s`, `dependency_edge: doctor -> agent-prime` with `k2zt`; wave 1 by `waves` over the five remaining members at `34792412` after `uhbd` closed, claimed and launched 2026-10-28; landed `cdb88665` on 2026-10-28 by the dev agent alone on the tree (7 files: the name read from the project table only through #480's header reader, imported privately from `project_facts` — `[project]` first and `[tool.poetry]` only where `[project]` declares none, whatever the file order; `[package]` for Cargo; go.mod and package.json unchanged and pinned; a project table with no name gives no name and the next manifest or the directory is used, today's fallback; the TOML file decoded as `utf-8-sig`; 33 tests (29 unit, 4 scenarios) red first — `19 failed, 14 passed` on HEAD's code; 33 manifests in a population table, 15 changed, each with the reader's answer, the heading of a first composition by `setup-agentic-flow`, `init --bootstrap`'s root and `prime`'s first line; this repository's doctor, prime, `setup-rules --refresh --dry-run` and `config-check` byte-identical by `cmp`); green in a clean room over 7 files (17 377 passed, 191 skipped, 12 xfailed, 0 failed), the gate worktree at `cdb88665` `ci` rc 0 with `beadloom-v3os owns no finding` and nine parts 17 418 passed, 150 skipped, 12 xfailed, 0 failed; closed 2026-10-28; ten calls in CONTEXT; findings F1 filed as #524, F2 appended to #523)
+    **measured_on:** 2026-10-27 9.0.0 (`1dbb6666`), 2026-10-28 (`cdb88665`, the dev agent)
+
+    **Closed 2026-12-16.** Verified in `beadloom-v3os` at `cdb88665`.
+
+480. [2026-10-27] [MEDIUM] a TOML table header with leading whitespace is not found, so a valid manifest reads as declaring no dependency
+
+    **Severity:** medium (a false word — `(declared: no dependency)` over a valid manifest that declares names — and a false verdict — a claim the indented group declares reads WARN; the owner's rule)
+    **Command:** `declared_dependency_names(root)` (`src/beadloom/onboarding/scanner/project_facts.py`) over a `Cargo.toml` whose table header is written `  [dev-dependencies]` and over a `pyproject.toml` whose group header is written `  [project.optional-dependencies]`, measured by `beadloom-atvb` (dev, #478) with its population script on 2026-10-26, `83790382` with its change applied (landed `6edafb7f`): `()` for both
+    **Context:** TOML ignores whitespace before a table header and before a key, so the manifest is valid and declares the names. `_toml_tables` (the header match at line start, #475) does not find the indented header; the names are not read.
+    **Issue:** doctor's test-framework row says `(declared: no dependency)`; a `**Tests:** pytest` claim declared in the indented group reads `[warn] Test framework claim names nothing this project declares: pytest (declared: no dependency)`; `setup-rules --refresh` leaves the names out of the CLAUDE.md project-info line.
+    **Expected:** the table reader accepts leading whitespace before a header and before a key as TOML does; red first with the two measured manifests; every line-anchored reader judged for the same class in a population table (the Poetry key reader, go.mod's require lines, Gemfile's gem lines, Gradle, POM — which accept indentation, measured) and fixed where the format allows it; doctor's row and the CLAUDE.md project-info line quoted before and after, dated; the agent-prime SPEC and the doctor SPEC where they describe the reader; CHANGELOG Fixed line.
+    **Workaround:** write table headers at column one.
+    **Bead:** `beadloom-jdin` (filed by the coordinator on 2026-10-27 from `atvb`'s F3; S4, dev, before `d5i5` pass 4; wave 1 by `waves beadloom-k2zt beadloom-x1dl beadloom-k33s beadloom-jdin` at `6edafb7f`; landed `1dbb6666` on 2026-10-27, +621 −25 over 10 files, 28 unit tests and 3 scenarios: the row now reads `[ok] Test framework claim is declared by this project: pytest`)
+    **measured_on:** 2026-10-26 9.0.0 (`83790382` with `6edafb7f`'s change applied)
+
+    **Closed 2026-12-16.** Verified in `beadloom-jdin` at `1dbb6666`.
+
+479. [2026-10-27] [MEDIUM] the version check reads a manifest that does not parse as a project that declares no version
+
+    **Severity:** medium (a false word in a doctor INFO row — `this project declares none` over a manifest that declares the version and does not parse; the owner's rule)
+    **Command:** `beadloom doctor --project <fixture>` over the monorepo fixture plus a root `package.json` whose first line inside the object is `// the web client` and which declares version `1.0.0`, with `**Current version:** 1.0.0` in CLAUDE.md, measured by `beadloom-atvb` (dev, #478) outside its bead on 2026-10-26, `83790382` with its change applied (landed `6edafb7f`): `[info] CLAUDE.md claims version 1.0.0; this project declares none in pyproject.toml, package.json or Cargo.toml — not verified.`
+    **Context:** `_package_json_version` (`src/beadloom/onboarding/scanner/project_facts.py`) returns `None` when the JSON does not parse, the answer for a manifest that declares no version, and `detect_project_version` carries no not-read result. #478 gave the dependency reader `unread_manifests(root)` and doctor's dependency row the shape `Beadloom could not read package.json (<reason>) — not verified`; the version reader did not follow.
+    **Issue:** the verdict (INFO, not verified) is honest; the sentence that the project declares none is false — the same class as #478 in the version reader.
+    **Expected:** the version reader tells a present-but-unreadable manifest apart from one that declares no version, through #478's walk and reasons or a not-read result of its own; doctor's version row names the file and the reason the way the dependency row does, and keeps the old INFO row byte-identical for a project whose manifests parse and declare no version; red first with the commented `package.json`; the three version manifests judged for parse failures in a population table (not UTF-8, empty file, not an object, BOM), before and after; the CLAUDE.md `**Current version:**` line judged the same way; the doctor SPEC item 1 and the agent-prime SPEC where they describe the version reader; CHANGELOG Fixed line.
+    **Workaround:** keep comments out of `package.json`.
+    **Bead:** `beadloom-k33s` (filed by the coordinator on 2026-10-27 from `atvb`'s F1; S4, dev, before `d5i5` pass 4; wave 3 by `waves beadloom-k2zt beadloom-x1dl beadloom-k33s beadloom-jdin` at `6edafb7f`, `shared_node: agent-prime` with `jdin`, `shared_node: doctor` with `k2zt`; wave 1 of the four at `77b97d1d`, claimed 2026-10-27; landed `177ef466` — one version walk in the reading order pyproject.toml → package.json → Cargo.toml, a manifest not read named by the new public `unread_version_manifests(root)`, doctor's row `CLAUDE.md claims version <claim>; Beadloom could not read <file> (<reason>) — not verified.`, the old row byte-identical when every file present was read; a population of 46 rows, 20 changed; three pairs attested after the last code edit; 16 963 passed in nine parts in the gate worktree; closed 2026-10-27; thirteen judgement calls in CONTEXT; its F1 is #495, F2 #496, F3 a shape of #487)
+    **measured_on:** 2026-10-26 9.0.0 (`83790382` with `6edafb7f`'s change applied), 2026-10-27 (`177ef466`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-k33s` at `177ef466`.
+
+478. [2026-10-26] [MEDIUM] a dependency manifest Beadloom cannot parse reads as one that declares no dependency
+
+    **Severity:** medium (a false word in a doctor WARN row — `(declared: no dependency)` over a project whose manifest exists and names dependencies; the owner's rule)
+    **Command:** `declared_dependency_names(root)` (`src/beadloom/onboarding/scanner/project_facts.py`) over a `package.json` that holds a JSONC comment, measured by `beadloom-8xcv` (dev, #475) outside its bead on 2026-10-26 with its change applied on `676f8c9f` (landed `26929dd4`): `()`; `beadloom doctor` then reads `[warn] Test framework claim names nothing this project declares: <claim> (declared: no dependency)`
+    **Context:** since #473 the reader returns `None` when no manifest exists, and doctor renders that as the INFO row `Test framework claim '<claim>'; this project has no dependency manifest Beadloom can read — not verified.` (the doctor SPEC, line 272 at `26929dd4`). JSON has no comments, so the file does not parse; the reader returns the empty declaration `()` for it, and doctor renders the WARN row written for a project that declares none. #475's population table holds the case as "out of class: JSON has no comments".
+    **Issue:** the row states that the project declares no dependency; the project declares them in a file Beadloom could not read. A parse failure reported as an empty declaration is a different class from #475 (a comment read as a name), and the SPEC's own INFO sentence — "no dependency manifest Beadloom can read" — names exactly this case while the code does not route it there.
+    **Expected:** a manifest that is present and unreadable is told apart from one that declares nothing: the reader returns `None` (or a named not-read result) for a parse failure, and doctor renders the INFO `not verified` row naming the file; red first with the JSONC `package.json`; every manifest reader judged for the same class in a population table (which parse failures each can have and what it returns, measured); `detect_declared_dependencies` and the CLAUDE.md project-info line judged the same way, quoted before and after, dated; the doctor SPEC and the agent-prime SPEC where they describe the reader; CHANGELOG Fixed line.
+    **Workaround:** keep comments out of `package.json`.
+    **Bead:** `beadloom-atvb` (filed by the coordinator on 2026-10-26 from `8xcv`'s F2; S4, dev, before `d5i5` pass 4; wave 1 by `waves beadloom-k2zt beadloom-x1dl beadloom-atvb` at `26929dd4`, `shared_node: doctor` with `k2zt`; landed `6edafb7f` on 2026-10-26, +610 −25 over 11 files, 34 tests added: the row now reads `[info] Test framework claim 'jest'; Beadloom could not read package.json (not JSON: Expecting property name enclosed in double quotes at line 2, column 3) — not verified.`)
+    **measured_on:** 2026-10-26 9.0.0 (`676f8c9f` with `26929dd4`'s change applied)
+
+    **Closed 2026-12-16.** Verified in `beadloom-atvb` at `6edafb7f`.
+
+477. [2026-10-26] [MEDIUM] three sentences of the doctor SPEC's Invariants and Constraints state behaviour the code does not have
+
+    **Severity:** medium (false words in a SPEC, the owner's rule)
+    **Command:** `docs/domains/application/features/doctor/SPEC.md` lines 461, 463, 464 and 477 at `7ebcfa5f`, read by `beadloom-28xs` (tech-writer, #474) outside its bead against `run_checks`, with three measurements: `run_checks` over an index another connection held under `BEGIN EXCLUSIVE` (the `tests/support/locked_index` shape) printed `raised: OperationalError database is locked` and `checks entered: ['_check_empty_summaries']`; `_check_agent_instructions` with no issues returned five OK rows over `gw8l`'s fixture; `beadloom doctor` over an empty directory printed `Error: database not found. Run `beadloom reindex` first.` with rc 1
+    **Context:** the Invariants section was reworded by `anic` (#470) for the check counts and by `28xs` for one scenario; the sentences about execution order, result shape and the pre-reindex run were never measured. Line ~470 of the same document already says a locked index raises out of the first check.
+    **Issue:** `The connection checks (1 to 10) always execute. There is no mechanism to skip an individual check.` and `A failure in one check does not affect others.` — the first check raised and none of the others ran; `When a check finds no issues, it returns exactly one Check with Severity.OK` — the agent-instructions check returns one OK row per claim (version, CLI, MCP, stack, framework); `Running doctor before beadloom reindex will produce misleading results (e.g., all checks return OK on empty tables)` — the CLI refuses before any check runs (the OK-on-empty-tables half is true: `11 check(s) clean` over an empty file-held schema).
+    **Expected:** each sentence states what the code does at the commit measured, dated, with the command and row quoted; the Invariants and Constraints sections judged sentence by sentence in a population table (sentence, what the code does, kept/changed), so the fix is a measurement over the two sections and not three spot repairs.
+    **Workaround:** read `run_checks`.
+    **Bead:** `beadloom-k2zt` (filed by the coordinator on 2026-10-26 from `28xs`'s F1–F3; S4, tech-writer, before `d5i5` pass 4; wave 2 after `8xcv` by `waves beadloom-x1dl beadloom-8xcv beadloom-k2zt` at `7ebcfa5f`, `shared_node: doctor`; wave 1 of the five at `2d718aa6`, claimed 2026-10-27; landed `77b97d1d` — the two sections judged sentence by sentence, 35 sentences, 9 changed, 3 reworded, 23 byte-identical (I7 exactly-N rows, I9 all-SELECT, I11 the read list, I19 the CLI half of `3x0f`'s line and C4 `strictly read-only` measured false beside the bead's four), every measurement dated `c311f6ca`; no pair attested (none stale); 16 913 passed in nine parts in the gate worktree; closed 2026-10-27; its F1–F3 are #492–#494)
+    **measured_on:** 2026-10-26 9.0.0 (`7ebcfa5f`), 2026-10-27 (`c311f6ca`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-k2zt` at `77b97d1d`.
+
+476. [2026-10-26] [MEDIUM] the CLAUDE.md renderer decides what tool lines to write by a substring of the whole manifest text
+
+    **Severity:** medium (low at filing, a weakness of the same shape as #473 on the renderer side with no false line measured; re-ranked S4 under the owner's rule on 2026-10-27 when `fn16` (#484) measured one at `cb78e04f`: over a go.mod whose only `pytest` is the excluded module `example.com/pytest-shim`, beside `require example.com/real v1.0.0`, `_render_project_info_section(root)` returned `'- **Stack:** TypeScript\n- **Tests:** pytest\n'` while `declared_dependency_names(root)` returned `('real',)` — a false word in CLAUDE.md)
+    **Command:** `src/beadloom/onboarding/scanner/claude_md.py` lines ~187–192, read by `beadloom-geso` (dev, #473) outside its bead at `d22c1517`
+    **Context:** #473 replaced doctor's substring match with `doctor._names_in` over `declared_dependency_names` — a declared name as a whole word in the claim. The renderer that writes the project-info section of CLAUDE.md kept the old shape.
+    **Issue:** whether CLAUDE.md says `Tests: pytest`, names ruff or names mypy is decided by `"pytest" in dep_lower` over the manifest text joined and lowercased — a substring of the whole file. A `pytest` inside a comment, a URL or another package's name writes a tool line the project never declared, and doctor then reads that line as a claim.
+    **Expected:** the renderer reads the names the project declares through the one reader doctor uses (after #475), whole names; the three `gw8l` fixtures write byte-identical CLAUDE.md lines where the manifest declares the tool; red first with a manifest whose only `pytest` is in a comment; the agent-prime SPEC paragraph on the renderer.
+    **Workaround:** read the project-info section CLAUDE.md got and correct it by hand.
+    **Bead:** `beadloom-cjwe` (filed by the coordinator on 2026-10-26 from `geso`'s F2; S5, dev, after `beadloom-8xcv`, the S5 queue after the S4 merge; re-ranked S4 on 2026-10-27 after `fn16`'s F1, before `d5i5` pass 4; wave 1 by `waves beadloom-k2zt beadloom-x1dl beadloom-k33s beadloom-v3os beadloom-cjwe` at `cb78e04f`, `shared_node: doctor` with `k2zt`, `shared_node: agent-prime` with `k33s` and `v3os`; claimed 2026-10-27; landed `227eab43` on 2026-10-27, +598 −41 over 10 files, 105 unit cases and 3 scenarios: over the measured go.mod the section now reads `- **Stack:** TypeScript` alone and doctor closes `14 check(s) clean`)
+    **measured_on:** 2026-10-26 9.0.0 (`d22c1517`); the false line 2026-10-27 9.0.0 (`cb78e04f`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-cjwe` at `227eab43`.
+
+475. [2026-10-26] [MEDIUM] a quoted string inside a TOML comment in a dependency array is read as a declared dependency by both readers of pyproject
+
+    **Severity:** medium (a false verdict — doctor reads OK for a test-framework claim naming a word from a comment — and a false word, the phantom dependency `beadloom-xx30` measured in CLAUDE.md; the owner's rule)
+    **Command:** `declared_dependency_names(root)` (`src/beadloom/onboarding/scanner/project_facts.py`, new in #473) over a pyproject whose array reads `dependencies = [\n  "click",  # replaces 'nose'\n]`, measured by `beadloom-geso` (dev, #473) after its close on `d22c1517`'s tree: `('click', 'nose')`
+    **Context:** `_array_strings` collects every quoted string of the array and does not skip a `#` comment. `detect_declared_dependencies` in the same module reads the array with `re.findall` of quoted strings, comments included — `beadloom-xx30` (BDL-076, open since 2026-10-02) measured `('click', 's', 'rich')` from the comment `# VitePress's own parser and markdown-it's port`, and `setup-rules --refresh` wrote `click, rich, s, ...` into CLAUDE.md.
+    **Issue:** a `**Tests:** nose` claim over that manifest reads `[ok] Test framework claim is declared by this project: nose` (the row shape #473 landed), because the comment's `'nose'` is among the names the reader returns; on the renderer side the comment's `s` is a dependency CLAUDE.md names.
+    **Expected:** one reader of the pyproject arrays, parsed with `tomllib` (`tomli` on 3.10) or with comments stripped before any quoted string is collected, used by both functions; red first with the two measured manifests asserting the comment contributes no name; the other six manifests judged for the same class in a population table; doctor's row and the CLAUDE.md project-info line quoted before and after, dated; `beadloom-xx30` closed in the same hand-off with its case as a test.
+    **Workaround:** keep quoted strings out of comments inside dependency arrays (what `ujzb.21` did).
+    **Bead:** `beadloom-8xcv` (filed by the coordinator on 2026-10-26 from `geso`'s F1; S4, dev, before `d5i5` pass 4; wave 2 after `28xs` by `waves beadloom-28xs beadloom-x1dl beadloom-8xcv` at `d22c1517`; closes `beadloom-xx30`; landed `26929dd4` on 2026-10-26, +605 −39 over 10 files, 25 tests added, `xx30` closed with it)
+    **measured_on:** 2026-10-26 9.0.0 (`d22c1517`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-8xcv` at `26929dd4`.
+
+474. [2026-10-26] [MEDIUM] two documents state a severity the code no longer returns
+
+    **Severity:** medium (false words in the CLI reference and the doctor SPEC, the owner's rule)
+    **Command:** `docs/services/cli.md` line 9 and the doctor SPEC's testing scenario `Symbol drift graceful degradation: Verify that missing symbols_hash column returns OK with skip message` (line 494 at `cb408541`), read against `src/beadloom/application/doctor.py` by `beadloom-gw8l` (tech-writer, #472) outside its bead at `401bb164`; `beadloom doctor` over its three fixtures read `[ok] CLI has 45 commands registered.`
+    **Context:** `beadloom-mgux` made a check that read no table answer `NOT_RUN` rows and be named not run in the closing line; the CLI sub-check returns `INFO` when no CLI group is registered. Neither document moved.
+    **Issue:** `cli.md` 9 says the CLI sub-check `reports the registered names at OK severity unconditionally`; the SPEC scenario says a missing `symbols_hash` column `returns OK with skip message`. The code returns `INFO` in the first case and `NOT_RUN` in the second.
+    **Expected:** both sentences state the severity the code returns at the commit measured, dated; the INFO condition stated where `cli.md` describes the leg; the scenario restated over `NOT_RUN` with the closing-line clause quoted, measured over an index without the column; every other `unconditionally` / `always OK` / `skip message` sentence in the two documents judged in a population table.
+    **Workaround:** read the code.
+    **Bead:** `beadloom-28xs` (filed by the coordinator on 2026-10-26 from `gw8l`'s F2 and F3; S4, tech-writer, before `d5i5` pass 4; wave 3 after `geso` and `x1dl` by `waves`; re-derived at `d22c1517` after `geso` closed: wave 1 of `waves beadloom-28xs beadloom-x1dl beadloom-8xcv`, claimed 2026-10-26; landed `7ebcfa5f` 2026-10-26 and closed)
+    **measured_on:** 2026-10-26 9.0.0 (`401bb164`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-28xs` at `7ebcfa5f`.
+
+473. [2026-10-26] [MEDIUM] doctor's stack and test-framework sub-checks read OK for a claim the project does not declare
+
+    **Severity:** medium (a false verdict: an `[ok]` row and a clean closing line over a wrong claim; the owner's rule)
+    **Command:** `beadloom doctor` over `scratchpad/gw8l/fx/substr` (the monorepo fixture with instruction files) at `401bb164`, by `beadloom-gw8l` (tech-writer, #472) outside its bead
+    **Context:** #183 moved the four project claims from keyword matching to the project's declarations; the match itself tokenises the claim into words of three or more characters and tests each as a substring of the manifest text or the declared stack.
+    **Issue:** CLAUDE.md `**Tests:** jest for this project` with a pyproject that declares only pytest reads `[ok] Test framework claim is declared by this project: jest for this project`, because `project` occurs in `[project]`; `**Stack:** Rust, not python` reads `[ok] Stack claim covers the declared stack: python.`; the closing line `Doctor: 14 check(s) clean; measured by beadloom 9.0.0 from /Users/v.zoologov/beadloom/src/beadloom`.
+    **Expected:** a claim is matched by the declared fact appearing as a whole word in the claim — the project declares pytest, so the claim must name pytest; `jest` is not `pytest` and `project` is not a framework — never by a word of the claim found somewhere in the manifest; the OK row names the declared fact it found, the WARNING row names what the claim said and what the project declares; red first with the two fixtures above and the `ok` fixture unchanged; the SPEC's sub-check paragraphs re-measured and re-quoted. The negation case (`Rust, not python` names python) is not this class — a check reads names, not grammar — and the SPEC says so in one sentence (a judgement call for the owner).
+    **Workaround:** none; read the claim yourself.
+    **Bead:** `beadloom-geso` (filed by the coordinator on 2026-10-26 from `gw8l`'s F1; S4, dev, before `d5i5` pass 4; wave 1 before `x1dl` by `waves`; landed `d22c1517` 2026-10-26 and closed)
+    **measured_on:** 2026-10-26 9.0.0 (`401bb164`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-geso` at `d22c1517`.
+
+472. [2026-10-26] [MEDIUM] the doctor SPEC describes the agent-instructions sub-checks as they were before #183
+
+    **Severity:** medium (false words in a SPEC, the owner's rule; the class is what the check compares, not how many checks there are — #466 and #470 held the counts in the same document)
+    **Command:** `docs/domains/application/features/doctor/SPEC.md` lines 191, 195, 196, 199–200 and 340 (as numbered before `9df6f33e`), read by `beadloom-anic` (tech-writer, #470) outside its bead at `266f552e` against the code it names; filed by the coordinator from the hand-off
+    **Context:** #183 moved the agent-instructions check from keyword matching to the project's own declarations; the SPEC's paragraphs under that check still describe the keywords.
+    **Issue:** line 191 says the version claim is compared against `beadloom.__version__` — the code compares against the project's declared version and can return INFO; line 195 names the stack keywords `python` and `sqlite` — the code checks the declared stack; line 196 says "mentions `pytest`" — the code checks the framework against the project's manifests; lines 199–200 list OK and WARNING as the severities — INFO rows exist; line 340 carries the same `beadloom.__version__` dependency.
+    **Expected:** every sentence under the agent-instructions check describes what the code does at the commit measured; the severities each sub-check can return listed in full with the condition for each; every claim measured by `beadloom doctor` over a fixture whose instruction file carries a wrong version, a wrong stack and a wrong framework, the rows quoted with their `measured by` suffix; docs only.
+    **Workaround:** read the code.
+    **Bead:** `beadloom-gw8l` (filed by the coordinator on 2026-10-26 from `anic`'s hand-off F1; S4, tech-writer, before `d5i5` pass 4; wave 1 before `x1dl` by `waves`)
+    **measured_on:** 2026-10-26 9.0.0 (`266f552e`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-gw8l` at `cb408541`.
+
+470. [2026-10-26] [MEDIUM] the doctor SPEC counts its checks as seven plus an eighth, ten, and seven or eight, against its own list of twelve
+
+    **Severity:** medium (a false number in a SPEC, the owner's rule; the class of #466, the lines #466 did not name)
+    **Command:** `docs/domains/application/features/doctor/SPEC.md` read by the coordinator at `1e3ca6df`; found by `beadloom-voo5` (tech-writer, #466) outside its bead; `beadloom doctor` over the monorepo fixture closes on `11 check(s) clean; 1 check(s) partly run (index_separator)`, measured at `ee8407e8` by `voo5`
+    **Context:** `voo5` moved the quoted closing lines from `10 check(s)` to `11 check(s)`; the prose that counts the checks in words sits in other sections of the same SPEC and was not in its bead.
+    **Issue:** line 39 `The first seven checks are private functions that accept a sqlite3.Connection … The eighth check (_check_agent_instructions)`; line 229 `run_checks executes the ten database checks in a fixed order, then conditionally runs the agent instructions check`; line 321 `The ten database checks always execute`; line 354 `produces seven Severity.OK results (or eight when project_root is provided …)`. The SPEC's own headings list twelve checks, `#### 1.` through `#### 12.` — ten over the connection and two over the project root (`git_root`, `agent_instructions`); this entry first said eleven and one, the coordinator's miscount, corrected 2026-10-26 from `anic`'s measurement of `doctor.py` 1043–1055.
+    **Expected:** every count in the SPEC's prose matches the list beside it or names the commit it was measured at and the count since; a number that adds nothing rephrased as "the connection checks"; the all-clear acceptance line restated over the measured count; CHANGELOG Fixed line if alone on the tree.
+    **Workaround:** read the headings, not the prose.
+    **Bead:** `beadloom-anic` (filed by the coordinator on 2026-10-26 from `voo5`'s hand-off; S4, tech-writer, after `voo5`, before `d5i5` pass 4)
+    **measured_on:** 2026-10-26 9.0.0 (`1e3ca6df`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-anic` at `9df6f33e`.
+
+466. [2026-10-26] [MEDIUM] the CLI reference, the doctor SPEC and the current release notes quote doctor's closing line as `10 check(s)` after the eleventh check was added
+
+    **Severity:** medium (a false number in reference documents and in the `[Unreleased]` CHANGELOG, the owner's rule)
+    **Command:** `sed -n '447p;461p' docs/services/cli.md`; `awk 'NR==1111||NR==1118' CHANGELOG.md` with the heading above them `## [Unreleased]`; the doctor SPEC around lines 133–134 (per the review); `beadloom doctor` over the review's fixture — found by `d5i5` pass 3 (Minor 2) at `6b62889c`, the lines read by the coordinator
+    **Context:** `3x0f` (#449) added the docs-inside-docs-dir check and moved the acceptance feature to `11 check(s) clean; 1 check(s) partly run (index_separator)`; the prose that quotes the closing line did not move.
+    **Issue:** `docs/services/cli.md:447` reads `Doctor: 10 check(s) clean; 1 check(s) partly run (index_separator); …` and `:461` `Doctor: 10 check(s): 0 error(s), 1 warning(s), 0 info; …`; the doctor SPEC quotes `10 check(s)` twice; `CHANGELOG.md:1111` and `:1118`, under `[Unreleased]`, quote `10 check(s)`. Measured by the review: `Doctor: 11 check(s): 0 error(s), 1 warning(s), 0 info; 1 check(s) partly run (index_separator)`.
+    **Expected:** every quoted doctor closing line reads as measured at HEAD, with the command that produced it; where a CHANGELOG entry records a past measurement, the entry says so and names the count it has become; docs and CHANGELOG only, no code.
+    **Workaround:** run `beadloom doctor` and read the count.
+    **Bead:** `beadloom-voo5` (filed by the coordinator on 2026-10-26 from `d5i5` pass 3 Minor 2; S4, tech-writer; `d5i5` pass 4 and `7bi4` depend on it)
+    **measured_on:** 2026-10-26 9.0.0 (`6b62889c`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-voo5` at `1e3ca6df`.
+
+465. [2026-10-26] [MEDIUM] the `sync-check --report` note counts a `[not verified]` row as judged, and the SPEC states 'judged' two ways on one page
+
+    **Severity:** medium (a false word: a row the check itself calls 'not checked' is counted among the rows it judged; the owner's rule)
+    **Command:** `beadloom sync-check --report --project scratchpad/d5i5-p3/fx/every` and `… --ref unsure` at `6b62889c`; found by `d5i5` pass 3 (Major 1), reproduced by the coordinator
+    **Context:** `tek4` (#450) and `b4ql` (#461) made the note and the sentences count from one `ClosingSentence`, with 'judged' meaning every row read that is not `exempt` (b4ql call U2: stale, missing and incomplete rows count as judged). The sync-check SPEC says, around line 651, that by the owner's ruling 'judged' is said of the `ok` rows only, and four lines later that stale, missing and the other verdicts the check reached count as judged.
+    **Issue:** the whole-project report prints `the other verdicts count the 8 row(s) the check read: 7 judged, 1 exempt by declaration.` while its table holds `[not verified] unsure: unsure.md <-> src/unsure/unsure.py (not checked: no baseline — the index was rebuilt and git could not supply one)`; `--report --ref unsure` prints `the other verdicts count the 1 row(s) the check judged.` over that single not-checked row, exit 0. One page says 'judged' and 'not checked' of the same row.
+    **Expected:** RULE FIRST — the owner says what 'judged' covers: (a) every row the check reached a verdict on (ok, stale, missing, incomplete, doc_changed), with `unverified` named apart as not verified and `exempt` apart, so the note reads e.g. `the 8 row(s) the check read: 6 judged, 1 not verified, 1 exempt by declaration`; or (b) the `ok` rows only, which moves the b4ql count and the closing sentences too. Then one count from the `ClosingSentence`, the note and the sentences in one vocabulary, the SPEC stating the rule once; red first over the fixture and its `--ref unsure` narrowing; `sync-update`, `--json`, `--porcelain` and the exit codes unchanged.
+    **Workaround:** read the table, not the note.
+    **Ruling:** the owner chose (a) on 2026-10-26 — every row the check reached a verdict on is judged; unverified and exempt rows are named apart.
+    **Bead:** `beadloom-x1dl` (filed by the coordinator on 2026-10-26 from `d5i5` pass 3 Major 1; S4 by the owner's rule; rule (a) ruled on 2026-10-26; after `b4ql`; `d5i5` pass 4 and `7bi4` depend on it; on 2026-10-27 the owner ruled question 6: #461's no-exempt note takes variant B (`the other verdicts count the N row(s) the check read`), folded into this bead so one vocabulary — read is the population, judged is the rows with a verdict — lands in one change, three no-exempt goldens and the #420 scenario step with it; wave 1 by `waves` over the three remaining members at `bfb52924` after `w2dq` closed, claimed and launched 2026-10-28; landed `58a45dd8` on 2026-10-28 by the dev agent alone on the tree (16 files, +450 −70: the note reads `the other verdicts count the N row(s) the check read` and, where unverified or exempt rows exist, `: M judged, K not verified, L exempt by declaration` with the absent parts left out and the judged part kept at `0 judged`; the closing sentences byte-identical — a population whose only rows are unverified gets none, as before; the SPEC states the rule once in the paragraph "What 'judged' covers (BDL-UX #465)" with the dated rulings; four goldens, b4ql's feature and unit rows and the #420 step moved by the named line only; `--json`, `--porcelain`, stdout, stderr and exit codes byte-identical by `cmp` over 129 before/after files, each `--report` differing by the note line alone; 25 tests, 20 red first (`20 failed, 5 passed`); the cli-commands DOC, `cli.md` and CHANGELOG; `docs audit` 107 verified mentions); green in a clean room over 16 files (17 620 passed, 191 skipped, 12 xfailed, 0 failed), the gate worktree at `58a45dd8` `ci` rc 0 with `beadloom-x1dl owns no finding`, nine parts 17 661 passed, 150 skipped, 12 xfailed, 0 failed (self_check + release 478 s); closed 2026-10-28; nine calls in CONTEXT; F1 → #527, F2 → entry 436)
+    **measured_on:** 2026-10-26 9.0.0 (`6b62889c`), 2026-10-28 (`bfb52924` by the coordinator; `58a45dd8`, the dev agent and the coordinator over `scratchpad/d5i5-p3/fx/every`: `6 judged, 1 not verified, 1 exempt by declaration`, `--ref unsure` `0 judged, 1 not verified`, this repository `829 row(s) the check read`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-x1dl` at `58a45dd8`.
+
+461. [2026-10-26] [MEDIUM] the `sync-check --report` note says the check judged the rows its closing sentence says it did not judge
+
+    **Severity:** medium (one page, one word with two meanings: the note under the status table counts exempt rows as judged, the sentence two lines below says they were not; the owner ruled on 2026-10-25 that 'judged' is said of ok rows only)
+    **Command:** `beadloom sync-check --report --project <fixture>` over a project of one ok and one exempt row (`scratchpad/tek4/fx-after/okex`, built by `beadloom-tek4` from the every-verdict support module)
+    **Context:** found by `beadloom-tek4` (hand-off F1) after its change landed the judged-only sentence; reproduced by the coordinator at `f82c16e8`.
+    **Issue:** the report prints `` `unchecked` counts the nodes that declare a document and contribute no pair; the other verdicts count the 2 row(s) the check judged. `` and, two lines below, `All judged documentation is up to date; 1 row(s) exempt by declaration, not judged.` The note's words are #442's (sync-check SPEC, the line under the table), written before the ruling; `tek4` left them because #440's Expected keeps the whole-project report byte-identical where the rule is not involved, and here it is involved.
+    **Expected:** the note counts what the check read — `the other verdicts count the N row(s) the check read` — and, when exempt rows exist, names them apart (`… the N row(s) the check read: M judged, K exempt by declaration`), from the same closing-sentence object `tek4` built, so the note and the sentence share one vocabulary. Rule first on one point: whether the no-exempt note also moves its verb from 'judged' to 'read', or keeps its bytes.
+    **Workaround:** read the sentence, not the note.
+    **Bead:** `beadloom-b4ql` (filed by the coordinator on 2026-10-26 from the `tek4` hand-off F1; S4 by the owner's rule — a false word in the report; wave 1 before `btyv` by `waves` at `f82c16e8`, shared `cli`; the no-exempt verb: the owner chose variant B on 2026-10-27 (question 6), landing in `x1dl` (#465); landed `58a45dd8` 2026-10-28 with #465 — the no-exempt note reads `the other verdicts count the N row(s) the check read`, the three no-exempt goldens, this bead's feature and unit rows and the #420 step moved by the named line)
+    **measured_on:** 2026-10-26 9.0.0 (`f82c16e8`), 2026-10-28 (`58a45dd8`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-b4ql` at `26a87656`.
+
+458. [2026-10-26] [MEDIUM] `waves` derives no work item for beads their parent holds by the tracker's parent-child edge, says so in a false sentence and leaves the running work uncompared; through the blocker step it derives a childless review bead as the work item
+
+    **Severity:** medium (a false sentence about the tracker, and the comparison against running work that #453 made correct is skipped for every plan of this epic whose beads share no blocker; the first line does say `running work not compared`)
+    **Command:** `beadloom waves gy2n flt2` (and `waves gy2n x5jx`, `waves tek4`, `waves tek4 gy2n`) at `cd553f2a` on this repository's tracker, bd 1.0.4
+    **Context:** `beadloom-ba9w` holds 267 beads by `parent-child` dependency edges (`bd show beadloom-ba9w --json`: `dependents` 267, all `parent-child`; `bd show --json` and `bd list --all --json` carry a `parent` field beside every such edge and no `parent_id` key at all — the coordinator's first reading, 'every bead's `parent_id` is null', was false and is corrected here on 2026-10-26 from the `btyv` hand-off); `beadloom waves --parent beadloom-ba9w` reads that closure and answers `42 wave(s) for 47 bead(s), 938 serialisation(s), 47 against 1 running bead(s)`. Found by `beadloom-dgaq` (hand-off F2) in its fixture replay over the live tracker; re-measured by the coordinator.
+    **Issue:** without `--parent`, each of the four plans prints `Ready under this plan's work item and not in it:` / `no work item in this census contains every bead the plan was asked about, so there is no one population to hold the list against` and `In progress under this plan's work item, and compared against it:` / `NOT COMPARED — no work item was derived for this plan, so no bead already in progress beside it could be found or compared`, first line `running work not compared` — while the parent of both beads holds them one edge away. When the asked beads share a blocker the derivation does find a work item through it: the replay of `waves 3x0f tek4` named `beadloom-d5i5`, a review bead with no child, as the work item (`every ready bead under beadloom-d5i5 is in this plan (1 of 26 bead(s) under beadloom-d5i5 are ready)`), so 'under' is said of a bead nothing is under, and the 26 are its blockers.
+    **Expected:** the candidate work items are reached by the same parent-child edges `--parent` reads, so a plan of two beads of one epic derives that epic (or the narrowest slice holding both) and is compared against its running work; a bead with no parent-child closure of its own is never a work item, and the blocker step only extends a closure. The SPEC's rule in words — parent-child closure plus one step of blockers, narrowest first — is unchanged.
+    **Cause (found by `beadloom-btyv`, fixed at `7de551c8`):** two defects, neither the one the entry guessed. (a) The four plans were typed with short ids; `_read_bead` in `services/commands/waves.py` kept the typed id although `bd show gy2n` answers `beadloom-gy2n`, so no candidate of the full-id census contained them — typed in full, `waves beadloom-gy2n beadloom-flt2` derived `beadloom-ba9w` at the same code. (b) `_populations` in `application/waves/population.py` made every census bead a candidate, and a childless bead's closure is its blockers alone, so the narrowest closure holding a one-bead plan was `d5i5`'s (28) or `7bi4`'s (29) over the epic's (275) — the class of #275 (`beadloom-jd2g`, closed 2026-10-26 as fixed here). After the fix a plan names each bead by the id bd answers with, a candidate is a bead the census names as some bead's parent, the blocker step only widens a candidate, and `--parent ba9w` derives what `--parent beadloom-ba9w` derives. A plan that changes can move its exit code either way: the false `focus-document` failure goes (1 → 0), the running work now compared can add `running_not_compared` (0 → 1).
+    **Workaround:** pass `--parent <work-item>` on every plan.
+    **Bead:** `beadloom-btyv` (filed by the coordinator on 2026-10-26 from the `dgaq` hand-off F2; S4 by the owner's rule — a false sentence in the plan; after `tek4`, which shares `cli`; landed `7de551c8` and `237caccb` 2026-10-26)
+    **measured_on:** 2026-10-26 9.0.0 (`cd553f2a`; bd 1.0.4)
+
+    **Closed 2026-12-16.** Verified in `beadloom-btyv` at `7de551c8`, `237caccb`.
+
+457. [2026-10-25] [LOW] the Gate attributes to a bead a finding that holds on its commit's base too
+
+    **Severity:** low (the line states its rule — `by the files its commits changed` — and nothing in it is false; what it leaves out is that the finding predates the commit)
+    **Command:** `beadloom ci` in the gate worktree of `8d46c1de` (`scratchpad/3x0f/gate_ci.txt` line 16 and line 82)
+    **Context:** `beadloom-3x0f`'s commit added two lines to `docs/domains/infrastructure/README.md`; that README has no `## Features` heading at `a14872c2` (the commit's base) and none at `8d46c1de`, measured by the coordinator with `git show <rev>:docs/domains/infrastructure/README.md`.
+    **Issue:** the ownership report reads `owned by beadloom-3x0f: 1 finding(s), by the files its commits changed`, and the one finding is `missing_sections: infrastructure: the document is missing section(s) its peers carry — Features`, which the base carries unchanged. A reader of the verdict takes the bead to have introduced a finding it did not touch; the 928 unattributed findings beside it are the same kind of pre-existing debt, named differently only because no claimed commit touched their files.
+    **Expected:** rule first, the owner's word before code: the ownership report compares a finding against the commits' base (`scope_base`, D-S1d) and names a finding that holds on the base too as `pre-existing on the base` apart from the bead's own, with both counts on the line (`owned by <bead>: 0 new finding(s), 1 pre-existing on <base> among the files its commits changed`); the JSON `claims` entry carries both numbers. The coordinator's recommendation is to adopt the rule.
+    **Workaround:** read the finding's file against the base by hand.
+    **Bead:** `beadloom-5hp4` — #400 (2026-10-24, `ky4s`: a pre-existing lint warning attributed to the bead that edited the node's SPEC) is the same class, found by the coordinator on 2026-10-26 while filing the `dgaq` hand-off; `beadloom-x5jx`, filed 2026-10-25, is closed as folded into it, and this entry keeps the measurement; S5, rule first
+    **measured_on:** 2026-10-25 9.0.0 (the gate run's tee at `8d46c1de`; the heading's absence on both revisions by the coordinator)
+
+    **Closed 2026-12-16.** Covered by #400. Verified in `beadloom-5hp4` at `2964a069`. Related records `beadloom-x5jx`.
+
+455. [2026-10-25] [MEDIUM] `sync-check` counts declared documents it has no row for and names none of them
+
+    **Severity:** medium (a number the reader cannot reconcile with the rows under it: 3 declared, 2 rows, no word on the third; the owner ruled on 2026-10-25 that a `docs:` entry is never dropped silently and the counts add up — `sync-check` is the surface the ruling did not name; the coordinator flags it for an S4 re-rank)
+    **Command:** `beadloom sync-check`, `--json` and `--report` at `8d46c1de` over `scratchpad/3x0f/fx/ref` (node `added` declares `[../NOTES.md, README.md]`, `docs/README.md` absent) and over `scratchpad/3x0f/fx/txt` (node `added` declares `[x.txt]`, `docs/x.txt` on disk)
+    **Context:** after `beadloom-3x0f` (#449) `reindex`, `doctor` and `lint` refuse `../NOTES.md` by name, and `doctor` names `docs/x.txt` as declared and not indexed. `sync-check` is unchanged by that bead on purpose (its `docsync.py` was `m0eg`'s file).
+    **Issue:** on `fx/ref` the check prints `[missing] added: docs/README.md`, the closing line `2 row(s): 1 ok, 0 stale, 1 missing …`, and `--json` `summary.declared_docs: 3`, `unchecked: []`; nothing names `../NOTES.md`. On `fx/txt` the check prints one `[ok]` row, `1 row(s)` and `declared_docs: 2`; nothing names `docs/x.txt`, which is accepted, exists and is no document the index reads. In both the count exceeds the rows and the output does not say by what.
+    **Expected:** the summary carries `refused_docs` (the entries `reindex` refused) beside `declared_docs`, and the human, `--json` and `--report` outputs name each declared entry the count holds and no row shows, with its reason (`refused: outside docs/`, `not a document type the index reads`), so `declared_docs` = rows + named entries on every run; one rule with #449's `refused_docs` table; exit codes unchanged.
+    **Workaround:** run `beadloom doctor` beside `sync-check`; since #449 it names both kinds.
+    **Bead:** `beadloom-gy2n` (filed by the coordinator on 2026-10-25 from the `3x0f` hand-off F1 and its unmeasured item, both measured by the coordinator; S4 by the owner's ruling of 2026-10-27 (question 1: a number the reader cannot reconcile with the rows is a false number); P1, before `d5i5` pass 4; `d5i5` and `7bi4` depend on it; wave shape by `waves`; wave 1 at `8abfe4d7`, claimed 2026-10-28; the code landed `f1e1db03` on 2026-10-28 by the dev agent alone on the tree (17 files: `summary.refused_docs` beside `declared_docs`, a top-level `declared_without_row` list, a `[warn] <ref>: <entry> (<why>)` line per named entry in the human output and a `### Declared documents no row shows` section in the report; three reasons — `refused: outside docs/`, `not a document type the index reads`, `on disk, not read by the last reindex`; the closing line's row count and the exit codes unchanged; the identity asserted over both fixtures and this repository; 5 scenarios, 14 tests, all red first; this repository's outputs byte-identical save the two new JSON lines); the clean room and the gate worktree NOT built — the disk-space STOP (#471) at 14 GiB, the suite run on the tree instead, 17 260 passed, 0 failed; the STOP lifted the same day after the owner freed 88 GB — the clean room 17 214 passed over 17 files (191 skipped, 48 of them `self_check` for the room carries no git), the gate worktree at `f1e1db03` `ci` rc 0 with `beadloom-gy2n owns no finding: 0 introduced, 1 present before this commit` and nine parts 17 255 passed, 150 skipped, 12 xfailed, 0 failed; VERIFIED; closed 2026-10-28; fifteen calls in CONTEXT; findings F2–F5 filed as #516–#519)
+    **measured_on:** 2026-10-25 9.0.0 (`measured by beadloom 9.0.0 from /Users/v.zoologov/beadloom/src/beadloom` at `8d46c1de`, two fixtures), 2026-10-28 (`f1e1db03`, the dev agent)
+
+    **Closed 2026-12-16.** Verified in `beadloom-gy2n` at `f1e1db03`.
+
+453. [2026-10-25] [MEDIUM] `waves` said a bead could run beside a running one that it serialises when both are in the plan
+
+    **Severity:** medium (a false planning verdict the coordinator acted on: two agents edited one working tree at once)
+    **Command:** `beadloom waves beadloom-3x0f beadloom-tek4` at `2f99ca11` with `beadloom-m0eg` in progress; `beadloom waves beadloom-m0eg beadloom-3x0f` at `f89629e9`
+    **Context:** the coordinator planning after the owner's rulings; `beadloom-m0eg`'s hand-off reported the serialisation and its gate covered its own commit only.
+    **Issue:** the first plan said `2 wave(s) for 2 bead(s), 1 serialisation(s), 2 against 1 running bead(s)`, `Wave 1: beadloom-3x0f`, `Wave 2: beadloom-tek4`, with no finding against the running bead; `3x0f` was launched beside `m0eg` on it. The second plan, over the same pair as plan beads, says `1 serialisation(s)` with the row `beadloom-3x0f | beadloom-m0eg — shared_node: axes-section`. The two beads' notes also share the refs `sync-check` and `doc-sync`. The comparison against a running bead missed a shared node the in-plan comparison finds.
+    **Expected:** one scope derivation and one comparison for every pair, in-plan or against a running bead; the `N against M running bead(s)` line is followed by the same `shared_node` rows when they exist; red first: two beads sharing a node, one in progress outside the plan, the serialisation reported; the two measured plans reproduced in a fixture; waves DOC/SPEC. The bead names whether the derivation or the comparison differed.
+    **Workaround:** run `waves` over the running bead and the candidate together before launching beside it.
+    **Bead:** `beadloom-dgaq` (filed by the coordinator on 2026-10-25; S4; `d5i5` pass 3 and `7bi4` depend on it; after `3x0f` and `tek4` in the shape `waves` gives)
+    **measured_on:** 2026-10-25 9.0.0 (two `waves` runs by the coordinator at `2f99ca11` and `f89629e9`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-dgaq` at `cd553f2a`.
+
+450. [2026-10-25] [MEDIUM] a report says 'up to date' of a row it did not check
+
+    **Severity:** medium (a verdict the check did not reach: the row's own line says `not checked`, the closing sentence says up to date)
+    **Command:** `beadloom sync-check --report --ref excused --project <git copy of the every-verdict fixture>` beside `beadloom sync-check --ref excused` and `beadloom sync-update excused </dev/null`
+    **Context:** `beadloom-i72n` judgement call 3, put to the owner on 2026-10-25 and ruled; re-measured by the coordinator at `2f99ca11`.
+    **Issue:** `sync-check --ref excused` prints `[exempt] excused: excused/ACTIVE.md <-> src/excused/excused.py (not checked: ACTIVE.md records progress within a bead, not what the code is; …)` and `1 row(s): 0 ok, … 1 exempt`; `--report --ref excused` counts `| ok | 0 |`, `| exempt | 1 |` and closes `All documentation of excused is up to date.`, rc 0. `sync-update excused` says it honestly: `Named and left: 1 row(s) an attestation cannot bring current: … (exempt) — exempt from freshness by declaration, so there is nothing to attest`, no 'up to date'. #419's Expected (ok or exempt earns the sentence) and #395's ruling (ok only) disagreed in one word; #440 (`ea6c`) asked for an explicit line over zero rows from the same object.
+    **Expected:** the owner's ruling: 'up to date' is said only of what was judged — ok rows — and never of exempt rows; the report names what it did not judge; one rule across `sync-check` and `sync-update`. The closing sentence is one object: all judged rows ok and no exempt → unchanged; ok and exempt rows → `All judged documentation{of_clause} is up to date; N row(s) exempt by declaration, not judged.` (the bead fixes the words and records them); only exempt rows → no 'up to date', the explicit line; zero rows → `No pair read{of_clause}; nothing judged.` (#440's words, folded in); the whole-project sentence follows the same rule; exit codes, `--json`, `--porcelain`, plain output unchanged; SPEC #419 and #442 sections amended; CHANGELOG Fixed (#450, #440).
+    **Workaround:** read the verdict table above the sentence; an `exempt` count beside `ok 0` means nothing was judged.
+    **Bead:** `beadloom-tek4` (filed by the coordinator on 2026-10-25 on the owner's ruling; S4; `ea6c` / #440 folded in; `d5i5` pass 3 and `7bi4` depend on it)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `2f99ca11`; four runs by the coordinator, `scratchpad/coord-q1-excused.txt`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-tek4` at `f82c16e8`.
+
+449. [2026-10-25] [MEDIUM] a declared document outside the docs directory vanishes without a word
+
+    **Severity:** medium (ruled 2026-10-25: doctor's `no doc linked` is a false word of the graph and `declared_docs` a number the rows do not add up to; the silence is a defect of the ruled contract)
+    **Command:** `beadloom sync-check --project <copy of the reference fixture>` after node `added` is given `docs: [../NOTES.md, README.md]` with both files at the project root, committed, reindexed; `sync-check --json`; `doctor`; `ctx added`
+    **Context:** `beadloom-f4ij` hand-off finding F3 (read from `read_declared_docs`), measured by the coordinator at `e0ded298`.
+    **Issue:** `sync-check` prints `[missing] added: docs/README.md (declared in the graph, not on disk)` and no row for `../NOTES.md`; `--json` says `declared_docs: 3` over two rows and `unchecked: []`; `doctor` says `[warn] Node 'added' has no doc linked.`; `ctx added` says the TO-BE space holds no document. The sync-check SPEC (about line 721) says a `sync_state` row names its document relative to the docs directory, so `README.md` → `docs/README.md` is the contract and that row is true; the `../NOTES.md` entry is dropped with no word, and the declared count does not add up to the rows.
+    **Expected:** RULE FIRST, the owner decides: (1) a `docs:` entry may point outside the docs directory (a service's root `README.md` is a common case) — the pair is indexed and judged like any other; or (2) it may not — `reindex`, `doctor` and `lint` name the entry and the node with an error and never drop it silently. Either way `declared_docs` equals the rows plus the named refusals, and doctor says `no doc linked` only of a node that declares none; the `docs:` contract written into the architecture-model guide; red first over both spellings.
+    **Workaround:** declare documents under the docs directory only; compare `declared_docs` with the row count by hand.
+    **Ruling:** the owner, 2026-10-25: Beadloom is spec-driven and the documentation path is one clear place — `docs_dir` (default `docs/`, configurable in `.beadloom/config.yml`); a `docs:` entry resolving outside it is refused by name (entry and node) at `reindex`, `doctor` and `lint`, never dropped; `declared_docs` equals rows plus named refusals; doctor says `no doc linked` only of a node declaring none; `README.md` → `docs/README.md` stays the contract and the architecture-model guide states it.
+    **Bead:** `beadloom-3x0f` (filed by the coordinator on 2026-10-25 from the `f4ij` hand-off; re-ranked S4 on the ruling; `d5i5` pass 3 and `7bi4` depend on it)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `e0ded298`; one build and four runs by the coordinator, `scratchpad/coord-f3`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-3x0f` at `8d46c1de`.
+
+447. [2026-10-25] [MEDIUM] `sync-update <ref>` says all docs are up to date while the ref's own reference document has drifted
+
+    **Severity:** medium (a false user-visible verdict about the ref's own documentation; the row that would contradict it is not printed)
+    **Command:** `beadloom sync-update steady --project <the #445 fixture: docs/steady.md with a watches=graph marker, baselined, the graph moved> </dev/null`; `beadloom sync-update steady --check --project <the same>`
+    **Context:** `beadloom-f4ij` hand-off finding F2 (read from `_attest_interactively`), measured by the coordinator at `e0ded298` over the coord-f1 fixture.
+    **Issue:** `sync-check --ref steady` prints `[ok] steady: steady.md <-> src/steady/steady.py` and `[warn] docs/steady.md (surface drift: watches=graph; run `beadloom sync-update docs/steady.md`)`. `sync-update steady` with stdin closed prints the `[ok]` row, `All docs for steady are up to date.` and the closing line, rc 0 — no reference row, a sentence false of steady's own document. `sync-update steady --check` prints the `[ok]` row and the closing line, no reference row, no sentence. #445 (`f4ij`, `e0ded298`) fixed the same verdict on `sync-check --report --ref` through `CheckPopulation.references_of`; sync-update's sentence still reads pair rows only.
+    **Expected:** `sync-update <ref>` and `--check` print the ref's own reference rows (the rows `references_of` picks) through the same line sync-check prints, and the interactive sentence is withheld while any of them is not ok; the #395 ok-only rule for pair rows kept; no second copy of the rule; the row's own remedy is the instruction; red first over the #445 shape (drifted and re-baselined), a guard for an undeclared reference document; `--yes`, whole-project and sync-check outputs byte-identical save the row.
+    **Workaround:** run `beadloom sync-check --ref <ref>` beside `sync-update`; its `[warn] <doc> (surface drift …)` row is the truth the sentence hides.
+    **Bead:** `beadloom-m0eg` (filed by the coordinator on 2026-10-25 from the `f4ij` hand-off; S4; `d5i5` pass 3 and `7bi4` depend on it)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `e0ded298`; three runs by the coordinator)
+
+    **Closed 2026-12-16.** Verified in `beadloom-m0eg` at `f89629e9`.
+
+445. [2026-10-25] [MEDIUM] a narrowed report says 'All documentation of steady is up to date' while it lists steady's own document as drifted
+
+    **Severity:** medium (a false user-visible verdict: the sentence names the ref, and a document the ref declares is drifted in the same report)
+    **Command:** `beadloom sync-check --report --ref steady --project <git copy of the reference fixture, docs/steady.md given a first line `<!-- beadloom:watches=graph -->`, baselined, then a node appended to graph.yml>`
+    **Context:** `beadloom-i72n` hand-off finding F1 (read from `_discover_reference_docs` in `doc_sync/engine.py`, which scans every `*.md` under the docs dir), measured by the coordinator at `9b11e922`.
+    **Issue:** the narrowed report counts `ok | 1`, lists the project's 3 reference documents (`surface_drift | 2`, `ok | 1`), names `[warn] docs/steady.md (surface drift: watches=graph; run `beadloom sync-update docs/steady.md`)` under `### surface_drift rows` — and closes `All documentation of steady is up to date.`, rc 0. `docs/steady.md` is the document `graph.yml` declares for `steady`. The plain `sync-check --ref steady` prints the same `[warn] docs/steady.md` row above `Sync check of steady: 1 row(s): 1 ok`. The whole-project report withholds its sentence over the same drift. #442 (`i72n` call 1) let the reference rows decide the whole-project sentence only, because the narrowed report labels the drift as the project's; that holds for a reference document no ref declares and fails for one the ref declares.
+    **Expected:** a reference row whose document is one of the ref's declared documents belongs to the ref's population and withholds `All documentation of <ref> is up to date.` as the project's reference rows withhold the project's sentence; the report says so in true words — the ref's reference rows counted and named as the ref's, or the sentence withheld with the drifted document named as the ref's (the bead picks, records the call); `--staged` reads the same way; one rule in one place (`CheckPopulation` or the engine's reference discovery knows which ref a reference document belongs to); a guard that an undeclared reference document's drift still does not withhold the narrowed sentence; whole-project reports byte-identical; SPEC, cli-commands DOC, CHANGELOG Fixed.
+    **Workaround:** read the `### surface_drift rows` block before the closing sentence; a document named there that the ref declares makes the sentence false.
+    **Bead:** `beadloom-f4ij` (filed by the coordinator on 2026-10-25 from the `i72n` hand-off; S4; `d5i5` pass 3 and `7bi4` depend on it)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `9b11e922`; one build and five runs by the coordinator, `scratchpad/coord-f1/f1-after.txt`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-f4ij` at `e0ded298`.
+
+442. [2026-10-25] [MEDIUM] a narrowed report says 'All documentation is up to date' about one ref while the project is red
+
+    **Severity:** medium (a false user-visible verdict: the sentence names no population, so a reader takes it as the project's; the project exits 2 at the same moment)
+    **Command:** `beadloom sync-check --report --ref steady --project <git copy of the every-verdict fixture>` (line 16) beside `beadloom sync-check --project <the same>; echo $?`
+    **Context:** `beadloom-d5i5` pass 2 Major 1 (on `qi3l`, `rrx9`), re-measured by the coordinator at `3ea05391`.
+    **Issue:** the narrowed report is headed `## Beadloom Doc Sync Report of steady`, counts `ok | 1`, and closes `All documentation is up to date.` rc 0, while the whole project exits 2 over a missing and a stale pair; over the reference fixture the same command withholds the sentence because the project's `docs/overview.md` drifted although steady's row is ok — so the sentence is judged over one population's pairs and another's reference rows and names neither. The scenario at line 57 of `the_sync_check_report_names_every_verdict_and_its_population.feature` requires the false sentence. Nitpick 4 of the same review: a double blank line after the stale-remedy line.
+    **Expected:** the closing sentence is built from `CheckPopulation` — `All documentation of <ref> is up to date.` / `… of the staged pairs …`, judged over the narrowed pair rows; the project's reference drift either applies to the whole-project sentence only or is stated separately as the project's (rulings (5) #421 and (9) #425), never silently withheld; `sync-update`'s `All docs for <ref> are up to date.` read beside it as one rule; whole-project reports byte-identical; the double blank line removed; SPEC, cli-commands DOC, CHANGELOG Fixed.
+    **Workaround:** read the heading's `of <ref>` as the sentence's scope; check the exit code of the whole-project run.
+    **Bead:** `beadloom-i72n` (filed by the coordinator on 2026-10-25 from the d5i5 pass-2 review; S4; `d5i5` pass 3 and `7bi4` depend on it)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `cd214c6d`, tree at `3ea05391`; two runs by the coordinator)
+
+    **Closed 2026-12-16.** Verified in `beadloom-i72n` at `9b11e922`.
+
+440. [2026-10-25] [LOW] an empty `--report` withholds its verdict and says nothing in its place
+
+    **Severity:** low (nothing false is printed; a withheld verdict that is an absence rather than a statement)
+    **Command:** `beadloom sync-check --report --ref NOPE --project <every-verdict fixture>`
+    **Context:** #419 judgement call 6 (`qi3l`, 2026-10-25): 'up to date' needs at least one row and no unchecked node, so it is withheld over zero rows; the owner ruled on 2026-10-25 to keep it withheld and to say so.
+    **Issue:** the empty narrowed report ends with its zero-count table and the unchecked note; no line says that nothing was judged, so the report reads like silence.
+    **Expected:** one explicit line from the same closing-line object, naming the population (`CheckPopulation.of_clause`) and 'nothing judged', on every zero-row report (narrowed and whole-project); the every-verdict and reference whole-project reports byte-identical; `--json` and plain unchanged; SPEC, cli-commands DOC, CHANGELOG Fixed.
+    **Workaround:** read the zero counts.
+    **Bead:** `beadloom-ea6c`, closed 2026-10-25 as folded into #450 `beadloom-tek4` (one closing-line object writes the zero-row line and the exempt-row sentence; S4 there)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `cd214c6d`)
+
+    **Closed 2026-12-16.** Covered by #450. Verified in `beadloom-tek4` at `f82c16e8`. Related records `beadloom-ea6c`.
+
+426. [2026-10-25] [HIGH] the shipped GitHub action's sync-check step dies at exit 2 before it records the code, so `fail-on-stale: false` and the report comment are false words
+
+    **Severity:** high (the S1 gates-that-lie class on the shipped CI surface: the action's default `fail-on-stale: false` promises an advisory run and cannot deliver one; the `comment: true` report is never posted over the very pairs it exists to show; measured on the step's shape, not yet on GitHub)
+    **Command:** `bash --noprofile --norc -eo pipefail step.sh` where `step.sh` is the two lines of the `sync-check` step with an exit-2 command in place of `beadloom sync-check --porcelain`; GitHub runs `shell: bash` with exactly those flags
+    **Context:** reported 2026-10-25 by `beadloom-p6d4` (S4W4) as finding 1, read from `ci-templates/action.yml` lines 23–28; measured by the coordinator on 2026-10-25: step rc 2 and an empty `$GITHUB_OUTPUT`; the same script without `-e` exits 0 and writes `exit_code=2`.
+    **Issue:** the step runs `beadloom sync-check --porcelain > /dev/null 2>&1` and then `echo "exit_code=$?" >> "$GITHUB_OUTPUT"` under `shell: bash`; at exit 2 `-e` ends the step before the echo, so the step fails regardless of `fail-on-stale`, the comment step (no `always()`) is skipped and the report written one line earlier is never posted, and the `fail-on-stale == 'true' && exit_code == '2'` step never runs.
+    **Expected:** the step captures the exit code without ending and writes it on every exit; the comment step posts the report whether or not a pair is stale (still skipped on cancellation); the fail step reads the recorded code and the input's description says what it does over a missing pair (fails too — #424's words); a test runs the step's script text, extracted from the action file, under GitHub's bash flags with a fake `beadloom` exiting 0, 1 and 2, asserting the step's rc and the recorded line; the existing ci-templates tests audited; the action's input descriptions, the ci-templates documents and CHANGELOG Fixed state the mechanism; measured on GitHub if a PR of this slice can carry it (the repository's own workflows do not use the action — say so).
+    **Workaround:** `fail-on-stale: true` gives the behaviour the step actually has; there is no workaround for the missing comment.
+    **Bead:** `beadloom-7sdl` (filed by the coordinator on 2026-10-25 from the `p6d4` hand-back; S4, a false word on the shipped CI surface)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `28554b5b`; the step's shape under `bash -eo pipefail`, locally)
+
+    **Closed 2026-12-16.** Verified in `beadloom-7sdl` at `775441b4`.
+
+425. [2026-10-25] [MEDIUM] `sync-check --report` never shows the reference-document rows, so 'up to date' can print beside a drifted reference document
+
+    **Severity:** medium (a false green verdict in the report over the second population the plain run prints; read from the code by the reporting bead, not yet measured — the fixing bead measures it first)
+    **Command:** `beadloom sync-check --report` over a project whose reference document's watched surface drifted, beside the plain `beadloom sync-check`
+    **Context:** reported 2026-10-25 by `beadloom-qi3l` (S4) as finding F4 while making the report count every pair verdict (#419) at `a39a555b`.
+    **Issue:** the report reads the pair rows and not the rows `check_reference_drift` produces — the `[ok]`/drift rows the plain run prints first, `summary.surface_drift` and `references` in `--json`; so the report's 'up to date' sentence is decided over the pairs alone.
+    **Expected:** the report carries the reference rows — a count beside the pair table naming the population (reference documents; #421 decides their narrowing), and a section listing each drifted reference document in the plain run's words through the same formatter; 'up to date' prints only when the reference rows are clean too; the whole-project report over a project without reference documents is byte-identical to #419's; scenarios over a reference-bearing fixture (drifted and clean, plain beside report) and a guard over the every-verdict fixture.
+    **Workaround:** read the plain `beadloom sync-check`.
+    **Bead:** `beadloom-rrx9` (filed by the coordinator on 2026-10-25 from the `qi3l` hand-back; S4, a false verdict — measure first)
+    **measured_on:** — (read from the code at `a39a555b`; to be measured by the bead)
+
+    **Closed 2026-12-16.** Verified in `beadloom-rrx9` at `73564924`.
+
+424. [2026-10-25] [MEDIUM] the CI guide's exit-code bullets for `sync-check` say 0 is 'all documentation is up to date' and 2 is 'stale documentation found'
+
+    **Severity:** medium (two false sentences in a guide under the unreleased version: exit 0 also covers unverified, incomplete, doc_changed, exempt and unchecked rows, and exit 2 is also returned over a missing pair)
+    **Command:** read `docs/guides/ci-setup.md`, the `Exit codes:` list under the sync-check example (lines 502–505 at `a39a555b`)
+    **Context:** reported 2026-10-25 by `beadloom-qi3l` (S4) as finding F2 in its consumers audit; confirmed by the coordinator at `a39a555b`.
+    **Issue:** the bullets read `0 — all documentation is up to date`, `1 — error (database not found, etc.)`, `2 — stale documentation found`; measured on the every-verdict fixture (S4), 2 is returned for stale and missing pairs, and 0 over unverified, incomplete, doc_changed, exempt and unchecked rows.
+    **Expected:** the three bullets state what each code covers in sync-check's vocabulary (2: a stale or missing pair; 0: no stale or missing pair, the other verdicts counted and printed without moving the code; 1: the run could not judge), read against the sync-check SPEC and the CLI's exit-code table so the three agree; the example block re-read beside the #419 report shape; the exit-code policy itself is Q2 and is not changed here. Tech-writer, docs only.
+    **Workaround:** read `beadloom sync-check --help` and the sync-check SPEC.
+    **Bead:** `beadloom-p6d4` (filed by the coordinator on 2026-10-25 from the `qi3l` hand-back; S4W4 tech-writer)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `a39a555b`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-p6d4` at `28554b5b`.
+
+420. [2026-10-25] [LOW] a narrowed sync-check run that matches no pair prints `No sync pairs found` without the ref or the staging
+
+    **Severity:** low (an unnamed population in the one sentence a narrowed run prints when it matched nothing; the same flag prints a sentence or a counted lead depending on whether the project declares reference documents)
+    **Command:** `beadloom sync-check --ref gone --staged` over a git copy of `tests/support/every_verdict_project.py`; `beadloom sync-check --ref NOPE` over the fixture and over this repository
+    **Context:** reported 2026-10-24 by `beadloom-vb4b` (S4) as finding F1; measured by the coordinator on 2026-10-25 at `4c78afcc`.
+    **Issue:** over the fixture, which declares no reference documents, `--ref gone --staged` prints `No sync pairs found; measured by beadloom 9.0.0 from …` — no ref, no staging — while `--json` carries `"scope": "ref:gone+staged"`; over this repository, which declares reference documents, `--ref NOPE` prints the eleven reference rows and then `Sync check of NOPE: 0 row(s): …`; `sync-update NOPE --check` prints `No sync pairs found for NOPE.`.
+    **Expected:** a narrowed run that matched no pair prints its lead from the same `CheckPopulation` #412 introduced (`Sync check of <ref>: 0 row(s): …` with the project's reach clause), whether or not the project declares reference documents; `sync-update`'s empty sentence takes its words from the same object; the whole-project sentence over a project with no pairs keeps its words; `--json` unchanged; scenarios over the fixture and over a reference-bearing fixture hold it, plus a guard that the whole-project empty sentence is byte-identical.
+    **Workaround:** read `--json`'s `scope`.
+    **Bead:** `beadloom-tnyn` (filed by the coordinator on 2026-10-25 from the `vb4b` hand-back; S4, the #412 class)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `4c78afcc`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-tnyn` at `cd214c6d`.
+
+419. [2026-10-25] [MEDIUM] `sync-check --report` says 'All documentation is up to date.' over a missing pair and counts only ok, stale and doc_changed
+
+    **Severity:** medium (a false green verdict in the Markdown report, the #395 class: a missing, unverified, exempt or incomplete pair is absent from the status table, and the report closes 'All documentation is up to date.' whenever no row is stale)
+    **Command:** `beadloom sync-check --report --ref gone` and `beadloom sync-check --report` over `tests/support/every_verdict_project.py`
+    **Context:** reported 2026-10-24 by `beadloom-vb4b` (S4) as finding F3 (the heading names no population; the table counts only OK and Stale); the coordinator measured the verdict on 2026-10-25 at `4c78afcc`.
+    **Issue:** the whole-project report over 8 rows (2 ok, 1 stale, 1 missing, 1 unverified, 1 exempt, 1 incomplete, 1 doc_changed) prints a status table of OK 2, Stale 1, Document changed 1 — four rows invisible; `--report --ref gone` over one missing pair prints OK 0, Stale 0 and 'All documentation is up to date.'; the heading `## Beadloom Doc Sync Report` names neither the ref nor the staging.
+    **Expected:** the status table carries one row per verdict in sync-check's vocabulary and order; the 'up to date' sentence prints only when every row is ok or exempt; a missing, unverified, incomplete or doc_changed pair gets a section as the stale pairs do, or one table of the pairs that need attention, each with its verdict and reason; the heading names the population through #412's `CheckPopulation`, the same words as the human lead; a scenario over the every-verdict fixture holds the table, the sentence and the narrowed heading; the report's consumers are audited for the new rows; sync-check SPEC, cli.md, CHANGELOG Fixed.
+    **Workaround:** read `beadloom sync-check` without `--report`.
+    **Bead:** `beadloom-qi3l` (filed by the coordinator on 2026-10-25 from the `vb4b` hand-back; S4, a false verdict)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `4c78afcc`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-qi3l` at `a39a555b`.
+
+416. [2026-10-24] [LOW] the CHANGELOG's #390 entry states the badge order without `unchecked` after #409 placed it
+
+    **Severity:** low (a sentence under the unreleased version that the shipped code will contradict: a reader of the release note meets two orders for one badge)
+    **Command:** read `CHANGELOG.md`'s #390 (ky4s) entry beside its #409 (ndzb) entry
+    **Context:** reported 2026-10-24 by `beadloom-ndzb` (S4), which added its own entry and left `ky4s`'s untouched (finding 4).
+    **Issue:** the #390 entry says the badge names the worst row 'in the order `missing` > `stale` > `incomplete` > `unverified` > `doc_changed` > `exempt` > `ok`'; since `5f0e9d65` the order places `unchecked` after `incomplete`; its sentence about the document whose code is gone predates the not-checked case.
+    **Expected:** the #390 entry states the order as it will ship and names the #409 entry for the addition; its gone-code sentence is re-read against #409 so the two entries do not describe one document differently; nothing else in the file moves. Tech-writer, CHANGELOG.md only.
+    **Workaround:** read the #409 entry.
+    **Bead:** `beadloom-mtmh` (filed by the coordinator on 2026-10-24 from the `ndzb` hand-back; S4W3)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `5f0e9d65`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-mtmh` at `42cfdbcb`.
+
+413. [2026-10-24] [MEDIUM] the portal badge's coverage figure reads 100% for a node with no Python file at depth 0
+
+    **Severity:** medium (a false number on the portal: a node whose code is Vue, TypeScript, Go, nested one directory down or absent reads 'coverage 100%' on every badge that shows the figure; #409 hid it on the not-checked badge only)
+    **Command:** the portal badge over a node whose source directory holds no `*.py` file at depth 0
+    **Context:** reported 2026-10-24 by `beadloom-ndzb` (S4), which omitted the figure on a `not checked` badge because 100% contradicted 'no indexed code' (judgement call 4), and found the same figure on every other badge of such a node (finding 1).
+    **Issue:** `application/site/published_docs.py` `_node_coverage_pct` counts only `*.py` files directly in the source directory and returns 100.0 when it finds none.
+    **Expected:** the figure counts the files the index holds for the node (every language the index parses, at any depth), its label names the population (the test fixes the words — e.g. `coverage 72% — 13 of 18 indexed files documented`), and when the index holds no file for the node the figure is omitted and the badge says why, never 100%; integration tests over a nested-Python node, a Vue/TS node and an empty node, red first; a guard that an ordinary Python node's percentage is unchanged; if a portal data file carries the percentage, Breaking with an upgrade step, else Fixed; site-generation SPEC, vitepress-site guide, `cli.md`, CHANGELOG.
+    **Workaround:** none; read `beadloom status` for a node's coverage.
+    **Bead:** `beadloom-ect0` (filed by the coordinator on 2026-10-24 from the `ndzb` hand-back; S4 — a false number; placement flagged to the owner)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `5f0e9d65`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-ect0` at `c4695920`.
+
+412. [2026-10-24] [LOW] `sync-check --ref` and `--staged` count narrowed rows under a lead that names no ref and report the project's reach unlabelled
+
+    **Severity:** low (the #410 sentence on another command: two populations in one line, the second unlabelled, and a lead that does not say the rows were narrowed; the numbers are true)
+    **Command:** `beadloom sync-check --ref gone` over `tests/support/every_verdict_project.py`; the same with `--staged`
+    **Context:** reported 2026-10-24 by `beadloom-3z7d` (S4) after giving `sync-update`'s per-ref lines and the MCP `summary` the labelled clause (`95552230`); `sync-check`'s own line was outside that bead.
+    **Issue:** measured at `95552230`: `Sync check: 1 row(s): 0 ok, 0 stale, 1 missing, 0 unverified, 0 exempt, 0 incomplete, 0 doc_changed; untracked check read: 6 file(s) under 7 source(s), 20 extension(s), depth unlimited`; the `--json` summary has `total` 1 beside `untracked_check.files` 6 and `declared_docs` 7, with no field that says the rows were narrowed.
+    **Expected:** a narrowed line names its population in its lead (`Sync check of <ref>:`, the lead `sync-update` already uses, and an equivalent for `--staged`) and labels the reach clause as the project's through the same function #410 introduced (`population_line`, `PROJECT_REACH_CLAUSE`) — one copy of the words; the whole-project line is byte-identical before and after; `--json` carries a field that names the population so the numbers read beside each other (the coordinator proposes `scope`; the owner may rename); scenarios over the every-verdict fixture for `--ref` and `--staged`, human and JSON, red first; sync-check SPEC, `cli.md`, the cli-commands DOC and CHANGELOG follow.
+    **Workaround:** run `beadloom sync-check` without `--ref` for the project's line.
+    **Bead:** `beadloom-vb4b` (filed by the coordinator on 2026-10-24 from the `3z7d` hand-back; S4, the #410 class; the JSON field flagged to the owner)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `95552230`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-vb4b` at `4c78afcc`.
+
+410. [2026-10-24] [LOW] a per-ref closing line of `sync-update` reports the project's untracked-check reach beside one ref's count without saying so
+
+    **Severity:** low (two populations in one sentence, the second unlabelled: a reader takes the project's reach as the ref's; the numbers are true, the attribution is not stated — the #181/#187 wording rule)
+    **Command:** `beadloom sync-update gone --yes` over `tests/support/every_verdict_project.py`
+    **Context:** reported 2026-10-24 by the `d5i5` review (Minor 2) over `71f2c0a7`; the line is `closing_line`/`population_line` of `application/ref_attestation.py`, printed by every per-ref mode since `9r6o`, `pnpr` and `9xb1`, and returned by the MCP tool as `summary`.
+    **Issue:** measured: `Sync check of gone: 1 row(s) …; untracked check read: 6 file(s) under 7 source(s)` — the first clause counts one ref, the second counts the whole project.
+    **Expected:** on a per-ref line the reach clause names its population in words (the project's), so each number says what it counts; the whole-project line is unchanged; the MCP `summary` follows through the same function (the twin-build test holds it); the wording test covers the per-ref form, red first; the sentences in sync-check SPEC, `cli.md` and `mcp.md` that quote the line follow.
+    **Workaround:** read `beadloom sync-check` for the project's reach.
+    **Bead:** `beadloom-3z7d` (filed by the coordinator on 2026-10-24 from the `d5i5` review; S4 — the coordinator chose labelling over dropping the clause, flagged to the owner)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `9d5110f4`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-3z7d` at `95552230`.
+
+409. [2026-10-24] [MEDIUM] the portal's published-docs badge calls a document whose node declares a source with no indexed code under it 'reference — not tied to a code symbol'
+
+    **Severity:** medium (a false word on the portal against the #390 ruling: the node declares `source:`, so the document is tied to code the index did not find, and `sync-check` says so in a `[warn] … (not checked: …)` row the badge never reads; 9.0.0 does the same under its old `untracked` token — unfinished work under the ruling, not a regression)
+    **Command:** `beadloom reindex` then `beadloom sync-check` and the portal's badge over `tests/support/every_verdict_project.py`
+    **Context:** reported 2026-10-24 by the `d5i5` review (Major 1) over `71f2c0a7`; `ky4s` (`29c19f79` + `4d6797b6`) built the badge over `check_sync`'s pair rows only.
+    **Issue:** measured: `sync-check` prints `[warn] gone: gone.md (not checked: no indexed code under 'src/gone/')`; the badge for `gone.md` reads `📘 reference — overview/guide, not tied to a code symbol`. The 'not checked' rows come from `find_unchecked_doc_nodes`, which `_rows_by_doc` / `build_published_docs` do not call.
+    **Expected:** under the #390 ruling (sync-check's words, one code path) a document whose node declares a source and has no indexed code under it is badged with sync-check's 'not checked' word and its reason, read from the same function; 'reference' stays for a document whose node declares no source; the order places 'not checked' where `ky4s`'s judgement call (3) put the unchecked class; a scenario over the every-verdict fixture after a reindex asserts the badge against sync-check's row for the same document; site-dashboard SPEC / published-docs DOC and `cli.md`'s badge sentence follow.
+    **Workaround:** read `beadloom sync-check`'s `[warn] … (not checked: …)` rows.
+    **Bead:** `beadloom-ndzb` (filed by the coordinator on 2026-10-24 from the `d5i5` review; S4, no new word — the #390 ruling)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `9d5110f4`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-ndzb` at `5f0e9d65`.
+
+403. [2026-10-24] [MEDIUM] the MCP `mark_synced` tool crashes over a missing pair and attests exempt and doc_changed pairs as current
+
+    **Severity:** medium (a false attestation on the MCP surface: a pair the #395 rule names and leaves is recorded as current by the tool, so the index then reads ok for a pair nobody brought current; over a `missing` pair the tool raises instead of answering)
+    **Command:** the MCP `mark_synced` tool over `tests/support/every_verdict_project.py`
+    **Context:** found 2026-10-24 by `beadloom-pnpr` (S4) over `e971d126` while making every CLI `sync-update` mode follow the #395 rule; the MCP surface was outside that bead's file.
+    **Issue:** the tool calls `mark_synced_by_ref` with no scope. Measured: `sqlite3.IntegrityError` (NOT NULL `sync_state.code_hash_at_sync`) over a missing pair — the crash the CLI had before `28a45c20` — and `exempt` and `doc_changed` pairs attested as current.
+    **Expected:** the owner's #395 ruling applied to the MCP surface (one reader, one attesting function for every surface): the tool reads the ref's pairs through the CLI's reader with the section requirements and attests through the function `pnpr` made (lifted to the application layer if the lint boundaries require), so it attests stale and unverified pairs only and names missing (no row written), exempt, doc_changed and incomplete in its result, counted by verdict like the CLI's closing line. The MCP documentation's `mark_synced` entry and the sync-check SPEC's surfaces sentence follow.
+    **Workaround:** attest from the CLI with `beadloom sync-update <ref> --yes`.
+    **Bead:** `beadloom-9xb1` (filed by the coordinator on 2026-10-24 from the `pnpr` hand-back; S4, reviewed by `d5i5`; `waves`: before `xr2i`)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `28a45c20`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-9xb1` at `5c4c8f06`.
+
+400. [2026-10-24] [LOW] the Gate's ownership report attributes a lint warning that existed before the commit to the bead that edited the node's SPEC
+
+    **Severity:** low (an attribution that reads as cause: `features-have-bound-tests` on `doc-shape` was there before `ky4s` — the warning count is 62 before and after — and the report names `ky4s` its owner because the commit edited the node's SPEC)
+    **Command:** `beadloom ci` over a commit that edits a file of a node carrying a pre-existing lint warning
+    **Context:** found 2026-10-24 by `beadloom-ky4s` (S4) in its Gate run over `29c19f79`.
+    **Issue:** the ownership report attributes a finding to the bead whose commit touched the node's files, without asking whether the same finding stood on the node before the commit. A bead that edits one caller list in a SPEC is named the owner of the node's missing scenario binding.
+    **Expected:** a rule the owner gives before code — either the report compares each finding against the base (the same finding on the same node before the commit is 'present before', not owned), or its words state proximity, not cause ('on a node this bead touched; present before this commit'). The Gate SPEC's ownership rule follows.
+    **Workaround:** read the lint warning count before and after.
+    **Bead:** `beadloom-5hp4` (filed by the coordinator on 2026-10-24 from the `ky4s` hand-back; rule (a) by the owner's ruling of 2026-10-27 (question 2): the report compares each finding against the commit's base and names a finding present there `present before this commit`, not owned; the Gate SPEC's ownership rule follows; re-ranked S4 (`owned by <bead>` over a finding it did not introduce is a false word), P1, before `d5i5` pass 4; `d5i5` and `7bi4` depend on it; #457 folded in; the report's exact words are read before the fix; wave 1 at `4641487d`, claimed 2026-10-27; landed `2964a069` on 2026-10-28 by the dev agent alone on the tree: the base is the merge-base of HEAD and `scope_base`, checked out as a detached temporary worktree and run through the same steps under the current code; a finding matched one for one by kind, rule, severity, node, files and message (digit runs as one number) reads `present before this commit` and is owned by no bead; a base the Gate cannot read reads `not compared against the base: <reason>` and owns nothing; both counts on the owned line and in the JSON claim (`introduced`, `present_before`, `not_compared`), a `comparison` entry; 4 scenarios red first, 15 integration tests; this repository's `ci` at `2964a069`: `compared against 68e8aa8d`, `ryfg` 29 introduced, 929 present before and unattributed; a third instance measured on the way: in a depth-1 clone the boundary commit reads as adding every file, so the old code told `bd-1` `owned by bd-1: 7 finding(s)` — `not compared against the base … and this clone is shallow` now; `owned` under Breaking in CHANGELOG and `public-api.md` item 4 (call 13); closed)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `29c19f79`), 2026-10-28 (`2964a069`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-5hp4` at `2964a069`.
+
+399. [2026-10-24] [MEDIUM] `sync-update <ref> --yes` over a pair whose code file is gone crashes with IntegrityError, rc 1, empty stdout
+
+    **Severity:** medium (a crash with no word on the one command that attests: the user asks to bring a ref current and gets a traceback; `beadloom-y1ew` held the `--pair` form since BDL-076 and the plain `--yes` form does the same)
+    **Command:** `beadloom sync-update <ref> --yes` (also `--pair <doc>`, `--code <file>`) over a ref holding a `missing` pair
+    **Context:** found again 2026-10-24 by `beadloom-9r6o` (S4) over `6cd53c60` in its audit of the `sync-update` modes; measured the same on the released 9.0.0.
+    **Issue:** the attesting path writes a `sync_state` row for every pair of the ref, and a `missing` pair has no code hash to record, so SQLite refuses the row: `sqlite3.IntegrityError: NOT NULL constraint failed: sync_state.code_hash_at_sync`, rc 1, nothing on stdout.
+    **Expected:** #395's rule applied: a `missing` pair is named — the gone code file and the edit that retires the pair — and never attested, so no row is written and the attestation of the ref's other pairs proceeds; the closing line states what was attested and what was named.
+    **Workaround:** remove the gone file from the document's `code:` list (or the graph node's) and `beadloom reindex`, then attest.
+    **Bead:** `beadloom-y1ew` (BDL-076's bead, amended by the coordinator on 2026-10-24 with the `--yes` and `--code` forms; depends on `beadloom-pnpr`, which carries the rule; closes with it or is re-measured against it)
+    **measured_on:** 2026-10-24 9.0.0 (the released 9.0.0 and the S4 code at `6cd53c60`)
+
+    **Closed 2026-12-16.** Covered by #395. Verified in `beadloom-pnpr` at `28a45c20`. Related records `beadloom-y1ew`.
+
+396. [2026-10-24] [MEDIUM] `waves` calls `check_sync` without `section_requirements`, so an incomplete pair is fresh to it, and no list names the callers that skip the requirements on purpose
+
+    **Severity:** medium (a verdict surface misses a verdict class: a pair `sync-check` reads `incomplete` is fresh to `beadloom waves`; the same omission #390 found in the portal's badge, which `ky4s` closes for that one caller)
+    **Command:** `beadloom waves <ids>` over a project whose document in scope lacks a required section
+    **Context:** found 2026-10-24 by `beadloom-9r6o` (S4) over `6cd53c60` while making `sync-update --check` pass the requirements `sync-check` passes (its 'five surfaces').
+    **Issue:** `waves.py` calls `check_sync` with no `section_requirements`, so the incomplete verdict cannot arise there; nothing in code names the callers that skip the requirements deliberately, so a reader cannot tell an omission from a choice, and a new caller that passes nothing is not red.
+    **Expected:** derived by the coordinator from the owner's #390 ruling (the badge and `sync-check` are one code path) and flagged to the owner: the project's section requirements are read once by the loader the CLI uses, every `check_sync` caller passes them — `waves` first — or is named in one place with its reason, and a test enumerates the callers so a nameless new one is red; every caller in `src/` audited and each one's choice reported. The sync-check SPEC's section-requirements paragraph and `cli.md`'s waves section follow.
+    **Workaround:** read `beadloom sync-check` for the incomplete pairs; `waves` is not it.
+    **Bead:** `beadloom-xr2i` (filed by the coordinator on 2026-10-24 from the `9r6o` hand-back; S4, reviewed by `d5i5`; wave 3 after `ky4s` and `pnpr`)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `f990f5f3`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-xr2i` at `9d5110f4`.
+
+395. [2026-10-24] [MEDIUM] `sync-update`'s attesting modes judge by `stale` alone: 'All docs for <ref> are up to date.' over a missing, unverified, exempt, doc_changed or incomplete pair
+
+    **Severity:** medium (false words of the false-stale family's mirror on the command that attests: 'up to date' over a Gate-blocking `missing` pair; `--all --yes` closes 'no pair is still stale' with such a pair left and never reached)
+    **Command:** `beadloom sync-update <ref>` (interactive), `--yes`, `--all --yes`, `--pair`, `--code` over a project with one pair of each verdict (`tests/support/every_verdict_project.py`)
+    **Context:** found 2026-10-24 by `beadloom-9r6o` (S4) over `6cd53c60` in the audit of the other `sync-update` modes #394 asked for; `--check` is fixed by `f990f5f3`, the attesting modes were outside that bead's rule.
+    **Issue:** (a) the interactive run prints 'All docs for <ref> are up to date.' when no pair is `stale`, whatever the other pairs read; (b) `--all --yes` selects refs by `status == stale` only, so a ref whose only bad pair is `missing` is never reached, and the run closes 'Re-checked after attesting: no pair is still stale.' with that pair left; (c) `--yes` over unverified, exempt or incomplete refs says 'no pair … is stale, so no document has been revised' and names no other verdict; (d) the attesting and interactive paths call `run_sync_check` without the section requirements `sync-check` and `--check` pass, so `incomplete` never reaches them; (e) the reference-doc row is worded `[warn] … (surface drift: …)` by `sync-check` and `[surface drift] … watches …` by `--check`; (f) `--yes` over a `missing` pair crashes (#399, `y1ew`).
+    **Expected:** the owner's rule of 2026-10-24 (the coordinator's proposal accepted): every `sync-update` mode reads its pairs through the one reader with the CLI's section requirements, prints each pair's row through `sync-check`'s formatter, and attests only what an attestation can bring current — `stale` (the person read the document against the moved code) and `unverified` (the person records the baseline) — while the others are named and left: `missing` names the gone file and the edit that retires the pair, `exempt` is named as exempt, `doc_changed` names the reindex, `incomplete` names the missing sections; `--all` selects every ref holding an attestable or a named pair; 'up to date' only when every pair reads ok; the closing line counts by verdict and states what was attested, what was named and what remains. The sync-check SPEC, doc-sync README, `cli.md` and the cli-commands DOC follow.
+    **Workaround:** read `beadloom sync-check` first and attest by `--pair`.
+    **Bead:** `beadloom-pnpr` (filed by the coordinator on 2026-10-24 from the `9r6o` hand-back; S4, rule-first, reviewed by `d5i5`; wave 2 after `ky4s`; `y1ew` and `s5kx` depend on it)
+    **measured_on:** 2026-10-24 9.0.0 (the released 9.0.0 for (f); the S4 code at `f990f5f3` for the rest)
+
+    **Closed 2026-12-16.** Verified in `beadloom-pnpr` at `28a45c20`.
+
+394. [2026-10-24] [MEDIUM] `sync-update --check` prints `[ok]` for a missing or unverified pair
+
+    **Severity:** medium (a false word: a `missing` pair blocks the Gate and the command that shows what would be attested calls it ok)
+    **Command:** `beadloom sync-update --check` over a project with a `missing` or `unverified` pair
+    **Context:** found 2026-10-24 by `beadloom-597t` (S4) over `924ee84d` while giving the `doc_changed` verdict its own row in that mode.
+    **Issue:** `services/commands/docsync.py`'s `--check` mode has rows for ok, stale and (since `597t`) doc changed; every other verdict falls into `[ok]`.
+    **Expected:** the owner's standing rule of the family applied: each row names the pair's own verdict in `sync-check`'s vocabulary through the same formatter, the closing line counts by verdict; the other `sync-update` modes audited for the same shape.
+    **Workaround:** read `beadloom sync-check` for the verdict.
+    **Bead:** `beadloom-9r6o` (filed by the coordinator on 2026-10-24 from the `597t` hand-back; S4, reviewed by `d5i5`)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `5711e41c`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-9r6o` at `f990f5f3`.
+
+393. [2026-10-24] [MEDIUM] the separator check that read most of the index clean emits only NOT_RUN rows, so the partly-run rule still calls it 'not run'
+
+    **Severity:** medium (a false word of the #387 family left after the fix: a check that read three of four tables is named 'not run'; `9 check(s) clean; 1 check(s) not run (index_separator)` on vvxy's fixture)
+    **Command:** `beadloom doctor` over an index with one unreadable table and clean others
+    **Context:** found 2026-10-24 by `beadloom-2hd2` (S4) while applying the owner's #387 rule, which classifies a check by its rows.
+    **Issue:** `_check_index_separator` (`application/doctor.py` at `cd55434b`) emits no OK row when it has a NOT_RUN row — a clean table leaves no row — so the row set says nothing about the tables it read, and `checks_partly_run` cannot name it. Before S4 the check printed `[ok] Every indexed path is POSIX.` for a clean index, so the fact of reading was once a row.
+    **Expected:** derived from the owner's #387 ruling (the rule applies to what the check did, not to whether it found something): a check that read something states what it read in an OK row beside its NOT_RUN rows — the separator check names the tables it read — so the row set carries the fact and the check reads partly run; a check that read nothing stays 'not run'; every other check that can emit NOT_RUN audited for the same gap. The doctor SPEC and `cli.md` follow.
+    **Workaround:** read the NOT_RUN row's text, which names the tables read.
+    **Bead:** `beadloom-2w8u` (filed by the coordinator on 2026-10-24 from the `2hd2` hand-back; S4, reviewed by `d5i5`)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `cd55434b`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-2w8u` at `215a0ff7`.
+
+392. [2026-10-24] [MEDIUM] a document edited after the index, over unchanged code, reads `stale (hash_changed)` on every pair until a reindex
+
+    **Severity:** medium (a false word of the false-stale family: the user has just brought a document current and `sync-check` answers `stale`, exit 2, for every pair of it; the remedy is a reindex, which the row does not name; the same on the released 9.0.0)
+    **Command:** edit a document alone, then `beadloom sync-check` before `beadloom reindex`
+    **Context:** observed independently on 2026-10-24 by `beadloom-n2io` (S4W, the monorepo fixture) and `beadloom-3tnn` (S4: 21 pairs of `docs/domains/doc-sync/README.md` after a document-only edit). The coordinator first judged it the process's design (CLAUDE.md prescribes the reindex) and withdrew that on the owner's question: the fact is right, the word is not.
+    **Issue:** the engine compares the document's current hash with the recorded one and names any difference `stale (hash_changed)`, whether the code moved after the document or the document after the code. In the second case nothing is stale — the document is newer than the code it describes — and after a reindex the pair reads ok (5lnh's rule resets the code baseline when the document's hash differs). So the only effect of the verdict is a false word and a false exit 2 between the edit and the reindex.
+    **Expected:** the owner's rule of 2026-10-24: such a pair is not stale; its row carries a reason of its own (the document changed after the index was built) and names the reindex; the summary line counts those rows in a bucket of their own; a row of that kind alone does not move the exit code to 2; one reader serves `sync-check`, `--since`, `sync-update`, the MCP rows and the pre-commit hook; `status`'s stale count excludes them. The doc-sync documents, `cli.md`, `mcp.md` and `public-api.md` (an exit-code move) follow.
+    **Workaround:** `beadloom reindex` after editing a document, before `sync-check`.
+    **Bead:** `beadloom-597t` (filed by the coordinator on 2026-10-24; S4, the rule given by the owner the same day; reviewed by `d5i5`)
+    **measured_on:** 2026-10-24 9.0.0 (the released 9.0.0 and the S4 code at `cdf043cb`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-597t` at `5711e41c`.
+
+390. [2026-10-24] [MEDIUM] the portal's published-docs badge calls a document whose pair is missing, unverified or exempt 'reference — not tied to a code symbol'
+
+    **Severity:** medium (a false verdict on the portal: a `missing` pair blocks the Gate and reads as 'reference' on the page; an `unverified` or `exempt` pair reads the same; the answer also depends on the order of the document's rows)
+    **Command:** `beadloom site` (the published-docs pages' badge) over a project with a document whose pair is `missing`, `unverified` or `exempt`
+    **Context:** found 2026-10-24 by `beadloom-3tnn` (S4) over `bed92840` while making the published-docs reason docstring state what the code does — and the code does this.
+    **Issue:** `application/site/published_docs.py` `build_published_docs` (at `cdf043cb`) names a document `reference — not tied to a code symbol` whenever its chosen row is neither `stale` nor `ok`, so `unverified`, `missing` and `exempt` rows all read as reference. The chosen row depends on order: a later stale row wins, otherwise the first row stands. Since `qvmp` moved sibling pairs to `unverified`, more documents read as reference. The badge also calls `check_sync` without `section_requirements`, unlike the CLI, so `incomplete` rows never reach it — 'the same code path as sync-check' holds only in part.
+    **Expected:** a rule the owner gives before code — the coordinator's proposal: the badge names the row's own verdict, the document's worst recorded verdict in the order missing > stale > incomplete > unverified > ok, `exempt` named as exempt, and 'reference' only for a document tied to no code; the badge reads `check_sync` with the `section_requirements` the CLI passes. The site-generation SPEC's badge rule and `docs/guides/vitepress-site.md` follow.
+    **Workaround:** read `beadloom sync-check` for the verdict; the badge is not it.
+    **Bead:** `beadloom-ky4s` (filed by the coordinator on 2026-10-24 from the `3tnn` hand-back; S4, rule-first, reviewed by `d5i5`)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `cdf043cb`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-ky4s` at `29c19f79`, `4d6797b6`.
+
+389. [2026-10-24] [LOW] three strings inside the code still describe the pre-S4 behaviour
+
+    **Severity:** low (no verdict is false: two docstrings and one legend label lag the code; the git-root DOC and the overview line already say the current thing, so the code's own words disagree with the documents that describe it)
+    **Command:** `grep -n "git show" src/beadloom/infrastructure/git_root.py src/beadloom/services/commands/docsync.py`; the portal's graph viewer legend
+    **Context:** found 2026-10-24 by `beadloom-n2io` (S4W) over `3b9c3621` while bringing the documents to the S4 code: three hand-offs addressed to the tech-writer live in code, which that role does not edit (`docs/` only), so they were reported and left.
+    **Issue:** (1) `infrastructure/git_root.py:7` and `services/commands/docsync.py:449` (at `03f7344e`) say `sync-check --since` reads the other side through `git show`; since S4 it reads `git cat-file --filters` (`doc_sync/engine.py:1028`), and the git-root DOC was changed to say so — the docstrings now contradict the DOC. (2) The viewer legend `stale docs` (`site_scaffold/.vitepress/theme/entities/graph-nodes/model/node.js:25,75`) kept the document wording after `r9t5` made the portal count pairs (entry 362); the overview line says pairs, the legend says docs. (3) `site/published_docs.py`'s reason docstring, `qvmp`'s hand-off, describes the reason as it was before S4.
+    **Expected:** the docstrings name `git cat-file --filters`; the legend uses the overview line's wording; the published-docs docstring states what the code does now; the legend label pinned by a test.
+    **Workaround:** none needed — the documents under `docs/` are right; the code's own words are what lag.
+    **Bead:** `beadloom-3tnn` (filed by the coordinator on 2026-10-24 from the S4W hand-back; S4, reviewed by `d5i5`)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `03f7344e`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-3tnn` at `cdf043cb`.
+
+387. [2026-10-24] [MEDIUM] doctor's closing line and the portal's Doctor card call a check that ran in part 'not run' while still counting its warnings
+
+    **Severity:** medium (a population line that contradicts itself: `0 check(s): 0 error(s), 2 warning(s), 0 info; 1 check(s) not run (index_separator)` counts two warnings from zero checks; the card says the same through the same function)
+    **Command:** `beadloom doctor` over an index with two backslash paths in readable tables and one table it cannot read
+    **Context:** found 2026-10-24 by `beadloom-law7` (fourth run) over `940715cc`, ruling on `beadloom-zw6d`'s judgement call (f): since `zw6d` the separator check keeps the warnings of the tables it read beside the NOT_RUN row for the table it could not, and `checks_not_run` names any check with a NOT_RUN row.
+    **Issue:** `application/doctor.py` :882–:883 and :893 (at `c0c27f4a`): `doctor_summary` leaves a check named by `checks_not_run` out of N while its warning rows stay in the counts; the portal's card reads the same names.
+    **Expected:** the reviewer's rule, to be confirmed by the owner before code — a check whose rows are all NOT_RUN is 'not run'; a check with both kinds of row is counted among the checks that ran and named in a 'partly run' clause (`10 check(s): 0 error(s), 2 warning(s), 0 info; 1 check(s) partly run (index_separator)`); `doctor_summary` and the card read it through one shared function beside `checks_not_run`; the Gate already says PARTLY CHECKED for the issue log; red first by assertion on the pinned shape; the doctor SPEC, the site-generation SPEC and `dashboard-data.md` follow.
+    **Workaround:** read the rows above the closing line.
+    **Bead:** `beadloom-2hd2` (filed by the coordinator on 2026-10-24 from the fourth `law7` run; S4, after `n2io` lands, reviewed by `beadloom-d5i5`, which `7bi4` depends on; the rule asked of the owner)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `c0c27f4a`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-2hd2` at `3ce52112`, `cd55434b`.
+
+384. [2026-10-24] [MEDIUM] the portal's Doctor card reads PASS over a check doctor did not run, and the separator check drops earlier tables' findings when a later one cannot be read
+
+    **Severity:** medium (a surface that states a population doctor did not measure — the card says `PASS`, `0 errors, 0 warnings` while `doctor_summary` on the same index says one check was not run; the ruled rule of #316/#374 is that a verdict names what it did not run)
+    **Command:** `beadloom site` (or the dashboard data file) on the monorepo fixture with a `code_imports` table lacking `file_path`
+    **Context:** found 2026-10-24 by `beadloom-law7` (third run) over `60a1f566`; both halves follow `beadloom-mgux`'s `Severity.NOT_RUN` and `beadloom-vvxy`'s separator change — neither account named the portal.
+    **Issue:** `application/site/dashboard/gate_metrics.py` (:109–:125) and `status_cards.py` (:78–:88) ignore `NOT_RUN`: `doctor_summary` reads `9 check(s) clean; 1 check(s) not run (index_separator)` while the card reads `ok`, `PASS`, `0 errors, 0 warnings`. `application/doctor.py` :354 (at `5129ab73`): the separator check drops the backslash findings already gathered for earlier tables when a later table cannot be read (vvxy's judgement call d, no reason given).
+    **Expected:** the card carries the not-run count and names and is not `PASS` when a check was not run (the Gate's word, `not run` beside the verdict, as `beadloom ci` prints it); `by_severity` carries `not_run`; the separator check keeps the findings found and adds the `NOT_RUN` row for the table not read, both named in the closing clause; red first by assertion.
+    **Workaround:** read `beadloom doctor`'s closing line, not the card.
+    **Bead:** `beadloom-zw6d` (filed by the coordinator on 2026-10-24 from the third `law7` run; S4, before the fourth run, which depends on it)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `60a1f566`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-zw6d` at `c0c27f4a`.
+
+383. [2026-10-24] [HIGH] the Go import resolver attributes a package import by source alone, so an annotated Go file has two owners in one graph
+
+    **Severity:** high (a false edge in the graph: one file attributed to two nodes in one run — the #342 class `beadloom-swov` closed for every other resolver; `sync-check`, `why`, `lint` and the viewer all read the edge as real)
+    **Command:** `beadloom reindex` on a three-node Go project with `berths.go` annotated `// beadloom:domain=anchor`
+    **Context:** found 2026-10-24 by `beadloom-law7` (third run) over `60a1f566` while reading the sentence `beadloom-mgux` added to the graph README (:135) — "a Go package, a Swift target and the folders of a declared JVM package name a directory, so no annotation can claim them"; for Go the reason is false. Reviewer's probe: the session scratchpad, `law7-run3/probe/go_owner.py`.
+    **Issue:** `graph/import_resolver.py` `resolve_go_import` (:1021–:1051 at `5129ab73`) finds the package's first non-test `.go` file and asks `infrastructure/repository.get_owning_ref_id` for its owner — the most specific `source` — while the indexer reads `// beadloom:` annotations in Go and `FileOwnership.owner_of` is the ruled one ownership rule since `swov`. On the fixture the edges are `anchor → ledger` (the file's own import, by its annotation) and `ledger → berths` (the import of that file's package, by its source). The resolver's docstring still says "the one ownership rule". Swift (:1087) and the JVM (:1127) look up folders, so the sentence holds for them.
+    **Expected:** `resolve_go_import` takes `*, owners: FileOwnership | None = None` like the relative and JVM resolvers and answers through `owners.owner_of(...)`; the caller passes the run's `owners`; one owner on the fixture, the annotation's, red first by assertion; the docstring and the README sentence say what the code does (Go: a file's owner; Swift and the JVM: a directory no annotation can claim).
+    **Workaround:** do not annotate a Go file away from its package's node.
+    **Bead:** `beadloom-4epc` (filed by the coordinator on 2026-10-24 from the third `law7` run, fix (a) under the owner's no-half-measures directive; S4, before the fourth run, which depends on it)
+    **measured_on:** 2026-10-24 9.0.0 (the S4 code at `60a1f566`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-4epc` at `06823793`.
+
+380. [2026-10-23] [MEDIUM] `doctor`'s source-coverage check answers OK over a locked index through two catch-all handlers, and the separator check raises where the two narrowed checks say not run
+
+    **Severity:** medium (a `[ok]` row for a check that did not run — the class the S4R re-run named for `doctor`'s symbol-drift and stale-sync checks and `beadloom-mgux` closed for those two; the same code keeps two more, and one of them is reached over a locked `sync_state`, so the Gate's `doctor` leg can print OK over an index it could not read)
+    **Command:** `beadloom doctor` over an index another process holds locked
+    **Context:** found 2026-10-23 on the S4 code (`features/BDL-083` at `4db202e8`) by `beadloom-mgux` while narrowing the two handlers its bead named; the pin of `beadloom-vc0c` judges handlers that name `OperationalError` and, since `mgux`, leaves catch-all handlers outside with a stated reason — these two are therefore invisible to it.
+    **Issue:** `application/doctor.py` `_check_source_coverage` keeps two `except Exception` handlers that answer OK: one around `PRAGMA database_list` ("Could not determine project root — skipping"), one around `check_source_coverage` ("Source coverage check failed — skipping."); `mgux`'s probe reached the second over a locked `sync_state`. The separator check of `beadloom-vc0c` raises on a lock, while the two narrowed checks report `Severity.NOT_RUN` — two answers to one condition in one command.
+    **Expected:** by the ruled rule of `vc0c`/`mgux`: a handler around an index read reads only the missing table as the empty index; any other `sqlite3.OperationalError` becomes a `NOT_RUN` row that names the error, left out of N and named in `doctor_summary`'s closing clause; the separator check answers the same way; red first by assertion with `tests/support/locked_index.py`; the pin's count follows and its docstring still says why catch-all handlers are outside it.
+    **Workaround:** close the other process's hold on the index before `doctor`.
+    **Bead:** `beadloom-vvxy` (filed by the coordinator on 2026-10-23 from the hand-back of `beadloom-mgux`; S4, before the third `law7` run, which depends on it)
+    **measured_on:** 2026-10-23 9.0.0 (the S4 code at `4db202e8`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-vvxy` at `5129ab73`.
+
+377. [2026-10-21] [MEDIUM] `beadloom watch` watches four fixed folders, so on a monorepo it watches no code folder; two watcher filters and a second language mapping beside it
+
+    **Severity:** medium (on a project whose code lives under `frontend/` and `backend/`, the first client's shape, `beadloom watch` and the TUI's watcher never see a code edit and reindex nothing; the docs-audit language fact counts languages the index does not read and misses `.mjs`, `.cjs`, `.vue`, `.kts`, `.mm`)
+    **Command:** `beadloom watch` on the monorepo fixture, then an edit under `frontend/`
+    **Context:** found 2026-10-21 on the S4 code (`features/BDL-083` at `a5a81ed8`) by `beadloom-gzla` (entry 376) while making every reader take the index's extension list.
+    **Issue:** `application/watcher._get_watch_paths` watches `docs`, `src`, `lib` and `app` rather than the project's `scan_paths`; `_filter_relevant` and `tui/file_watcher._filter_paths` are two copies of one filter; `doc_sync/audit._EXT_TO_LANGUAGE` disagrees with `reindex/unread_code.LANGUAGE_OF`.
+    **Expected:** the watchers watch the scan paths the index reads, docs paths included, and name them in their first line (N path(s) watched); one filter serves both; the audit's language fact reads the index's one mapping; reproduced red first on the monorepo fixture (the watched paths name `frontend/` and `backend/`, a `.ts` edit under `frontend/` triggers a reindex) and on a tree with `.mjs` and `.vue` (the audit's count equals the index's).
+    **Workaround:** run `beadloom reindex` by hand after an edit outside `src/`.
+    **Bead:** `beadloom-ywff` (filed by the coordinator on 2026-10-21 from the hand-back of entry 376; S4, before the S4R re-run)
+    **measured_on:** 2026-10-21 9.0.0 (the S4 code at `a5a81ed8`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-ywff` at `a7782d38`, `68630f88`.
+
+376. [2026-10-21] [MEDIUM] four lists say which files are code, and the onboarding scanner's differs from the index's
+
+    **Severity:** medium (`init` scans a different set of files than the index reads: the scanner's list has `.rb` and lacks `.mjs`, `.cjs`, `.kts`, `.swift` and the C family, so a bootstrapped graph can name files the index never pairs and miss files it does; the two watchers keep lists of their own, and the reindex walk is a second walk with the same list)
+    **Command:** `beadloom init --bootstrap` on a project with a `.mjs` or `.swift` file, then `beadloom reindex` and `sync-check`
+    **Context:** found 2026-10-21 on the S4 code (`features/BDL-083` at `ec45810c`) by `beadloom-m9b6` (entry 375) while making the untracked check read the index's own list (`infrastructure/scan_paths.CODE_EXTENSIONS`, 20 extensions, and `scan_code_files`).
+    **Issue:** `onboarding/scanner/constants.py` keeps a second `_CODE_EXTENSIONS`, `tui/file_watcher.py` and `application/watcher.py` each a `_WATCH_EXTENSIONS`, and `reindex/indexing._index_code_files` walks the tree itself rather than through `scan_code_files`.
+    **Expected:** one list and one walk, read by every reader; the scanner changes to the index's set and the change in what `init` scans is measured and stated on this repository and on the monorepo fixture; a test pins every module to the one list, red while any copy exists.
+    **Workaround:** none; a file of an extension the scanner skips is added to the graph by hand.
+    **Bead:** `beadloom-gzla` (filed by the coordinator on 2026-10-21 from the hand-back of entry 375; S4, before the S4R re-run)
+    **measured_on:** 2026-10-21 9.0.0 (the S4 code at `ec45810c`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-gzla` at `a5a81ed8`.
+
+375. [2026-10-21] [HIGH] `sync-check` reports no untracked file for a committed source file that is not a `*.py` directly in the node's directory
+
+    **Severity:** high (a committed `.ts` file under a node's source, or a `.py` file in a subdirectory, reads rc 0 with no `untracked_files` row until a reindex, and the population line counts the rows without it; the first client's monorepo is TypeScript, so it is a false fresh on the project class the tool is adopted on; the Gate reindexes first, a plain `sync-check` does not)
+    **Command:** `git add <node-source>/new.ts && git commit`, then `beadloom sync-check` with no reindex
+    **Context:** found 2026-10-21 by S4T (`beadloom-7hlj`) on `68e8aa8d` and on the S4 code at `0f504a9b` alike, so it predates S4 and is no regression; seen while re-running entry 348's Command, whose own case was frontend files.
+    **Issue:** `check_source_coverage` (`doc_sync/engine.py`) lists `*.py` files directly in a node's source directory and nothing else, so the untracked check never sees a file of another language or at a deeper level; `reindex --full` then shows one row more.
+    **Expected:** the check reads every file the index would read, every configured language's extensions, at any depth under the node's source, the owner rule of entry 347 deciding whose file it is and the test rules of entries 349 and 366 excluding tests; its details and population line state what it read (N file(s) under the source, M extension(s)); reproduced red first on the monorepo fixture with a committed `.ts` under a frontend node and a `.py` in a subdirectory of a backend node, both reported with rc 2 before and after `reindex --full`; the rule is agreed with the owner before code.
+    **Workaround:** run `beadloom reindex` before `sync-check`, as the Gate does.
+    **Bead:** `beadloom-m9b6` (filed by the coordinator on 2026-10-21 from the S4T hand-back; S4, P1, after S4T, reviewed by `beadloom-pbi2` before S4W; code waits for the owner's ruling)
+    **measured_on:** 2026-10-21 9.0.0 (`68e8aa8d` and the S4 code at `0f504a9b`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-m9b6` at `27eca605`, `ec45810c`.
+
+374. [2026-10-21] [HIGH] no verdict names the beadloom that produced it, so a released binary ahead of the tree's on PATH measures the tree with another instrument and nothing says so
+
+    **Severity:** high (the S1 family, a gate that lies: a `uv tool install` of the released 9.0.0 at 10:00 put `~/.local/bin/beadloom` ahead of `.venv/bin` on PATH, and from then on every plain `beadloom` call in this checkout ran the released code against the branch's tree and index; the coordinator's `landing-check` answered `No such command`, a bead's first attestations re-ran the defect it was fixing, and two of the three observations behind entry 372 had most likely run the same way)
+    **Command:** `beadloom sync-check`, `beadloom ci`, `beadloom sync-update`, `beadloom landing-check`, every command with a verdict
+    **Context:** found 2026-10-21 on the S4 code (`features/BDL-083` at `5ebe55f6`) by `beadloom-e8ds` (entry 372), which noticed that the README's pairs with `scope_check.py` and `axes_section.py` read ok again after its own narrowed attestation, and traced it to the binary on PATH; the symlink `~/.local/bin/beadloom` is dated 2026-10-21 10:00.
+    **Issue:** a verdict reads the same whichever beadloom computed it; the version is printed by `--version` only, and no command compares the running beadloom with the one the project's own environment resolves.
+    **Expected:** every command that prints a verdict or a population line names its instrument in that line, `beadloom <version> from <import path>`, in the plain output, the JSON (an `instrument` key), the hook line and the Gate summary alike; and when the project's own environment (`.venv/bin/beadloom`, or the beadloom its lockfile pins) resolves a different beadloom than the running one, the command prints one line saying so before the verdict, exit code unchanged (whether the Gate blocks on it is the owner's call); reproduced red first by assertion on a verdict line with no instrument and on a fake project environment whose beadloom differs from the running one.
+    **Workaround:** call `.venv/bin/beadloom` (or `uv run beadloom`) by path in this checkout; `uv tool uninstall beadloom` removes the shadow.
+    **Bead:** `beadloom-ub74` (filed by the coordinator on 2026-10-21 from the hand-back of entry 372; S4, P1, before S4T)
+    **measured_on:** 2026-10-21 9.0.0 (the released binary against the S4 code at `5ebe55f6`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-ub74` at `0f504a9b`.
+
+373. [2026-10-21] [HIGH] an incremental reindex after a committed code edit reads the pair `ok` when no `sync-check` ran before the edit
+
+    **Severity:** high (a false `ok` is the verdict a push meets and nothing clears it, the opposite half of the false-stale family; observed once, so the bead's first step is the red reproduction)
+    **Command:** `beadloom reindex --full`, an edit to a paired code file, `git commit`, `beadloom reindex`, `beadloom sync-check`
+    **Context:** observed 2026-10-21 on the S4 code (`features/BDL-083` at `291fdd66`) by `beadloom-ba9w.30` (entry 366) while writing its scenario on the monorepo fixture; the scenario now records a `sync-check` verdict before the edit, and with that first run the same sequence reads the pair `stale (hash_changed)`.
+    **Issue:** without a check between the full reindex and the edit, the first `sync-check` after the incremental reindex printed the edited pair `ok`: the edited hash is recorded as the baseline before any judgement is made over the edit.
+    **Expected:** the first `sync-check` over a tree judges an edit made since the index was built exactly as a second run would, so a pair whose code changed since the last recorded state reads stale whether or not a check ever ran before; reproduced red first on the fixture with and without the first check, with committed and uncommitted edits, and the recording step named (the incremental reindex's `sync_state` step of entry 348 or the two-phase record of entry 361).
+    **Workaround:** run `sync-check` once right after `reindex --full`, before any edit.
+    **Bead:** `beadloom-gri6` (filed by the coordinator on 2026-10-21 from the hand-back of entry 366; S4, after `beadloom-ba9w.30`, before S4T)
+    **measured_on:** 2026-10-21 9.0.0 (the S4 code at `291fdd66`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-gri6` at `9812eeb4`.
+
+372. [2026-10-21] [MEDIUM] `sync-update --pair <doc> --code <file>` narrowed to one pair also marks the document's other pairs ok
+
+    **Severity:** medium (an attestation is a human's word that a document describes a code file; one that silently covers pairs nobody looked at turns a stale verdict green without anybody having said so, and the command prints no population to show it)
+    **Command:** `beadloom sync-update --pair <document> --code <file>`
+    **Context:** observed twice on 2026-10-21 on the S4 code by beads that never touched each other's files: `beadloom-ba9w.31` at `c20ef172` narrowed an attestation to one application pair and found four site-generation SPEC pairs marked ok in the local index, code files it had not touched; `beadloom-su66` at `6218a4ef` attested `domains/doc-sync/README.md` against `engine.py` and found the README's pairs with `scope_check.py` and `axes_section.py` turned from `symbols_changed` to ok, while the scope-check SPEC's pair with `scope_check.py` stayed stale.
+    **Issue:** the narrowing by `--code` holds for the document named and not for the pairs it attests: every pair of the document reads ok after the command, and the output names only the pair the caller asked for.
+    **Expected:** the command attests exactly the pair it names, never another pair of the same document or code file, and its output states the population — how many pairs it attested and how many of the document's pairs it left as they were, zero included; reproduced red first on the monorepo fixture with one document paired with two stale code files.
+    **Workaround:** re-run `sync-check` after every narrowed attestation and read the pairs that moved.
+    **Bead:** `beadloom-e8ds` (filed by the coordinator on 2026-10-21 from the hand-backs of entries 338 and 347; S4, before S4T; landed `4715d07e`: the cause was `attest_ref` handing the node's symbol surface to every pair it did not attest and the rebuild giving every pair of a node one hash; the bead also found that two of the three observations above had most likely run through the released 9.0.0 on PATH (entry 374), so the mechanism reproduced red on the fixture is the evidence that stands)
+    **measured_on:** 2026-10-21 9.0.0 (the S4 code at `c20ef172` and `6218a4ef`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-e8ds` at `4715d07e`.
+
+371. [2026-10-21] [MEDIUM] the TUI shows an edge only tests import through as a code edge, after every other reader learned to show it apart
+
+    **Severity:** medium (the ruling on entry 338 says every reader shows a test edge apart from a code edge; a reader that does not is the half-measure the ruling refused, and the TUI is the reader an operator opens first)
+    **Command:** `beadloom tui` on the monorepo fixture after `reindex --full`
+    **Context:** found 2026-10-21 on the S4 code (`features/BDL-083` at `c20ef172`) by the hand-back of `beadloom-ba9w.31`, which gave `ctx`, `why` (tree, panel, JSON and the MCP tool), the Mermaid graph, C4, `docs polish`, the portal's node pages and the viewer a `from_tests` mark, heading or legend entry each.
+    **Issue:** the TUI's graph tree lists the fixture's edge `app-styles -> entities-metric` as a plain `depends_on`, the one reader left where a test edge and a code edge read the same.
+    **Expected:** the TUI marks a test edge the way `why` does (`depends_on, from tests`) under a group of its own, prints its count wherever the TUI prints populations, and reads byte-identical apart from that count when there are none.
+    **Workaround:** `beadloom why <node>` names the test edges under their own heading.
+    **Bead:** `beadloom-1mpi` (filed by the coordinator on 2026-10-21 from the hand-back of entry 338's third clause; S4, before S4T; the rule is entry 338's ruling, already recorded)
+    **measured_on:** 2026-10-21 9.0.0 (the S4 code at `c20ef172`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-1mpi` at `60aef0a3`.
+
+370. [2026-10-21] [HIGH] a CRLF code file reads `stale (hash_changed)` on every run of a freshly indexed, committed tree
+
+    **Severity:** high (a checkout with `core.autocrlf` reads every code file stale on every run and `sync-check` never returns rc 0 there; it is the Windows class that entry 353 left unmeasured, and no re-attestation clears it)
+    **Command:** `beadloom reindex --full`, `beadloom sync-check`
+    **Context:** found 2026-10-21 on the S4 code (`features/BDL-083` at `79796fd6`) by `beadloom-zl7e` (entry 361) while measuring idempotence on the monorepo fixture: `sections.py` converted to CRLF, `reindex --full`, then `sync-check` twice.
+    **Issue:** both runs print the pair `stale (hash_changed)` and exit 2 with nothing changed between the reindex and the checks. The index stores the sha256 of the file's bytes (`application/reindex/change_detection._compute_file_hash`), and the freshness check hashes the text `read_text()` returns after newline translation (`doc_sync/engine._file_hash`); the two hashes of one unchanged CRLF file never agree.
+    **Expected:** both readers hash the same content, reached from one function, so a freshly indexed tree reads `ok` whatever its line endings; the rule for which content — the bytes as stored, so that a line-ending conversion is a content change as it is for git, or the newline-normalised text on both sides, so that a conversion never stales a pair — is agreed with the owner before code (the coordinator recommends the bytes).
+    **Workaround:** `git config core.autocrlf false` and a fresh checkout.
+    **Bead:** `beadloom-tvap` (filed by the coordinator on 2026-10-21 from the hand-off of entry 361; S4, after `beadloom-rq15` since both edit `engine.py`; code waits for the owner's ruling)
+    **measured_on:** 2026-10-21 9.0.0 (the S4 code at `79796fd6`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-tvap` at `b338ca29`.
+
+369. [2026-10-21] [LOW] a ruled-out scope-check finding repeats the axis names once per table that rules the node out
+
+    **Severity:** low (the finding is right and reads as if four axes ruled where two did)
+    **Command:** `beadloom scope-check --base origin/main`
+    **Context:** found 2026-10-21 on the S4 code (`features/BDL-083` at `33a7a183`) by the hand-back of entry 316 (`beadloom-zuby`), present before that entry's change: a node ruled out by rows of several axes tables of one RFC.
+    **Issue:** on `src/beadloom/doc_sync/axes_section.py`, ruled out by four rows of two S1 tables of BDL-083's RFC, the finding reads `which the axis callers, branches, callers, branches names and rules out of scope`: one name per row, none deduplicated.
+    **Expected:** each axis named once in the order first met, and the number of tables that ruled the node out beside them.
+    **Workaround:** none needed; the verdict is unchanged.
+    **Bead:** `beadloom-jbbi` (filed by the coordinator on 2026-10-21 from the hand-back of entry 316; S4, beside `beadloom-rq15` by the wave plan)
+    **measured_on:** 2026-10-21 9.0.0 (the S4 code at `33a7a183`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-jbbi` at `08af9278`, `7ea1a246`.
+
+368. [2026-10-21] [LOW] `waves` prints the declared axes' seed as one string joining every derivation block
+
+    **Severity:** low (one line of 2479 characters on BDL-083's RFC; the facts are right and nobody can read them)
+    **Command:** `beadloom waves <bead-id> ...`
+    **Context:** found 2026-10-21 on the S4 code (`features/BDL-083` at `33a7a183`) by the hand-back of entry 316 (`beadloom-zuby`): the section reader now carries one seed and one unresolved count per `###` heading, and the plan's `Declared axes` block prints their union.
+    **Issue:** on BDL-083's RFC (16 derivation blocks at the time) the `seed:` line joins 16 Seed fields into one line of 2479 characters with nothing naming the block each came from, and the `the derivation could not reach:` line joins the 16 Unresolved fields the same way.
+    **Expected:** one line per derivation block for the seed and for what the derivation could not reach, each naming its heading, and the number of blocks read beside them; a flat section prints as today.
+    **Workaround:** read the RFC's `## Axes` section itself.
+    **Bead:** `beadloom-ovc9` (filed by the coordinator on 2026-10-21 from the hand-back of entry 316; S4, after `beadloom-rq15` by the wave plan)
+    **measured_on:** 2026-10-21 9.0.0 (the S4 code at `33a7a183`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-ovc9` at `2e15f47a`.
+
+367. [2026-10-21] [MEDIUM] a table under a `## Axes` subsection is placed by nothing, so decision-reason judges none of the rows the scope-check now reads
+
+    **Severity:** medium (the same reader class as entry 316: the scope-check reads the 884 rows of BDL-083's RFC and the Gate is judged by them, while the writing-standard check over a decision's reason sees none of those rows; the report says `judged by nothing` in a line nobody acts on)
+    **Command:** `beadloom docs quality`
+    **Context:** found 2026-10-21 on the S4 code (`features/BDL-083` at `33a7a183`) by the hand-back of entry 316 (`beadloom-zuby`): a table is placed by its own section's title against the declared decision sections (`architectural decisions`, `axes`, `non-behavioural declaration`), and a `###` subsection's title under `## Axes` is a target path.
+    **Issue:** the 16 subsection tables of BDL-083's RFC and the 6 of BDL-082's read NOT CLASSIFIED before and after entry 316 (58 tables and 58), while the flat table under `## Axes` is judged as an axes table; the same rows one heading deeper are judged by nothing.
+    **Expected:** a table under a subsection is placed by the nearest enclosing heading that places against the declared sections, so a subsection table under `## Axes` is an axes table for every reader; decision-reason judges its Why cells as it judges the flat table's, and the NOT CLASSIFIED population drops by exactly those tables. This changes a user-visible verdict, so the rule is agreed with the owner before code.
+    **Workaround:** none; the NOT CLASSIFIED line is informational.
+    **Bead:** `beadloom-awx4` (filed by the coordinator on 2026-10-21 from the hand-back of entry 316; S4, code waits for the owner's ruling on the Expected)
+    **measured_on:** 2026-10-21 9.0.0 (the S4 code at `33a7a183`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-awx4` at `03aa1ad4`.
+
+366. [2026-10-20] [MEDIUM] a file under a declared test root is honoured as a test for binding and read as code for freshness when the root lies inside the sources, so the site scaffold's e2e specs pair with the site's document; and a node whose only files are tests would read a false reason
+
+    **Severity:** medium (the project's own repository carries a false-stale source: a browser-test edit marks `services/vitepress-site.md` stale, and the fix of the 13 red layout assertions edits exactly those files)
+    **Command:** `beadloom reindex`, `beadloom sync-check`, `beadloom sync-update --pair`
+    **Context:** found 2026-10-20 on the S4 code (`features/BDL-083` at `49f6cac2`) in the hand-back of entry 349 (`beadloom-fvi6`): `config.yml` declares `src/beadloom/site_scaffold/e2e` a test root, and the 33 Playwright specs there (54 files with their helpers) form pairs with `services/vitepress-site.md` because the 349 rule reached tests outside every recorded root and left a root declared inside a source as a guard that passes by design.
+    **Issue:** the test-root declaration is honoured for binding and ignored for freshness: an edit of a spec under the declared root reads `[stale] vitepress-site ... (hash_changed)` although the document describes the viewer, not its tests. A second gap named by the same hand-back: a node whose only files are tests reads the reason `files_owned_by_nested_nodes`, which is false; not measured on any project.
+    **Expected:** a file under a declared test root is a test wherever the root lies: it pairs with no document and is no untracked file of its node, the test binding still holds it; on this repository the declared surface goes 847 to 814 with the non-blocking SHRANK notice and `sync-check` stays rc 0; a node whose only files are tests reads a reason of its own or no row.
+    **Workaround:** re-attest the site's document after every spec edit with `sync-update vitepress-site --yes`.
+    **Bead:** `beadloom-ba9w.30` (filed by the coordinator on 2026-10-20; the rule ruled by the owner the same day, wave 8 of S4 after `beadloom-su66`)
+    **measured_on:** 2026-10-20 9.0.0 (the S4 code at `49f6cac2`)
+
+    **Closed 2026-12-16.** Verified in `beadloom-ba9w.30` at `291fdd66`.
+
+362. [2026-10-20] [MEDIUM] `doctor` reports no stale sync entry while `sync-check` on the same tree reports two stale pairs
+
+    **Severity:** medium (two surfaces of one tool answer one question in opposite ways, and the reader cannot tell which population either counted)
+    **Command:** `beadloom doctor`, `beadloom sync-check`
+    **Context:** found 2026-10-20 on 9.0.0 (the code of `main` at `41245dc7`) by BDL-083 S3b (`beadloom-wvcc`) on one state of the monorepo fixture.
+    **Issue:** `doctor` printed `[ok] No stale sync entries.` while `sync-check` printed two `untracked_files` pairs stale (rc 2): `doctor` reads the stored status, `sync-check` computes the reasons, and both call their population "stale".
+    **Expected:** each surface names the population it counts, as `beadloom-r9t5` decides for the four populations called "stale docs"; a reason that only the computation knows is either reported by both or named as the difference.
+    **Workaround:** trust `sync-check`, which the Gate runs.
+    **Bead:** `beadloom-r9t5` (found and filed on 2026-10-20 from BDL-083 S3b, `beadloom-wvcc`)
+    **measured_on:** 2026-10-20 9.0.0
+
+    **Closed 2026-12-16.** Verified in `beadloom-r9t5` at `5af05992`.
+
+361. [2026-10-20] [MEDIUM] `sync-check` is not idempotent after a code and document edit: the first run records the document edit and judges before it, so it reads a false stale that the second run clears
+
+    **Severity:** medium (the Gate runs `sync-check` once, so the false stale is the verdict a push meets; the false-stale family of BDL-083 S4)
+    **Command:** `beadloom reindex && beadloom sync-check && beadloom sync-check`
+    **Context:** found 2026-10-20 on 9.0.0 (the code of `main` at `41245dc7`) by BDL-083 S3b (`beadloom-wvcc`) on the monorepo fixture: a code file and its node's document edited together, one `reindex`.
+    **Issue:** the first `sync-check` printed two pairs `stale (hash_changed)`; the second, with nothing changed between them, printed them `ok`. The first run records the document edit (the two-phase block of `doc_sync/engine.py`) and judges before the record.
+    **Expected:** one run judges after it records the document edit, so two consecutive runs over one tree give one answer.
+    **Workaround:** run `sync-check` twice.
+    **Bead:** `beadloom-zl7e` (found and filed on 2026-10-20 from BDL-083 S3b, `beadloom-wvcc`)
+    **measured_on:** 2026-10-20 9.0.0
+
+    **Closed 2026-12-16.** Verified in `beadloom-zl7e` at `79796fd6`.
+
+349. [2026-10-18] [LOW] a one-line edit in a spec file beside the code marks the node's document stale (`hash_changed`), and `sync-update --pair` re-attests 26 pairs to clear one test
+
+    **Severity:** low (no wrong verdict about the code; a document is asked to attest a test it does not describe)
+    **Command:** `beadloom sync-check`, `beadloom sync-update --pair`
+    **Context:** measured 2026-10-17 on an outside monorepo — the first adopter outside this repository: a Python backend under `backend/` (own `pyproject.toml` and `uv.lock`, run with uv), an FSD frontend under `frontend/`, a self-hosted GitLab CE pipeline, bd 1.0.4, Beadloom 9.0.0, Darwin arm64, `tests.beside_code: true`. One expectation changed in `frontend/src/entities/<slice>/api/<name>.spec.ts`; the pair `<node>.md ↔ <name>.spec.ts` went `stale (hash_changed)`; `sync-update --pair` re-attested all 26 pairs of the node at once.
+    **Issue:** a spec file inside a node's `source:` is paired with the node's document as if it were code, so every test edit demands a document attestation the document has nothing to say about. Sibling of #338 (the same indexing makes a test import a graph edge).
+    **Expected:** test files pair under their own reason (or not at all) and `sync-update --pair` names the one pair it clears.
+    **Bead:** `beadloom-fvi6` (re-measured live on 2026-10-20 by BDL-083 S3b, `beadloom-wvcc`)
+    **measured_on:** 2026-10-20 9.0.0
+
+    **Closed 2026-12-16.** Verified in `beadloom-fvi6` at `2bd56f91`, `49f6cac2`.
+
+348. [2026-10-18] [MEDIUM] incremental `reindex` creates no pair for a new spec file in a node's directory: `sync-check` says `untracked_files`, the hint sends the author to annotations, and only `reindex --full` clears it
+
+    **Severity:** medium (a false stale with a hint that leads to source and document edits nobody needs)
+    **Command:** `beadloom reindex && beadloom sync-check`, `beadloom sync-update --yes --pair`, `beadloom reindex --full`
+    **Context:** measured 2026-10-17 on an outside monorepo — the first adopter outside this repository: a Python backend under `backend/` (own `pyproject.toml` and `uv.lock`, run with uv), an FSD frontend under `frontend/`, a self-hosted GitLab CE pipeline, bd 1.0.4, Beadloom 9.0.0, Darwin arm64. Two new spec files beside code under two frontend nodes, both nodes' documents already edited. `sync-check` rc 2, 16 pairs `stale`, reason `untracked_files: <new spec>`; the hint proposes a `# beadloom:<kind>=` annotation or a `beadloom:track` marker; `sync-update --yes --pair <doc>` answers that re-attestation does not clear `untracked_files`. `reindex --full` alone cleared it: 347 pairs fresh, rc 0, no annotation written.
+    **Issue:** the file belongs to the node by `source:`; the incremental index did not open the pair, and the remedy the output names is the wrong one.
+    **Expected:** incremental `reindex` opens pairs for new files under a node's directory; where it cannot, the `untracked_files` hint names `reindex --full` as the first outcome.
+    **Workaround:** `beadloom reindex --full`.
+    **Bead:** `beadloom-js85` (re-measured live on 2026-10-20 by BDL-083 S3b, `beadloom-wvcc`)
+    **measured_on:** 2026-10-20 9.0.0
+
+    **Closed 2026-12-16.** Verified in `beadloom-js85` at `2cb17066`.
+
+347. [2026-10-18] [MEDIUM] `untracked_files` is reported for a file that has its own node: a nested node's `source:` inside the parent's directory marks all the parent's pairs stale
+
+    **Severity:** medium (a false stale on a document that did not change, about a file that has an owner)
+    **Command:** `beadloom sync-check`
+    **Context:** measured 2026-10-17 on an outside monorepo — the first adopter outside this repository: a Python backend under `backend/` (own `pyproject.toml` and `uv.lock`, run with uv), an FSD frontend under `frontend/`, a self-hosted GitLab CE pipeline, bd 1.0.4, Beadloom 9.0.0, Darwin arm64. New node `http-auth` with `source: backend/src/interface/http/routes/auth.py` and the annotation `component=http-auth` in the file; the directory `routes/` is the `source:` of the node `http-routes`. All six pairs of `http-routes` went `stale`, `reason: untracked_files`, `details: auth.py`. Naming `auth.py` in the parent's document does nothing: `doc_sync/engine.py` (`check_source_coverage`) credits only the parent's own pairs, the pairs of its `part_of` children, and a `<!-- beadloom:track=... -->` marker, and the output names neither.
+    **Issue:** ownership by another node's `source:` or annotation does not count as coverage; the cause was found by reading the engine, not the output.
+    **Expected:** a file owned by another node (by `source:` or by annotation) is not an untracked file of the directory's node; `details` names the owner and the two outcomes (`part_of` or `track`).
+    **Workaround:** the `beadloom:track=<path>` marker in the parent's document.
+    **Bead:** `beadloom-su66` (re-measured live on 2026-10-20 by BDL-083 S3b, `beadloom-wvcc`)
+    **measured_on:** 2026-10-20 9.0.0
+
+    **Closed 2026-12-16.** Verified in `beadloom-su66` at `6218a4ef`.
+
+346. [2026-10-18] [MEDIUM] `symbols_changed` and `sibling_symbols_changed` survive the document edit they ask for: 62 pairs stay stale after the docs were updated, and the output does not say that only re-attestation clears them or which symbols changed
+
+    **Severity:** medium (the shape of #182, closed 2026-08: the cause was narrowed, the remedy is still invisible from the output)
+    **Command:** `beadloom reindex && beadloom sync-check`, `beadloom sync-update <ref> --yes`
+    **Context:** measured 2026-10-16 on an outside monorepo — the first adopter outside this repository: a Python backend under `backend/` (own `pyproject.toml` and `uv.lock`, run with uv), an FSD frontend under `frontend/`, a self-hosted GitLab CE pipeline, bd 1.0.4, Beadloom 9.0.0, Darwin arm64. Code of six frontend nodes edited, their documents' Specification sections edited after that, then `reindex && sync-check`. Pairs with `hash_changed` became `ok`; 62 pairs with `symbols_changed` stayed `stale`, among them files that did not change (`sibling_symbols_changed` by node). Naming the new symbol in the document changed nothing. `sync-update <ref> --yes` per node cleared them.
+    **Issue:** the output does not say that this reason is cleared only by attestation, nor which symbols changed, so the document's author cannot know what to describe or that describing it is not enough.
+    **Expected:** for `symbols_changed` print the clearing action (`sync-update --yes` or `--pair`) and the symbols that changed.
+    **Bead:** `beadloom-qvmp` (re-measured live on 2026-10-20 by BDL-083 S3b, `beadloom-wvcc`)
+    **measured_on:** 2026-10-20 9.0.0
+
+    **Closed 2026-12-16.** Verified in `beadloom-qvmp` at `dd40ca65`.
+
+342. [2026-10-18] [MEDIUM] an annotated module pairs with the documents of two nodes: the annotation decides the pair, the enclosing `source:` directory keeps the ownership and the edges
+
+    **Severity:** medium (two documents attest one module and the graph's edges go to the one the author did not name)
+    **Command:** `beadloom sync-check`, `beadloom reindex`
+    **Context:** measured 2026-10-16 on an outside monorepo — the first adopter outside this repository: a Python backend under `backend/` (own `pyproject.toml` and `uv.lock`, run with uv), an FSD frontend under `frontend/`, a self-hosted GitLab CE pipeline, bd 1.0.4, Beadloom 9.0.0, Darwin arm64. `# beadloom:component=http-app` on `interface/http/services.py` and `__main__.py`; the node `http-app` has `source: app.py`; the directory is the `source:` of `backend-interface`. Both modules pair with `http-app.md` and with the documents of `backend-interface`; `depends_on` edges to them land on `backend-interface`.
+    **Issue:** the annotation resolves the document pair and not the owner, so the graph and the documents disagree about who the module belongs to.
+    **Expected:** one owner per file, the annotation winning over the directory for pairs and edges alike, and `doctor` naming a file two nodes claim.
+    **Bead:** `beadloom-kela` (re-measured live on 2026-10-20 by BDL-083 S3b, `beadloom-wvcc`)
+    **measured_on:** 2026-10-20 9.0.0
+
+    **Closed 2026-12-16.** Verified in `beadloom-kela` at `2463b69e`, `f73d76c4`.
+
+339. [2026-10-18] [HIGH] test-mirror resolution lets a deeper root with the same subpackage win: `backend/tests/unit/digest/test_sections.py` binds to `application/digest/sections.py`, not `digest/sections.py`, and nothing says two roots resolved
+
+    **Severity:** high (a test bound to the wrong node without a warning; coverage, `ctx` and scenario verdicts all follow the binding)
+    **Command:** `beadloom reindex`, `beadloom ctx <node> --json`
+    **Context:** measured 2026-10-16 on an outside monorepo — the first adopter outside this repository: a Python backend under `backend/` (own `pyproject.toml` and `uv.lock`, run with uv), an FSD frontend under `frontend/`, a self-hosted GitLab CE pipeline, bd 1.0.4, Beadloom 9.0.0, Darwin arm64: a domain at `backend/src/digest/` and a feature at `backend/src/application/digest/`. Mirror roots are both `backend/src/` and every package under it; under the deeper root the directory `digest/` also holds code, `_resolve_in_root` returns `application/digest/sections.py`, and the deeper root wins. The same for `file_history/`.
+    **Issue:** a directory with code satisfies the deeper root; the resolution that should need the module file to exist does not, and the two candidates are never reported.
+    **Expected:** under a deeper root require the module file itself, not a directory that holds code; or report two resolutions of different depth and bind to none.
+    **Workaround:** the folder form `tests/unit/digest/sections/test_*.py`: the directory `application/digest/sections/` does not exist and does not resolve.
+    **Bead:** `beadloom-5xrz` (re-measured live on 2026-10-20 by BDL-083 S3d, `beadloom-d9te`)
+    **measured_on:** 2026-10-20 9.0.0
+
+    **Closed 2026-12-16.** Verified in `beadloom-5xrz` at `3f5c9942`.
+
+338. [2026-10-18] [MEDIUM] a spec file beside the code is indexed as code: its import becomes a `depends_on` edge, `fsd-layers` judges a test's import as the module's, and the graph cannot tell a test edge from a code edge
+
+    **Severity:** medium (a false edge at best; at worst a true layer violation in a test is fixed by hiding the import from the graph, and the graph then sees no edge at all)
+    **Command:** `beadloom reindex`, `beadloom lint --strict`
+    **Context:** measured 2026-10-16 on an outside monorepo — the first adopter outside this repository: a Python backend under `backend/` (own `pyproject.toml` and `uv.lock`, run with uv), an FSD frontend under `frontend/`, a self-hosted GitLab CE pipeline, bd 1.0.4, Beadloom 9.0.0, Darwin arm64, `tests.beside_code: true`. (1) `frontend/src/app/styles/base.spec.ts` imports an entity: the edge `app-styles → entities-<slice>` appeared and `fsd-layers` judged 58 edges instead of 57; the node document's "Depends on" describes a test. (2) In the second work item `KpiPanel.spec.ts` imported `@/app/styles` for a computed color: the edge `widgets-kpi-panel → app-styles` violated `fsd-layers` (error), `ci` rc 1 — a true finding Steiger reported as well. Fixed by loading the styles in `vitest.setup.ts` outside `scan_paths`, after which the graph sees no dependency of the test on `app-styles` at all.
+    **Issue:** a test import and a code import are one kind of edge.
+    **Expected:** edges carry whether their source is a test file; layer rules can exclude or include them explicitly; the node document lists test dependencies under their own heading.
+    **Bead:** `beadloom-rq15` (re-measured live on 2026-10-20 by BDL-083 S3d, `beadloom-d9te`)
+    **measured_on:** 2026-10-20 9.0.0
+
+    **Closed 2026-12-16.** Verified in `beadloom-rq15` at `a202c0e1`.
+
+316. [2026-10-11] [MEDIUM] a `## Axes` section written as `###` subsections reads as zero rows, and the commit gate then calls every owned path outside the approval
+
+    **Severity:** medium (an advisory that fires on every owned path is an advisory that gets ignored; the class of #178)
+    **Command:** the pre-commit scope check (`beadloom.application.declared_scope.scope_check`), `beadloom docs quality`
+    **Context:** BDL-082's S1a and S1b commits were warned `outside-the-declared-axes` for every `rule-engine` path, although the RFC's axes rule `rule-engine` in. Measured on `features/BDL-082` at `2ab2a56b`: the check reads `RFC.md` (the first file of the work item, in sorted order, that carries the heading), not `axes.md`. Its `## Axes` heading is followed by five tables, each under its own `### (a)` to `### (e)` subheading, one per derivation target. The section reader ends a section at the next heading of any level, so the `## Axes` body is one blank line: 0 rows, 0 kept nodes, 0 bounded contexts. Against `30605b71` all 14 owned paths of the branch are reported outside. `axes.md` reads the same way (0 rows).
+    **Issue:** two silences. The reader cuts the section at a subheading and says nothing about the tables below it, and `docs quality` reports those tables only as `NOT CLASSIFIED ... judged by nothing`, with no `empty-section` finding on a heading that read as zero rows. The check's verdict line states the paths it judged and never that it judged them against an empty scope.
+    **Expected:** a `## Axes` section reads the tables of its `###` subsections (the shape a work item with several derivation targets naturally takes), or a section that reads as zero rows is an `empty-section` finding and the scope check states "0 axes read" beside its verdict instead of reporting every path. `beadloom impact --section` writes one flat section, so the shape that trips this is hand-assembled. Found by S1T (`beadloom-wvzg`); for Debt to zero (`beadloom-ba9w`).
+    **Bead:** `beadloom-zuby` (re-measured live on 2026-10-20 by BDL-083 S3f, `beadloom-3jlv`)
+    **measured_on:** 2026-10-20 9.0.0
+
+    **Closed 2026-12-16.** Verified in `beadloom-zuby` at `33a7a183`.
+
+275. [2026-09-09] [MEDIUM] a bead qualifies as a work item by depending on the plan, so a one-bead plan is held against the bead that blocks on it
+
+    **Severity:** medium (the report is `derived`, its reason is empty and its line is reassuring; the population it describes is the plan's own bead)
+    **Command:** `beadloom waves <bead>`
+    **Context:** BDL-068 S6, `beadloom-0mdo.69` re-asking its questions of `beadloom-0mdo.83`, which shipped the population notice on the same day. The notice exists because three beads of this slice were lost by hand-listing ids (#274).
+    **Measured on this repository's own tracker (870 beads):** `beadloom waves beadloom-0mdo.69` reports `every ready bead under beadloom-0mdo.70 is in this plan (0 of 1 bead(s) under beadloom-0mdo.70 are ready)`. `beadloom-0mdo.70` is the S6 REVIEW task. Its population is one bead — `beadloom-0mdo.69`, the bead the plan was asked about — because `beads_under` is a childless bead's own blockers and nothing else. The right answer is available and loses on size: for that plan there are exactly two candidates, `beadloom-0mdo.70` at 1 and `beadloom-0mdo` at 94, and `_narrowest` takes the minimum. `beadloom waves beadloom-0mdo.14` resolves to `beadloom-0mdo` correctly, because `.14` is a child and nothing blocks on it alone.
+    **Why it matters:** the line is the reassuring form of the shape this epic exists to remove — a clean statement over a population of one, with `derived` true and no reason recorded. It is worse than silence, because a coordinator reading it has been told the plan holds everything ready under its work item. And it fires exactly where #274 happened: a plan of ONE bead, which is the single-bead wave this project runs constantly.
+    **Expected:** a candidate work item has children. `beads_under` already distinguishes the two halves it sums — the parent-child closure and one dependency step — and a candidate whose closure is empty is a blocker rather than an item. Measured on the same tracker: under that rule `beadloom-0mdo.69` resolves to `beadloom-0mdo`, 94 beads, which is the answer `.14` already gets.
+    **Workaround, in force:** name the item. `derive_population(..., work_item=...)` stops the search, and a caller that passes `--parent` is answered about the item it asked for.
+    **Held by:** `tests/unit/application/waves/test_the_populations_the_last_four_beads_report_over.py` (the path corrected 2026-10-26; the entry first named it at the tests root), `FINDING BDL-068.S6-7`, `xfail(strict=True)`, with the measured attribution and both candidates' sizes pinned beside it. Verified by mutation: restricting candidates to beads that are somebody's parent turns it red as XPASS.
+    **Related:** #274 (the defect the notice answers), #245 (a line that fires on every run is a line its reader discounts — this one is the opposite failure, a line that reassures on every run).
+    **Bead:** `beadloom-jd2g` (re-measured live on 2026-10-20 by BDL-083 S3f, `beadloom-3jlv`; closed 2026-10-26 — fixed by `beadloom-btyv` at `7de551c8` under #458, the same class: a candidate work item is a bead the census names as some bead's parent; the strict xfail that held this entry removed because it passes)
+    **measured_on:** 2026-10-20 9.0.0
+
+    **Closed 2026-12-16.** Covered by #458. Verified in `beadloom-btyv` at `7de551c8`, `237caccb`. Related records `beadloom-jd2g`.

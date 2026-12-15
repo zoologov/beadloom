@@ -4024,15 +4024,15 @@ CI gate becomes **true enforcement** rather than advisory. GitHub only.
 beadloom setup-branch-protection --repo OWNER/NAME [--branch main] [--check CONTEXT]... [--dry-run]
 ```
 
-Idempotently sets `main` (or `--branch`) protection with a declarative
-`PUT repos/{owner}/{repo}/branches/{branch}/protection`: a **PR is required** (no
-direct push), the scaffolded default set of `ci.yml` checks — `gate`, `tests (3.10)`,
-`tests (3.11)`, `tests (3.12)`, `tests (3.13)`, `tests-locale (C)`,
-`tests-locale (en_US.ISO-8859-1)`, `site-build`, `ai-techwriter`
-(ci.yml's job names + matrix legs) — are **required status checks**
-(`strict: true`), and `enforce_admins: true` + 0 required reviews so the
-**solo owner is never locked out** (can self-merge). `PUT .../protection` is
-declarative, so re-running re-settles the same state.
+The command replaces branch protection on `main` or the branch selected with
+`--branch`. It requires a pull request, enforces protection for administrators
+and requires zero approving reviews. Its eight required status checks are
+`gate`, `tests (3.10)`, `tests (3.11)`, `tests (3.12)`, `tests (3.13)`,
+`tests-locale (C)`, `tests-locale (en_US.ISO-8859-1)` and `site-build`.
+
+**Upgrade note.** Applying the default again drops `ai-techwriter` from the
+required set. To keep it, supply all desired checks explicitly with `--check`,
+including the writer. Installing the package alone does not edit GitHub.
 
 - `--repo OWNER/NAME` (required) — the GitHub repository (e.g. `acme/widget`).
 - `--branch` (default `main`) — the trunk to protect.
@@ -4046,25 +4046,10 @@ declarative, so re-running re-settles the same state.
 - `--dry-run` — print the exact `gh api` call + JSON payload without touching
   GitHub.
 
-**A required context must be a check that can go green.** `PUT .../protection` is
-declarative and re-running it is harmless in itself, but the payload is the
-DEFAULT set above, and `strict: true` means every context in it must pass before
-a pull request can merge. Requiring a check-run that is red — or that does not
-exist in your pipeline at all — makes the branch permanently unmergeable until it
-is green or the context is removed. **On this repository today that is a live
-constraint, and the gap is now small enough to close deliberately:** the two
-`tests-locale` legs added in BDL-061.38 were knowingly red (108 ASCII / 83 8-bit
-locale-attributable failures, measured) and BDL-061.42 turned both **green**. A
-`tests-windows` leg (BDL-061.39) briefly made the declared set ten and was the
-red one; the owner withdrew it in `beadloom-mr2l.64` on a measured cost — ~16-28
-runner-minutes per PR and the pipeline's critical path, roughly tripling
-PR-to-merge latency, for a platform outside this project's target audience — so
-the declared set is nine again. `main` still carries the seven pre-BDL-061.38
-contexts, and the two it lacks have both been observed green.
-**Sequencing:** before re-running `beadloom setup-branch-protection` here,
-compare the declared contexts against what actually reports green on an open PR
-(`gh pr checks`), because the payload is the whole default set. Alternatively
-pass `--check` explicitly for the set your pipeline can satisfy.
+**Before applying protection**, compare the dry-run payload with live branch
+settings and check names on a current PR. This repository disabled its writer on
+2026-12-16 when its self-hosted runner retired. All eight hosted checks passed on
+PR #110 before the writer requirement was removed.
 
 Delegates to `onboarding/branch_protection.py:apply_branch_protection()` (the
 `gh` invocation is injected via a `GhRunner` seam for mockable tests).

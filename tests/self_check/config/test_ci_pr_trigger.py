@@ -65,9 +65,6 @@ test_github_pr_path_and_dispatch_path_are_mutually_exclusive = held_to(
 test_github_dispatch_path_keeps_branch_pr_target = held_to(
     properties.github_dispatch_path_keeps_branch_pr_target, GITHUB_LIVE
 )
-test_github_grants_contents_and_pull_request_write = held_to(
-    properties.github_grants_contents_and_pull_request_write, GITHUB_LIVE
-)
 test_github_checkout_uses_pat_with_token_fallback = held_to(
     properties.github_checkout_uses_pat_with_token_fallback, GITHUB_LIVE
 )
@@ -80,6 +77,11 @@ test_github_dispatch_path_does_not_use_pat = held_to(
 test_gitlab_pr_path_uses_pat_with_job_token_fallback = held_to(
     properties.gitlab_pr_path_uses_pat_with_job_token_fallback, GITLAB_LIVE
 )
+
+
+def test_no_live_job_overrides_the_read_only_token() -> None:
+    live = yaml.safe_load(GH_CI.read_text(encoding="utf-8"))
+    assert all("permissions" not in job for job in live["jobs"].values())
 
 
 def test_live_and_template_github_share_trigger_model() -> None:

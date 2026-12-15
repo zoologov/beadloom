@@ -85,11 +85,10 @@ def test_ci_cancel_in_progress_concurrency() -> None:
     assert "pull_request.number" in str(concurrency["group"])
 
 
-def test_ci_grants_contents_and_pull_request_write() -> None:
+def test_ci_uses_a_read_only_token() -> None:
     perms = _load(CI)["permissions"]
     assert isinstance(perms, dict)
-    assert perms["contents"] == "write"
-    assert perms["pull-requests"] == "write"
+    assert perms == {"contents": "read"}
 
 
 # --------------------------------------------------------------------------- #
@@ -142,6 +141,7 @@ def test_ai_techwriter_needs_gate_tests_site_build() -> None:
     assert sorted(job["needs"]) == ["gate", "site-build", "tests"]
     # Stays on the self-hosted runner (Goose + the API key live there).
     assert job["runs-on"] == ["self-hosted", "ai-techwriter"]
+    assert job["if"] == "${{ false }}"
 
 
 def test_ci_tests_job_has_full_matrix_no_paths_filter() -> None:

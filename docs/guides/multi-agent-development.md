@@ -244,17 +244,17 @@ This is why Beadloom is the first and strictest consumer of its own workflow. Th
 
 `main` is the integration point and a protected branch. Direct push is forbidden and everything travels through a pull request. Each task is a short-lived `features/<KEY>` branch, one pull request from it into `main`, and a merge once the checks are green.
 
-Protection is configured by `onboarding/branch_protection.py`. By default the command applies `DEFAULT_STATUS_CHECK_CONTEXTS`, the set of nine checks from the consolidated `ci.yml` that any project deployed from this template gets:
+`DEFAULT_STATUS_CHECK_CONTEXTS` names eight required checks.
 
 ```
 gate · tests (3.10) · tests (3.11) · tests (3.12) · tests (3.13) ·
 tests-locale (C) · tests-locale (en_US.ISO-8859-1) ·
-site-build · ai-techwriter
+site-build
 ```
 
-In this repository the live protection requires seven of them. The two `tests-locale` contexts are not in it, verified by `gh api repos/:owner/:repo/branches/main/protection`. Both locale checks were red by construction until the text input and output they exposed was fixed. They are green now. The point of those two checks is that they run the same full test suite in a different environment, and what is valuable is the difference between the environments rather than the colour of either one.
+Since 2026-12-16 this repository requires all eight checks. The self-hosted writer was retired with its VPS. The topology below describes projects that enable the optional writer.
 
-A red required check under `strict: true` would make a merge into `main` impossible. So `beadloom setup-branch-protection` is idempotent, but re-running it here is only worth doing after comparing the declared contexts against what actually goes green on an open pull request. The other way is to pass `--check` with the set the pipeline can really produce.
+Review `--dry-run` before applying protection. To require the writer, pass the full list of checks with repeated `--check` options and include `ai-techwriter`.
 
 The number of declared contexts has moved in both directions, and that is what is worth remembering. `tests-windows` was added as the tenth, varying the platform the way `tests-locale` varies the environment. Then the owner withdrew it. The reason was measured: 16–28 runner-minutes per pull request, and unlike the locale checks this one becomes the pipeline's critical path and roughly triples the time from pull request to merge. The platform is not among the project's targets. Nothing here has ever run on Windows and, by that decision, will not. It is written down that way in `docs/domains/application/features/flow-guards/SPEC.md`, under *Windows: unverified by decision*, rather than letting a green pipeline imply support.
 
@@ -457,7 +457,7 @@ After all the sections comes the **overall convergence**: `sync-check --since` a
 
 ### The verdict: `ok`, `flagged`, `infra`
 
-`ai-techwriter` is a required check that goes red only on a real unresolved documentation problem. An infrastructure failure does not redden it. The run is classified by `runner.py::classify_verdict`, and `cli.py` turns the verdict into an exit code. Telling a documentation problem from an infrastructure failure is simple: look at whether the model produced any output at all (`input_tokens + output_tokens > 0`).
+Projects with an available runner may explicitly require the writer.
 
 | Verdict | When | Exit code | Effect |
 |---------|------|-----------|--------|
@@ -516,7 +516,7 @@ There is no automatic merge. `sync-check = 0` proves freshness but not the quali
 | What drift is measured from | `git merge-base origin/<base> HEAD` (`--since`), narrowed by changed symbols |
 | Where the edit lands | a commit in the same pull request's branch, pushed via `AI_TW_PAT` |
 | Verdict | `ok` and `infra` exit 0, `flagged` exits 1 |
-| Required checks | nine by default; seven are live in this repository, without the two `tests-locale` contexts |
+| Required checks | Eight hosted checks including both locales. The writer is optional. |
 | Branch protection | `enforce_admins: true`, zero required reviews |
 | How it reaches main | a pull request plus a human merge, there is no automatic merge |
 | What the server-side agent writes | `docs/**` only |

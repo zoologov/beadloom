@@ -67,6 +67,6 @@ Beadloom's shipped agentic flow gets a stopping rule with two sides — a slice 
 
 ## Current Phase
 
-- **Phase:** Planning
-- **Current bead:** none (beads are created after the PLAN is approved)
-- **Blockers:** the PLAN's approval; BDL-083's S4 merge before the first dev bead runs
+- **Phase:** Approved, waiting for the shared workflow contract.
+- **Current bead:** none claimed. All 34 planned tasks are in Beads.
+- **Blockers:** BDL-083 S4 cleared by PR #110. The new order is recorded in ROADMAP.

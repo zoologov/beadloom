@@ -7,6 +7,10 @@
 
 ## Epic Description
 
+> The priorities in this approved plan express the original order inside the epic.
+> The 2026-12-15 portfolio decision places Stop-line at P1 after the portable workflow.
+> The tracker carries that priority. The dependencies below still order the work.
+
 Ship the stopping rule in Beadloom's agentic flow, both sides, as checked rules: the ledger and the credo (S1), the slice boundary and the work-in-progress limit (S2), the incident type and the flow sensors (S3), the mutation and sabotage legs (S4), the reader contract and the two document checks (S5). Each slice lands red first, is reviewed, documented and merged by its own PR; S1 carries the MAJOR change.
 
 ## Dependency DAG

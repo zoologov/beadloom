@@ -1,14 +1,14 @@
 {
   "version": 1,
   "written": {
-    ".claude/CLAUDE.md": "91a5d7447e7fcc61a9b64e0ac11a7e6b3f18496e48759b9d57551610d6455efa",
+    ".claude/CLAUDE.md": "54603234ab2b385d9c6c0b47571d05af9fde00e65213d3a242c88c2542bd1021",
     ".claude/agents/dev.md": "2870b599a88c3b03f8d2dd44b9bea74ae368586350e9d526cd45b4b1b48657a1",
     ".claude/agents/explore.md": "6072d1f102563ff76f1250bdf33cd6d50a58a3843099f689da20c6cbd8ff2ec3",
     ".claude/agents/review.md": "ae5361c7a5d7d1011fee248f8db3448b34c6e3e91bebe12972abc936c241c1d7",
     ".claude/agents/tech-writer.md": "2ac3c224e16e9b6840e3154674c0ebcf082093dc6c7e61219325d7a9ad393002",
     ".claude/agents/test.md": "2aa71e80176d2024cedf132bbafd70ba4d83cf97f61a9be085af615be9be2efc",
     ".claude/commands/checkpoint.md": "d6019d0b91d01f6243b749bf9d8beb61426aa8e190d2660110942c6c2468e900",
-    ".claude/commands/coordinator.md": "e19b2f4e465e39a44a105f50d8b4552decd12af62a26f0df7379c14a38e2ec52",
+    ".claude/commands/coordinator.md": "768755dfddb38ecdfa34c8a838b77aea62143e4474c82dd404043afb69de07fa",
     ".claude/commands/task-init.md": "d3c694f94a8f9d4ce129c6ff364aa0bfe5b3f2f5b73f354d353b7dc7dbbe870f",
     ".claude/commands/templates.md": "70fb0a222e53727a0f5e173924cf33e31d81dfd22e2fa1445925d0cd9dda4134"
   }
