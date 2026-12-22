@@ -1,0 +1,186 @@
+# beadloom:feature=reindex
+"""Exercise the configuration-only transition through the public CLI."""
+
+from __future__ import annotations
+
+import json
+from typing import TYPE_CHECKING
+
+from click.testing import CliRunner
+from pytest_bdd import given, scenarios, then, when
+
+from beadloom.services.cli import main
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+scenarios("../../../application/reindex/a_planning_root_change_refreshes_search.feature")
+
+_OLD = ".claude/development/docs/features/LEG-1/CONTEXT.md"
+_NEW = "sprint/work/NEW-1/CONTEXT.md"
+
+
+def _cli(root: Path, *args: str) -> str:
+    result = CliRunner().invoke(main, [*args, "--project", str(root)])
+    assert result.exit_code == 0, result.output
+    return result.stdout
+
+
+def _plans(root: Path) -> list[str]:
+    hits = json.loads(_cli(root, "search", "teashop", "--json", "--kind", "to_be"))
+    return [hit["ref_id"] for hit in hits]
+
+
+@given("a searchable plan and a second plan in a different tree")
+def _indexed(tmp_path: Path) -> None:
+    for name in ("docs/DOC.md", _OLD, _NEW):
+        path = tmp_path / name
+        path.parent.mkdir(parents=True)
+        path.write_text("# Goal\n\nOpen a teashop.\n", encoding="utf-8")
+    _cli(tmp_path, "reindex", "--full")
+    assert _plans(tmp_path) == [_OLD]
+
+
+@when("I bind the project to the second tree and run reindex")
+def _bind(tmp_path: Path) -> None:
+    (tmp_path / ".beadloom/flow.yml").write_text(
+        "work: {version: 1, project_id: tea, root: sprint/work}\n", encoding="utf-8"
+    )
+    _cli(tmp_path, "reindex")
+
+
+@when("I write invalid flow YAML and run reindex")
+def _break_binding(tmp_path: Path) -> None:
+    (tmp_path / ".beadloom/flow.yml").write_text("work: [\n", encoding="utf-8")
+    _cli(tmp_path, "reindex")
+
+
+@then("planning search finds only the second plan")
+def _new_tree(tmp_path: Path) -> None:
+    assert _plans(tmp_path) == [_NEW]
+
+
+@then("planning search finds neither plan")
+def _no_tree(tmp_path: Path) -> None:
+    assert _plans(tmp_path) == []
+
+
+@given("a configuration selecting the second plan and a custom reference directory")
+def _custom(tmp_path: Path) -> None:
+    (tmp_path / "manual").mkdir()
+    (tmp_path / "manual/DOC.md").write_text("# Catalogue\n\nCustom catalogue.\n", encoding="utf-8")
+    (tmp_path / ".beadloom/config.yml").write_text(
+        "docs_dir: manual\nwork: {version: 1, project_id: tea, root: sprint/work}\n",
+        encoding="utf-8",
+    )
+    _cli(tmp_path, "reindex", "--full")
+    assert _plans(tmp_path) == [_NEW]
+
+
+@when("I remove the configuration and run reindex")
+def _remove_config(tmp_path: Path) -> None:
+    (tmp_path / ".beadloom/config.yml").unlink()
+    _cli(tmp_path, "reindex")
+
+
+@then("search finds the original plan and the default reference")
+def _defaults(tmp_path: Path) -> None:
+    assert _plans(tmp_path) == [_OLD]
+    hits = json.loads(_cli(tmp_path, "search", "teashop", "--json", "--kind", "as_is"))
+    assert [row["ref_id"] for row in hits] == ["DOC.md"]
+    assert json.loads(_cli(tmp_path, "search", "catalogue", "--json")) == []
+
+
+@when("I break the project configuration")
+def _break_config(tmp_path: Path) -> None:
+    (tmp_path / ".beadloom/config.yml").write_text("private_value: [", encoding="utf-8")
+
+
+@then("both reindex modes report the failure and preserve the previous search results")
+def _keeps_previous(tmp_path: Path) -> None:
+    for mode in ([], ["--full"]):
+        result = CliRunner().invoke(main, ["reindex", *mode, "--project", str(tmp_path)])
+        assert result.exit_code == 1
+        assert "config.yml" in result.stderr and "unchanged" in result.stderr
+        assert not result.stdout
+        assert "private_value" not in result.stderr
+        assert _plans(tmp_path) == [_OLD]
+
+
+@then("repairing the configuration restores ordinary indexing")
+def _retry(tmp_path: Path) -> None:
+    (tmp_path / ".beadloom/config.yml").write_text(
+        "work: {version: 1, project_id: tea, root: sprint/work}\n", encoding="utf-8"
+    )
+    _cli(tmp_path, "reindex")
+    assert _plans(tmp_path) == [_NEW]
+
+
+@when("I run reindex with the default directory specified explicitly")
+def _override_reference(tmp_path: Path) -> None:
+    _cli(tmp_path, "reindex", "--docs-dir", str(tmp_path / "docs"))
+
+
+@then("search finds the default reference and keeps the selected plan")
+def _separate_sources(tmp_path: Path) -> None:
+    assert _plans(tmp_path) == [_NEW]
+    hits = json.loads(_cli(tmp_path, "search", "teashop", "--json", "--kind", "as_is"))
+    assert [row["ref_id"] for row in hits] == ["DOC.md"]
+    assert _cli(tmp_path, "reindex", "--docs-dir", str(tmp_path / "docs")).startswith(
+        "No changes detected."
+    )
+
+
+@given("a project configured to read a manual in a sibling directory")
+def _shared_manual(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    (project / ".beadloom").mkdir(parents=True)
+    (project / "docs").mkdir()
+    (project / "docs/local.md").write_text("# Local\n\nTeahouse.\n", encoding="utf-8")
+    (tmp_path / "manual").mkdir()
+    (tmp_path / "manual/intro.md").write_text("# Shared\n\nTeahouse.\n", encoding="utf-8")
+    (project / ".beadloom/config.yml").write_text("docs_dir: ../manual\n", encoding="utf-8")
+
+
+def _manual(root: Path) -> list[str]:
+    hits = json.loads(_cli(root, "search", "teahouse", "--json", "--kind", "as_is"))
+    return [hit["ref_id"] for hit in hits]
+
+
+@when("I build the full index and temporarily select the local documentation")
+def _override_manual(tmp_path: Path) -> None:
+    shared = tmp_path / "project"
+    _cli(shared, "reindex", "--full")
+    assert _manual(shared) == ["intro.md"]
+    _cli(shared, "reindex", "--docs-dir", str(shared / "docs"))
+    assert _manual(shared) == ["local.md"]
+
+
+@then("an ordinary reindex finds the shared manual again")
+def _shared_again(tmp_path: Path) -> None:
+    shared = tmp_path / "project"
+    _cli(shared, "reindex")
+    assert _manual(shared) == ["intro.md"]
+    assert _cli(shared, "reindex").startswith("No changes detected.")
+
+
+@given("a declared guide in a missing docs directory")
+def _missing_guide(tmp_path: Path) -> None:
+    (tmp_path / "docs/DOC.md").unlink()
+    (tmp_path / "docs").rmdir()
+    graph = tmp_path / ".beadloom/_graph"
+    graph.mkdir()
+    (graph / "tea.yml").write_text(
+        "nodes:\n  - {ref_id: tea, kind: service, docs: [docs/guide.md]}\n", encoding="utf-8"
+    )
+    _cli(tmp_path, "reindex", "--full")
+
+
+@then("sync-check reports the missing guide after refresh, repeat and full rebuild")
+def _still_missing(tmp_path: Path) -> None:
+    for mode in ((), ("--full",), ()):
+        _cli(tmp_path, "reindex", *mode)
+        assert _plans(tmp_path) == [_NEW]
+        result = CliRunner().invoke(main, ["sync-check", "--project", str(tmp_path)])
+        assert result.exit_code == 2, result.output
+        assert "[missing] tea: docs/guide.md" in result.stdout

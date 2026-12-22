@@ -1,0 +1,41 @@
+@bead:beadloom-o3ks @node:reindex
+Feature: Planning search follows the configured root after an incremental reindex
+
+  Scenario: Only the binding changes
+    Given a searchable plan and a second plan in a different tree
+    When I bind the project to the second tree and run reindex
+    Then planning search finds only the second plan
+
+  Scenario: An unreadable binding rules out implicit planning roots
+    Given a searchable plan and a second plan in a different tree
+    When I write invalid flow YAML and run reindex
+    Then planning search finds neither plan
+
+  Scenario: Removing a declaration changes both document directories
+    Given a searchable plan and a second plan in a different tree
+    And a configuration selecting the second plan and a custom reference directory
+    When I remove the configuration and run reindex
+    Then search finds the original plan and the default reference
+
+  Scenario: An unreadable project configuration stops the rebuild
+    Given a searchable plan and a second plan in a different tree
+    When I break the project configuration
+    Then both reindex modes report the failure and preserve the previous search results
+    And repairing the configuration restores ordinary indexing
+
+  Scenario: An explicit docs directory takes precedence
+    Given a searchable plan and a second plan in a different tree
+    And a configuration selecting the second plan and a custom reference directory
+    When I run reindex with the default directory specified explicitly
+    Then search finds the default reference and keeps the selected plan
+
+  Scenario: A shared manual remains searchable across directory overrides
+    Given a project configured to read a manual in a sibling directory
+    When I build the full index and temporarily select the local documentation
+    Then an ordinary reindex finds the shared manual again
+
+  Scenario: A missing docs directory does not hide a missing guide
+    Given a searchable plan and a second plan in a different tree
+    And a declared guide in a missing docs directory
+    When I bind the project to the second tree and run reindex
+    Then sync-check reports the missing guide after refresh, repeat and full rebuild

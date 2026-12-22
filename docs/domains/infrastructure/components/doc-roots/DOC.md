@@ -143,9 +143,11 @@ Node 'added' declares docs: ../NOTES.md, which resolves outside docs/ (docs_dir)
 
 ## Configuration
 
-`.beadloom/config.yml`, key `doc_roots`. Every part is optional. The example
-shows the defaults for a standalone project. A workflow binding changes
-the TO-BE roots as described above.
+`.beadloom/config.yml` accepts an optional `doc_roots` block. Standalone
+projects use `.claude/development/docs/features/*/*.md` and
+`.claude/development/*.md` as their default TO-BE roots. The example
+sets only the first pattern. Explicit roots take precedence over the
+roots supplied by a workflow binding.
 
 Space names must be text. The report identifies invalid names while keeping
 valid overrides. A `roots` value is a nonempty project-relative glob or a

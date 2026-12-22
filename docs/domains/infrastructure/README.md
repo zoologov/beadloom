@@ -10,8 +10,8 @@ Documentation classification uses the declared work root. If the
 declaration is malformed, the [root reader](components/doc-roots/DOC.md)
 refuses it and the [MCP guard](components/mcp-tools/DOC.md) keeps
 previous writers disabled. This includes an oversized declaration and
-an invalid top-level sequence. Explicit documentation spaces can still
-be inspected while the operator repairs the declaration.
+an invalid top-level sequence. Explicit documentation spaces remain
+available when `.beadloom/config.yml` still supplies a readable mapping.
 
 For protected integration the work host checks the policy inputs and
 pinned workflow definitions against Git blobs at the exact candidate.

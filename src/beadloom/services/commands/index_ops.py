@@ -50,14 +50,15 @@ def reindex(*, project: Path | None, docs_dir: Path | None, full: bool) -> None:
     """
     project_root = project or Path.cwd()
 
-    if full:
-        from beadloom.application.reindex import reindex as do_reindex
+    from beadloom.application.reindex import incremental_reindex
+    from beadloom.application.reindex import reindex as do_reindex
+    from beadloom.application.reindex.indexing import ReindexConfigError
 
-        result = do_reindex(project_root, docs_dir=docs_dir)
-    else:
-        from beadloom.application.reindex import incremental_reindex
-
-        result = incremental_reindex(project_root, docs_dir=docs_dir)
+    run = do_reindex if full else incremental_reindex
+    try:
+        result = run(project_root, docs_dir=docs_dir)
+    except ReindexConfigError as exc:
+        raise click.ClickException(str(exc)) from None
 
     if result.nothing_changed:
         # Nothing changed — show current DB totals instead.

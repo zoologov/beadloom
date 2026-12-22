@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 from beadloom.context_oracle.code_indexer import extract_symbols
 from beadloom.doc_sync.doc_indexer import DocIndexResult
+from beadloom.infrastructure.content_digest import content_digest, file_digest
 from beadloom.infrastructure.declared_doc_path import (
     RefusedDoc,
     display_docs_dir,
@@ -29,6 +30,82 @@ if TYPE_CHECKING:
     import sqlite3
     from collections.abc import Iterable
     from pathlib import Path
+
+    from beadloom.infrastructure.doc_roots import DocSpaces
+
+
+_TO_BE_SELECTION_KEY = "to_be_selection"
+_DOCS_DIR_KEY = "docs_dir"
+
+
+class ReindexConfigError(ValueError):
+    """The project configuration prevents a safe index refresh."""
+
+
+def document_sources(project_root: Path, docs_dir: Path | None) -> tuple[Path, DocSpaces]:
+    """Check the shared project config before either mode opens the index."""
+    from beadloom.infrastructure.doc_roots import _read_config, resolve_doc_spaces
+    from beadloom.infrastructure.scan_paths import resolve_scan_paths
+
+    data, error = _read_config(project_root)
+    if error is not None:
+        raise ReindexConfigError(
+            "Cannot read .beadloom/config.yml. The index is unchanged. "
+            "Repair the file and rerun reindex before relying on search."
+        )
+    if data is None:
+        # A parsed non-mapping suppresses implicit planning roots. Some values
+        # (e.g. []) still permit the code scan. Preserve that reader's decision.
+        try:
+            resolve_scan_paths(project_root)
+        except AttributeError:
+            raise ReindexConfigError(
+                "Expected a mapping in .beadloom/config.yml. The index is unchanged. "
+                "Repair the file and rerun reindex before relying on search."
+            ) from None
+
+    spaces = resolve_doc_spaces(project_root)
+    directory = docs_dir if docs_dir is not None else project_root / spaces.docs_dir
+    # Keep the scan's project-relative spelling, including ../manual. The
+    # display helper would collapse that spelling to an absolute sibling.
+    refusal = (
+        "Use a valid project-relative docs_dir in .beadloom/config.yml or select "
+        "a directory inside the project with --docs-dir. The index is unchanged."
+    )
+    try:
+        relative = directory.absolute().relative_to(project_root.absolute())
+        # Both the file scan and SQLite need to represent this key.
+        encoded = relative.as_posix().encode("utf-8")
+    except ValueError:
+        raise ReindexConfigError(refusal) from None
+    if b"\x00" in encoded:
+        raise ReindexConfigError(refusal)
+    return project_root / relative, spaces
+
+
+def to_be_selection(spaces: DocSpaces) -> str:
+    """Fingerprint the rules used by documents_in without walking the planning tree.
+
+    Every space participates in classification. A working kind, for example,
+    can exclude a document even when its planning root did not move.
+    """
+    rules = json.dumps((spaces.roots, spaces.kinds), sort_keys=True)
+    return content_digest(rules.encode())
+
+
+def planning_files_match(project_root: Path, conn: sqlite3.Connection, spaces: DocSpaces) -> bool:
+    """Keep detecting edits in planning-only projects, which used to rebuild every run."""
+    from beadloom.infrastructure.doc_roots import SPACE_TO_BE
+
+    recorded = dict(conn.execute("SELECT path, hash FROM docs WHERE space = ?", (SPACE_TO_BE,)))
+    try:
+        return recorded == {
+            path.relative_to(project_root).as_posix(): file_digest(path)
+            for path in spaces.documents_in(project_root, SPACE_TO_BE)
+        }
+    except OSError:
+        # Leave unreadable documents to the standard document indexer.
+        return False
 
 
 def _resolve_docs_dir(project_root: Path) -> Path:
@@ -273,7 +350,6 @@ def _index_single_doc(
     which is the incremental/full divergence BDL-UX #142 and #146 both are.
     """
     from beadloom.doc_sync.doc_indexer import _insert_document
-    from beadloom.infrastructure.content_digest import file_digest
     from beadloom.infrastructure.doc_roots import SPACE_AS_IS
 
     content = md_path.read_text(encoding="utf-8")
@@ -332,7 +408,9 @@ def _index_single_code_file(
     return count
 
 
-def index_to_be_space(project_root: Path, conn: sqlite3.Connection) -> DocIndexResult:
+def index_to_be_space(
+    project_root: Path, conn: sqlite3.Connection, spaces: DocSpaces
+) -> DocIndexResult:
     """Index the TO-BE space in place, from the project's configured doc roots.
 
     Configurable from the start rather than hardcoded to ``.claude/development``:
@@ -346,9 +424,8 @@ def index_to_be_space(project_root: Path, conn: sqlite3.Connection) -> DocIndexR
     that could disagree with it.
     """
     from beadloom.doc_sync.doc_indexer import index_space_documents
-    from beadloom.infrastructure.doc_roots import SPACE_TO_BE, resolve_doc_spaces
+    from beadloom.infrastructure.doc_roots import SPACE_TO_BE
 
-    spaces = resolve_doc_spaces(project_root)
     return index_space_documents(
         spaces.documents_in(project_root, SPACE_TO_BE),
         conn,
