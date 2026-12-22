@@ -18,8 +18,8 @@ together, between the fixed boxes; no box moves. The segment came out of the gra
 were measured to change, are described under "The overview" in [the viewer's page](graph-viewer.md).
 
 - `overviewGrid.js` — `gridOf(boxes, plates, marks, degree, cores, frame)`: the tracks the lines
-  run on, at least a pitch apart, each box an obstacle with a half-pitch margin and a halo only
-  its own lines enter, straight at it, and each box's ports on the straight part of a side, clear
+  run on, normally at least a pitch apart. Each box has a half-pitch margin and a halo that
+  only its own lines enter, straight at it. Its ports lie on the straight part of a side, clear
   of its rounded corners (`sideRange`, read from `site-shared-geometry`'s `cornerRadiusOf`). The
   box that holds everything is a frame the lines keep inside.
 - `overviewRoutes.js` — `planOverview(input, marks)`: A* over the cells and the direction a line
@@ -29,6 +29,20 @@ were measured to change, are described under "The overview" in [the viewer's pag
   share a track, except that lines ending at one box that agree on having an arrowhead there may
   share their last run. `OVERVIEW_MARKS` holds the sizes at the fit: `pitch` 8, `halo` 14, `run`
   15, `corner` 6, `head` 6, `between` 2.
+
+  These distances are in pixels at the plan's scale. Small boxes can force tracks closer
+  together. The router requires a full pitch between parallel runs on separate tracks.
+  It checks both axes at each bend, including when it reuses a route or works out which
+  lines to move. Along the same track it checks for a gap of 0.6 of a pitch (`END_SHARE`)
+  between separate runs.
+
+  At each port, the first pass reserves 15 px for the arrowhead, stem and full corner.
+  The stem protects the first 12 px (`run - corner / 2`) from crossings. The extra 3 px
+  (`turnRoom`) apply only to bends in the box's own lines. In a narrow gap both boxes can
+  reserve that space. If the first pass finds no route, a second pass can fit a smaller
+  corner there. Where stems overlap, every port keeps its first 12 px clear of bends,
+  regardless of the order of the boxes. A nearby box's halo does not take ownership
+  of a shared approach to a different box.
 
   **A line drawn as itself keeps its head (BDL-080 S4f).** A fixed line, one the level draws as
   itself and no route moves, is marked on the grid (`markFixed`) on the tracks within reach of

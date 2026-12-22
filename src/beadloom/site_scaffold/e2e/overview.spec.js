@@ -597,28 +597,56 @@ test("at the fit every top-level node is a box with its title inside: one too sm
 /** How far a box's centre may lie from where it stood, in layout units: Cytoscape sums a box's centre from its children. */
 const HOME_ROUNDING = 0.01;
 
+/**
+ * Two adjacent boxes, each just wide enough for one child. The unbreakable
+ * title forces the first box to grow away from its neighbour at the fit.
+ * Only the file's schema comes from the portal. ELK lays out the boxes.
+ */
+function offsetBoxGraph({ schema_version }) {
+  const node = (id, kind, parent, label = id) => ({ id, kind, parent, label, findings: [], doc_status: "fresh", lint_clean: true });
+  const nodes = [
+    node("root", "service", "root"),
+    node("wide", "domain", "root", "W".repeat(36)),
+    node("item", "component", "wide"),
+    node("near", "domain", "root"),
+    node("other", "component", "near"),
+  ];
+  const edges = nodes.slice(1).map(({ id, parent }) => ({ src: id, dst: parent, kind: "part_of" }));
+  return { schema_version, nodes, edges };
+}
+
 test("a box the overview draws off its laid-out centre is drawn back where it stood once it opens: the handle reads the drawn place and the home apart", async ({
   page,
   request,
 }) => {
-  const tree = treeOf(await architectureData(request));
+  const graph = offsetBoxGraph(await architectureData(request));
+  await page.route("**/architecture.data.json", (route) => route.fulfill({ json: graph }));
   await openArchitecture(page);
-  const [drawn, homes] = [await viewer(page, "positions"), await viewer(page, "homes")];
+  const id = "wide";
   const apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-  const moved = Object.keys(homes).filter((id) => tree.boxes.has(id) && apart(drawn[id], homes[id]) > HOME_ROUNDING);
-  requireShape(moved.length > 0, "no box drawn off its laid-out centre at the fit");
-  const notBack = [];
-  for (const id of moved) {
-    await page.evaluate((box) => window.__beadloomViewer.revealNodes([box], { edges: false }), id);
-    await expect.poll(() => viewer(page, "openBoxes")).toContain(id);
-    await twoFrames(page);
-    const [now, home] = [(await viewer(page, "positions"))[id], (await viewer(page, "homes"))[id]];
-    if (apart(now, home) > HOME_ROUNDING) notBack.push(`${id}: drawn at ${now.x.toFixed(2)},${now.y.toFixed(2)}, home ${home.x.toFixed(2)},${home.y.toFixed(2)}`);
-    await page.evaluate(() => window.__beadloomViewer.revealNodes([]));
-    await expect.poll(() => viewer(page, "openBoxes")).not.toContain(id);
-  }
-  test.info().annotations.push({ type: "measured", description: `${moved.length} box(es) drawn off their laid-out centre at the fit: ${moved.join(", ")}` });
-  expect(notBack).toEqual([]);
+  const original = centreOf((await viewer(page, "elkGeometry")).boxes[id]);
+  const drawn = (await viewer(page, "positions"))[id];
+  const home = (await viewer(page, "homes"))[id];
+  expect(await viewer(page, "openBoxes")).not.toContain(id);
+  expect((await viewer(page, "overviewPlan")).grown).toContain(id);
+  expect(apart(home, original)).toBeLessThanOrEqual(HOME_ROUNDING);
+  expect(apart(drawn, home)).toBeGreaterThan(HOME_ROUNDING);
+
+  await viewer(page, "revealNodes", [id], { edges: false });
+  await expect.poll(() => viewer(page, "openBoxes")).toContain(id);
+  await twoFrames(page);
+  const opened = (await viewer(page, "positions"))[id];
+  expect(apart(opened, original)).toBeLessThanOrEqual(HOME_ROUNDING);
+  expect(apart(opened, (await viewer(page, "homes"))[id])).toBeLessThanOrEqual(HOME_ROUNDING);
+
+  await viewer(page, "revealNodes", []);
+  await expect.poll(() => viewer(page, "openBoxes")).not.toContain(id);
+  await twoFrames(page);
+  expect(apart((await viewer(page, "positions"))[id], drawn)).toBeLessThanOrEqual(HOME_ROUNDING);
+  test.info().annotations.push({
+    type: "measured",
+    description: `${id} centre distance from the layout in layout units: ${apart(drawn, original).toFixed(2)} at fit, ${apart(opened, original).toFixed(2)} open`,
+  });
 });
 
 /** How many toolbar steps a case zooms in, at most, for a box drawn larger than its layout to meet it. */

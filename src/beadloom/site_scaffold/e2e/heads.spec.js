@@ -45,8 +45,10 @@ import { test, expect } from "@playwright/test";
 import { ADOPTER_SIZED, adopterSizedGraph } from "./support/adopterGraph.js";
 import { headsOf, loopHeads, roomlessHeads, wrongHeads } from "./support/heads.js";
 import { CLOSE_SHARE, READABLE_PX } from "./support/levels.js";
+import { narrowestRunGap } from "./support/metrics.js";
 import { withTwoMoreEdges } from "./support/perturbedGraph.js";
 import { requireShape } from "./support/shape.js";
+import { openThemeModules } from "./support/themeModules.js";
 import { architectureData, openArchitecture, openEveryBox, viewer } from "./support/viewer.js";
 
 /** An arrowhead's full length on screen, in pixels. */
@@ -72,6 +74,121 @@ function closingZoomOf(boxes, data) {
   return (CLOSE_SHARE * READABLE_PX) / Math.min(...leaves);
 }
 const SIZES = { head: HEAD_PX, smallest: SMALLEST_HEAD_PX, step: STEP };
+
+test("crowded arrivals keep the shared head before a single one, with violations still first", async ({ page }) => {
+  await openThemeModules(page);
+  const kept = await page.evaluate(async () => {
+    const { droppedHeadsOf, crowdedHeadsOf } = await import("/entities/graph-edges/lib/heads.js");
+    const arrival = (id, x) => ({ id, end: "target", tip: { x, y: 40 }, before: { x, y: 0 } });
+    const ends = [arrival("a", 3), arrival("b", 0), arrival("c", 0)];
+    const visible = (items) => {
+      const dropped = droppedHeadsOf(items);
+      const crowded = crowdedHeadsOf(items, dropped, 3, 0.5);
+      return items.filter(({ id }) => !dropped.has(id + "\ntarget") && !crowded.has(id + "\ntarget")).map(({ id }) => id);
+    };
+    return [
+      visible(ends),
+      visible([...ends].reverse()),
+      visible([{ ...ends[0], styleKey: "violation" }, ...ends.slice(1)]),
+      visible([arrival("c", 0), arrival("b", 3), arrival("a", 6)]),
+    ];
+  });
+  // The head in the middle gives way. The other two fit together.
+  expect(kept).toEqual([["b"], ["b"], ["a"], ["c", "a"]]);
+});
+
+/** All boxes and a two-way line between each pair, in plan pixels. */
+function connectedBoxes(centres, radius) {
+  const boxes = centres.map(([x, y], i) => ({ id: String(i), x1: x - radius, x2: x + radius, y1: y - radius, y2: y + radius }));
+  const pairs = boxes.flatMap(({ id: a }, i) =>
+    boxes.slice(i + 1).map(({ id: b }) => ({ name: a + b, a, b, forward: 1, backward: 1 }))
+  );
+  return { boxes, pairs };
+}
+
+async function routeBoxes(page, { boxes, pairs }, frame) {
+  const { routes, failed } = await page.evaluate(async (input) => {
+    const { planOverview } = await import("/shared/grid-routing/overviewRoutes.js");
+    const { paths, failed } = planOverview(input);
+    return { routes: [...paths].map(([id, points]) => ({ id, points })), failed };
+  }, { boxes, pairs, unit: 1, frame });
+  expect(failed, "box order " + boxes.map((box) => box.id).join(", ")).toEqual([]);
+  expect(routes).toHaveLength(pairs.length);
+  return routes;
+}
+
+async function plannedRoutes(page, centres, radius, frame) {
+  await openThemeModules(page);
+  return routeBoxes(page, connectedBoxes(centres, radius), frame);
+}
+
+function boxOrders(boxes) {
+  if (boxes.length < 2) return [boxes];
+  return boxes.flatMap((first) => boxOrders(boxes.filter((box) => box !== first)).map((rest) => [first, ...rest]));
+}
+
+function bentEnds(routes) {
+  return routes.filter(({ points }) => points.length > 2).flatMap(({ points }) =>
+    [points, [...points].reverse()].map(([a, b]) => Math.hypot(a.x - b.x, a.y - b.y))
+  );
+}
+
+for (const layout of [
+  {
+    name: "overlapping stems keep both boxes' bends clear of the heads in every box order",
+    centres: [[90, 30], [70, 80], [125, 105]],
+    frame: { x1: 0, x2: 165, y1: 0, y2: 155 },
+    orders: 6,
+  },
+  {
+    name: "a third box's halo leaves a shared final run reachable in every box order",
+    centres: [[111, 79], [29, 91], [73, 32], [128, 28]],
+    frame: { x1: 0, x2: 160, y1: 0, y2: 150 },
+    orders: 24,
+  },
+]) {
+  test(layout.name, async ({ page }) => {
+    await openThemeModules(page);
+    const { boxes, pairs } = connectedBoxes(layout.centres, 20);
+    const orders = boxOrders(boxes);
+    expect(orders).toHaveLength(layout.orders);
+    for (const order of orders) {
+      const routes = await routeBoxes(page, { boxes: order, pairs }, layout.frame);
+      const runs = bentEnds(routes);
+      expect(runs.length).toBeGreaterThan(0);
+      expect(Math.min(...runs), "box order " + order.map((box) => box.id).join(", ")).toBeGreaterThanOrEqual(12);
+      const { gap, between } = narrowestRunGap(routes, { zoom: 1, pan: { x: 0, y: 0 } });
+      expect(gap, between).toBeGreaterThanOrEqual(8);
+    }
+  });
+}
+
+test("a bend behind a shared arrowhead leaves room for its stem and the full corner", async ({ page }) => {
+  const routes = await plannedRoutes(page, [[128, 8], [168, 72], [156, 24]], 11);
+  // Two short runs once met halfway across a 26 px gap, each 2 px short.
+  const required = HEAD_PX * 1.5 + 6;
+  const runs = bentEnds(routes);
+  expect(runs.length).toBeGreaterThan(0);
+  expect(Math.min(...runs)).toBeGreaterThanOrEqual(required);
+});
+
+test("parallel arrivals on tracks forced through small boxes still keep one pitch apart", async ({ page }) => {
+  // Two box centres force tracks just 6 px apart. A line must leave one
+  // before a parallel line can use the other alongside it.
+  const routes = await plannedRoutes(page, [[124, 144], [20, 114], [180, 108]], 6);
+  const { gap, between, pairs } = narrowestRunGap(routes, { zoom: 1, pan: { x: 0, y: 0 } });
+  expect(pairs).toBeGreaterThan(0);
+  expect(gap, between).toBeGreaterThanOrEqual(8);
+});
+
+test("inside a tight frame a shorter corner still leaves room for both arrowheads", async ({ page }) => {
+  // Each leg of the only possible L is 13 px. A full corner and head need 15.
+  const frame = { x1: 0, y1: 0, x2: 25, y2: 25 };
+  const [{ points }] = await plannedRoutes(page, [[4, 4], [21, 21]], 4, frame);
+  expect(points).toHaveLength(3);
+  const [a, bend, b] = points;
+  for (const end of [a, b]) expect(Math.hypot(end.x - bend.x, end.y - bend.y)).toBeGreaterThanOrEqual(HEAD_PX * 1.5);
+});
 
 const twoFrames = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 

@@ -199,9 +199,10 @@ detail, and every node's border keeps 3:1 (`look.spec.js`, `metrics.spec.js`).
   in one arrowhead: the loudest look draws it (a violation is never hidden under an import's
   head), then an edge of the file before a line of the map's, then the first by id; the others
   end at its base (`entities/graph-edges/lib/heads.js`, `droppedHeadsOf`;
-  `features/follow-edge/model/sharedLines.js`). Lines that reach a box side separately keep their
-  own heads. Of two heads too close side by side on one border, one gives way and its line ends
-  beside the other's head (`crowdedHeadsOf`). A loop keeps its own head.
+  `features/follow-edge/model/sharedLines.js`). Where separate heads crowd one border,
+  warnings take priority, then the head shared by more arriving lines. The usual drawing
+  order breaks ties (`crowdedHeadsOf`). A line that gives way ends beside the other head.
+  A loop keeps its own head.
 - **Labels.** Cytoscape draws no edge label but a landscape contract's badge. The kind of the line
   under the pointer is drawn on the layer above (below), and only while it is hovered.
 
@@ -213,7 +214,9 @@ the routes after the layout, and no node or box moves:
 
 - **Bus** (`shared/bundling/buses.js`), on every node with two or more drawn edges: the edges
   leaving one side in one direction start from the side's middle and share one channel in the
-  first gap, the nearest one ELK already used. The gap ends at the nearest box over any place the
+  first gap. The bus prefers the nearest free channel ELK already used. If a facing bus has
+  claimed a turn on a shared edge, the second bus can add a channel closer to its own node
+  so the edge can follow both buses. The gap ends at the nearest box over any place the
   channel runs to, a lane's as well as a port's. The port moves 3 units (`portShift`) off the
   middle when a lane begins there, and when its drop to the channel would run along an edge that
   does not end at the node: a box's own child can send an edge out through the middle of the
@@ -340,10 +343,13 @@ together by the overview's own router (`shared/grid-routing/overviewRoutes.js`, 
 at the scale of the whole-graph fit, where the reader sees them, between the fixed top-level
 boxes; no box moves.
 
-- **The grid** (`shared/grid-routing/overviewGrid.js`, `gridOf`). Lines run on tracks at least a
-  pitch apart, 8 px at the fit (`OVERVIEW_MARKS.pitch`). Each box is an obstacle with a
-  half-pitch margin and a halo up to 14 px deep (`halo`) that only its own lines enter, straight
-  at it, so a line arrives with a straight run of at least 15 px (`run`). A port lies on the
+- **The grid** (`shared/grid-routing/overviewGrid.js`, `gridOf`). The router requires a full
+  pitch between parallel runs on separate tracks, even where small boxes force the tracks
+  closer together. One pitch is 8 px at the plan's scale (`OVERVIEW_MARKS.pitch`). The gap
+  on screen varies with zoom. Each box has a half-pitch margin and a halo up to 14 px deep
+  (`halo`) for lines running straight into the box. The first pass reserves 15 px in the
+  plan (`run`) for the arrowhead, stem and full corner. A second pass can shorten the
+  corner while keeping the stem clear. A port lies on the
   straight part of a side, clear of the rounded corners (`sideRange`). The box that holds
   everything is a frame: an outer wall the lines keep inside. A box nearer the frame than half a
   pitch, whose every port runs into a box standing across it, gets a track through the stretch of

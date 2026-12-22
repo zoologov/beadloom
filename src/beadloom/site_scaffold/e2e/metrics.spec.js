@@ -32,6 +32,7 @@
 // overview's router found no route for there is reported and left out.
 
 import { test, expect } from "@playwright/test";
+import { hoverClearEdge, leaveHoverGraph, openHoverGraph } from "./support/hoverGraph.js";
 import { ADOPTER_SIZED, adopterSizedGraph } from "./support/adopterGraph.js";
 import { drawnEdgesOf, treeOf } from "./support/map.js";
 import { centreOn, settled, twoFrames, zoomIntoBox } from "./support/levels.js";
@@ -39,6 +40,7 @@ import { AA_TEXT, canvasBackground, contrastRatio, over } from "./support/look.j
 import {
   arrivalGroups,
   arrowLength,
+  crossedLines,
   drawnHeads,
   lineEnters,
   narrowestRunGap,
@@ -599,37 +601,6 @@ test.describe("on this portal's architecture graph", () => {
     expect(wrong).toEqual([]);
   });
 
-  test("a hovered line is drawn on top of every line it crosses, from a layer over the canvas, and no bridge or junction dot exists", async ({ page }) => {
-    await openArchitecture(page);
-    await openEveryBox(page);
-    await zoomTo(page, 1 / half);
-    await page.getByTestId("graph-canvas").scrollIntoViewIfNeeded();
-    await twoFrames(page);
-    const found = await viewer(page, "edgeMidpoint");
-    requireShape(Boolean(found), "no drawn edge has a middle clear of other edges and nodes");
-    await page.mouse.move(found[1].x, found[1].y);
-    await expect.poll(async () => (await viewer(page, "followed")).edges.length).toBeGreaterThan(0);
-    const followed = await viewer(page, "followed");
-    const view = await viewOf(page);
-    const looks = await viewer(page, "lineLooks");
-    const ids = new Set(followed.edges.map((edge) => edge.id));
-    // The lines the followed ones cross, on screen: each is drawn under them.
-    const followedLooks = looks.filter((look) => ids.has(look.id));
-    const crossed = looks.filter(
-      (look) => !ids.has(look.id) && followedLooks.some((f) => f.points.slice(1).some((p, k) => lineEnters(look, { x1: Math.min(p.x, f.points[k].x) * view.zoom + view.pan.x - 0.5, y1: Math.min(p.y, f.points[k].y) * view.zoom + view.pan.y - 0.5, x2: Math.max(p.x, f.points[k].x) * view.zoom + view.pan.x + 0.5, y2: Math.max(p.y, f.points[k].y) * view.zoom + view.pan.y + 0.5 }, view)))
-    ).length;
-    const layers = await viewer(page, "overlayLayers");
-    const handle = await page.evaluate(() => ["bridges", "bridgeFrames", "junctions"].filter((name) => name in window.__beadloomViewer));
-    const stacking = await page.evaluate(() => {
-      const container = document.querySelector("[data-testid='graph-canvas']");
-      const layer = container.querySelector("canvas[data-layer='followed']");
-      return Number(getComputedStyle(layer).zIndex) > Number(getComputedStyle(container.firstElementChild).zIndex);
-    });
-    measured(`${followed.edges.length} line(s) followed over ${crossed} line(s) they cross; passes ${followed.passes.map((p) => p.name).join(" > ")}; layers ${layers.join(", ")}`);
-
-    expect({ above: stacking, casingsFirst: followed.passes[0]?.name, layers, handle }).toEqual({ above: true, casingsFirst: "casings", layers: ["followed", "pills"], handle: [] });
-  });
-
   test("selecting a node from the URL frames it: drawn as itself, readable, in the canvas", async ({ page, request }) => {
     const data = await architectureData(request);
     const tree = treeOf(data);
@@ -737,6 +708,32 @@ test.describe("on this portal's architecture graph", () => {
 
     expect(wrong).toEqual([]);
   });
+});
+
+test("a hovered line is drawn on top of every line it crosses, from a layer over the canvas, and no bridge or junction dot exists", async ({ page, request }) => {
+  await openHoverGraph(page, request);
+  await zoomTo(page, 1 / half);
+  const { id, before } = await hoverClearEdge(page);
+  const followed = await viewer(page, "followed");
+  const canvas = await page.getByTestId("graph-canvas").boundingBox();
+  const view = await viewOf(page);
+  const crossings = (looks) => crossedLines(looks, id, view, canvas, CORNER_PX * half);
+  const crossed = crossings(await viewer(page, "lineLooks"));
+  const layers = await viewer(page, "overlayLayers");
+  const handle = await page.evaluate(() => ["bridges", "bridgeFrames", "junctions"].filter((name) => name in window.__beadloomViewer));
+  const stacking = await page.evaluate(() => {
+    const container = document.querySelector("[data-testid='graph-canvas']");
+    const layer = container.querySelector("canvas[data-layer='followed']");
+    return Number(getComputedStyle(layer).zIndex) > Number(getComputedStyle(container.firstElementChild).zIndex);
+  });
+  measured(`${followed.edges.length} line(s) followed over ${crossed.length} line(s) they cross; passes ${followed.passes.map((p) => p.name).join(" > ")}; layers ${layers.join(", ")}`);
+
+  expect(crossed.length, "visible intersections with the followed line").toBeGreaterThan(0);
+  expect(crossed).toEqual(crossings(before));
+  expect(followed.passes.find((pass) => pass.name === "lines").edges).toEqual([id]);
+  expect(await viewer(page, "shownEdgeLabels")).toEqual([id]);
+  expect({ above: stacking, casingsFirst: followed.passes[0]?.name, layers, handle }).toEqual({ above: true, casingsFirst: "casings", layers: ["followed", "pills"], handle: [] });
+  await leaveHoverGraph(page);
 });
 
 for (const colorScheme of ["light", "dark"]) {

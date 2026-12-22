@@ -244,6 +244,7 @@ function routerOn(grid, pairs, fixed, marks) {
   // The first and the last track within a lane of each track, per axis.
   const nearLow = [near[0][0], near[1][0]];
   const nearHigh = [near[0][1], near[1][1]];
+  const [[left, right], [above, below]] = grid.parallel;
   /** The line along `axis` through `cell`, 1-based, or 0: a used port's way in counts as its line's. */
   const occupied = (axis, cell) => owner[axis][cell] || (lead[cell] >= 0 ? owner[axis][lead[cell]] : 0);
 
@@ -312,8 +313,8 @@ function routerOn(grid, pairs, fixed, marks) {
       const across0 = nearLow[0][i] < nearHigh[0][i];
       const across1 = nearLow[1][j] < nearHigh[1][j];
       if (axis === 0) {
-        if (across0) {
-          for (let k = nearLow[0][i]; k <= nearHigh[0][i]; k += 1) {
+        if (left[i] < right[i]) {
+          for (let k = left[i]; k <= right[i]; k += 1) {
             const other = k !== i ? occupied(0, c - i + k) : 0;
             if (other && !(how === THROUGH && takes(other, c - i + k, 0))) return -1;
           }
@@ -325,8 +326,8 @@ function routerOn(grid, pairs, fixed, marks) {
           }
         }
       } else {
-        if (across1) {
-          for (let k = nearLow[1][j]; k <= nearHigh[1][j]; k += 1) {
+        if (above[j] < below[j]) {
+          for (let k = above[j]; k <= below[j]; k += 1) {
             const other = k !== j ? occupied(1, c + (k - j) * nx) : 0;
             if (other && !(how === THROUGH && takes(other, c + (k - j) * nx, 1))) return -1;
           }
@@ -341,11 +342,13 @@ function routerOn(grid, pairs, fixed, marks) {
       let cost = covered[c] ? COST.underPlate : 0;
       const same = owner[axis][c];
       if (same) {
-        if (!sibling(same, b1 >= 0 ? b1 : trunk[axis][c])) {
+        // A foreign halo still costs a refusal, but it does not own the
+        // trunk this line joins. Check agreement at the shared end.
+        if (!sibling(same, b1 === a || b1 === b ? b1 : trunk[axis][c])) {
           // Never, even priced, along another line into the line's own box (a shared last run is one
           // arrowhead), nor along one on any box's stem, where its arrowhead is.
           if (!relaxed) return -1;
-          if (b1 === a || b1 === b || stem[c] >= 0) {
+          if (b1 === a || b1 === b || stem[c]) {
             if (!(how === THROUGH && takes(same, c, axis))) return -1;
           } else forced += 1;
         }
@@ -355,7 +358,7 @@ function routerOn(grid, pairs, fixed, marks) {
       if (across && !sibling(across, trunk[1 - axis][c])) {
         // Never across a line on the stem of a box it ends at, where its arrowhead is: a halo guards
         // a stem only where the box has room for one.
-        const onItsStem = across !== FIXED && stem[c] >= 0 && (ends[across - 1][0] === stem[c] || ends[across - 1][1] === stem[c]);
+        const onItsStem = across !== FIXED && stem[c] && (stem[c].has(ends[across - 1][0]) || stem[c].has(ends[across - 1][1]));
         if (onItsStem && !(how === THROUGH && takes(across, c, 1 - axis))) return -1;
         // Nor, but at a price on a second routing, across a line drawn as itself near its tip or on a
         // box's stem: there that line runs into its box under its arrowhead, or this line's last run
@@ -373,10 +376,16 @@ function routerOn(grid, pairs, fixed, marks) {
       return cost + forced * COST.forced + through * COST.inTheWay;
     };
     /** What a bend in cell `c` adds, or -1 where the line may not bend. */
-    const turning = (c) => {
+    const turning = (c, outgoing) => {
       // No bend on a stem of the line's own box, nor, but at a price on a second routing, in a
       // halo or where another line runs, but a sibling's.
-      if (stem[c] >= 0 && (stem[c] === a || stem[c] === b)) return -1;
+      if (stem[c] && (stem[c].has(a) || stem[c].has(b))) return -1;
+      // The bend occupies both axes. Check the first cell of the new run
+      // too, or it can turn right beside a parallel line.
+      if (entering(c, outgoing) < 0) return -1;
+      // Prefer a full corner. Keep a tight frame reachable on the second
+      // pass, where the corner can shrink without cutting into the stem.
+      if (grid.turnRoom[a].has(c) || grid.turnRoom[b].has(c)) return relaxed ? COST.forced + COST.bend : -1;
       const o0 = owner[0][c];
       const o1 = owner[1][c];
       if (band[c] >= 0 || (o0 && !sibling(o0, trunk[0][c])) || (o1 && !sibling(o1, trunk[1][c]))) return relaxed ? COST.forced + COST.bend : -1;
@@ -459,7 +468,7 @@ function routerOn(grid, pairs, fixed, marks) {
         const d2 = (dir + turn + 4) % 4;
         let cost = 0;
         if (turn !== 0) {
-          cost = turning(c);
+          cost = turning(c, d2 % 2);
           if (cost < 0) continue;
         } else {
           // Straight over a line of the same box: a crossing, where joining it would have been a bend.
@@ -495,7 +504,7 @@ function routerOn(grid, pairs, fixed, marks) {
     if (inTheWay) {
       // The route found, entered once more to name the lines whose room it takes.
       blamed = inTheWay;
-      for (const s of path) entering((s / 4) | 0, s & 1);
+      fitsAlong(path, entering, turning);
     }
     return { states: path, start: starts.get(path[0]), goal: goals.get(found), how };
   }
@@ -564,12 +573,12 @@ function routerOn(grid, pairs, fixed, marks) {
 
 /**
  * Whether a route along `states` enters every cell and bends in every cell it
- * bends in, by the rules `entering(cell, axis)` and `turning(cell)` apply now.
+ * bends in, by the rules `entering(cell, axis)` and `turning(cell, outgoing)` apply now.
  */
 function fitsAlong(states, entering, turning) {
   if (entering((states[0] / 4) | 0, states[0] & 1) < 0) return false;
   for (let k = 1; k < states.length; k += 1) {
-    if ((states[k] & 3) !== (states[k - 1] & 3) && turning((states[k - 1] / 4) | 0) < 0) return false;
+    if ((states[k] & 3) !== (states[k - 1] & 3) && turning((states[k - 1] / 4) | 0, states[k] & 1) < 0) return false;
     if (entering((states[k] / 4) | 0, states[k] & 1) < 0) return false;
   }
   return true;
@@ -645,7 +654,7 @@ function markFixed({ xs, ys, nx, ny, cellAt, stem }, owner, fixed, run) {
           const c = j * nx + i;
           const along = vertical ? j >= j0 && j <= j1 : i >= i0 && i <= i1;
           const nearTip = last && Math.hypot(xs[i] - tip.x, ys[j] - tip.y) <= run;
-          const headed = along && beside.includes(vertical ? i : j) && (stem[c] >= 0 || nearTip);
+          const headed = along && beside.includes(vertical ? i : j) && (stem[c] || nearTip);
           if (headed) underHead[c] = 1;
           const near = headed || (vertical ? Math.abs(xs[i] - p.x) < reach && j >= j0 && j <= j1 : Math.abs(ys[j] - p.y) < reach && i >= i0 && i <= i1);
           const axis = vertical ? 0 : 1;

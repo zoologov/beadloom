@@ -243,3 +243,24 @@ export function spread(values) {
   const sorted = [...values].sort((a, b) => a - b);
   return `${sorted[0].toFixed(2)} / ${median(sorted).toFixed(2)} / ${sorted[sorted.length - 1].toFixed(2)}`;
 }
+
+/**
+ * Lines crossing the hovered one on the visible canvas. Count only perpendicular
+ * runs that extend past each other by more than a rounded corner on both sides.
+ * Shared trunks, turns and touches at an endpoint do not demonstrate a crossing.
+ */
+export function crossedLines(looks, hovered, view, canvas, cornerPx) {
+  const runs = axisRuns(looks, view);
+  const insideRun = (at, run) => at > run.from + cornerPx && at < run.to - cornerPx;
+  const crosses = (h, v) =>
+    h.at > 0 && h.at < canvas.height && v.at > 0 && v.at < canvas.width &&
+    insideRun(h.at, v) && insideRun(v.at, h);
+  const crossed = new Set();
+  for (const own of runs.filter((run) => run.id === hovered)) {
+    for (const other of runs) {
+      if (own.axis === other.axis || other.id === hovered) continue;
+      if (own.axis === "h" ? crosses(own, other) : crosses(other, own)) crossed.add(other.id);
+    }
+  }
+  return [...crossed].sort();
+}

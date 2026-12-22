@@ -175,34 +175,50 @@ export function departuresBeside(ends, dropped) {
  * The heads among `ends` (as `droppedHeadsOf` reads them) that give way to a
  * head beside them on the same border, arriving the same way, too near for both
  * at `least`, the narrowest a head is drawn now, in layout units, with `gap`
- * between them: of two such heads the one drawn first keeps its own
- * (`drawsBefore`). Lines that reach a side separately stay separate, and where
+ * between them: a warning first, then a head carrying more arrivals, then
+ * the usual drawing order. Lines that reach a side separately stay separate, and where
  * the zoom leaves no room for two heads side by side, the one that gives way ends
  * behind the other's base, beside it as a line leaving beside a head does
  * (`departuresBeside`). `dropped` is the ends already dropped; the answer maps
  * each end that gives way, `${id}\n${end}`, to the head it gives way to.
  */
 export function crowdedHeadsOf(ends, dropped, least, gap) {
-  const heads = ends.filter((end) => !end.headless && !dropped.has(`${end.id}\n${end.end}`));
+  // Count every arrival before reducing a shared run to its one visible head.
+  const keys = sharedEndKeys(ends);
+  const arrivals = new Map();
+  for (const end of ends) {
+    if (end.headless) continue;
+    const key = keys.get(end);
+    arrivals.set(key, (arrivals.get(key) || 0) + 1);
+  }
+  const keyOf = (end) => `${end.id}\n${end.end}`;
   const borders = new Map();
-  for (const end of heads) {
+  for (const end of ends) {
+    if (end.headless || dropped.has(keyOf(end))) continue;
     const way = wayOf(end);
     const key = `${Math.round(way.x)},${Math.round(way.y)}|${Math.round(end.tip.x * way.x + end.tip.y * way.y)}`;
     if (!borders.has(key)) borders.set(key, []);
-    borders.get(key).push({ end, way, across: end.tip.x * way.y - end.tip.y * way.x });
+    borders.get(key).push({ end, loud: LOUD_LOOKS.has(end.styleKey), count: arrivals.get(keys.get(end)), across: end.tip.x * way.y - end.tip.y * way.x });
   }
   const out = new Map();
-  const keyOf = (end) => `${end.id}\n${end.end}`;
+  const priority = (a, b) => Number(b.loud) - Number(a.loud) || b.count - a.count || (drawsBefore(a.end, b.end) ? -1 : 1);
   for (const row of borders.values()) {
+    if (row.length < 2) continue;
     row.sort((a, b) => a.across - b.across);
-    for (let i = 1; i < row.length; i += 1) {
-      const [a, b] = [row[i - 1], row[i]];
-      const apart = b.across - a.across;
-      // Ends a unit apart or nearer share a tip, and one head already (`droppedHeadsOf`).
-      if (apart <= SAME_END || apart > least + gap || out.has(keyOf(a.end))) continue;
-      const loud = (end) => ({ ...end, loud: LOUD_LOOKS.has(end.styleKey) });
-      const [gives, keeps] = drawsBefore(loud(a.end), loud(b.end)) ? [b, a] : [a, b];
-      out.set(keyOf(gives.end), keyOf(keeps.end));
+    // Choose the keepers first. In a row of three, the middle head must
+    // never claim a neighbour's place and then give up its own.
+    const order = row.map((_, i) => i).sort((a, b) => priority(row[a], row[b]));
+    for (const i of order) {
+      const keeper = keyOf(row[i].end);
+      if (out.has(keeper)) continue;
+      for (const step of [-1, 1]) {
+        for (let j = i + step; j >= 0 && j < row.length; j += step) {
+          const apart = Math.abs(row[i].across - row[j].across);
+          if (apart > least + gap) break;
+          const other = keyOf(row[j].end);
+          if (apart > SAME_END && !out.has(other)) out.set(other, keeper);
+        }
+      }
     }
   }
   return out;
