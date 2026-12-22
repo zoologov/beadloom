@@ -88,6 +88,7 @@ from beadloom.infrastructure.console_streams import (
 )
 from tests.support import filesystem_names
 from tests.support.adopter_project import typescript_project
+from tests.support.committed_project import git as run_git
 from tests.support.decoding_calls import (
     SUBPROCESS_CALLS,
     TEXT_READWRITE,
@@ -1038,7 +1039,7 @@ def _git_project(tmp_path: Path) -> Path:
     """
     project = tmp_path / "orders-web"
     typescript_project(project)
-    (project / ".git" / "hooks").mkdir(parents=True)
+    run_git(project, "init", "-q")
     return project
 
 

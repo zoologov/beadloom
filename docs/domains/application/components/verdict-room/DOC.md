@@ -265,9 +265,9 @@ beadloom ci                               # the verdict, with the room beside it
 
 `beadloom ci` prints the room under its verdict in all three formats, and names the instrument
 inside the verdict line (`PASS — measured by <instrument> — gate clean`), in a `::notice::` of the
-github format and under `instrument` in the JSON. The MCP `complete_bead`
-tool carries it on the verdict a bead is closed on. `beadloom mutation` names the same room beside
-its score through `describe_room`, which composes it here so both surfaces print one sentence.
+github format and under `instrument` in the JSON. `beadloom mutation`
+names the same room beside its score through `describe_room`. For a managed
+assignment, inspect the evidence attached to the candidate separately.
 
 `--dimension` exits **2** when no declared room carries the axis, naming the axes that exist. An
 empty answer would read as "this project has no such axis", which is the clean list an agent

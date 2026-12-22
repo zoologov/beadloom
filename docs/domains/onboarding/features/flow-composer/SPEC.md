@@ -1,7 +1,8 @@
 # Flow Composer
 
-`compose(core, architecture, stack, project)` — the one layered assembly behind
-every flow artifact (BDL-061 S3).
+Composition for graph pages, planning reports and historical client files.
+The shared workflow reads its [project overlays](../../../../guides/project-overlays.md)
+directly from the catalog and project files. It does not install these compositions.
 
 **Source:** `src/beadloom/onboarding/composer.py`
 
@@ -16,7 +17,7 @@ generalises that in two directions at once, because both were needed to make
 `CLAUDE.md` "modular and compact, and adaptable to a specific project without
 breaking the Beadloom gate":
 
-1. **Every** flow artifact composes — role files, slash commands, and
+1. The earlier workflow composed role files, slash commands and
    `CLAUDE.md`. `CLAUDE.md` in particular used to be a byte-snapshot of
    Beadloom's own live file, which is why one project's local text kept
    reaching every adopter (BDL-UX #177).
@@ -113,12 +114,10 @@ in `Composition.notes`** — a fallback to English is never silent (BDL-UX #136)
 
 ### Why `config-check` verifies the composition RESULT
 
-Byte-guarding a generated file against a fixed template makes extension
-impossible: any project addition is drift, and `--fix` deletes it. Verifying the
-*result* keeps both properties — a project extension is part of the expected
-output, while a change to a shipped fragment still differs from it and is
-reported. The three-way classification that makes this safe lives in
-`flow-manifest`.
+Before conversion, comparing an old client file against its composition accounts
+for project additions while still detecting changes to shipped fragments. Earlier
+comparisons against fixed templates treated project extensions as drift.
+The [manifest](../flow-manifest/SPEC.md) supplies the ownership evidence.
 
 ### What a stack overlay states about the project (BDL-UX #490)
 
@@ -129,19 +128,14 @@ project does not declare is not named. This is the owner's rule of 2026-10-27 (B
 question 16, rule (a)): the overlay rows are facts about the project, read through the
 readers section 0.1 of `CLAUDE.md` reads, and dropped where the project declares nothing.
 
-The facts live only in the files that refresh. A command and a role carry no auto-region,
-so a fact rendered into them when they are composed would stay there until the next
-`setup-agentic-flow`, while `config-check` reported the file stale against the edited
-manifest. The composed core carries regions, and `setup-rules --refresh` re-renders them.
-So the Python overlay of the core (`templates/claude/stack/python/CLAUDE.md.txt`) holds the
-`stack-commands` region, which the agent-prime renderer fills from the reading the
-project-info tool lines take. The commands and roles name no tool and point at that region
-and at section 0.1. `compose` itself renders nothing: it concatenates the layers as before,
-and a composition that read no project (`project_root=None`) carries the region's shipped
-body, a sentence saying the region is generated on the next `setup-agentic-flow` or
-`config-check --fix`, and no command. `config-check` compares the core with every region
-body blanked, and checks each region against its rendering for the project, so that body
-reads as a stale region on disk and never as the project's commands.
+Commands and roles in the earlier installation contain no auto-regions. The Python
+overlay of the core (`templates/claude/stack/python/CLAUDE.md.txt`) contains
+`stack-commands`, which the agent-prime renderer fills from the same project
+facts as `project-info`. Commands and roles refer to those regions.
+`compose` concatenates the layers without rendering. Pre-conversion diagnostics
+compare the body with rendered regions blanked and check each region against
+its expected rendering. Old refresh instructions in a template are historical
+text. Configuration repair leaves the files intact.
 
 Measured on 2026-10-28, before at `599c4980` and after with the change applied, over eight
 fixtures each declaring Claude and Cursor and composed by `setup-agentic-flow`. Each command

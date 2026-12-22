@@ -36,6 +36,7 @@ from beadloom.infrastructure.doc_roots import (
     default_doc_spaces,
     document_kind,
     resolve_doc_spaces,
+    work_features,
 )
 from tests.support.adopter_project import typescript_project
 
@@ -133,6 +134,112 @@ class TestConfiguredRoots:
 
     def test_no_config_file_is_the_shipped_default(self, tmp_path: Path) -> None:
         assert resolve_doc_spaces(tmp_path).roots == default_doc_spaces().roots
+
+    @pytest.mark.parametrize(
+        "broken",
+        [
+            b"architecture: [",
+            b"private: !PRIVATE_VALUE example",
+            b"private: PRIVATE_VALUE\xff",
+            b"private: 2001-13-45",
+            b"private: " + b"[" * 2000,
+            b"tools: !!bool private-fixture",
+            b"tools: !!timestamp private-fixture",
+            b"tools: !!int ''",
+            b"tools: !!timestamp {=: PRIVATE}",
+            b"tools: " + b"1:" * 175 + b"1.0",
+        ],
+        ids=[
+            "syntax",
+            "tag",
+            "utf8",
+            "date",
+            "nesting",
+            "bool",
+            "timestamp",
+            "int",
+            "timestamp-mapping",
+            "float-overflow",
+        ],
+    )
+    def test_unreadable_flow_cannot_authorise_legacy_roots(
+        self, tmp_path: Path, broken: bytes
+    ) -> None:
+        _config(tmp_path, {})
+        (tmp_path / ".beadloom/flow.yml").write_bytes(broken)
+        # A writer would interpret None as permission to use the former root.
+        with pytest.raises(ValueError, match=r"flow\.yml") as error:
+            work_features(tmp_path)
+        assert "PRIVATE" not in str(error.value)
+        assert "private-fixture" not in str(error.value)
+        # config-check reports flow.yml. Do not blame config.yml or search old roots.
+        spaces = resolve_doc_spaces(tmp_path)
+        assert not spaces.config_errors
+        assert spaces.roots[SPACE_TO_BE] == ()
+
+    def test_denied_workflow_read_hides_os_details(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _config(tmp_path, {})
+        target = tmp_path / ".beadloom/flow.yml"
+        target.write_text("work: {version: 1}", encoding="utf-8")
+        read = type(target).read_text
+
+        def guarded(path: Path, *, encoding: str) -> str:
+            if path == target:
+                raise PermissionError("PRIVATE_VALUE")
+            return read(path, encoding=encoding)
+
+        monkeypatch.setattr(type(target), "read_text", guarded)
+        with pytest.raises(ValueError, match=r"flow\.yml") as error:
+            work_features(tmp_path)
+        assert "PRIVATE_VALUE" not in str(error.value)
+        spaces = resolve_doc_spaces(tmp_path)
+        assert not spaces.config_errors
+        assert spaces.roots[SPACE_TO_BE] == ()
+
+    def test_only_absent_workflow_files_allow_the_legacy_root(self, tmp_path: Path) -> None:
+        _config(tmp_path, {})
+        target = tmp_path / ".beadloom/flow.yml"
+        assert work_features(tmp_path) is None
+        target.symlink_to(tmp_path / "absent")
+        with pytest.raises(ValueError, match="ambiguous_root"):
+            work_features(tmp_path)
+        target.unlink()
+        target.mkdir()
+        with pytest.raises(ValueError, match=r"flow\.yml"):
+            work_features(tmp_path)
+
+    def test_bad_flow_keeps_explicit_document_roots(self, tmp_path: Path) -> None:
+        _config(tmp_path, {"to_be": {"roots": ["planning/*/*.md"]}})
+        _write(tmp_path, ".beadloom/flow.yml", "architecture: [")
+        spaces = resolve_doc_spaces(tmp_path)
+        assert spaces.roots[SPACE_TO_BE] == ("planning/*/*.md",)
+        assert not spaces.config_errors
+
+    @pytest.mark.parametrize("filename", ["config.yml", "flow.yml"])
+    @pytest.mark.parametrize("body", ["null", "[]", "false", "1: PRIVATE", "- work: {}"])
+    def test_only_text_keyed_mappings_can_exclude_a_binding(
+        self, tmp_path: Path, filename: str, body: str
+    ) -> None:
+        _write(tmp_path, f".beadloom/{filename}", body)
+        with pytest.raises(ValueError) as error:
+            work_features(tmp_path)
+        assert filename in str(error.value) and "PRIVATE" not in str(error.value)
+
+    @pytest.mark.parametrize("filename", ["config.yml", "flow.yml"])
+    def test_workflow_file_boundaries(self, tmp_path: Path, filename: str) -> None:
+        _config(tmp_path, {})
+        target = tmp_path / ".beadloom" / filename
+        for empty in (b"", b" \n", b"{}"):
+            target.write_bytes(empty)
+            assert work_features(tmp_path) is None
+        binding = b"work: {version: 1, project_id: shop, root: planning/tasks}\n#"
+        target.write_bytes(binding.ljust(1_048_576, b"x"))
+        assert work_features(tmp_path) == "planning/tasks"
+        target.write_bytes(binding.ljust(1_048_577, b"x"))
+        with pytest.raises(ValueError, match="1 MiB"):
+            work_features(tmp_path)
 
 
 class TestWorkingExemption:

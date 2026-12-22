@@ -1,5 +1,21 @@
 # Doc Roots (component)
 
+## Workflow conversion
+
+`work_features` reads one explicit workflow binding. The declared feature
+root and sibling ROADMAP and Issues paths supply the planning defaults when
+a project has no explicit space override. An ambiguous declaration blocks
+resolution. No second directory is searched for a bound project.
+
+If the workflow file is malformed, the binding reader refuses the
+declaration. It must not enable an earlier writer. An initialized project
+can still inspect explicitly configured documentation spaces. The
+[configuration check](../../../onboarding/features/config-check/SPEC.md#repair)
+reports the blocking error without quoting the input. A non-mapping
+document or a declaration larger than 1 MiB cannot prove that a project
+is standalone. Legacy issue allocation must stop before reserving a
+number in either case.
+
 Internal building block of the infrastructure domain.
 
 **Source:** `src/beadloom/infrastructure/doc_roots.py`

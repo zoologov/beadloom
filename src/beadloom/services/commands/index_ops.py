@@ -253,7 +253,7 @@ def _detect_link_label(url: str) -> str:
     return "link"
 
 
-@main.command()
+@main.command("link")
 @click.argument("ref_id")
 @click.argument("url", required=False, default=None)
 @click.option("--label", default=None, help="Link label (auto-detected if omitted).")
@@ -264,7 +264,7 @@ def _detect_link_label(url: str) -> str:
     default=None,
     help="Project root (default: current directory).",
 )
-def link(
+def link_graph_url(
     ref_id: str,
     url: str | None,
     *,

@@ -1,0 +1,4 @@
+#!/bin/bash
+set -eu
+umask 077
+exec /usr/bin/python3 -IB -c 'import sys; sys.path.insert(0,"/opt/beadloom545/lib/acme"); from certbot.main import main; sys.exit(main())' "$@" --config-dir /opt/beadloom545/certificates --work-dir /opt/beadloom545/acme-work --logs-dir /opt/beadloom545/acme-logs --non-interactive

@@ -81,10 +81,9 @@ before.
 
 ## Where the entry belongs, and why not in the guard scaffolder
 
-The entry is a property of the directory Beadloom creates, not of any one feature, so
-`bootstrap_project` writes it — the function that creates the working set — and
-`beadloom setup-agentic-flow` repeats the identical whole-set call for a project
-initialised by an older Beadloom.
+`bootstrap_project` creates the working set and writes its ignore entries.
+Earlier releases repeated that call during client setup. The current CLI reports
+missing patterns through `config-check`.
 
 Putting it in `scaffold_guard_hooks` instead would have made the flow guards a special
 case while leaving the larger churn — the index — unignored, and it would have required
@@ -114,9 +113,7 @@ block it finds, and `firing.py` does not rewrite a record already written. Since
 rewritten* below — and the `why` half is not: the check compares patterns, so a stale reason
 is still invisible.
 
-Both writers report what they did (`✓ Ignored: N generated path(s) …` from `init`,
-`Wrote .gitignore (…)` from `setup-agentic-flow`). Editing someone's `.gitignore`
-silently would be its own surprise.
+`init` reports the number of generated paths it added to `.gitignore`.
 
 ## Reported, never rewritten
 
@@ -195,5 +192,5 @@ rather than surfacing as untracked churn.
 ## Collaborators
 
 Called by `bootstrap_project` (`onboarding/scanner/bootstrap.py`, whose result carries
-`ignore_added` and `portal_ignore`) and by `beadloom setup-agentic-flow` (`services/commands/setup.py`). The
+`ignore_added` and `portal_ignore`). The
 firing record it names is written by `application/guards/firing.py`.

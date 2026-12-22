@@ -456,6 +456,10 @@ def scaffold(
     Since ``beadloom-iur5`` those bodies are the same composition every other
     writer produces, rather than a snapshot of this repository's own role files.
     """
+    from beadloom.infrastructure.mcp_tools import declared_work
+
+    if declared_work(project_root):
+        raise ValueError("client_registration_retired")
     result = ScaffoldResult()
     # A caller that already resolved the config (the CLI, with its flags) passes
     # it in. Re-resolving from disk here ignored `--architecture`/`--stack`, so a

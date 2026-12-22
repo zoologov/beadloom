@@ -36,11 +36,17 @@ value and the allowed set, so ``config-check`` can surface exactly what to fix.
 from __future__ import annotations
 
 import re
+import stat
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import yaml
 
+from beadloom.infrastructure.mcp_tools import (
+    MAX_WORK_FILE_BYTES,
+    YAML_INPUT_ERRORS,
+    work_file_is_protected,
+)
 from beadloom.onboarding.flow_suppression import (
     FlowSuppression,
     FlowSuppressionError,
@@ -81,9 +87,18 @@ FLOW_CONFIG_RELPATH = Path(".beadloom") / "flow.yml"
 class FlowConfigError(ValueError):
     """A ``.beadloom/flow.yml`` that is malformed or names an unknown value.
 
-    The message always names the offending value and the allowed set so the
-    fix is mechanical (surfaced by ``config-check``).
+    Read failures identify the file without quoting its contents. Validation
+    of parsed settings can name the offending option and the allowed set.
     """
+
+
+class FlowReadError(FlowConfigError):
+    """A safe diagnostic for a flow file that could not be decoded or parsed."""
+
+    def __init__(self, reason: str, *, line: int | None = None) -> None:
+        self.reason = reason
+        self.line = line
+        super().__init__(f"{FLOW_CONFIG_RELPATH.as_posix()}: {reason}")
 
 
 @dataclass(frozen=True)
@@ -218,7 +233,7 @@ def build_flow_config(data: object) -> FlowConfig:
         allowed=SUPPORTED_TOOLS,
         key="tool(s)",
     )
-    if not tools:
+    if "tools" in data and not tools:
         msg = (
             "flow.yml: 'tools' is required and must name at least one of "
             f"{list(SUPPORTED_TOOLS)}"
@@ -257,6 +272,48 @@ def build_flow_config(data: object) -> FlowConfig:
     )
 
 
+def read_flow_yaml(project_root: Path) -> object:
+    """Read the shared YAML before applying any client or mutation schema."""
+    path = project_root / FLOW_CONFIG_RELPATH
+    try:
+        if path.parent.is_symlink():
+            raise FlowReadError("expected a regular file without symbolic links")
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode):
+            raise FlowReadError("expected a regular file without symbolic links")
+        if info.st_size > MAX_WORK_FILE_BYTES:
+            raise FlowReadError("expected a file of at most 1 MiB")
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        raise
+    except UnicodeDecodeError:
+        raise FlowReadError("invalid UTF-8") from None
+    except OSError:
+        raise FlowReadError("cannot read file") from None
+
+    try:
+        # A blank file selects the shipped guard defaults. An explicit YAML
+        # null or any other non-mapping value is an invalid declaration.
+        data = yaml.safe_load(text) if text.strip() else {}
+    except YAML_INPUT_ERRORS as exc:
+        # PyYAML includes source excerpts in exception text, even for
+        # constructor errors. Only the numeric coordinates are safe to report.
+        mark = getattr(exc, "problem_mark", None)
+        if mark is None:
+            raise FlowReadError("invalid YAML") from None
+        raise FlowReadError(
+            f"invalid YAML at line {mark.line + 1}, column {mark.column + 1}",
+            line=mark.line + 1,
+        ) from None
+    if not isinstance(data, dict) or not all(isinstance(key, str) for key in data):
+        raise FlowReadError("top-level content must be a mapping with text keys")
+    if "tools" in data and (
+        "work" in data or work_file_is_protected(path.with_name("config.yml"))
+    ):
+        raise FlowReadError("legacy tools require a readable configuration without a work binding")
+    return data
+
+
 def load_flow_config(project_root: Path) -> FlowConfig:
     """Load + validate ``<project_root>/.beadloom/flow.yml``.
 
@@ -264,16 +321,7 @@ def load_flow_config(project_root: Path) -> FlowConfig:
     :class:`FlowConfigError` if it is malformed. Callers that want a default
     when the file is absent should use :func:`load_flow_config_or_default`.
     """
-    path = project_root / FLOW_CONFIG_RELPATH
-    if not path.is_file():
-        msg = f"flow.yml not found at {path}"
-        raise FileNotFoundError(msg)
-    try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except yaml.YAMLError as exc:
-        msg = f"flow.yml: invalid YAML — {exc}"
-        raise FlowConfigError(msg) from exc
-    return build_flow_config(data)
+    return build_flow_config(read_flow_yaml(project_root))
 
 
 def load_flow_config_or_default(
@@ -284,10 +332,10 @@ def load_flow_config_or_default(
     A malformed present config still raises :class:`FlowConfigError` (the
     config-check signal) — only an *absent* config falls back to the default.
     """
-    path = project_root / FLOW_CONFIG_RELPATH
-    if not path.is_file():
+    try:
+        return load_flow_config(project_root)
+    except FileNotFoundError:
         return default
-    return load_flow_config(project_root)
 
 
 #: File extension → stack overlay, for auto-detecting the default stack.
@@ -343,7 +391,7 @@ def persist_flow_config(project_root: Path, config: FlowConfig) -> Path | None:
     path.parent.mkdir(parents=True, exist_ok=True)
     body = yaml.safe_dump(
         {
-            "tools": list(config.tools),
+            **({"tools":list(config.tools)} if config.tools else {}),
             "architecture": [config.architecture],
             "stack": list(config.stack),
             "quality": list(config.quality),

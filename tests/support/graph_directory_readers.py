@@ -156,7 +156,7 @@ THE_READERS: tuple[AReaderOfTheGraphDirectory, ...] = (
         routed=True,
     ),
     AReaderOfTheGraphDirectory(
-        name="link",
+        name="link_graph_url",
         where="src/beadloom/services/commands/index_ops.py",
         ask=_asked_of_link,
         reads_for="nodes",

@@ -1,0 +1,1149 @@
+"""The offline kit must leave the installation intact until verified publication."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+
+import pytest
+from migration import MigrationError
+from migration.storage import fingerprint, sha, tree
+from tests.support.committed_project import git
+from tests.support.work_migration import session, write
+
+
+def test_preview_is_read_only_and_the_switch_is_idempotent(tmp_path):
+    run = session(tmp_path)
+    before = tree(run.source)
+    plan = run.preview()
+    assert not plan.blockers
+    assert tree(run.source) == before and not run.vault.exists()
+    result = run.apply(plan.digest)
+    assert result.epoch != "before" and result.phase == "active"
+    root = result.root
+    assert tree(run.source) == before
+    assert not (root / ".claude/CLAUDE.md").exists()
+    assert not (root / ".cursor/agents/dev.md").exists()
+    assert (root / ".cursor/agents/mentor.md").read_text(encoding="utf-8") == "A private role\n"
+    settings = json.loads((root / ".claude/settings.json").read_text(encoding="utf-8"))
+    assert (
+        settings["theme"] == "dark"
+        and "user-only" in str(settings)
+        and "beadloom-guard" not in str(settings)
+    )
+    assert (root / "AGENTS.md").read_bytes() == (run.source / "AGENTS.md").read_bytes()
+    assert not (root / ".claude/development").exists()
+    assert (root / "development/docs/features/ORD-17/BRIEF.md").read_text(
+        encoding="utf-8"
+    ) == "# Original brief\n"
+    assert (root / ".beadloom/flow/project.md").read_text(encoding="utf-8").count(
+        "Verify order totals"
+    ) == 1
+    assert (
+        (root / "development/ROADMAP.md")
+        .read_text(encoding="utf-8")
+        .startswith("# Roadmap\nPrioritise repeat orders.")
+    )
+    assert (root / "development/Issues/0001.md").read_text(encoding="utf-8").count(
+        "Original evidence"
+    ) == 1
+    assert "Holder:" not in (root / "development/Issues/0001.md").read_text(encoding="utf-8")
+    assert "**Holder:** shop-1" in (root / "development/Issues/0002.md").read_text(
+        encoding="utf-8"
+    )
+    assert not (root / "development/Issues/0070.md").exists()
+    assert (root / "development/Issues.md").read_text(encoding="utf-8").count("Issues/") == 2
+    assert "tools:" not in (root / ".beadloom/flow.yml").read_text(encoding="utf-8")
+    assert (
+        git(root, "show", ":orders.py") == "staged"
+        and (root / "orders.py").read_text(encoding="utf-8") == "unstaged\n"
+    )
+    snapshot = tree(run.vault)
+    assert run.apply(plan.digest) == result
+    assert tree(run.vault) == snapshot
+
+
+@pytest.mark.parametrize(
+    ("path", "reason"),
+    [
+        (".claude/CLAUDE.md", "modified_managed_file"),
+        (".beadloom/flow/project.md", "conflicting_rules"),
+        ("development/ROADMAP.md", "root_collision"),
+        (".claude/development/UX-Issues.md", "competing_issue_log"),
+        (".claude/development/Feedback/0017.md", "missing_issue_body"),
+        (".claude/settings.json", "invalid_settings"),
+    ],
+)
+def test_conflicts_never_write(tmp_path, path, reason):
+    run = session(tmp_path)
+    write(run.source, path, "human change\n")
+    plan = run.preview()
+    assert reason in {gap.reason for gap in plan.blockers}
+    with pytest.raises(MigrationError):
+        run.apply(plan.digest)
+    assert not run.vault.exists()
+    assert (run.source / path).read_text(encoding="utf-8") == "human change\n"
+
+
+@pytest.mark.parametrize("point", ["staged", "bound", "published"])
+def test_restart_is_fenced_and_uses_the_same_epoch(tmp_path, point):
+    run = session(tmp_path)
+    plan = run.preview()
+
+    def interrupt(phase):
+        if phase == point:
+            raise OSError("interruption")
+
+    with pytest.raises(OSError):
+        run.apply(plan.digest, checkpoint=interrupt)
+    assert run.active() is None
+    again = replace(run)
+    result = again.apply(plan.digest)
+    assert result == again.active()
+    assert tree(again.source) == tree(again.vault / "backup/repository")
+
+
+def test_restore_preserves_newer_edits_and_never_opens_the_old_epoch(tmp_path):
+    run = session(tmp_path)
+    activated = run.apply(run.preview().digest)
+    write(activated.root, "pending.txt", "newer\n")
+    restored = run.restore()
+    assert tree(restored) == tree(run.source)
+    assert (activated.root / "pending.txt").read_text(encoding="utf-8") == "newer\n"
+    assert (restored / "private.txt").read_text(encoding="utf-8") == "local-only\n"
+    assert (restored / ".beads/embedded/store").read_text(
+        encoding="utf-8"
+    ) == "original database\n"
+    assert run.active() is None
+    with pytest.raises(MigrationError):
+        run.apply(run.preview().digest)
+
+
+@pytest.mark.parametrize(
+    "failure", ["approval", "freeze", "tracker", "restore", "controls", "changed", "rule"]
+)
+def test_missing_prerequisites_cannot_publish(tmp_path, failure):
+    run = session(tmp_path)
+    original = run.preview()
+    changes = {
+        "approval": {"approve": lambda plan: False},
+        "freeze": {"frozen": lambda: False},
+        "tracker": {"live": lambda root: b'{"id":"extra"}\n'},
+        "restore": {"restore_check": lambda *args: False},
+        "controls": {"verify": lambda *args: None},
+        "rule": {"check_rule": lambda r: False},
+        "changed": {},
+    }
+    run = replace(run, operator=replace(run.operator, **changes[failure]))
+    if failure == "changed":
+        write(run.source, "new.txt", "later")
+    with pytest.raises(MigrationError):
+        run.apply(original.digest)
+    assert run.active() is None
+
+
+def test_publication_is_the_gate_even_with_a_copied_journal_reference(tmp_path):
+    from beadloom.infrastructure.work_host.journal import Journal, JournalError
+
+    run = session(tmp_path)
+    plan = run.preview()
+
+    def before(phase):
+        if phase == "published":
+            epoch = json.loads((run.vault / "state.json").read_bytes())["epoch"]
+            current = Journal(run.vault / "authority", "shop", epoch)
+            with pytest.raises(JournalError, match="not_active"), current.locked():
+                pytest.fail("unverified writer admitted")
+
+    installed = run.apply(plan.digest, checkpoint=before)
+    current = Journal(run.vault / "authority", "shop", installed.epoch)
+    with current.locked() as tx:
+        assert tx.read("@project-records").version == 1
+    with pytest.raises(JournalError), Journal(run.vault / "authority", "shop", "before").locked():
+        pytest.fail("stale epoch accepted")
+    run.restore()
+    with pytest.raises(JournalError, match="not_active"), current.locked():
+        pytest.fail("retired epoch accepted")
+
+
+def test_a_tampered_backup_or_candidate_cannot_be_activated(tmp_path):
+    run = session(tmp_path)
+    plan = run.preview()
+
+    def stop(phase):
+        if phase == "published":
+            raise OSError("stop")
+
+    with pytest.raises(OSError):
+        run.apply(plan.digest, checkpoint=stop)
+    (run.vault / "backup/repository/pending.txt").unlink()
+    with pytest.raises(MigrationError, match="backup_changed"):
+        run.apply(plan.digest)
+    assert run.active() is None
+
+
+def test_resume_claimed_work_by_its_original_id_in_the_rotated_epoch(tmp_path):
+    import shutil
+
+    from migration.storage import fingerprint
+    from tests.support.project_records import book
+    from tests.support.role_authority import Scenario
+    from tests.support.transfer_authority import checkpoint, executor
+    from tests.support.work_protocol import cli, role_host
+
+    from beadloom.application.work.item import Item
+    from beadloom.application.work.policy import read_policy
+    from beadloom.application.work.transfer_model import Take
+    from beadloom.infrastructure.work_host.journal import Journal
+
+    s = Scenario(tmp_path / "assigned")
+    task = s.ids["dev"]
+    worker = executor(
+        s.project, task, role="dev", name="author", workspaces=s.rooms, ports=s.ports()
+    )
+    worker.apply(worker.inspect(), Take(s.revision), "claim")
+    worker.apply(worker.inspect(), checkpoint(s.revision), "point")
+    with s.rig.journal.locked() as tx:
+        item = Item.unpack(tx.read("ORD-17").payload)
+    run = session(tmp_path / "convert")
+    source = run.source
+    for doc in ("ACTIVE", "BRIEF"):
+        shutil.copyfile(
+            s.project.folder / (doc + ".md"),
+            source / ".claude/development/docs/features/ORD-17" / (doc + ".md"),
+        )
+    shutil.copyfile(
+        s.rig.controls.root / ".beadloom/beadloom.db", source / ".beadloom/beadloom.db"
+    )
+    from migration.storage import sha
+
+    legacy_active = source / ".claude/development/docs/features/ORD-17/ACTIVE.md"
+    legacy_active.write_bytes(legacy_active.read_bytes() + b"\nOwner notes before migration.\n")
+    rows = s.project.tracker.read()
+    for row in rows:
+        row.pop("metadata")
+        row["description"] = "Original free text"
+    write(source, ".beads/issues.jsonl", "".join(json.dumps(r) + "\n" for r in rows))
+    run = replace(
+        run, recipe=replace(run.recipe, items=(item,), outcomes=tuple(s.records.outcomes))
+    )
+    assert "active_mismatch" in {g.reason for g in run.preview().blockers}
+    run = replace(
+        run,
+        recipe=replace(
+            run.recipe, active_preimages=(("ORD-17", sha(legacy_active.read_bytes())),)
+        ),
+    )
+    with pytest.raises(MigrationError, match="rebinding_required"):
+        run.apply(run.preview().digest)
+
+    def rebind(target, entries):
+        assert target != source
+        assert {r["id"] for r in entries} == set(item.claims)
+        write(target, ".beads/issues.jsonl", "".join(json.dumps(r) + "\n" for r in entries))
+        s.project.tracker.rows = entries
+
+    run = replace(run, operator=replace(run.operator, rebind=rebind))
+    installation = run.apply(run.preview().digest)
+    assert all(
+        "metadata" not in json.loads(v)
+        for v in (source / ".beads/issues.jsonl").read_bytes().splitlines()
+    )
+    root = installation.root
+    assert (
+        root / "development/archive/work/ORD-17/ACTIVE.md"
+    ).read_bytes() == legacy_active.read_bytes()
+    journal = Journal(run.vault / "authority", "shop", installation.epoch)
+    source_controls = run.operator.verify(root, installation.epoch)
+    b = source_controls.binding
+    s.rig.controls.root = root
+    s.rig.controls.binding = b
+    s.rig.controls.isolation = source_controls.isolation()
+    s.rig.controls.transitions = source_controls.transitions()
+    s.rig.controls.integration = source_controls.integration()
+    s.rig.journal = journal
+    s.records = book(s.rig)
+    s.project.records = s.records
+    host = role_host(
+        s, "dev", principal="author", lease=fingerprint((installation.epoch, task, "author"))
+    )
+    resumed = cli(root, {"task": task}, host)
+    assert resumed["outcome"] == "ok", resumed
+    assert resumed["checkpoint"]["number"] == 1 and resumed["decisions"][0]["id"] == "D1"
+    assert resumed["owner"] == "author" and resumed["authority_epoch"] == installation.epoch
+    assert resumed["tasks"] == s.ids and len(s.project.tracker.comments(task)) == 1
+    assert read_policy(root).root == "development/docs/features"
+    request = dict(resumed["requests"]["checkpoint"], request_id="stale", authority_epoch="before")
+    request["input"].update(
+        done=[], decisions=[], questions=[], blockers=[], issues=[], next_action="Verify"
+    )
+    assert cli(root, request, host, write=True)["outcome"] == "conflict"
+    assert len(s.project.tracker.comments(task)) == 1
+
+
+def test_foreign_mcp_settings_and_yaml_comments_survive(tmp_path):
+    run = session(tmp_path)
+    write(
+        run.source,
+        ".mcp.json",
+        json.dumps(
+            {
+                "mcpServers": {
+                    "beadloom": {"command": "beadloom", "args": ["mcp-serve"]},
+                    "custom": {"command": "ours"},
+                },
+                "other": "human",
+            }
+        ),
+    )
+    path = run.source / ".beadloom/config.yml"
+    path.write_text(
+        "# custom guidance\nproject_name: demo # owner\n" + path.read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    converted = run.apply(run.preview().digest).root
+    assert json.loads((converted / ".mcp.json").read_bytes()) == {
+        "mcpServers": {"custom": {"command": "ours"}},
+        "other": "human",
+    }
+    assert "# custom guidance\nproject_name: demo # owner" in (
+        converted / ".beadloom/config.yml"
+    ).read_text(encoding="utf-8")
+
+
+def test_unknown_manifest_tool_and_unverified_ownership_are_reported(tmp_path):
+    run = session(tmp_path)
+    manifest = run.source / ".beadloom/flow-manifest.json"
+    values = json.loads(manifest.read_bytes())
+    values["written"][".windsurf/agents/extra.md"] = "a" * 64
+    manifest.write_text(json.dumps(values), encoding="utf-8")
+    write(run.source, ".mcp.json", '{"mcpServers":{"beadloom":{"command":"owner-writer"}}}')
+    reasons = {v.reason for v in run.preview().blockers}
+    assert {"unrecognised_manifest_entry", "unverified_mcp_entry"} <= reasons
+
+
+def test_a_mixed_hook_without_a_verified_boundary_blocks_the_switch(tmp_path):
+    run = session(tmp_path)
+    path = run.source / ".claude/settings.json"
+    data = json.loads(path.read_bytes())
+    data["hooks"]["PreToolUse"][0]["hooks"].append({"type": "command", "command": "mine"})
+    path.write_text(json.dumps(data), encoding="utf-8")
+    plan = run.preview()
+    assert "ambiguous_hook" in {g.reason for g in plan.blockers}
+    with pytest.raises(MigrationError):
+        run.apply(plan.digest)
+
+
+@pytest.mark.parametrize("status", ["open", "deferred"])
+def test_reviewed_backlog_survives_without_becoming_a_work_item(tmp_path, status):
+    run = session(tmp_path)
+    row = {
+        "id": "shop-41",
+        "status": status,
+        "comments": [{"text": "Private notes"}],
+        "dependencies": [{"depends_on_id": "shop-1"}],
+    }
+    data = json.dumps(row) + "\n"
+    write(run.source, ".beads/issues.jsonl", data)
+    assert "unbound_open_task" in {gap.reason for gap in run.preview().blockers}
+    run = replace(run, recipe=replace(run.recipe, backlog=((row["id"], fingerprint(row)),)))
+    plan = run.preview()
+    assert not plan.blockers
+    assert not plan.book.work
+    assert plan.report()["backlog"] == 1
+    assert "Private notes" not in json.dumps(plan.report())
+    candidate = run.apply(plan.digest).root
+    assert (candidate / ".beads/issues.jsonl").read_text(encoding="utf-8") == data
+    assert "shop-41" not in (candidate / "development/ROADMAP.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"status": "in_progress"},
+        {"status": "closed"},
+        {"status": "blocked"},
+        {"assignee": "held"},
+        {"started_at": "2026-12-17T09:00:00Z"},
+        {"assignee": False},
+        {"metadata": {"holder": 0}},
+        {"metadata": {"waiters": {}}},
+        {"metadata": {"beadloom_item": "ORD-17"}},
+        {"metadata": {"holder": "another"}},
+        {"metadata": {"waiters": ["another"]}},
+    ],
+)
+def test_backlog_cannot_hide_claims_bindings_or_unexpected_status(tmp_path, fields):
+    run = session(tmp_path)
+    row = {"id": "shop-41", "status": "open", **fields}
+    write(run.source, ".beads/issues.jsonl", json.dumps(row) + "\n")
+    run = replace(run, recipe=replace(run.recipe, backlog=((row["id"], fingerprint(row)),)))
+    plan = run.preview()
+    assert "invalid_backlog" in {gap.reason for gap in plan.blockers}
+    with pytest.raises(MigrationError):
+        run.apply(plan.digest)
+    assert not run.vault.exists()
+
+
+def test_backlog_is_pinned_to_the_whole_row_and_checked_again_at_binding(tmp_path):
+    from migration.assignments import bind
+
+    run = session(tmp_path)
+    row = {"id": "shop-41", "status": "deferred"}
+    entry = (row["id"], fingerprint(row))
+    for backlog in ((entry,), (entry, entry), (("missing", fingerprint(row)),)):
+        recipe = replace(run.recipe, backlog=backlog)
+        with pytest.raises(MigrationError, match="invalid_backlog"):
+            bind([{**row, "notes": "new"}], recipe)
+    with pytest.raises(MigrationError, match="invalid_backlog"):
+        bind([row], replace(run.recipe, backlog=(entry, entry)))
+    with pytest.raises(MigrationError, match="unbound_open_task"):
+        bind([row], run.recipe)
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        '"status":"in_progress","status":"open"',
+        '"metadata":{"holder":"held","holder":""}',
+        '"comments":[{"text":"private","text":""}]',
+    ],
+)
+def test_duplicate_fields_in_tracker_images_are_rejected(fields):
+    from migration.assignments import read_rows
+
+    with pytest.raises(MigrationError, match="duplicate_field"):
+        read_rows(('{"id":"shop-1",' + fields + "}").encode())
+
+
+def test_tracker_export_is_required_for_an_operator_preview(tmp_path):
+    run = session(tmp_path)
+    (run.source / ".beads/issues.jsonl").unlink()
+    assert "missing_export" in {gap.reason for gap in run.preview().blockers}
+
+
+def test_active_bindings_and_inactive_backlog_are_disjoint(tmp_path):
+    from migration.assignments import bind
+    from tests.support.role_authority import Scenario
+    from tests.support.work_migration import assigned
+
+    scenario = Scenario(tmp_path / "assigned")
+    run = assigned(tmp_path, scenario.project)
+    item = run.recipe.items[0]
+    rows = scenario.project.tracker.read()
+    idle = {"id": "shop-idle", "status": "deferred"}
+    recipe = replace(run.recipe, backlog=((idle["id"], fingerprint(idle)),))
+    assert bind([*rows, idle], recipe)[-1] == idle
+    active = next(r for r in rows if r["id"] in item.claims)
+    duplicate = {"id": active["id"], "status": "open"}
+    overlapping = replace(run.recipe, backlog=((duplicate["id"], fingerprint(duplicate)),))
+    with pytest.raises(MigrationError, match="ambiguous_assignment"):
+        bind([r if r is not active else duplicate for r in rows], overlapping)
+    specs = item.approval.assignments
+    for changed in ((), specs[1:], (*specs, specs[0])):
+        altered = replace(item, approval=replace(item.approval, assignments=changed))
+        with pytest.raises(MigrationError, match="ambiguous_assignment"):
+            bind(rows, replace(run.recipe, items=(altered,)))
+
+
+def test_malformed_retention_cannot_crash_preview(tmp_path):
+    run = session(tmp_path)
+    run = replace(run, recipe=replace(run.recipe, retain=((None, "", "test"),)))
+    assert "invalid_retention" in {gap.reason for gap in run.preview().blockers}
+
+
+def test_reviewed_historical_reference_is_preserved_only_at_the_reviewed_digest(tmp_path):
+    run = session(tmp_path)
+    name = "tests/legacy.py"
+    file = write(run.source, name, "old = '.claude/development/old'\n")
+    entry = (name, sha(file.read_bytes()), "negative fixture")
+    run = replace(run, recipe=replace(run.recipe, retain=(entry,)))
+    plan = run.preview()
+    assert not plan.blockers and name not in plan.destinations
+    result = run.apply(plan.digest)
+    assert (result.root / name).read_bytes() == file.read_bytes()
+    file.write_text("changed = '.claude/development/other'\n", encoding="utf-8")
+    assert "invalid_retention" in {gap.reason for gap in run.preview().blockers}
+
+
+@pytest.mark.parametrize(
+    "name", ["AGENTS.md", ".beadloom/_graph/rules.yml", ".github/workflows/ci.yml"]
+)
+def test_live_policy_and_entry_files_cannot_be_waived_as_history(tmp_path, name):
+    run = session(tmp_path)
+    file = write(run.source, name, "Read .claude/development/ROADMAP.md\n")
+    rule = (name, sha(file.read_bytes()), "fixture")
+    run = replace(run, recipe=replace(run.recipe, retain=(rule,)))
+    assert "invalid_retention" in {gap.reason for gap in run.preview().blockers}
+
+
+def test_an_unreviewed_live_link_blocks_and_an_explicit_rewrite_is_audited(tmp_path):
+    run = session(tmp_path)
+    write(run.source, "README.md", "[roadmap](.claude/development/ROADMAP.md)")
+    assert "unreviewed_reference" in {g.reason for g in run.preview().blockers}
+    fixed = replace(run, recipe=replace(run.recipe, rewrite=("README.md",)))
+    plan = fixed.preview()
+    assert "README.md" in plan.destinations
+    result = fixed.apply(plan.digest)
+    assert (result.root / "README.md").read_text(
+        encoding="utf-8"
+    ) == "[roadmap](development/ROADMAP.md)"
+
+
+def test_every_rule_and_every_file_is_bound_to_the_approved_preview(tmp_path):
+    run = session(tmp_path)
+    incomplete = replace(run, recipe=replace(run.recipe, rules=run.recipe.rules[:1]))
+    assert "missing_disposition" in {g.reason for g in incomplete.preview().blockers}
+    old = run.preview()
+    (run.private / "evidence/check").write_bytes(b"changed")
+    with pytest.raises(MigrationError, match="source_changed"):
+        run.apply(old.digest)
+    assert not run.vault.exists()
+
+
+def test_link_and_case_collisions_cannot_write_outside_the_target(tmp_path):
+    run = session(tmp_path)
+    destination = tmp_path / "personal"
+    destination.write_text("owner", encoding="utf-8")
+    (run.source / "linked").symlink_to(destination)
+    with pytest.raises(MigrationError, match="unsupported_file"):
+        run.preview()
+    assert destination.read_text(encoding="utf-8") == "owner"
+    assert not run.vault.exists()
+
+
+def test_invalid_backup_or_missing_private_files_block_activation(tmp_path):
+    run = session(tmp_path)
+    (run.private / "release.txt").unlink()
+    with pytest.raises(MigrationError, match="missing_environment"):
+        run.apply(run.preview().digest)
+    assert not run.vault.exists()
+
+
+def test_an_existing_neutral_development_root_is_preserved(tmp_path):
+    run = session(tmp_path)
+    source = run.source
+    (source / ".claude/development").rename(source / "planning")
+    config = source / ".beadloom/config.yml"
+    config.write_text(
+        config.read_text(encoding="utf-8").replace(".claude/development", "planning"),
+        encoding="utf-8",
+    )
+    run = replace(run, recipe=replace(run.recipe, old_home="planning", home="planning"))
+    plan = run.preview()
+    installed = run.apply(plan.digest)
+    assert (installed.root / "planning/Issues/0002.md").is_file()
+    assert not (installed.root / "development").exists()
+
+
+def test_two_different_descriptions_never_merge_by_number(tmp_path):
+    run = session(tmp_path)
+    write(run.source, ".claude/development/Feedback.md", "2. One\n2. Another\n")
+    assert "duplicate_number" in {g.reason for g in run.preview().blockers}
+    with pytest.raises(MigrationError):
+        run.apply(run.preview().digest)
+
+
+@pytest.mark.parametrize("kind", ["linked", "hook", "alternate"])
+def test_unrecoverable_external_git_inputs_stop_before_backing_up(tmp_path, kind):
+    run = session(tmp_path)
+    if kind == "linked":
+        write(run.source, ".git/worktrees/other/gitdir", "/outside")
+    elif kind == "hook":
+        git(run.source, "config", "core.hooksPath", "../elsewhere")
+    else:
+        write(run.source, ".git/objects/info/alternates", "/outside")
+    with pytest.raises(MigrationError):
+        run.apply(run.preview().digest)
+    assert not run.vault.exists()
+
+
+def test_command_line_inventory_reports_hashes_without_private_data(tmp_path, monkeypatch, capsys):
+    import sys
+    from dataclasses import asdict
+
+    from migration.__main__ import main
+
+    run = session(tmp_path)
+    plan = asdict(run.recipe)
+    plan.pop("items")
+    path = tmp_path / "recipe.json"
+    path.write_text(json.dumps(plan), encoding="utf-8")
+    monkeypatch.setattr(
+        sys, "argv", ["migration", "preview", "--source", str(run.source), "--recipe", str(path)]
+    )
+    assert main() == 0
+    report = capsys.readouterr().out
+    assert "private role" not in report and "local-only" not in report
+    assert json.loads(report)["records"] == [1, 2]
+    assert not run.vault.exists()
+    write(run.source, ".claude/CLAUDE.md", "edited")
+    assert main() == 1
+    assert "modified_managed_file" in capsys.readouterr().out
+    path.write_text("{}", encoding="utf-8")
+    assert main() == 2
+    assert "error" in json.loads(capsys.readouterr().out)
+
+
+def test_mixed_guide_without_an_exact_previous_table_is_never_replaced(tmp_path):
+    run = session(tmp_path)
+    write(run.source, ".beadloom/AGENTS.md", "# Beadloom — Agent Instructions\n\nManual guidance.")
+    plan = run.preview()
+    assert "unverified_instruction_change" in {gap.reason for gap in plan.blockers}
+    with pytest.raises(MigrationError):
+        run.apply(plan.digest)
+    assert not run.vault.exists()
+
+
+@pytest.mark.parametrize("cut", ["dev", "approval", "rejection", "all"])
+def test_open_work_needs_new_proofs_on_the_original_graph(tmp_path, cut):
+    from tests.support.findings_on_the_base import commit_change
+    from tests.support.role_authority import Scenario, green, publication
+    from tests.support.transfer_authority import prepared
+    from tests.support.work_migration import assigned, reconnect
+
+    from beadloom.application.work.role_model import Complete
+    from beadloom.application.work.tracker import TrackerError
+
+    project = prepared(tmp_path / "assigned", versioned=True, issues=())
+    scenario = Scenario(tmp_path, project=project)
+    source = scenario.rig.controls.root
+    commit_change(source, "src/orders.py", "def count(rows): return sum(rows)\n", bead="ORD-17")
+    candidate = "git:" + git(source, "rev-parse", "HEAD")
+    scenario.finish("dev", at=candidate)
+    if cut != "dev":
+        scenario.finish("test")
+        scenario.review("request_changes" if cut == "rejection" else "approve")
+    if cut == "all":
+        scenario.finish("tech-writer")
+    run = assigned(tmp_path, scenario.project)
+    old = run.recipe.items[0]
+    result = run.apply(run.preview().digest)
+    new = reconnect(run, scenario)
+    assert new.created.tasks == old.created.tasks == scenario.ids
+    assert new.history == old.history and new.notes == old.notes
+    assert new.round == old.round + 1 and not new.current("approve")
+    assert not new.current("finish_role") and not new.measurements
+    assert scenario.coordinator().inspect().ready == (scenario.ids["dev"],)
+    with pytest.raises(TrackerError, match="roles_incomplete"):
+        scenario.coordinator().certificate()
+    if cut == "rejection":
+        assert new.rework_findings("dev") == ("R1",)
+    for role, task in scenario.ids.items():
+        resume = scenario.review if role == "review" else scenario.finish
+        args = () if role == "review" else (role,)
+        resume(*args, claim=max(new.claims[task].generation, 1), lease="new-" + role)
+    cert = scenario.coordinator().certificate()
+    assert {e.subject.task for e in cert.finished} == set(scenario.ids.values())
+    assert all(e.subject.epoch == result.epoch for e in (*cert.finished, *cert.reviews))
+    assert scenario.project.tracker.events.count("allocate") == 1
+    scenario.channel = publication(cert)
+    scenario.remote = green(cert)
+    actor = scenario.coordinator()
+    actor.apply(actor.inspect(), Complete(candidate), "final")
+    assert scenario.coordinator().inspect().actions == ()
+    assert sum(str(r).count("WORK COMPLETE") for r in project.tracker.read()) == 1
+
+
+@pytest.mark.parametrize("point", ["first", "before_latch", "after_latch"])
+def test_conversion_is_fenced_even_inside_publication(tmp_path, monkeypatch, point):
+    from beadloom.infrastructure.work_host.journal import Journal, JournalError, Operations
+
+    run = session(tmp_path)
+    plan = run.preview()
+    publish = Operations.publish
+
+    def stop(tx, request, body, receipt):
+        if request.key == "@publication" and point == "after_latch":
+            publish(tx, request, body, receipt)
+            raise OSError("interruption")
+        if point == "first" or request.key == "@publication":
+            raise OSError("interruption")
+        publish(tx, request, body, receipt)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Operations, "publish", stop)
+        with pytest.raises(OSError, match="interruption"):
+            run.apply(plan.digest)
+    state = json.loads((run.vault / "state.json").read_bytes())
+    assert run.active() is None
+    journal = Journal(run.vault / "authority", "shop", state["epoch"])
+    with pytest.raises(JournalError, match="not_active"), journal.locked():
+        pytest.fail("ordinary request admitted")
+    with pytest.raises(JournalError, match="conversion_mismatch"):
+        journal.stage_conversion(plan.digest, {"@project-records": "unapproved payload"})
+    assert replace(run).apply(plan.digest).epoch == state["epoch"]
+    with pytest.raises(JournalError, match="not_active"):
+        journal.stage_conversion(plan.digest, {"@project-records": "unapproved payload"})
+    with journal.locked() as tx:
+        assert tx.read("@publication").version == tx.read("@project-records").version == 1
+        assert tx.read("@publication").payload == plan.digest
+
+
+@pytest.mark.parametrize("target", ["@publication", "@project-records", "ORD-17", "receipt"])
+def test_a_changed_import_cannot_resume_after_publication(tmp_path, monkeypatch, target):
+    import sqlite3
+    from contextlib import closing
+
+    from tests.support.role_authority import Scenario
+    from tests.support.work_migration import assigned
+
+    from beadloom.infrastructure.work_host.journal import JournalError, Operations
+
+    scenario = Scenario(tmp_path / "assigned")
+    scenario.finish("dev")
+    run = assigned(tmp_path, scenario.project)
+    approved = run.preview().digest
+    publish = Operations.publish
+
+    def stop(tx, request, body, receipt):
+        publish(tx, request, body, receipt)
+        if request.key == "@publication":
+            raise OSError("after latch")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Operations, "publish", stop)
+        with pytest.raises(OSError, match="after latch"):
+            run.apply(approved)
+    with closing(sqlite3.connect(run.vault / "authority/journal.db")) as db, db:
+        if target == "receipt":
+            db.execute("UPDATE requests SET receipt='tampered' WHERE item='@publication'")
+        else:
+            db.execute("UPDATE items SET payload='tampered' WHERE item=?", (target,))
+    before = tree(run.vault)
+    with pytest.raises(JournalError, match="conversion_mismatch"):
+        replace(run).apply(approved)
+    assert run.active() is None and tree(run.vault) == before
+
+
+def test_migration_does_not_skip_the_current_rework_round(tmp_path):
+    from tests.support.role_authority import B, Scenario
+    from tests.support.work_migration import assigned, reconnect
+
+    from beadloom.application.work.role_model import Rework
+
+    scenario = Scenario(tmp_path / "source")
+    scenario.through_test()
+    old = scenario.review("request_changes")
+    coordinator = scenario.coordinator()
+    coordinator.apply(coordinator.inspect(), Rework(B, old.request), "return")
+    run = assigned(tmp_path, scenario.project)
+    run.apply(run.preview().digest)
+    new = reconnect(run, scenario)
+    assert new.rework_findings("dev") == ("R1",)
+    assert scenario.coordinator().inspect().ready == (scenario.ids["dev"],)
+
+
+def _lost_rebind(tmp_path, *, before=False):
+    """The staged tracker has a live image independent of its export."""
+    from tests.support.role_authority import Scenario
+    from tests.support.work_migration import assigned
+
+    scenario = Scenario(tmp_path / "source")
+    scenario.through_test()
+    run = assigned(tmp_path, scenario.project)
+    target = run.vault / "candidate"
+    original = run.operator.live(run.source)
+    live = {target: original}
+    calls = []
+
+    def rebind(repo, rows):
+        assert repo == target
+        calls.append(repo)
+        if before and len(calls) == 1:
+            raise ConnectionError("before tracker write")
+        live[repo] = "".join(json.dumps(row) + "\n" for row in rows).encode()
+        run.operator.rebind(repo, rows)
+        if len(calls) == 1:
+            raise ConnectionError("after tracker write")
+
+    operator = replace(run.operator, live=lambda repo: live.get(repo, original), rebind=rebind)
+    attempt = replace(run, operator=operator)
+    approved = attempt.preview().digest
+    with pytest.raises(ConnectionError, match="before" if before else "after"):
+        attempt.apply(approved)
+    assert attempt.active() is None
+    return attempt, approved, scenario, live, calls
+
+
+@pytest.mark.parametrize("before", [False, True])
+def test_an_interrupted_tracker_rebind_retries_only_an_untouched_preimage(tmp_path, before):
+    from tests.support.work_migration import reconnect
+
+    run, approved, scenario, live, calls = _lost_rebind(tmp_path, before=before)
+    state = json.loads((run.vault / "state.json").read_bytes())
+    original = tree(run.source)
+    result = replace(run).apply(approved)
+    assert run.active() == result and result.epoch == state["epoch"]
+    assert calls == [result.root] * (2 if before else 1)
+    assert (result.root / ".beads/issues.jsonl").read_bytes() == live[result.root]
+    item = reconnect(run, scenario)
+    assert item.created.tasks == scenario.ids and not any(c.closed for c in item.claims.values())
+    assert scenario.coordinator().inspect().ready == (scenario.ids["dev"],)
+    assert tree(run.source) == original == tree(run.vault / "backup/repository")
+
+
+@pytest.mark.parametrize("change", ["partial", "comment", "live", "export", "file", "settings"])
+def test_a_partial_or_unrelated_change_cannot_be_adopted_as_a_lost_ack(tmp_path, change):
+    run, approved, _, live, calls = _lost_rebind(tmp_path)
+    root = run.vault / "candidate"
+    export = root / ".beads/issues.jsonl"
+    original = run.operator.live(run.source)
+    if change == "live":
+        live[root] = original
+    elif change == "export":
+        export.write_bytes(original)
+    elif change in {"file", "settings"}:
+        write(root, "pending.txt" if change == "file" else ".beads/config.yaml", "later work")
+    else:
+        rows = [json.loads(line) for line in live[root].splitlines()]
+        if change == "partial":
+            rows[0] = json.loads(original.splitlines()[0])
+        else:
+            rows[0].setdefault("messages", []).append("newer comment")
+        live[root] = "".join(json.dumps(row) + "\n" for row in rows).encode()
+        export.write_bytes(live[root])
+    previous = tree(run.vault)
+    with pytest.raises(MigrationError):
+        replace(run).apply(approved)
+    assert calls == [root] and run.active() is None
+    assert tree(run.vault) == previous
+
+
+def test_a_withdrawn_offer_waiting_for_a_maintainer_cannot_be_migrated(tmp_path):
+    from tests.support.role_authority import Scenario
+    from tests.support.work_migration import assigned
+
+    from beadloom.application.work.transfer import Transfers
+    from beadloom.application.work.transfer_model import Offer, Withdraw
+
+    scenario = Scenario(tmp_path / "source")
+    scenario.take("dev")
+    sender = Transfers(
+        scenario.rig.journal, scenario.controls("dev"), scenario.ports(), scenario.rooms
+    )
+    sender.apply(sender.inspect(), Offer(1, "recipient"), "offer")
+    supervisor = scenario.controls("dev", principal="supervisor", lease="supervisor-lease")
+    recovery = Transfers(
+        scenario.rig.journal, supervisor, scenario.ports(), scenario.rooms, maintainer=True
+    )
+    recovery.apply(recovery.inspect(), Withdraw(1, "sender unavailable"), "withdraw")
+    run = assigned(tmp_path, scenario.project)
+    claim = run.recipe.items[0].claims[scenario.ids["dev"]]
+    assert claim.retirement and not claim.offered_to and not claim.lease
+    before = tree(run.source)
+    plan = run.preview()
+    assert "pending_transfer" in {gap.reason for gap in plan.blockers}
+    with pytest.raises(MigrationError, match="preview_blocked"):
+        run.apply(plan.digest)
+    assert not run.vault.exists() and tree(run.source) == before
+
+
+def test_migration_of_partly_completed_rework_retains_the_original_findings(tmp_path):
+    from tests.support.role_authority import B, C, Scenario
+    from tests.support.work_migration import assigned, reconnect
+
+    from beadloom.application.work.role_model import Rework
+
+    scenario = Scenario(tmp_path / "source")
+    scenario.through_test()
+    old = scenario.review("request_changes")
+    coordinator = scenario.coordinator()
+    coordinator.apply(coordinator.inspect(), Rework(B, old.request), "return")
+    scenario.finish("dev", at=C, claim=2, lease="new-dev")
+    run = assigned(tmp_path, scenario.project)
+    run.apply(run.preview().digest)
+    new = reconnect(run, scenario)
+    assert new.round == 3 and new.rework_findings("dev") == new.rework_findings("test") == ("R1",)
+    assert new.required_resolutions(scenario.ids["review"]) == ("R1",)
+    assert new.rework_findings("review") == ()
+    assert scenario.coordinator().inspect().ready == (scenario.ids["dev"],)
+
+
+def test_staged_changes_before_the_adapter_was_requested_are_never_adopted(tmp_path):
+    from migration.assignments import bind
+    from tests.support.role_authority import Scenario
+    from tests.support.work_migration import assigned
+
+    scenario = Scenario(tmp_path / "source")
+    scenario.through_test()
+    run = assigned(tmp_path, scenario.project)
+    approved = run.preview().digest
+
+    def stop(phase):
+        if phase == "staged":
+            raise ConnectionError("before rebind")
+
+    with pytest.raises(ConnectionError, match="before rebind"):
+        run.apply(approved, checkpoint=stop)
+    expected = bind(scenario.project.tracker.read(), run.recipe)
+    run.operator.rebind(run.vault / "candidate", expected)
+    before = tree(run.vault)
+    with pytest.raises(MigrationError, match="candidate_changed"):
+        run.apply(approved)
+    assert run.active() is None and tree(run.vault) == before
+
+
+def test_legacy_embedded_store_without_verified_identity_blocks_even_with_zero_items(tmp_path):
+    run = session(tmp_path)
+    write(run.source, ".beads/metadata.json", '{"database":"beads.db"}')
+    write(run.source, ".beads/embeddeddolt/shop/.dolt/repo_state.json", "{}")
+    assert "tracker_identity" in {gap.reason for gap in run.preview().blockers}
+    with pytest.raises(MigrationError):
+        run.apply(run.preview().digest)
+    assert not run.vault.exists()
+
+
+@pytest.mark.parametrize("reason", ["missing", "no", "integer"])
+def test_a_hold_needs_independent_positive_approval(tmp_path, reason):
+    from migration import Hold
+
+    run = session(tmp_path)
+    row = dict(id="shop-a", issue_type="epic", status="open")
+    write(run.source, ".beads/issues.jsonl", json.dumps(row) + "\n")
+    decision = Hold(row["id"], fingerprint(row), "epic", "approved-1")
+    run = replace(run, recipe=replace(run.recipe, holds=(decision,)))
+    if reason != "missing":
+        run = replace(
+            run,
+            operator=replace(
+                run.operator, check_hold=lambda _: 1 if reason == "integer" else False
+            ),
+        )
+    with pytest.raises(MigrationError, match="hold_unverified"):
+        run.apply(run.preview().digest)
+    assert not run.vault.exists()
+
+
+@pytest.mark.parametrize(
+    ("kind", "updates"),
+    [
+        ("returned", {"status": "in_progress"}),
+        ("returned", {"assignee": "held"}),
+        ("returned", {"metadata": {"beadloom_item": "ORD-17"}}),
+        ("returned", {"started_at": ""}),
+        ("epic", {}),
+        ("epic", {"issue_type": "epic", "status": "closed"}),
+        ("epic", {"issue_type": "epic", "metadata": {"beadloom_role": "dev"}}),
+        ("queue", {"metadata": {"holder": "another", "waiters": ["a"]}}),
+        ("queue", {"metadata": {"waiters": "a"}}),
+        ("queue", {"metadata": {"waiters": ["a"]}, "id": "shop-1"}),
+        ("other", {}),
+    ],
+)
+def test_a_hold_cannot_mask_unapproved_work(tmp_path, kind, updates):
+    from migration import Hold
+
+    run = session(tmp_path)
+    row = dict(
+        id="shop-merge-slot" if kind == "queue" else "shop-x",
+        issue_type="task",
+        status="open",
+        started_at="2026-01-02T03:04:05Z",
+    )
+    row.update(updates)
+    write(run.source, ".beads/issues.jsonl", json.dumps(row) + "\n")
+    hold = Hold(row["id"], fingerprint(row), kind, "verified")
+    plan = replace(run, recipe=replace(run.recipe, holds=(hold,))).preview()
+    assert "invalid_hold" in {gap.reason for gap in plan.blockers}
+
+
+def _native_assignment(tmp_path, monkeypatch):
+    from tests.support.role_authority import Scenario
+    from tests.support.work_migration import assigned
+
+    scenario = Scenario(tmp_path / "assigned")
+    run = assigned(tmp_path, scenario.project)
+    project = "5682a342-7817-4564-90af-d9937b07c067"
+    settings = dict(backend="dolt", dolt_mode="embedded", dolt_database="shop", project_id=project)
+    write(run.source, ".beads/metadata.json", json.dumps(settings))
+    write(
+        run.source,
+        ".beads/embeddeddolt/shop/.dolt/repo_state.json",
+        '{"remotes": {}, "backups": {}}',
+    )
+    identities = {
+        run.source: scenario.project.tracker.identity,
+        run.vault / "candidate": "new-store",
+    }
+
+    class Native:
+        def __init__(self, root, *, tracker_id):
+            assert tracker_id == project
+            self.identity = identities.get(root, "restore-test")
+
+    monkeypatch.setattr("migration.switch.BeadsTracker", Native)
+    monkeypatch.setattr(
+        "migration.switch.embedded_identity",
+        lambda root, *, tracker_id: Native(root, tracker_id=tracker_id).identity,
+    )
+    return (
+        replace(run, recipe=replace(run.recipe, tracker_project_id=project)),
+        scenario,
+        identities,
+    )
+
+
+def test_native_assignment_resumes_with_the_candidate_store_identity(tmp_path, monkeypatch):
+    from tests.support.work_migration import reconnect
+
+    run, scenario, identities = _native_assignment(tmp_path, monkeypatch)
+    installed = run.apply(run.preview().digest)
+    item = reconnect(run, scenario)
+    assert item.tracker_id == identities[installed.root] != identities[run.source]
+    assert set(item.claims) == set(run.recipe.items[0].claims)
+
+
+@pytest.mark.parametrize("when", ["staged", "bound", "published"])
+def test_a_same_content_store_swap_does_not_inherit_the_journal(tmp_path, monkeypatch, when):
+    run, _, identities = _native_assignment(tmp_path, monkeypatch)
+
+    def swap(phase):
+        if phase == when:
+            identities[run.vault / "candidate"] = "other"
+
+    with pytest.raises(MigrationError, match="tracker_identity"):
+        run.apply(run.preview().digest, checkpoint=swap)
+    assert run.active() is None
+
+
+def test_source_items_must_bind_the_observed_store_before_copy(tmp_path, monkeypatch):
+    run, _, identities = _native_assignment(tmp_path, monkeypatch)
+    identities[run.source] = "other"
+    with pytest.raises(MigrationError, match="tracker_identity"):
+        run.apply(run.preview().digest)
+    assert not run.vault.exists()
+
+
+@pytest.mark.parametrize("external", ["remotes", "backups"])
+def test_native_store_must_not_synchronise_to_an_old_target(tmp_path, monkeypatch, external):
+    run, _, _ = _native_assignment(tmp_path, monkeypatch)
+    write(
+        run.source,
+        ".beads/embeddeddolt/shop/.dolt/repo_state.json",
+        json.dumps({external: {"old": {"url": "file:///old"}}}),
+    )
+    assert "external_tracker_target" in {gap.reason for gap in run.preview().blockers}
+
+
+def test_embedded_lock_marker_is_preserved_without_admitting_another_database(
+    tmp_path, monkeypatch
+):
+    run, _, _ = _native_assignment(tmp_path, monkeypatch)
+    lock = write(run.source, ".beads/embeddeddolt/.lock", "")
+    assert not run.preview().blockers
+    lock.write_text("unexpected", encoding="utf-8")
+    assert "missing_live_snapshot" in {gap.reason for gap in run.preview().blockers}
+    lock.write_text("", encoding="utf-8")
+    write(run.source, ".beads/embeddeddolt/other/.dolt/repo_state.json", "{}")
+    assert "missing_live_snapshot" in {gap.reason for gap in run.preview().blockers}
+
+
+def test_redirect_only_cannot_be_treated_as_an_export_only_project(tmp_path):
+    run = session(tmp_path)
+    write(run.source, ".beads/redirect", "../other")
+    assert "tracker_identity" in {gap.reason for gap in run.preview().blockers}
+
+
+def test_published_installation_rechecks_the_store_without_freezing_legitimate_new_work(
+    tmp_path, monkeypatch
+):
+    run, _, identities = _native_assignment(tmp_path, monkeypatch)
+    approved = run.preview().digest
+    result = run.apply(approved)
+    write(result.root, "later.txt", "real work")
+    assert run.active() == run.apply(approved) == result
+    identities[result.root] = "replacement"
+    with pytest.raises(MigrationError, match="tracker_identity"):
+        run.active()
+    with pytest.raises(MigrationError, match="tracker_identity"):
+        run.apply(approved)
+
+
+@pytest.mark.parametrize("meta", [{"holder": "another"}, {"waiters": ["another"]}])
+def test_allocator_cannot_import_a_queue_as_work(tmp_path, meta):
+    from migration.assignments import bind
+    from tests.support.role_authority import Scenario
+    from tests.support.work_migration import assigned
+
+    scenario = Scenario(tmp_path / "assigned")
+    run = assigned(tmp_path, scenario.project)
+    rows = scenario.project.tracker.read()
+    rows[0]["metadata"].update(meta)
+    with pytest.raises(MigrationError, match="reserved_tracker_record"):
+        bind(rows, run.recipe)
+
+
+def test_empty_merge_slot_cannot_enter_the_backlog_or_use_an_epic_hold(tmp_path):
+    from migration import Hold
+    from migration.assignments import bind
+
+    run = session(tmp_path)
+    row = dict(id="shop-merge-slot", status="open", issue_type="epic")
+    with pytest.raises(MigrationError, match="invalid_backlog"):
+        bind([row], replace(run.recipe, backlog=((row["id"], fingerprint(row)),)))
+    hold = Hold(row["id"], fingerprint(row), "epic", "authorised")
+    with pytest.raises(MigrationError, match="invalid_hold"):
+        bind([row], replace(run.recipe, holds=(hold,)))
+
+
+def test_native_export_uses_only_a_verified_private_copy(tmp_path, monkeypatch):
+    from migration import native_export
+
+    run, _, _ = _native_assignment(tmp_path, monkeypatch)
+    original = tree(run.source)
+
+    def simulate_export(args, *, cwd):
+        from pathlib import Path
+        from types import SimpleNamespace
+
+        copy = Path(cwd)
+        assert not copy.is_relative_to(run.source)
+        assert str(copy / ".beads/embeddeddolt") == args[args.index("--db") + 1]
+        assert not (copy / ".beads/issues.jsonl").exists()
+        assert not (copy / ".git").exists()
+        write(copy, ".beads/export-state.json", "automatic side effect")
+        Path(args[args.index("-o") + 1]).write_bytes(b"native snapshot")
+        return SimpleNamespace(ok=True)
+
+    monkeypatch.setattr("migration.switch.run_bd", simulate_export)
+    assert (
+        native_export(run.source, tracker_project_id=run.recipe.tracker_project_id)
+        == b"native snapshot"
+    )
+    assert tree(run.source) == original
+
+
+def test_last_verifier_cannot_publish_after_swapping_the_candidate(tmp_path, monkeypatch):
+    run, _, identities = _native_assignment(tmp_path, monkeypatch)
+    original = run.operator.verify
+
+    def swap_in_verifier(repo, epoch):
+        control = original(repo, epoch)
+        if run._read()["phase"] == "published":
+            identities[repo] = "new"
+        return control
+
+    run = replace(run, operator=replace(run.operator, verify=swap_in_verifier))
+    with pytest.raises(MigrationError, match="tracker_identity"):
+        run.apply(run.preview().digest)
+    assert run._read()["phase"] == "published"
+    assert run.active() is None
+
+
+def test_native_export_rejects_replaced_scratch_store(tmp_path, monkeypatch):
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from migration import native_export
+
+    run, _, identities = _native_assignment(tmp_path, monkeypatch)
+
+    def simulate_swap(args, *, cwd):
+        identities[Path(cwd)] = "swapped"
+        Path(args[args.index("-o") + 1]).write_bytes(b"other")
+        return SimpleNamespace(ok=True)
+
+    monkeypatch.setattr("migration.switch.run_bd", simulate_swap)
+    with pytest.raises(MigrationError, match="tracker_changed"):
+        native_export(run.source, tracker_project_id=run.recipe.tracker_project_id)

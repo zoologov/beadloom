@@ -26,7 +26,7 @@ from beadloom.onboarding.agentic_flow_setup import (
     scaffold,
     templates_root,
 )
-from beadloom.services.cli import main
+from tests.support.previous_scaffold import previous_scaffold
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -46,8 +46,7 @@ def _make_project(tmp_path: Path, name: str = "acme-service") -> Path:
 def _run(project: Path, *extra: str) -> object:
     runner = CliRunner()
     return runner.invoke(
-        main,
-        ["setup-agentic-flow", "--project", str(project), *extra],
+        previous_scaffold, ["--project", str(project), *extra],
     )
 
 

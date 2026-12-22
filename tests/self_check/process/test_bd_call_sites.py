@@ -63,8 +63,8 @@ def test_no_python_call_site_of_ours_is_left_unsettled(self_check_snapshot: Path
     `_bd_create_bead` scraped the allocated id out of `--silent` stdout instead
     of asking for it, and `handle_task_init` wired `dep add` from ids it had
     authored. `beadloom-0mdo.53` replaced both with ONE `bd create --graph` whose
-    edges name plan-local keys, so the `dep add` site does not exist any more and
-    the ids are read from bd's own JSON answer.
+    edges name plan-local keys. The managed recovery path reads allocated IDs
+    from bd, confirms a repaired edge with dep tree and checks the graph again.
 
     Zero is now the assertion, which is the strongest form this can take: any
     site added later with a call form that does not settle its assumption

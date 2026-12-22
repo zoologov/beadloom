@@ -10,17 +10,17 @@ The `setup-branch-protection` helper, in the onboarding domain.
 
 ### Purpose
 
-Configure `main` for strict trunk-based development idempotently: require a PR
-(no direct push) and make the consolidated `ci.yml` check-runs **required status
-checks**, so the pipeline becomes true enforcement rather than advisory CI.
+Prepare a GitHub branch-protection request with a pull request requirement and
+the named CI check contexts. This helper replaces existing settings. It supplies
+no App IDs and cannot establish the workflow's protected integration control.
+Review the [operator prerequisites](../../../../guides/workflow-upgrade.md#prepare-the-host-and-ci)
+before using it.
 
 ### Protection contract
 
-`build_protection_payload` produces the GitHub request body: required status
-checks in `strict` mode over the supplied contexts, `enforce_admins: true` (even
-admins integrate through PRs — no bypass), zero required reviews, and
-`restrictions: null` so the owner is not locked out and can still self-merge a
-green PR. `BranchProtectionRequest` captures the exact `gh api` call — endpoint,
+`build_protection_payload` sets strict required status checks over the supplied
+contexts, `enforce_admins: true`, zero required approvals and `restrictions: null`.
+`BranchProtectionRequest` captures the exact `gh api` call — endpoint,
 deterministic JSON payload, and arguments — so it is inspectable and mockable;
 `apply_branch_protection` sends it through a `GhRunner`.
 
@@ -52,9 +52,8 @@ with no job is a check-run that never reports.
   full set in both directions after accounting for advisory jobs and checking that
   the retired writer has an unconditional false job guard.
 
-- `enforce_admins: true` with zero required reviews — strict trunk-based, but
-  the owner can still self-merge.
-- The operation is safe to re-run.
+- Identical inputs produce the same request. Check the existing policy separately
+  before applying it, since this payload cannot preserve requirements it omits.
 
 ## API
 

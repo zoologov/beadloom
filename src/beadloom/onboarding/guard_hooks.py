@@ -178,8 +178,10 @@ def scaffold_guard_hooks(
     entries that are missing. A settings file that cannot be parsed is left
     exactly as it is, with the reason reported in the result.
     """
+    from beadloom.infrastructure.mcp_tools import declared_work
+
     result = GuardHookResult()
-    if not guard_names:
+    if declared_work(project_root) or not guard_names:
         return result
     result.script = _write_script(project_root)
 

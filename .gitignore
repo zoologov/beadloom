@@ -49,6 +49,8 @@ htmlcov/
 .claude/development/docs/features/BDL-047/credentials.md
 # Agent tool worktrees (isolation: worktree) — never commit
 .claude/worktrees/
+# Per-machine client settings must stay outside the delivery inventory.
+/.claude/settings.local.json
 
 # dev-server logs from local dogfooding
 .vitepress-dev.log

@@ -27,6 +27,159 @@ derives the comparison by hand.
 
 ## Specification
 
+### Workflow discovery
+
+Use the [workflow guide](../guides/agentic-flow.md) for a task walkthrough. Existing
+installations need [one project-wide conversion](../guides/workflow-upgrade.md).
+The [public API change list](../guides/public-api.md#workflow-changes) covers removed
+commands, changed exit codes and generated files.
+
+### beadloom flow
+
+```bash
+beadloom flow
+beadloom flow task-init --key ORD-17 --target src/orders.py --json
+beadloom flow coordinator
+beadloom flow checkpoint
+beadloom flow templates --document ROADMAP
+```
+
+Bare commands list the inputs
+required for the next step. Use `--project DIR` to select a checkout and
+`--json` for a non-interactive response. Discovery names the available
+commands, role duties, planning root, local policy digest and unverified
+controls. The root accepts either `--key KEY` or `--task ID` for inspection.
+A declaration in the checkout cannot authorise work. Supply `--project` only once.
+Put a subcommand's selectors after its name.
+
+| Read | Selectors |
+|---|---|
+| `flow` | No selector, `--key KEY` or `--task ID` |
+| `flow task-init` | `--key KEY` with optional `--target PATH` to propose an impact query |
+| `flow coordinator` | `--key KEY` |
+| `flow checkpoint` | `--task ID` |
+| `flow templates` | Optional `--document NAME` |
+
+Standalone discovery, template previews and exploration with `--key` and `--target` need no
+tracker. Without a project declaration, a standalone lookup by ID or key alone reports
+`migration_required`. A mixed `work` and legacy `tools` declaration reports invalid
+configuration. On a declared project without a host, a valid transition reports
+`authority_unbound`. Each of these cases exits 2.
+
+For a declared project with a local Beads database, inspect a task using
+`beadloom flow --task shop-93c --json` or the whole item using
+`beadloom flow coordinator --key ORD-17 --json`. Inspection uses one read-only
+tracker listing with all statuses and no page limit. It resolves explicit
+project and task metadata and exposes specification digests, declared graph
+references and blocking assignments. It does not expose author comments or
+certify a claim. The `graph` and `active_row` fields report what the local
+index and progress table corroborate. A missing binding cannot be repaired
+by guessing from a branch.
+Conflicting bindings or a scope mismatch exit 1. An unavailable tracker
+exits 2. If a valid local export exists, the response can still identify
+the item and its documents with `source=export` and `reason=tracker_offline`.
+Check `source`, `missing` and `allowed_actions`
+even after a successful read.
+
+An embedding host can supply a [confirmed read channel](../domains/application/components/work-flow/DOC.md#confirmed-read).
+The same selectors then return `trust=confirmed_read` for the authenticated
+assignment. An intended recipient can inspect a pending checkpoint before
+taking it. A reviewer cannot see the author's progress or proposed verdict.
+An invalidated grant exits 1 without exposing the hand-off. An unavailable
+authority exits 2. A normal standalone invocation only has public inspection.
+No option, setting or tracker comment can enable the confirmed path.
+
+A host can supply [control observations](../domains/application/components/work-flow/DOC.md#host-preflight)
+for the same assignment. A preflight result of `eligible` means the three
+prerequisites were verified at that instant. The response still lists no
+writable actions. A confirmed violation exits 1 on a transition attempt.
+Unavailable evidence or a disconnected transition service exits 2.
+
+`flow templates` lists all documents. Use `--document` with PRD, RFC, CONTEXT,
+PLAN, ACTIVE, BRIEF, ROADMAP, ISSUE or ISSUES to preview one. No file is created.
+See [work flow](../domains/application/components/work-flow/DOC.md) for local additions.
+
+Exit 0 means the read succeeded, including a request for missing inputs.
+Exit 2 reports invalid inputs or missing capabilities. The transition operand
+`--request -` on task-init, coordinator or checkpoint is refused before any
+write when the trusted authority is unavailable.
+
+### Managed transitions
+
+A trusted launcher may connect the CLI to one authorised host session.
+Start by reading the current assignment or planning key. Look for project
+instructions in `guidance`, the current role in `roles`, applicable command
+descriptions in `purposes` and their origins in `sources`. A blocked owner
+can inspect a retained assignment while a predecessor is open. The host
+withholds the receipt and request templates until a write is eligible.
+
+Creation and replay report the original task IDs, dependencies and document
+paths. On a task read, `documents` holds the specification digests and
+`document_paths` gives the permitted paths relative to the project root.
+The current `owner` can differ from `checkpoint.author` after a transfer.
+When work returns to Dev, `issue_records` includes the observed and expected
+values even in a workspace without the project records. Independent review
+excludes these records and ACTIVE. A returning reviewer can inspect their
+own outstanding IDs in `required_resolutions`.
+
+In a coordinator read, use `item_status` for the whole item and `status` for
+the selected assignment. The coordinator can check `reviews`,
+`document_checks` and `protected_checks` before requesting completion.
+Final verification runs again when the host handles that request.
+
+The JSON answer lists `allowed_actions`, command lines in `commands` and partial request
+templates in `requests`. Choose an offered template, supply a unique
+`request_id` and complete the input. Preserve the context receipt, expected
+versions, project and epoch. Never supply an actor or a permission flag.
+
+| Owner | Actions |
+|---|---|
+| `task-init` | `submit_plan`, `decide_plan`, `create` |
+| `coordinator` | `claim`, `record_check`, `review`, `return_for_changes`, `finish_role`, `complete` |
+| `checkpoint` | `checkpoint`, `offer`, `accept`, `withdraw` |
+| `templates` | Read-only list or preview |
+
+For example, after preparing a claim in `claim.json`, submit it once and
+read the assignment again.
+
+```bash
+beadloom flow coordinator --request - --json < claim.json
+beadloom flow --task shop-93c --json
+```
+
+A write takes one UTF-8 JSON object on standard input, at most 1 MiB. Do not mix
+selectors with a write or put the request on the command line. Use the
+[version 1 request schema](../../src/beadloom/application/work/work-apply.v1.schema.json).
+It requires `contract_version` (1), `project`, `authority_epoch`, `context_receipt`,
+`request_id`, `expected_version`, `action` and `input`. Task operations also require
+`task` and `expected_claim_version`. The three planning actions omit both fields.
+Use the full Git object ID after `git:` or a sealed `patch:sha256:` digest where
+the action accepts a patch. A checkpoint includes
+an explicit `issues` list, which can be empty. The resulting `record_digests`
+identify the verified ROADMAP and Issues index versions, including when
+both files were unchanged. A check submission references
+existing evidence. Its receipt reports the actual measurement.
+
+| Exit | `outcome` | Interpretation |
+|---|---|---|
+| 0 | `ok` | Answered read, committed operation or verified replay. A bare read may request more input. |
+| 1 | `refused`, `conflict` | Check `reason` and refresh the assignment or resolve the conflict. |
+| 1 | `partial` | Inspect `request_id`, `effects` and `missing` before resuming. |
+| 2 | `invalid`, `unavailable` | Correct the input or restore the missing capability. |
+
+Click usage errors also exit 2 and can occur before any JSON is written. When the
+host blocks a valid action, the response can carry `guard.rule`, `guard.coverage`
+(the validated action) and
+`guard.enforcement_point` (`command` or `transition`). Partial operations report
+the `destination` and `state` (`verified` or `pending`) of each effect instead.
+
+After a partial write or lost reply, inspect the task or planning key. Check
+`pending_request` and resume the original intent with the same ID and fresh context.
+Never infer that a disconnected provider wrote nothing. A permitted replay of a
+committed operation returns its receipt.
+
+The host checks the same preconditions for the [MCP bridge](mcp.md#managed-workflow).
+
 ### Global Options
 
 ```
@@ -39,8 +192,10 @@ beadloom [--verbose|-v] [--quiet|-q] [--version] COMMAND
 
 ### beadloom init
 
-Project initialization. Four entry points, and three modes for the two that let you
-choose one:
+Initialise a project using one of four entry points. Bootstrap creates project
+guidance in `.beadloom/AGENTS.md` and leaves client configuration untouched.
+All modes, including `--force`, refuse an existing `work` declaration with exit 1.
+Use [the upgrade guide](../guides/workflow-upgrade.md) for an older installation.
 
 ```bash
 # Generate graph from code structure (auto-detects architecture)
@@ -566,12 +721,21 @@ Sync check: 1 row(s): 0 ok, 0 stale, 1 missing, 0 unverified, 0 exempt, 0 incomp
 Sync check of gone: 1 row(s): 0 ok, 0 stale, 1 missing, 0 unverified, 0 exempt, 0 incomplete, 0 doc_changed; untracked check read across the project: 6 file(s) under 7 source(s), 20 extension(s), depth unlimited; measured by beadloom …
 ```
 
-`--json` names the same rows as `summary.scope`: `project`, `ref:<ref>`, `staged` or
-`ref:<ref>+staged`, so `total` reads beside the project's `untracked_check` and
-`declared_docs` (stored-baseline mode only; the `--since` shape is unchanged). A `--staged` run
-git cannot answer narrows nothing, so its line and its `scope` are the project's, or the ref's.
-The whole-project line is unchanged, byte for byte. Under `--since` the lead names the ref the
-same way and the line states no reach.
+In stored-baseline mode, `summary.scope` describes the rows counted by
+`summary.total`. Read `ref` as the selected ID or null and `staged` as a
+boolean. For example, `sync-check --ref moved --staged --json` returns
+`{"ref": "moved", "staged": true}` in `summary.scope` when Git reports the
+staged paths. The project-wide `untracked_check` and `declared_docs` retain
+their original meaning.
+
+For a saved stored-baseline result, extract both fields directly.
+
+```bash
+jq '.summary | {ref: .scope.ref, staged: .scope.staged, total}' sync-check.json
+```
+
+With `--since`, the summary omits `scope` entirely. The human lead still
+names the rows and the line states no reach.
 
 **A narrowed run that matched no pair prints the same line over zero rows (BDL-UX #420).**
 `sync-check --ref NOPE` closes with
@@ -588,8 +752,18 @@ instrument as `instrument` (`{version, path, mismatch}`), in the `--since` mode 
 - `--porcelain` -- TAB-separated output for scripts. Format: `status\tref_id\tdoc_path\tcode_path\treason`.
 - `--json` -- structured JSON output with summary and pair details. Each pair includes `status`, `ref_id`, `doc_path`, `code_path`, `reason`, `baseline`, and optional `details`.
 - `--report` -- ready-to-post Markdown report for CI (GitHub/GitLab). Its status table counts every verdict the run can give, worst first and zero included (`missing`, `stale`, `incomplete`, `unchecked`, `unverified`, `doc_changed`, `exempt`, `ok`; `stale` and `ok` alone under `--since`), each labelled with the token the closing line counts it under; a line under the table says that `unchecked` counts nodes and the other verdicts the rows the check read (`the other verdicts count the N row(s) the check read.`), and over `unverified` or `exempt` rows names the judged, the `unverified` and the `exempt` ones apart (`the other verdicts count the N row(s) the check read: M judged, U not verified, K exempt by declaration.`, a part that counts no row left out but the judged one; BDL-UX #461, #465). A row is judged when the check reached a verdict on it, so an `unverified` row and an `exempt` row are never counted as judged. A stale pair is listed in the `### Stale Pairs` table; every other row that needs attention is named under a `` ### `<verdict>` rows `` heading, in a fenced block holding the line the human output prints for it. A project that declares reference documents gets a second table under the first, headed by the line `The project's N reference document(s), each compared with the surface it watches:`, counting `surface_drift` and `ok` (the project's documents under every narrowing), and each drifted document is named under `` ### `surface_drift` rows `` after the pair sections, in the line the human output prints for it; a project with none gets no such table (BDL-UX #425). The whole project's report closes `All documentation is up to date.` only over at least one row, every one `ok`, with no `unchecked` node and every reference document `ok`. An `exempt` row is one the check did not judge, so `ok` rows beside `exempt` ones close `All judged documentation is up to date; N row(s) exempt by declaration, not judged.`, `exempt` rows alone close `No pair judged; N row(s) exempt by declaration, not judged.`, and a report over no pair row closes `No pair read; nothing judged.`, each naming its rows as the heading does (BDL-UX #450, #440). Measured before #450's fix, `--report --ref excused` over one `exempt` row closed `All documentation of excused is up to date.`. A narrowed report names its rows in the sentence, in the words of its heading (`All documentation of <ref> is up to date.`, `... of the staged pairs ...`, `... of the staged pairs of <ref> ...`), and judges it over its own pair rows, at least one and every one `ok` or `exempt` (the `exempt` ones named as not judged), and over the reference documents that are documents of those rows, every one `ok`: a node's own declared document that carries a `watches` line, under `--ref` that node's and under `--staged` a staged pair's. The report names those under the reference table, each with its verdict (``1 of the 3 is a document of steady: `docs/steady.md` (surface_drift).``), and prints no such line on the whole project's report (BDL-UX #445). Every other reference document it counts is the project's, and so are the `unchecked` nodes under `--staged` (BDL-UX #442). Measured before #445's fix, `--report --ref steady` closed `All documentation of steady is up to date.` while it named steady's own document `docs/steady.md` drifted under `` ### `surface_drift` rows ``. Measured before #442's fix over a git copy of a project holding one node in each verdict, `--report --ref steady` closed `All documentation is up to date.` with exit code 0 while the whole project exited 2. Measured before #425's fix, a report over one `ok` pair beside a drifted reference document closed `All documentation is up to date.` while the human output printed the drift row. The heading names the rows the report counts in the words of the closing line's lead: `## Beadloom Doc Sync Report of <ref>`, `... of the staged pairs`, `... of the staged pairs of <ref>`, and `## Beadloom Doc Sync Report` for the project's rows (BDL-UX #419). Measured before the fix over a project holding one node in each verdict, `--report --ref gone` counted OK 0 and Stale 0 over one missing pair and closed `All documentation is up to date.`. Its closing instruction is chosen per reason: the `sync-update` line appears only when some stale pair is on a reason re-attesting clears, and every other stale pair is listed with what does clear it. Under `--since` no pair is told to re-attest, because that mode compares against the code at a git ref, which an attestation does not write — measured, attesting every pair left `sync-check --since HEAD` exactly as stale.
-- `--ref` -- filter results by ref_id. The closing line is led `Sync check of <ref>` and `--json` names the rows as `summary.scope` `ref:<ref>` (BDL-UX #412).
-- `--staged` -- judge only the pairs this commit stages either side of, and state how many were left to the push gate. For a pre-commit hook in a **shared working tree**, where a whole-tree check fails one agent's commit on a neighbour's in-progress file (BDL-UX #118). The narrowing is counted, never silent: `summary.not_checked_outside_commit` and `summary.commit_scope` in `--json` (present in this mode only), a `scope` record in `--porcelain`, and a leading line in the human shape. The closing line is led `Sync check of the staged pairs` and `summary.scope` reads `staged` (BDL-UX #412). When git cannot say what is staged, nothing is narrowed and `commit_scope` reads `not_narrowed` -- an absent answer is not "nothing staged". The content compared is the WORKING-TREE content of the staged paths, not the staged blobs.
+- `--ref` filters by ref ID. The closing line is led by `Sync check of <ref>`
+  and `summary.scope.ref` carries the ID in stored-baseline mode.
+- `--staged` selects pairs with a staged document or code path. A pre-commit
+  hook in a shared working tree can use this to leave unrelated pairs to the
+  pre-push Gate (BDL-UX #118). It checks the
+  working-tree content of those paths, including any unstaged edits. Only
+  this option adds `summary.not_checked_outside_commit` and `summary.commit_scope`.
+  Even an empty staged selection gives `summary.scope.staged` true. If Git
+  cannot list the staged paths, `commit_scope` reads `not_narrowed`,
+  `summary.scope.staged` is false and any ref filter still applies.
+  For hook consumers, `--porcelain` keeps its separate `scope` record with
+  three empty fields and the commit description in the fifth field.
 - `--record-surface` -- record the declared documentation surface (pair + declared-doc counts, and the `(doc, file)` pair list, one pair per line) to the committed `.beadloom/sync-surface.json`. A later run compares against it and says so when the surface SHRANK, naming the recorded pairs it dropped; no ordinary run rewrites it, because a check that silently re-records the number it checks against re-attests without evidence.
 - `--since GIT_REF` -- compute drift against the code state at a **git ref** (e.g. the push's parent commit) instead of the stored `sync_state` baseline. Reports pairs whose code drifted since the ref while the doc was not correspondingly updated. This makes drift detection work on a **fresh CI checkout**: a clean clone reindexes from scratch and re-baselines `sync_state` to the just-pushed code, so without a ref baseline `sync-check` sees 0 stale even when the push left a doc behind. Mirrors `beadloom diff --since`. Used by the AI tech-writer harness (it passes the push parent — `github.event.before` / `$CI_COMMIT_BEFORE_SHA`, falling back to `HEAD~1`).
 
@@ -832,13 +1006,22 @@ That is BDL-UX #147 (`lint` mutating its index) in another command, and #163
 Over a ref, `--check` reads the rows the way `sync-check` reads them: it records each verdict
 in the index's `status` columns and moves no baseline.
 
-For automated doc updates, use your AI agent (Claude Code, Cursor, etc.) with Beadloom's MCP tools. See `.beadloom/AGENTS.md` for agent instructions.
+For automated documentation updates, see [the workflow guide](../guides/agentic-flow.md)
+and `.beadloom/AGENTS.md`.
 
 ### beadloom install-hooks
 
-Install (or remove) Beadloom's git hooks: a **pre-commit** hook (the lighter
-synchronization check) and a **pre-push** hook (the authoritative blocking
-**Beadloom Gate**). By default both are installed.
+Install or remove Beadloom's **pre-commit** synchronization check and
+**pre-push** blocking local Gate. By default the command selects both.
+It asks Git for the effective path in the current worktree. A linked
+worktree can share that directory with its main checkout. A custom
+`core.hooksPath` or a hook command declared in Git configuration causes
+a named refusal before any hook is written. A successful installation
+reports the verified path after a safe `git hook run` invocation. The probe
+does not run project commands or grant acceptance. Installation requires a real
+Git root, a recognised hooks directory and Git with `hook run` support. A conflict
+or unavailable probe exits 1. The probe follows the write, so inspect the selected
+files before retrying if verification fails.
 
 ```bash
 # Install BOTH hooks (pre-commit warn mode + pre-push Gate)
@@ -863,15 +1046,11 @@ blocks), `beadloom sync-check`
 (`--mode warn` reports stale docs; `--mode block` fails the commit on stale docs;
 either way it closes with an instruction scoped to the reasons re-attesting
 clears, because the hook prints porcelain rows and cannot choose per row),
-and finally the **ACTIVE / tracker coherence** step. That last step is a guarded
-auto-fix: it runs only when BOTH `bd` and `beadloom` are on `PATH`, calls
-`beadloom active-sync` to reconcile each epic's ACTIVE.md bead-status table from
-`bd` and re-export `.beads/issues.jsonl`, then restages the touched
-`.claude/development/docs/features/**` files and `.beads/issues.jsonl` so the
-commit is coherent **by construction**. It never blocks the commit (it runs even
-in `block` mode without affecting the exit code), and in any repo without `bd` —
-or without ACTIVE tables — the block is a complete no-op (see
-[`active-sync`](#beadloom-active-sync)).
+and a comparison against the work item's declared scope. Finally, when
+`bd` and the selected Beadloom executable are available, the hook runs
+[`beadloom active-sync --check`](#beadloom-active-sync). Drift produces a
+warning even in block mode. The hook leaves ACTIVE, the tracker export
+and the Git index unchanged.
 
 The ruff leg runs `uv run ruff check` from the outermost directory holding a `pyproject.toml`
 between the repository root and each staged file, so a Python project under `backend/` in a
@@ -882,12 +1061,11 @@ ruff it could not spawn, the shell's `127` for one that is not installed — is 
 run" and never blocks (BDL-UX #327). Outermost rather than nearest, because a repository can
 hold whole projects as test data, where `uv run` would build an environment inside one.
 
-**Pre-push hook (Beadloom Gate)** is the authoritative blocking enforcement of
-the hard invariant *"no code in `main` without current docs."* On every push it
-runs the full Gate (`beadloom ci` — incremental reindex → `lint --strict`
-(module-coverage included) → sync-check → docs-audit → docs-quality → config-check →
-doctor) and **exits
-non-zero to block the push** on red. It runs `beadloom ci --format rich --tee <temporary file>`: the rich format
+**Pre-push hook (Beadloom Gate)** runs the [local Gate](#beadloom-ci) and blocks
+the push on failure. A declared workflow requires an external evidence provider.
+The standalone hook cannot supply one. Local hooks are optional and cannot certify
+protected integration. The hook runs `beadloom ci --format rich --tee <temporary file>`.
+The rich format
 prints a verdict line whatever git's standard output is, the Gate writes its report to the
 hook's output itself, and the hook reads the verdict from the copy. It closes with that verdict
 line and `git push --no-verify` as the override; when a step crashed, it says that the step
@@ -925,94 +1103,26 @@ PATH resolved it to a released version installed as a tool, ahead of `.venv/bin`
 `landing-check` answered `No such command`, the pre-commit lint leg read `Architecture lint: NOT
 CHECKED` because that release had no `lint --staged`, and its scope leg warned about two paths
 the tree's own scope check did not. A hook installed before this change keeps calling the bare
-`beadloom`, so re-run `install-hooks`.
+`beadloom`. Review and preserve older or edited hooks before replacing them.
 
-Both hooks are idempotent — re-running `install-hooks` overwrites cleanly.
+Rerunning the command recognises the current generated templates.
+Installation and removal both refuse an unrecognised hook. Resolve any
+ownership conflict before retrying.
 
 ### beadloom active-sync
 
-Reconcile each epic's `ACTIVE.md` bead-status table from `bd` — the source of
-truth — and re-export the tracked `.beads/issues.jsonl`.
-
 ```bash
-# Fix mode (default): rewrite drifted Status cells + bd export the jsonl
-beadloom active-sync [--epic KEY] [--no-export] [--project DIR]
-
-# Check mode: report drift without writing; exit 1 if any drift, 0 if clean
-beadloom active-sync --check [--epic KEY] [--project DIR]
-
-# Machine-readable JSON (works with --check or fix mode)
-beadloom active-sync --json [--check] [--epic KEY] [--project DIR]
+beadloom active-sync --check [--epic KEY] [--json] [--project DIR]
 ```
 
-For every epic's `ACTIVE.md`, it finds the bead-status table and rewrites each
-Status cell to match the bead's current `bd` status (`closed → ✓ done`,
-`in_progress → in progress`, `open`/`ready → ready`, and `blocked` for an `open`
-bead with an open blocker). A richer coordinator note is preserved when its state
-already agrees (e.g. `✓ done (PASS-WITH-FIXES)` is left intact for a `closed`
-bead). Only Status cells change — prose, the Progress Log, and other columns are
-byte-preserved. The reconcile core (`application/active_table/`,
-`reconcile_active_tables` / `bd_status_to_cell`) is the same one the MCP S4
-process-tools (`checkpoint` / `complete_bead`) use.
-
-A row's first cell is read for the id it NAMES, not for the text it IS: a code
-span, bold, or a Markdown link around an id resolves to that id (BDL-UX #210).
-A row that still resolves to nothing is reported with the shape that made it
-unresolvable — `no-bead-id`, `bead-and-text`, `more-than-one-bead`,
-`unknown-to-tracker` or `ambiguous-number` — because one sentence over five
-populations is a report nobody can act on.
-
-Beads the tracker holds that an epic's table did not reconcile are named too, in
-two lists, because the two have two remedies: **a row this run could not read**
-(the cell is quoted — fix it, and the shape above says how) and **no row in their
-epic's table** (add a row). They were one list until BDL-068 S5, and the run
-contradicted itself over them: 38 of the 79 beads reported as carried by no row
-had a row whose first cell's head was exactly that bead's id, already printed as
-`bead-and-text` or `more-than-one-bead` by the same run. Neither list is ever
-written into a table: inserting a row into somebody's document is the same
-decision-for-an-agent as adding a path to their commit.
-
-This is the mechanism that keeps `ACTIVE.md` honest **by construction** — wired
-into the pre-commit hook (above), the coordinator no longer hand-edits
-bead-status rows; the table is reconciled from `bd` on every commit.
-
-- `--epic KEY` — reconcile only `features/<KEY>/ACTIVE.md` (default: every
-  `features/*/ACTIVE.md`).
-- `--check` — report drift on a throwaway copy without writing; **exit 1** if any
-  row would change, **exit 0** when clean. Never writes and never exports.
-- `--json` — machine-readable output: `{ "changed_files": [...], "drifted_rows":
-  [ { "path", "bead_id", "old", "new" }, ... ], "rows_read", "rows_resolved",
-  "unresolved_rows": [ { "path", "cell", "shape", "reason" }, ... ],
-  "unresolved_by_shape", "unlisted_beads", "beads_named_by_an_unresolved_row":
-  [ { "path", "bead_id", "cell" }, ... ], "staging" }`.
-- `--no-export` — skip the `bd export` jsonl sync (fix mode only).
-- `--stage` — re-stage the reconciled `ACTIVE.md`(s) and the exported jsonl that
-  **this commit already stages**, and name every path it corrected and did not.
-  It never adds a path to a commit. Fix mode only; best-effort (no git → skip).
-- `--project DIR` — project root (default: current directory).
-
-In fix mode (no `--check`), after rewriting it best-effort runs
-`bd export -o .beads/issues.jsonl` — but only when that file is already
-git-tracked — so the tracked tracker artifact stays honest across
-branch/squash-merge. `--no-export` skips that step.
-
-**`--stage` does not decide what your commit is.** It used to `git add` every
-path the reconcile had written, which put another agent's tracker export back
-into a commit it had been deliberately taken out of (BDL-UX #207). The commit's
-scope is the set of paths whose index entry differs from `HEAD`; `--stage`
-re-stages the corrected content of a path inside that set and prints every
-correction outside it under a `  withheld: ` line, which is what the pre-commit
-hook shows. Under `--stage`, `bd export` runs only when the commit already
-carries `.beads/issues.jsonl`: a refresh that cannot be committed keeps no
-tracked artifact honest and dirties a shared working tree instead. Measured over
-the sixteen commits of `features/BDL-068`, the export moved that file in sixteen,
-so without the gate the hook would print one line on every commit.
-
-**No-op contract.** `active-sync` exits **0 and writes nothing** when there is no
-`ACTIVE.md` with a bead-status table, OR when `bd` is unavailable, OR when
-`.beads/issues.jsonl` is not tracked (the export is skipped). So a non-flow repo —
-or any adopter without the agentic flow — is never affected; the command (and the
-hook step that calls it) is a safe out-of-the-box no-op.
+Compare ACTIVE rows against the tracker on a private copy. A declared
+workflow selects the feature root once, even if a legacy tree remains.
+JSON output names the original files. A drifted table produces exit 1.
+Exit 0 can mean agreement or a reported skip when no table is found or
+`bd` is unavailable. A skip can be plain text even with `--json`. The
+check never stages or exports anything. Omitting `--check`, using `--stage`
+or using `--no-export` exits 1. To update a task, inspect it by ID and
+submit a guarded [checkpoint](#managed-transitions) through the writer.
 
 ### beadloom link
 
@@ -1049,7 +1159,14 @@ Export the indexed graph as a deterministic cross-repo federation artifact (JSON
 beadloom export [--out FILE] [--project DIR]
 ```
 
-Reads the indexed graph from SQLite (read-only) and emits a self-describing JSON artifact (schema v1): `repo`, `commit_sha`, `exported_at`, `generator`, and the `nodes` / `edges` arrays (each carrying `lifecycle`; edges may carry AMQP `contract` meta). The `edges` array unions the local `edges` table and the cross-repo `foreign_edges` table so declared `@repo:` links survive. Output is byte-deterministic (sorted nodes/edges + sorted keys). `--out` writes to a file; otherwise prints to stdout. Exits 1 if the database is missing (run `beadloom reindex` first). See the [federation SPEC](../domains/graph/features/federation/SPEC.md).
+Reads the indexed graph from SQLite and emits `schema_version: 2`, `repo`, `commit_sha`,
+`exported_at`, `generator`, `nodes` and `edges`, plus `landscape` when configured.
+The schema comes from `beadloom.graph.federation.export.EXPORT_SCHEMA_VERSION`.
+Both arrays carry lifecycle data. Edges can also describe AMQP contracts. The exporter
+combines local and foreign edges so declared `@repo:` links survive. It sorts nodes,
+edges and keys for reproducibility given the same input and timestamp. Use `--out`
+to write a file or omit it for standard output. A missing index exits 1. Run
+`beadloom reindex` first. See the [federation SPEC](../domains/graph/features/federation/SPEC.md).
 
 ### beadloom federate
 
@@ -1365,8 +1482,8 @@ enforceable for a project that wants it.
 **Whose version a version is.** A semantic version is attributed to the nearest subject NAME
 to its left inside its own clause, and only a version whose nearest name is this project's --
 or that has no name at all -- is compared against this project's version. So
-`Measured on bd 1.0.4` states the release of the tracker and `The current release is 9.0.0`
-states this project's, and each number in `bd 1.0.4 answers and beadloom 9.0.0 asks` goes to
+`Measured on bd 1.0.4` states the release of the tracker and `This checkout targets 10.0.0`
+states this project's, and each number in `bd 1.0.4 answers and beadloom 10.0.0 asks` goes to
 the name beside it. The tokens given to another product are counted with their subjects in the
 audit's own output, and carried in `--json` under `attributed_versions` with the vocabulary
 that decided them under `version_subjects`, so the exemption is visible rather than silent.
@@ -1409,7 +1526,13 @@ every document that measures that product, which is what it replaced: ten `ignor
 stood on this repository for one sentence shape, and eight of them went inert when the
 attribution rule landed.
 
-`docs_audit.ignore` is a list of `{path, fact, value}` triples. Each suppresses exactly one keyword-proximity false positive — for example a subset count stated next to the correct total, or an HTTP status code matched as a command count — **without** rewording correct prose and **without** masking a genuine stale fact of the same type elsewhere. Use it only for confirmed false positives; genuine stale facts must be corrected in the doc.
+`docs_audit.ignore` matches `path`, `fact` and `value`. A rule with just
+these three keys suppresses all their matches in the file. Add
+[`contexts`](../domains/doc-sync/features/docs-audit/SPEC.md#restrict-an-exception-to-reviewed-text)
+to restrict the rule to reviewed lines, for example a dated measurement.
+Each literal excerpt must contain the value once and additional wording.
+Use the new audit when relying on this restriction. Older versions only
+interpret the three original keys.
 
 Examples:
 
@@ -1523,8 +1646,9 @@ an encoding accident into evidence about a project's templates.
 is an error and exits 1. `--json` carries `checks`, `read_nothing`, `kinds`,
 `kinds_read_by_nothing`, `unreadable` and `findings`.
 
-Documents are found under `.claude/development/docs/features/*/*.md` by default;
-a project with another layout declares its own globs:
+The default glob for a previous installation is `.claude/development/docs/features/*/*.md`.
+Conversion supplies `doc_quality.paths` for the new planning root when absent. Check
+any custom globs during conversion. A project can select other paths explicitly.
 
 ```yaml
 # .beadloom/config.yml
@@ -1849,192 +1973,39 @@ beadloom prime [--json] [--update] [--project DIR]
 ```
 
 - `--json` -- structured JSON output
-- `--update` -- regenerate `.beadloom/AGENTS.md` before outputting context
+- `--update` regenerates `.beadloom/AGENTS.md` before reporting context. Preserve
+  local guidance inside the custom markers. Changes outside them can be replaced.
+  This option does not refresh client files or perform a workflow conversion.
 
 Returns architecture summary, health status (stale doc-code pairs and lint violations), architecture rules, domain list, and agent instructions. The health line counts stale PAIRS (`N stale pair(s)`), because three code files of one package give three pairs over one document, and the `## Stale Pairs` section lists each as `- <doc> <-> <code> (<ref_id>)`, the pair as `sync-check` renders it. Both lists stop at ten entries and say how many they did not show.
 
-### beadloom setup-rules
-
-Create IDE rules files that reference `.beadloom/AGENTS.md`.
-
-```bash
-# Auto-detect installed IDEs
-beadloom setup-rules [--project DIR]
-
-# Target a specific IDE
-beadloom setup-rules --tool {cursor,windsurf,cline} [--project DIR]
-```
-
-Creates thin adapter files (`.cursorrules`, `.windsurfrules`, `.clinerules`) that instruct agents to read AGENTS.md.
-
-`--refresh` re-renders the auto-managed sections of every file that carries the composed
-core, `.claude/CLAUDE.md` and, when present, the Cursor core rule
-`.cursor/rules/beadloom-flow.mdc`, and regenerates `.beadloom/AGENTS.md`. It prints one line
-per file: `Updated <file> sections: <names>` or `<file>: no changes needed.`, the
-`CLAUDE.md` line also when that file is absent. `--dry-run` with `--refresh` prints
-`Would update` and writes nothing. Until BDL-083 S2R pass 1 Major 1 only `CLAUDE.md` was
-refreshed, so after a release the two tools carried two texts.
-
 ### beadloom config-check
 
-AgentConfigAsCode freshness gate: verify that generated agent-config is in sync with the graph.
-
 ```bash
-beadloom config-check [--project DIR]   # exit 1 on BLOCKING drift, 0 otherwise
-beadloom config-check --fix [--project DIR]  # regenerate drifted artifacts, then re-check
+beadloom config-check [--fix] [--project DIR]
 ```
 
-Since **BDL-061 S3** a drift carries a severity. `error` exits 1; `warn` is
-printed (`! <file>: <reason>` plus a `-> <remediation>` line) and exits 0, so an
-adopter upgrading into this release does not go red for a file scaffolded before
-the flow manifest existed. The clean line says which case it is —
-`Agent-config in sync — no blocking drift (N warning(s) — see above).`
+Check generated project guidance. In a converted project, a residual client
+manifest signals an incomplete conversion. In a project awaiting conversion,
+read-only diagnostics can still name mismatches in the previous generation.
+Repair creates a missing `.beadloom/AGENTS.md`. It leaves an existing guide
+with unverified changes intact and reports the need for review. The root
+AGENTS.md and client configuration remain untouched. Warnings name gaps
+separately. Blocking drift returns exit 1.
 
-Both verdicts name the beadloom that measured them (BDL-UX #374):
-
-```
-Agent-config in sync — no blocking drift (N warning(s) — see above); measured by beadloom <version> from <import path>
-Agent-config drift detected (N); measured by beadloom <version> from <import path>:
-```
-
-It also prints every value of the `site:` block that `beadloom docs site` cannot use (BDL-076
-B1), under ``The `site:` block of .beadloom/config.yml (N):``, each as `site.<key>: <why>` with
-its remedy, and exits 1 on them: a mistyped base deploys the portal under the wrong path. The
-Gate's `config-check` step reports the same refusals as the rule `site-config`.
-
-Since BDL-078 `beadloom-btkd.1` it does the same for the `activity:` block, under ``The
-`activity:` block of .beadloom/config.yml (N):``: a key the block does not read
-(`activity.<key>`), an `exclude:` that is not a list (`activity.exclude`) and an entry that is
-not a pattern (`activity.exclude[i]`), each with its remedy, and exits 1 on them. The Gate's
-step reports them as the rule `activity-settings`. The patterns and their grammar, which is not
-`.gitignore`'s, are in [Getting Started](../getting-started.md#configuration).
-
-Since BDL-080 S3a it does the same for the `imports:` block, under ``The `imports:` block of
-.beadloom/config.yml (N):``: an unknown key, an `aliases:` that is not a mapping, an alias that
-is a pattern or a relative or absolute path, and a folder that names nothing in the project,
-each with its remedy, and exits 1 on them, because a mistyped folder leaves every import under
-the alias unresolved without a word. The Gate's step reports them as the rule `import-aliases`.
-
-Re-runs the same `setup-rules --refresh` generator in memory and diffs its output against on-disk content for `.beadloom/AGENTS.md`, the auto-managed sections of `.claude/CLAUDE.md` and of the Cursor core rule `.cursor/rules/beadloom-flow.mdc`, and present IDE adapter files. For those three, only the auto-managed regions are compared — editing user-authored prose (the AGENTS.md `custom` block, CLAUDE.md content outside the `auto-start`/`auto-end` markers) never trips them. The composed artifacts are a separate check with its own rules, described below. Prints which file drifted, why, and the remediation; an absent target file is skipped unless the project adopted the flow, in which case it is `missing`. `--fix` regenerates via the refresh path (`config_sync.apply_config_fixes`), names every file it changed, declines any body Beadloom cannot prove it wrote, and re-checks. Delegates to `onboarding/config_sync.py:check_config_drift()`.
-
-As of BDL-048, when a repo has the agentic flow scaffolded (`beadloom setup-agentic-flow`), `config-check` also drift-checks the **scaffolded flow files**. As of **BDL-061 S3** it checks them against their **composition result** rather than against fixed bytes: `.claude/CLAUDE.md`, each `.claude/commands/*` and each `.claude/agents/*` must equal `CORE + the flow.yml overlays + the project layer in .beadloom/flow/`. That is what makes a project extension legal — it is part of the expected output — while a change to a shipped fragment still differs from it and is reported.
-
-Two things this closed, both measured:
-
-- **The `CLAUDE.md` body was checked by nothing.** `config-check` diffed only the marker-bounded auto-regions, so on a freshly scaffolded project, appending a project-local paragraph, deleting the whole of section 7, and replacing the entire file with the single line `# gone` all returned zero drifts — and `beadloom ci` printed `config-check PASS: agent-config in sync` over it (BDL-UX #177).
-- **`--fix` used to delete hand edits.** It restored every divergent file byte-identical, with no diff and no confirmation, which is why a team's standing engineering practice could not live in a role adapter at all (BDL-UX #139, #152). For the slash commands and `CLAUDE.md` it no longer does: it runs the scaffold's non-forcing path, names `.beadloom/flow/<kind>/<name>.md` and leaves the edit where it is.
-
-**`--fix` may only rewrite what Beadloom wrote (BDL-UX #186, closed in BDL-061 `.59`).** The role adapters were the one kind left out: `refresh_composed_adapters` rewrote `.claude/agents/<role>.md` unconditionally, so doing what the closing line said (*Run `beadloom setup-rules --refresh` (or `config-check --fix`) to fix.*) undid what the line above it promised — and the re-check then printed `Agent-config in sync — no blocking drift` at exit 0 over the deletion. Verified by sha256 on a clean repository. Now:
-
-- an adapter classified `hand_edited` or `unverified` is **declined**: left byte-identical, named in the output, and its finding keeps the exit code honest;
-- everything else is recomposed as before, and the run **names every file it created or rewrote**, measured by digesting the artifact surface before and after rather than by trusting each writer's self-report;
-- the closing advice stops offering `config-check --fix` for a finding `--fix` will decline (`ConfigDrift.fixable`).
-
-The remedy is unchanged and now actually terminates: move the additions into `.beadloom/flow/roles/<role>.md`, then re-run `beadloom setup-agentic-flow`.
-
-**And the remedy is now safe to follow literally (BDL-068 `.67`, BDL-UX #191).** Until then `setup-agentic-flow` recomposed the adapter that this finding had just promised would not be rewritten, so an adopter who ran the remediation without doing the move first lost the edit — the same shape as #186, in the sibling command. Both commands now derive their preserve set from one function, `config_sync.declined_adapter_rewrites()`, so the sentence printed about a file and the decision taken about it cannot disagree whichever command took it.
-
-Which of the two a divergence *is*, is decided by the flow manifest (`.beadloom/flow-manifest.json`): every write records the body's sha256, so `stale` (Beadloom wrote it, the composition moved — `error`, recompose), `hand_edited` (`error`, never rewritten) `missing` (we wrote it and it is gone — `error`) and `unverified` (nothing accounts for it, so the two cannot be told apart — `warn`) are separate findings and not one word. The `CLAUDE.md` body is JUDGED only when the file is Beadloom's: a manifest entry, or the `<!-- beadloom:composed` stamp the shipped core begins with — a project's own hand-written `CLAUDE.md` is never policed. Not judged is not the same as not mentioned: in a project that adopted the flow, a `CLAUDE.md` with neither signal is named at `unverified`/`warn` rather than passed over. Those two signals are independent on purpose: deleting the generated manifest used to downgrade a hand edit to `warn` and the command to exit 0, and deleting one scaffolded file used to switch the checks off for every other one. Neither does now — the deletions are themselves reported (BDL-061 `.57`). `config-check` also names, at `warn`, a project layer in effect (its prose is composed but not judged) and an `overlays.suppress` entry that has expired or that names no rule in the composed flow.
-
-**It also checks that a duty declared for a role reaches that role's composed core, in both directions** (BDL-068 S4). A duty an agent is obliged to perform, written somewhere the performer does not read, is the class this check exists for: the clean-room rule lived in the coordinator's prose and occurred zero times in the role cores the roles receive. Duties are **declared, never inferred** — `<!-- beadloom:duty=<id> roles=<a,b> -->` in a composed flow artifact, `<!-- beadloom:carries=<id> -->` in a fragment that composes into one — because a detector over English role prose would repeat the docs-audit keyword-proximity class. Four findings, all `error` and none `fixable` (the repair is prose in a role core, and `--fix` writes compositions): `undelivered` (declared for a role whose composed core carries it nowhere), `undeclared` (carried and declared by nothing), `unknown-role` (a declaration naming a role no CORE fragment ships) and `malformed` (a `duty=` marker with no `roles=` list, which names no performer).
-
-**The duty line names the corpus it judged**, which is the composition this flow would write and never the role files on disk:
-
-```
-Duties: 1 declared, checked over 10 composed artifact(s) — the COMPOSITION this flow would write, not the role files on disk.
-  On disk: 5 role file(s), compared against their compositions by the agent-config drift check above, not by the duty check
-  Not inspected (2):
-    the coordinator's launch prompt — a prompt is not an artifact, so a duty carried only there is unreachable by any file-based check
-```
-
-The sentence exists because on a project holding no role file this check reported a duty delivered to five roles at exit 0, while `beadloom guard --liveness` reported the artifacts missing — two instruments answering "does a declared thing reach the role that must carry it?" of two different corpora, neither saying which (BDL-UX #241). Both questions are legitimate and the divergence is kept; what changed is that each states its own. With no role files on disk the count reads `NOTHING TO CHECK`, and the verdict is unchanged — an unscaffolded project is not in drift. `not_inspected` is printed on a clean run as well as a blocking one, and it is derived by subtraction rather than listed.
-
-**A downgrade across an upgrade is itself a finding (BDL-061 S3b).** The
-constraint this project has always stated runs one way — *no adopter's green
-project turns red on upgrade* — and review `.11` measured the other direction: a
-repo that hand-edited a role file before the flow manifest existed used to block
-at `error` and, after the manifest shipped, has no entry for that file, reads
-`unverified`, and warns at exit 0. A downgrade is the worse of the two, because a
-red is loud and correlates with the release while a downgrade is silent: the
-project was correctly failing, now passes, and the evidence it ever failed is
-gone. So every severity Beadloom reduced *for want of evidence* carries
-`ConfigDrift.weakened_from`, and the command says so — on the passing path as
-well as the blocking one:
-
-```
-Agent-config in sync — no blocking drift (5 warning(s) — see above).
-  This pass is WEAKER than it would be: 5 finding(s) are `warn` only because
-  Beadloom cannot prove what it wrote — each would be an `error` with the
-  evidence. A verdict that got quieter across an upgrade is a finding, not a pass.
-    -> restore `.beadloom/flow-manifest.json` (re-run `beadloom setup-agentic-flow`)
-       to get the blocking verdict back.
-```
-
-The exit code deliberately does **not** change: a `warn` must not block, or
-fixing the silence would itself be the red-on-upgrade the rule exists to prevent.
-And nothing is recorded to compute it — the downgrade follows from the finding's
-own state, because `config-check` writing on every run to keep a verdict history
-would be BDL-UX #147/#189 in the one command whose job is to look without
-touching.
-
-As of **BDL-052 S3**, when a valid `.beadloom/flow.yml` is present `config-check` also: (a) validates `flow.yml` itself (an invalid config is reported as drift; an absent one is not); and (b) byte-compares each **composed role adapter** (`<tool>/agents/<role>.md` for every tool the config names) against the freshly recomposed body (`compose_role(...)` for the configured architecture + stack overlays) — `config_sync._composed_adapter_drifts`. When a `flow.yml` is present the role agents are composer-owned, so the byte-vendor compare is skipped for `agents` (it would false-positive on a non-Python stack). `--fix` recomposes the per-tool adapter sets except the ones it declines (`config_sync.refresh_composed_adapters`, which returns an `AdapterRefresh` of `rewritten` + `declined`). **Known limitation:** the composed-adapter check iterates only the tools named in `flow.yml`, so adapters left behind by a tool dropped from a narrowed `flow.yml` (e.g. orphaned `.cursor/agents/*`) are neither flagged nor recomposed; a follow-up bead tracks an orphaned-adapter lint.
-
-**The verdict names what it compared, and gives one verdict wherever it runs (BDL-083 S2c,
-`beadloom-ixbd`, BDL-UX #334, RFC D7).** Every run that compares the `CLAUDE.md` body prints
-one line on stderr naming the file on disk, the flow configuration the composition was
-resolved from, the layers it read and the project name with its source. On this repository:
-
-```
-  CLAUDE.md: compared .claude/CLAUDE.md against its composition from .beadloom/flow.yml, layers core, stack:python, project (.beadloom/flow/claude/CLAUDE.md), with the project name 'beadloom' from pyproject.toml.
-```
-
-The body finding's reason ends with the same clause, and so does the Gate's `config-check`
-summary in text and in the JSON `summary`. The composition takes the project's name from what
-the project declares, never from the directory it sits in: `.beadloom/config.yml`
-`project_name:` first, then a root manifest (`pyproject.toml`, `package.json`, `go.mod`,
-`Cargo.toml`). A project that declares neither keeps the name its last composition wrote into
-the `CLAUDE.md` heading (or the Cursor core rule's). That heading is a tracked file, so the
-checkout, a worktree and a room read one name. The heading's name is then not compared, and the
-line says so and names `project_name:` as the remedy. Only the first composition of a project
-that declares nothing uses the directory's name. Measured on a copy of the monorepo fixture,
-whose root manifest names no project: `config-check` and `ci` exited 0 in the checkout and 1 in
-a `git worktree` and in a clean room of the same files (`.claude/CLAUDE.md: composed body is
-stale`), and exit 0 in all three now. On this repository nothing moved, because
-`pyproject.toml` names it. Adding `project_name:` to a project with an existing composition
-gives one blocking `composed body is stale` until `setup-agentic-flow` recomposes.
-
-**A tool that lacks a layer another declared tool reads is an error (BDL-083 S2h,
-`beadloom-ybxm`, BDL-UX #356, RFC D13).** When `flow.yml` declares two tools and one tool's
-files carry fewer composed layers than the other's, `config-check` exits 1 with the finding
-`` `cursor` lacks N layer(s) `claude` reads: <layers> `` on the file `.cursor`, and names
-`setup-agentic-flow` or `config-check --fix` as the repair. Measured on a project composed by
-9.0.0 for `claude` and `cursor`: exit 0 before, exit 1 now with `` `cursor` lacks 9 layer(s)
-`claude` reads: core (5 fragment(s)), architecture:ddd (1), stack:python (2), project
-(.beadloom/flow/claude/CLAUDE.md) ``, and exit 0 after this release recomposes it. A tool's own
-project folder (`.beadloom/flow/cursor/`) is never a gap. The file set the check expects
-follows `tools:`: a project composed for Cursor alone no longer reads five
-`.claude/agents/<role>.md missing` warnings, and a project that declares `cursor` is told when
-`.cursor/agents/*` or `.cursor/rules/*.mdc` are missing. A Cursor-only project composed by
-9.0.0 reads five `missing` warnings on the `.mdc` rules and exits 0 until `setup-agentic-flow`
-writes them. The closing line still offers `setup-rules --refresh`, which does not repair a
-layer gap (`config-check --fix` does).
-
-**A release moves the rendered section of both carriers alike (BDL-083 S2F2,
-`beadloom-ba9w.24`).** On a project composed for `claude` and `cursor`, a release that moves
-the rendered project-info (or doc-language) section reports one finding per file with one
-reason, `auto-managed section(s) stale: <names>`, error and fixable, and one
-`setup-rules --refresh` repairs both. Before this release the Cursor core rule read `composed
-body is stale vs CORE + the flow.yml overlays + the project layer`, which the refresh did not
-repair. A hand edit inside the rule's rendered section now reads the same way, where it read
-`hand-edited`. The exit code is 1 either way, as it is on a project composed for `claude`
-alone.
-
-**Known limitation:** the `.cursor/rules/*.mdc` files are not reported as orphans when
-`cursor` leaves `tools:` (`beadloom-ba9w.26`).
+An unreadable or malformed `.beadloom/flow.yml` also returns exit 1.
+The error includes the line and column when the YAML parser supplies them.
+Correct the file manually and rerun `beadloom config-check`. Even with
+`--fix`, a failed flow read stops before the command creates guidance.
+The same applies when a parsed file fails the applicable configuration
+schema, for example when it selects an unknown legacy tool. A workflow
+binding still requires the separate workflow policy check.
 
 ### beadloom guard
 
-Evaluate one flow guard — the enforcement primitive the agentic flow binds to (BDL-061 S1).
+Evaluate one local guard. This diagnostic can report events from an existing
+integration. Managed work also requires the host's mandatory
+[transition checks](../guides/workflow-upgrade.md#prepare-the-host-and-ci).
 
 ```bash
 beadloom guard NAME [--context KEY=VALUE ...] [--json] [--project DIR]
@@ -2042,13 +2013,30 @@ beadloom guard NAME --hook claude-code            # harness event as JSON on std
 beadloom guard --liveness [--json] [--project DIR]
 ```
 
-Returns a verdict `{guard, outcome, why, not_covered[], remediation, context}` — plus `recorded` and `not_recorded_because` under `--json` — where `outcome` is `pass` / `warn` / `block` / `skip` / `error`. **Exit codes carry the outcome** so a shell adapter needs no parsing: `0` for `pass`/`skip`, `1` for `warn` (shown, never blocking), `2` for `block`, and `3` for a usage or configuration error reported to a **shell** caller — deliberately not `2`, which is Click's own usage code and would otherwise be indistinguishable from a genuine block. That distinction is answered only to the caller it means something to: reached through `--hook`, the same class exits `2` (BDL-061.33). It exited `3` there until S2, and `3` stops no tool call — so a `.beadloom/flow.yml` that would not parse left every bound guard announcing that it could not answer while every edit went through. The mapping lives in the CLI, keyed on the harness the adapter already declares, rather than in the generated script: a script that maps codes carries logic, and the next harness would have to re-implement it. `warn`, `block` and `error` are written to **stderr** (the stream a hook harness shows the agent); `pass` and `skip` go to stdout, as does `--json` in every case.
+Read `outcome` together with the caller's exit code. The local guard
+reports six possible outcomes. The last two distinguish an invalid edit
+from a guard that could not run.
 
-`3` is for a defect in the project's *declared configuration* (an unparseable `guards:` block, an exclusion with no reason, a guard name nobody registered) and for a command line that could not be used at all (no guard named, `--liveness` with a name, a malformed `--context` pair, an unsupported `--hook` harness) — stable defects that fail the same way on every invocation. Anything that goes wrong while answering about *this* edit — a hook payload that cannot be decoded or parsed, a project that cannot be located, an exception anywhere — is an `error` verdict at `2`, the one code the shipped adapter blocks on.
+| Outcome | Shell | With `--hook claude-code` | Meaning |
+|---|---|---|---|
+| `pass` | 0 | 0 | The guard checked the edit and accepted it. |
+| `skip` | 0 | 0 | The check did not apply. Read the exclusions and `not_covered`. |
+| `warn` | 1 | 1 | The guard reports a problem and permits the edit. |
+| `block` | 2 | 2 | The guard rejected the edit. |
+| `error` | 2 | 2 | The edit cannot be evaluated safely. The hook blocks it. |
+| `unresolved` | 3 | 1 | The guard itself could not answer. The hook warns and permits the edit so the configuration can be repaired. |
 
-**`3` is not what a hook sees, and that is the point (BDL-061.33).** The harness stops the tool call on `2` and on nothing else, so while the class exited `3` unconditionally, all five cases above were an `error` verdict — loud on stderr, and letting the edit through. The reachable one is a `.beadloom/flow.yml` that will not parse, the one file of this feature an adopter edits by hand: while it will not parse, every bound guard answered "could not tell" and nothing was enforced. The distinction `3` draws is worth keeping, so it is kept for the caller that can act on it and dropped for the one that cannot: `beadloom guard` run by a person or by CI still exits `3`, and the same defect reached through `--hook` exits `2` and stops the edit. Mapping the whole class to `2` would have spent the distinction on a caller with no use for it; mapping it in the emitted script would have put logic in an adapter and left the next harness to re-derive it. An unsupported `--hook` harness blocks for the same reason, since Beadloom cannot know the exit vocabulary of a tool it does not support.
+For example, an unknown guard or a malformed `guards` block gives
+`unresolved`. Invalid UTF-8 or malformed JSON in the hook event gives
+`error`. A local hook allowing a repair grants no managed permission.
+The trusted workflow host must refuse advancement when a required
+control cannot be verified.
 
-`error` means **the guard could not answer** — a refused path (see below), a `guards:` block that will not parse, a project that cannot be located, or any failure inside the evaluation. It exits `2`, because the adapter's harness blocks on 2 and on nothing else, and because `1` is the `warn` code a harness reads as "carry on". Every invocation runs inside one boundary: argument parsing, the stdin read and the evaluation all come back through it, so a failure anywhere is a recorded verdict rather than a traceback — including a **`KeyboardInterrupt`**, which since BDL-061.31 is a recorded `error` at exit 2 rather than an escape to Click's exit 1. That means Ctrl-C during a guarded edit *blocks* that edit: an interrupted guard checked nothing, and "could not answer" must never read as "passed". Rendering the verdict happens after the boundary and is wrapped, so a failure while printing is reported on stderr and the exit code stays the verdict's. Every invocation that names a registered guard in a located project is recorded, `error` included — an evaluation missing from `guard-firings.jsonl` is invisible to `--liveness`. The four invocations that leave no record say so (`not recorded: <reason>` on stderr): a successful `--liveness` report evaluated nothing, an unlocatable project has nowhere to write, an invocation that named no guard asked about nothing, and an unregistered name has nothing to attribute the row to. The last two were one reason until BDL-061.34, which is why `beadloom guard` with no name used to report `'(no guard named)' is not a registered guard` — a placeholder quoted as though it had been typed, and identical to what a caller who really typed it got.
+The JSON response includes `guard`, `outcome`, `why`, `not_covered`,
+`remediation`, `context`, `recorded` and `not_recorded_because`. JSON goes
+to stdout. In text mode, warnings, blocks, errors and unresolved checks go
+to stderr. See the [guard contract](../domains/application/features/flow-guards/SPEC.md)
+for the evaluation and recording boundaries.
 
 Shipped guards: `bead-claimed` (an edit happens under a claimed work item) and `working-branch` (work happens off the protected trunk; `options.trunk`, default `main`). Both skip — with a stated reason — when their evidence is unavailable (`bd` not present, no branch checked out), because a guard that silently does not apply is indistinguishable from one that passed.
 
@@ -2064,11 +2052,24 @@ guards:
         until: "BDL-0xx introduces a scripts node"
 ```
 
-Strictness resolves per work kind (`--context work_kind=epic`) with a `default` fallback. **An exclusion must carry both `reason` and `until`** — one without either is a configuration error (exit 3 from a shell, exit 2 through a hook), because an unnamed, undated exclusion disables a gate permanently by accident. `until` may name a **deadline** (it LEADS with an ISO `YYYY-MM-DD`, optionally followed by the prose that explains it) or an **event** (anything else, as above — what retires a real exclusion is usually a landed change, not a day). A deadline is parsed by the same function the `forbid_import` exemptions of `rules.yml` use, so the two surfaces cannot promise different things; once it passes, the exclusion says so in its own skip reason (`… (until 2024-01-01 — EXPIRED)`) and `--liveness` flags it as `exit condition has passed: '<pattern>'`. It is never enforced — the exclusion keeps applying, because a guard that starts blocking with no commit behind it is worse than the silence being reported (BDL-061.49). A `guards:` key naming an unregistered guard is likewise an error, not a no-op, and so is **a key the loader does not read** — a guard body carries `strictness` / `exclusions` / `options`, an exclusion carries `path` / `reason` / `until` (BDL-061.34): `option:` for `options:` used to drop the declared `trunk` and leave `working-branch` comparing against `main`, which passes an edit made on the project's real trunk at exit 0. There is **no `on:` key**: which tool invocations count as an edit, and which guards run on them, is decided by the harness adapter (in Claude Code, the matcher and the per-guard entries in `.claude/settings.json`), not by Beadloom. An `on:` key shipped in the S1 schema with no consumer and was deleted rather than quoted; it returns wired in S3.
+Strictness resolves per work kind (`--context work_kind=epic`) with a `default`
+fallback. Exclusions require both `reason` and `until`. Use an ISO date (`YYYY-MM-DD`)
+optionally followed by an explanation, or name the event that ends the exclusion.
+An expired date appears in the skip reason and `--liveness`. The exclusion remains
+in effect until edited. Unknown guards and unrecognised keys give
+`unresolved`. A guard accepts `strictness`,
+`exclusions` and `options`. Each exclusion accepts `path`, `reason` and `until`.
+There is no `on` key. An existing integration chooses which events invoke a guard.
 
-**That matcher is the enforcement surface, and it is narrower than "every edit".** The emitted adapter is registered on `PreToolUse` for `Edit|Write|MultiEdit|NotebookEdit`, so a file written through `Bash` — `sed -i`, a heredoc, `python3 - <<EOF` — invokes no guard, produces no verdict and writes no firing. `--liveness` therefore cannot distinguish a session that edited entirely outside the matcher from one that complied: both leave the same record. This is a property of the binding rather than of a verdict, so no `not_covered` note can carry it (there is no evaluation to attach one to) — see BDL-UX #170 and the [flow-guards SPEC](../domains/application/features/flow-guards/SPEC.md#the-enforcement-surface).
+A matcher limited to editor operations misses writes from a shell. Those calls leave
+no guard record. The liveness report cannot distinguish an unobserved write from a
+session without writes. See the [flow-guards SPEC](../domains/application/features/flow-guards/SPEC.md#the-enforcement-surface).
 
-With no `--project`, the **project root is discovered** by walking up from the working directory to the nearest ancestor containing `.beadloom/`; with `--project`, that directory is used verbatim and **must carry `.beadloom/` itself** — the flag names a project, not a directory. A missing path, a file, and an ordinary directory with no marker are one refusal: a guard that cannot locate a project answers `error` (exit 2) and creates nothing, by any route. Until BDL-061.31 any existing directory was honoured, so `--project <an ordinary directory>` found no `flow.yml`, silently traded the project's declared `block` for the shipped default `warn` (a non-blocking exit 1), and manufactured `.beadloom/` there when the firing was written — the record belongs to the project, not to wherever the process was pointed, and a firing written where `--liveness` does not read it is indistinguishable from no firing. A directory this process **may not read** is the same refusal since BDL-061.32: `click.Path` defaults `readable=True`, and that check runs in Click, so `--project <an unreadable directory>` used to be a usage error at exit 2 with no verdict, no record and nothing on stdout for `--json` to parse. No parameter of `beadloom guard` declares a conversion Click can refuse — every reason an argument cannot be used is answered by the guard, not by the argument parser.
+Without `--project`, Beadloom searches the working directory and its
+ancestors for the nearest `.beadloom/`. With `--project`, the named
+directory must itself contain that marker. If the project cannot be
+located, the guard returns `unresolved` and creates no files. The shell
+receives exit 3 and the hook receives exit 1.
 
 `--context KEY=VALUE` is repeatable, and where a key is given twice **the last occurrence wins**. `--context path=...` is resolved against the project root before any exclusion is matched — `..` collapsed, symlinks followed — so a declared exclusion cannot be turned into an opt-out by respelling the path (`scripts/../src/app.py` is guarded, not skipped). A path resolving outside the project root is matched against no exclusion at all, and the verdict names it in `not_covered`.
 
@@ -2076,11 +2077,23 @@ The path is model-supplied, so its **shape is narrowed rather than repaired**: a
 
 **The separator rule is about the separator, not about the backslash** (BDL-068 S4). The refused set is every separator spelling Python's own path modules declare — `ntpath.sep`, `ntpath.altsep`, `posixpath.sep` — minus this platform's own, read from `os.sep` and `os.altsep`. On a POSIX machine that is the same single character as before, so nothing moves here; on Windows it is nothing, where the literal-backslash rule had made **every** edit target `MALFORMED` while the reason it printed was false there. The Win32 name layer then owes three refusals the shape gate never made, each one a name that layer silently REWRITES: a trailing dot, a trailing space, and the twenty-two reserved device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`), which resolve to a character device in any directory and under any extension — `docs/CON.md` is the console. The characters Win32 forbids outright (`<>:"|?*`) are deliberately not refused: such a write fails loudly with nothing created, so the guard and the writer never look at different files. The boundary is silent rewriting, not illegality. The platform is a substitutable argument (`PathFlavour`), so both platforms' rules are measured on whichever machine runs the suite rather than behind an `xfail`.
 
-`--hook HARNESS` reads the harness's own hook event as JSON on stdin and derives the context from it (`claude-code`: `tool_input.file_path`, `tool_name`, `hook_event_name`). The event is read as **bytes** and decoded as UTF-8 strictly, so a payload the harness could not encode is refused (`error`, exit 2) identically under every locale — reading it as text left the decode to `sys.stdin`, whose error handler is `surrogateescape` under `LC_ALL=C`/`PYTHONUTF8=1` (the default in most containers), and there the undecodable bytes silently became a file name the guard then evaluated (BDL-061.36). The emitted adapter (`.claude/hooks/beadloom-guard.sh`, written by `beadloom setup-agentic-flow`) contains no logic — it is one `exec beadloom guard "$1" --hook claude-code` — so a hook and a shell cannot produce different verdicts.
+`--hook HARNESS` reads the harness's own hook event as JSON on stdin and derives the context from it (`claude-code`: `tool_input.file_path`, `tool_name`, `hook_event_name`). The event is read as **bytes** and decoded as UTF-8 strictly, so a payload the harness could not encode is refused (`error`, exit 2) identically under every locale — reading it as text left the decode to `sys.stdin`, whose error handler is `surrogateescape` under `LC_ALL=C`/`PYTHONUTF8=1` (the default in most containers), and there the undecodable bytes silently became a file name the guard then evaluated (BDL-061.36). An existing integration can invoke `beadloom guard "$1" --hook claude-code` directly. Beadloom leaves the integration's script and settings to its owner.
 
-`--liveness` reports, per guard, its effective strictness, how many times it fired, its last outcome, and four ways a gate stops protecting anything: `never-fired` (no firing that reached a verdict — an `error` is counted and shown, but does not clear the flag, because a guard that ran three times and answered none of them is not a live gate), `excluded-everywhere` (every strictness `off`, or nothing escapes the exclusion **list** — decided by matching the patterns against representative paths, not by comparing spellings, and asked of the list because `*` and `*/**` are each narrow and together exempt everything), `matches no file in the project: '<pattern>'` (a declared exclusion that exempts nothing that currently exists — a typo'd `scrpits/**` is safe but was silent), and `exit condition has passed: '<pattern>'` (its `until:` names a date that is behind us). A gate that cannot demonstrate it ran is treated as not having run. Every CLI evaluation appends one line to `.beadloom/guard-firings.jsonl`, which is the only file guards write — never the index they inspect. Decision logic lives in `application/guards/evaluation.py`; the CLI only renders it.
+`--liveness` reports effective strictness, firing counts and the last
+outcome. An `error` or `unresolved` event may appear in the report but
+cannot clear `never-fired`. The report also identifies guards excluded
+everywhere, patterns matching no current files and expired exclusions.
+When the project is known, check `recorded` before relying on an entry
+in `.beadloom/guard-firings.jsonl`. A missing record cannot prove that
+a guard ran. Guard evaluation leaves the index untouched.
 
-**`--liveness` also reports the binding's SURFACE, above the firings** (BDL-068 S4, BDL-UX #170). The firings say how often a gate ran; the surface says what fraction of the write paths the emitted role adapters grant a registered matcher could have seen at all, so a write the binding never watched is a stated gap instead of a silence. It is derived — the matchers from `.claude/settings.json`, the tool population from the `tools:` line of every emitted role adapter — and it reports what it could not classify rather than assuming it harmless: a tool no declaration covers is `unclassified`, and a source it could not read is `unresolved`. The line names the corpus it answered about (`read from: .claude/settings.json + .claude/agents/*.md as they are ON DISK`), because `config-check`'s duty report answers the neighbouring question about the COMPOSITION and the two looked like they agreed (BDL-UX #241). **It has three sentences and not two**: `NOT CHECKED` when a source was unreadable, `NOTHING TO CHECK` when the population was read and holds no write path, and otherwise the fraction. `0 of 0 write path(s) bound` can no longer be printed, and `covered` is `null` in both non-fraction states in `--liveness --json`, so it cannot be parsed out either — an absent denominator is not a full one, and that false green was in the instrument built to report exactly that class (BDL-UX #239). On this repository the report reads `surface (claude): 3 of 3 write path(s) bound`, and it was 2 of 3 before `Bash` was named by the matcher.
+The `--liveness` coverage report inspects existing `.claude/settings.json` matchers
+and tools listed in `.claude/agents/*.md` on disk. `unclassified` identifies a tool
+with no matching declaration. `unresolved` signals a source it could not read. The
+report says `NOT CHECKED` for an unreadable source, `NOTHING TO CHECK` for an empty
+population and otherwise shows the fraction of write paths covered. `covered` is
+`null` in either case without a fraction. These diagnostics cannot verify the
+isolation of a managed worker.
 
 **What the record holds changed with it.** A shell edit's firing carries the program that ran and the write targets a declared set of write shapes names — `command_name` and `command_writes` — and never the command line, which is reduced at the one door the context is built at, so `--hook` and `--context command=…` cannot disagree. This is reduction rather than redaction: redacting `KEY=value` and header-shaped operands is a denylist, and the next credential arrives in a spelling nobody enumerated. Measured on this repository, one rotated generation held 1 999 firings of which 1 927 had stored the line they fired on — 2.0 MB of one machine's shell history at 1 007 bytes a record — against 557 bytes a record for the same firings replayed through the reduction. It does not reach a record already written; nothing rewrites the file it is evidence in.
 
@@ -2614,22 +2627,22 @@ a request and what `interpreter.extras` records is the answer, and the two can d
 
 ### beadloom review-brief
 
-Hand a reviewer the change and the specification, and not the author's account of
-either.
+Read the assignment, specification and change before seeing the author's comments.
 
 ```bash
 beadloom review-brief BEAD [--since REF] [--release] [--json] [--project DIR]
 ```
 
-Exit codes: `0` = the brief rests on nothing unstated, or `--release` released the
-account; `1` = the brief carries findings (an undeclared scope, an ambiguous one,
-an unknown ref, a change nobody could measure, a change outside the declared
-scope, no bound scenario -- or, under `--release`, a verdict whose independence
-the tracker could not confirm); `2` = no brief could be assembled (no index, no
-answer from the tracker, no such bead); `3` = `--release` was refused because no
-verdict is recorded. `3` is distinct from `2` on purpose: nothing failed, the
-account is simply still withheld, and a caller that could not tell those apart
-would retry the wrong one.
+| Exit | Brief | With `--release` |
+|---|---|---|
+| `0` | Brief without findings | Comments released without identity or ordering findings |
+| `1` | Missing or ambiguous scope, unknown ref, unmeasured change, out-of-scope change or no bound scenario | Comments released with an identity, assignment or ordering finding |
+| `2` | Missing index or failed tracker read | Failed read, malformed tracker response or mismatched bead ID |
+| `3` | Unused | No recognised verdict on this bead. Comment text stays withheld. |
+
+**Exit 0 does not mean the code passed review.** Even `REVIEW ISSUES` can release
+comments with exit `0`. This local report cannot authenticate the reviewer or
+verify which candidate SHA was reviewed.
 
 The brief carries the **assignment** (the bead's title and description), the
 **declared scope**, the **specification** (the graph's documents for those nodes
@@ -2727,76 +2740,110 @@ four channels as the whole list.
   was reading `RFC.md` and `CONTEXT.md` out of exactly that folder. The fix belongs
   in `application/declared_scope.py`, its one home, and is filed there.
 
-#### The release half
+#### Reading comments after a verdict
 
-`--release` prints the account once a verdict comment is on the bead, so the
-deferrals, sabotage tables and measured numbers stay available to a reviewer who
-would otherwise re-derive them. A verdict is a comment whose **first non-blank
-line opens with** `REVIEW PASSED:`, `REVIEW ISSUES:` or `REVIEW FINDINGS:`, the
-colon included -- the exact openings the review role is instructed to write.
+Run `beadloom review-brief BEAD --release` after recording the verdict. The first
+non-blank line of a comment on **that bead** must start with `REVIEW PASSED:`,
+`REVIEW ISSUES:` or `REVIEW FINDINGS:`, including the colon. Matching ignores case
+and leading spaces, tabs and `#*->` characters. A marker below a checkpoint heading
+has no effect. The ordinary brief always omits comment text.
 
-A refusal names the bead its count was taken over, in the same vocabulary the
-reachability block uses:
+Without a recognised verdict, `--release` reports `WITHHELD` on stderr and exits
+`3`. It skips linked assignments. A verdict on another bead cannot release these
+comments. A tracker response containing a comment for the wrong bead fails with
+exit `2`. Release requires a tracker read and uses neither the graph index nor
+`--since`.
 
+#### Reading the two verdicts
+
+Suppose a reviewer reports a missing test on `demo-r` and later accepts the fix.
+The human report starts with the latest decision. The second line identifies the
+verdict that first allowed disclosure. Each line includes the marker, author,
+tracker timestamp and comment ID when known.
+
+```text
+$ beadloom review-brief demo-r --release
+RELEASED — 2 comment(s) on demo-r. Latest recorded verdict REVIEW PASSED rev 2026-01-03T11:00:00Z 8
+Withholding ended on REVIEW ISSUES rev 2026-01-03T09:00:00Z 7
+Assigned to rev
+Reviewed test demo-t assigned to tester
+Reviewed dev demo-d assigned to builder
+Tracker assignments and comment authors only. Real identities and candidate revisions are unverified.
+
+--- rev 2026-01-03T09:00:00Z
+REVIEW ISSUES: Add a rounding test.
+
+--- rev 2026-01-03T11:00:00Z
+REVIEW PASSED: The rounding test passes.
 ```
-$ beadloom review-brief <bead> --release
-WITHHELD — bead comments on <bead>: 0 item(s) stay withheld: no verdict is recorded on
-this bead — the author's account stays withheld until one is. Record it with
-`bd comments add <bead> "REVIEW PASSED: ..."` or a findings comment opening `REVIEW ISSUES:`
+
+One verdict fills both positions. With multiple verdicts, the command compares
+timezone-aware timestamps as instants. If two earliest verdicts tie, a unique
+latest verdict remains visible. In this example a later decision reopened an
+issue. The first two lines read as follows.
+
+```text
+RELEASED — 3 comment(s) on demo-r. Latest recorded verdict REVIEW ISSUES rev 2026-01-03T11:00:00Z 9
+Withholding ended on UNKNOWN
 ```
 
-`0 item(s)` there says this bead carries no account. It says nothing about the
-beads that made the change, and on a wave-structured slice — where the brief is
-for a review bead — that is the ordinary case: the S2 review of this feature read
-`0 item(s)` while 31,544 characters of the author's account sat on the two beads
-that made the change.
+A tie at the latest time gives `Latest recorded verdict UNKNOWN` and preserves a
+unique first verdict. If all times coincide, or any of several verdicts has a
+missing, invalid or timezone-free timestamp, both positions are unknown. Even an
+intermediate tie produces a finding and exit `1`. Comment IDs never break ties.
 
-The verdict comment's author is compared with the bead's assignee, and the answer
-is **reported, not enforced**. A self-recorded verdict still releases, prints why
-its independence cannot be established before the account rather than after it,
-and exits `1`:
+#### Checking tracker identities
 
-```
-$ beadloom review-brief <bead> --release
-FINDING: the verdict was recorded under the same tracker identity as the bead's own
-author (v.zoologov), so this gate cannot tell an independent verdict from the author's
-own — say which it was in your review
-RELEASED — 5 author comment(s), on the verdict 'REVIEW ISSUES' already recorded.
-```
+The command compares **every** verdict author, ignoring case and surrounding
+whitespace. A missing author or assignee produces a finding.
 
-A tracker that names no author for the verdict comment gets its own note rather
-than that one — `the tracker named no author for the verdict comment, so this gate
-could not tell whether the account was released by its own author`. Two different
-facts, so two sentences: a shared identity and an absent author field are not the
-same finding, and the S2 review of this feature met the second where it predicted
-the first.
+- On ordinary work, including older tasks without a role, the assignee is the
+  author. A verdict from that account produces a finding.
+- On a dedicated review, the assignee is the expected reviewer. Declare
+  `role: review` on its own description line or set `metadata.beadloom_role`
+  to `review`. Each verdict author must match the assignee and differ from every
+  linked developer and tester. The command follows explicit `blocks` dependencies
+  from the review to developers directly or through a tester. It releases only
+  `demo-r`'s comments in the example, including the verdicts themselves.
 
-Refusing was rejected on a measurement: where every role writes under one tracker
-identity, a refusal refuses every release, and a gate nobody can pass is bypassed
-rather than obeyed. What this command withholds is an **input**, not a door -- a
-reviewer with a shell can read the comments directly, and the value is in the
-default and in the reachability statement being printed where the reviewer will
-read it.
+Conflicting declarations, invalid bindings or incomplete assignments produce a
+finding. The [assignment rules](../domains/application/features/review-brief/SPEC.md#which-assignments-count)
+describe how the command handles older records. Human output sends findings to
+stderr before printing the released comments. An earlier finding remains visible
+after a later pass.
 
-The change is measured over the **branch**, not over the bead, because no
-per-bead attribution exists in the commits. On a branch carrying five beads all
-five briefs report the same files, so the `changed-outside-scope` finding names
-its window (`measured over the branch since <ref>`). `--since <ref>` narrows it.
+#### JSON fields
 
-`--json` carries `bead`, `title`, `assignment`, `refs`, `unknown_refs`, `docs`,
-`base_ref`, `change_measured`, `changed`, `scenarios`, `reachability`, `findings`
-and `exit_code`. `reachability` is an array of objects carrying `channel`,
-`inspected`, `carries`, `reason` and `items` — it replaced the `withheld` object
-in S2, a declared break. Under `--release` it carries `withheld_count`,
-`verdict_marker`, `verdict_author`, `independence_note`, `refused_reason`,
-`released` and `exit_code`; `withheld_count` is unchanged, because the break was
-declared for the before half only. The account never appears in the non-release
-`--json`.
+The ordinary `--json` response contains `bead`, `title`, `assignment`, `refs`,
+`unknown_refs`, `docs`, `base_ref`, `base`, `change_measured`, `changed`, `scenarios`,
+`reachability`, `findings` and `exit_code`. Each channel in `reachability` has
+`channel`, `inspected`, `carries`, `reason` and `items`. The comment channel lists
+authors and dates while withholding the text.
+
+With `--release --json` the response has the following fields.
+
+| Fields | Meaning |
+|---|---|
+| `bead_id`, `bead_assignee`, `withheld_count` | Requested bead, its tracker assignee and original comment count, including verdicts |
+| `verdict_marker`, `verdict_author`, `verdict_created`, `verdict_comment_id` | First verdict that allowed disclosure |
+| `latest_verdict_marker`, `latest_verdict_author`, `latest_verdict_created`, `latest_verdict_comment_id` | Latest recorded decision |
+| `reviewed_assignments` | Array of `bead_id`, `role` and `assignee` objects. An unresolved review yields `[]`. Ordinary work and withheld reports yield `null`. |
+| `identity_limit`, `independence_note` | Limits of tracker evidence and any identity or ordering finding |
+| `refused_reason`, `released` | A refusal leaves `released` empty. Otherwise `refused_reason` is `null` and each released comment has `author`, `created` and `text` in tracker order. |
+| `exit_code` | Report status. A failed read exits `2` with a diagnostic on stderr instead of a JSON report. |
+
+An unknown verdict has a `null` marker and empty strings for author, timestamp
+and comment ID. The same fields are empty on refusal. Check `refused_reason`
+or `exit_code` to distinguish a refusal from an ambiguous order.
 
 ### beadloom mutation
 
 The score a run produced, held against the mutation scope the project declared
 (BDL-068 S3.1). It reports a mutation run. It does not perform one.
+
+If `.beadloom/flow.yml` cannot be read or parsed, the command cannot
+determine its targets. It exits 2 with a diagnostic on stderr and emits
+no score. A project with no flow file still has no declared targets.
 
 ```bash
 beadloom mutation [--project DIR] [--stats FILE] [--target PATH]... [--only PATH]...
@@ -3576,7 +3623,15 @@ The grammar, the assumption table and the regions the derivation cannot reach ar
 
 ### beadloom issue-number
 
-Allocate an issue-log number, or check the ones already taken (BDL-068 S6, `beadloom-0mdo.66`).
+Check issue numbers or allocate one for a standalone issue log. With a declared
+workflow, `allocate` exits 2 without creating a reservation. Report an observation
+in a [checkpoint](#managed-transitions) and omit `number` for a new issue. The
+trusted writer assigns it. `check` remains available.
+
+Allocation also stops when the reader cannot establish whether the
+project has a binding. Check the declaration's size and top-level
+mapping before retrying. An unreadable file does not establish that
+a project is standalone.
 
 ```bash
 beadloom issue-number allocate --holder BEAD-ID [--project DIR] [--json]
@@ -3710,7 +3765,7 @@ writes. A push nobody could judge never reads as a clean one. The reading rule i
 
 ### beadloom ci
 
-The unified enforcement gate — the single CI convergence point (principle 7: identical for Cursor / Claude Code / human authors).
+Run the project checks and report a single verdict. Run the test suite separately.
 
 ```bash
 beadloom ci [--hub EXPORT.json ...] [--fail-on CSV] [--format {rich,json,github}] [--no-reindex] [--tee FILE] [--project DIR]
@@ -3727,9 +3782,26 @@ Composes the existing checkers, in order, into ONE verdict with a single exit co
 7. `readme-pair` — the document pairs declared under `document_pairs:` in `.beadloom/config.yml`, compared by SHAPE (BDL-069 S4). What is compared is the sequence of blocks each document is built from — heading, paragraph, code, list, table — with the heading levels and the row counts, never the text: the pair this repository declares is `README.ru.md` and `README.md`, and a text comparison over a translation is a check somebody has to switch off. It BLOCKS, on the `issue-log` terms rather than the `docs-quality` ones, and a declared path nothing could read fails too, because a declaration pointing at nothing would otherwise report `0 finding(s)` having compared no document at all. A project that declares no pair is a NAMED skip stating the key to add, so the upgrade shipping the step reddens nobody. The line states the population it held: `1 pair(s) held, 109 block(s) compared, 0 finding(s); README.ru.md <-> README.md (109 block(s))`, measured on this repository 2026-09-11, with `UNREADABLE:` naming each declared path nothing read and `NOT COMPARED:` counting the pairs read that hold no block between them — the second sets `not_verified`, so the step reports `WARN`.
 8. `doc-spaces` — the TO-BE → AS-IS relation over the project's documentation spaces (BDL-061 S5). Warn only, on the same terms as the step above, and a project with no TO-BE document is a NAMED skip stating the roots it looked under. FOUR states set `not_verified` and the step then reports `WARN`: no tracker was readable, no epic with closed beads declared a node, some epics declare none, and some epics the tracker does not name. The line states both WORKING populations apart — `N WORKING document(s) in the exempt space, M sync pair(s) excused` — because one word for two populations is how a reader takes the document count as the excused-pair count; the pair count is carried from the sync-check step that measured it, never recomputed here.
 9. `scope-check` — did this branch leave the axes its work item declared? Branch-scoped (`<base>...HEAD`, what the pull request contains, where the base is the merge-base with the branch this one was cut from, else the trunk, and the line ends with it: `; against <ref> (<rule>; N file(s) attributed to the parent branch)`, BDL-083 S1d) rather than tree-scoped, because the tree is shared by several agents and judging it would fail one agent's push on a neighbour's edit. Warn only, and `passed=True` unconditionally: one work item in 64 on this repository carries an `## Axes` section, so a check that blocked would meet a repository that cannot satisfy it. A run with no branch, no work item, no index or no section is SKIPPED with its reason, and a run over a branch whose changed paths no node owns is SKIPPED too, because a comparison over an empty population is not a pass. The report names each path and the axis it fell outside. It does not prevent the commit that made it.
-10. `config-check` — AgentConfigAsCode drift, plus the mutation-SCOPE findings (a declared `mutation.targets` entry outside `scan_paths`, absent from disk, or holding no source a runner could mutate). All `warn`. The SCORE half is not a gate step: it needs counters a runner wrote, and [`beadloom mutation`](#beadloom-mutation) is where they are read.
+10. `config-check` blocks on error-level drift, including a previous client manifest
+    in a bound project, and invalid `site`, `activity` or `imports` settings. Mutation
+    scope findings remain warnings. Use [`beadloom mutation`](#beadloom-mutation)
+    for the score from a separate runner.
 11. `doctor` — graph/data integrity; ONLY `ERROR`-severity checks fail the gate (WARNING/INFO advisories never block — no false gate).
 12. `federate --fail-on` — the cross-service landscape gate, only when `--hub` export(s) are given (safe-default fail-set `breaking,drift,orphaned_consumer,undeclared_producer`; no-false-gate verdicts rejected).
+13. `workflow` runs when the host supplies a trusted evidence provider or the project
+    declares `work`. A host requirement survives removal of the local declaration.
+    A legacy `tools` selection alone without a provider produces a named
+    `migration_required` skip. With neither a declaration nor a provider this step
+    is absent.
+
+For managed work, standalone `ci` without the required provider reports `ERROR` and
+exits 1. Trusted CI must supply a `GateSource` independently of the proposed checkout.
+It checks the current publication, policy, role and test obligations and, in a Git
+checkout, the actual HEAD and diff. Contradictory evidence produces `FAIL`. Missing
+proof produces `ERROR`. Both block the Gate. A local skip cannot authorise integration.
+Verify explicit successes from the required issuers for the current candidate before
+completion, including the merge-queue revision where applicable. See the
+[CI Gate specification](../domains/application/features/ci-gate/SPEC.md).
 
 **The report survives a pipe that will not wait (BDL-083 S1e2, BDL-UX #226).** An agent's shell hands a command a pipe it reads when it gets to it and sets the write end non-blocking, so a write that does not fit fails with `EAGAIN` at once. `ci` used to write its whole report with one `click.echo`, and measured at `12c35cf3` on Darwin arm64, with the reader starting two seconds late, it exited `1` with `BlockingIOError: [Errno 35] write could not complete without blocking` after 83518 of the 229492 bytes the same run writes to a file. The report is now written through `console_streams.write_whole`: the descriptor is set blocking for the write and put back as it was found, and an `EAGAIN` that arrives anyway is retried once the pipe has room, on raw writes that report how many bytes they took, so nothing is dropped and nothing is written twice. Measured after, same room: the reader received every byte the same run writes to a file. `--tee FILE` writes the same report to `FILE` as well, before the terminal; the pre-push hook reads its verdict from that copy.
 
@@ -3802,31 +3874,10 @@ asks and which every agent on one branch shares. Like the room and the coverage 
 not a step — same verdict, same exit code, same findings — and the tracker is asked only when
 the run produced a finding, so a green run shells out to nothing.
 
-### beadloom setup-mcp
-
-Configure MCP server for your editor.
-
-```bash
-beadloom setup-mcp [--tool {claude-code,cursor,windsurf}] [--project DIR]
-beadloom setup-mcp --remove [--tool {claude-code,cursor,windsurf}] [--project DIR]
-```
-
-- `claude-code` (default) -- `.mcp.json` in project root
-- `cursor` -- `.cursor/mcp.json` in project root
-- `windsurf` -- `~/.codeium/windsurf/mcp_config.json` (global)
-
-The server's command is written as `beadloom`, the name every clone resolves on its own
-PATH, and never the absolute path of the machine that ran the command: the project files
-are committed, and up to 9.0.0 they held one machine's `shutil.which("beadloom")`, a server
-no other clone could start (BDL-UX #356). When `beadloom` is not on PATH where the command
-runs, it says so on stderr and writes the same file. `init --bootstrap` writes the same
-command into `.mcp.json`.
-
 ### beadloom setup-ai-techwriter
 
 Scaffold the AI tech-writer (BDL-047 / F4.1; harness packaged in BDL-051 / S2)
-into this repo for one-command, 3-step opt-in. In the `setup-*` family alongside
-`setup-mcp` / `setup-rules`.
+into this repository for an optional three-step setup.
 
 ```bash
 beadloom setup-ai-techwriter --platform {github,gitlab} [--project DIR]
@@ -3866,155 +3917,6 @@ Idempotently scaffolds (clean overwrite on re-run):
 
 Delegates to `onboarding/ai_techwriter_setup.py:scaffold()`.
 
-### beadloom setup-agentic-flow
-
-Scaffold Beadloom's proven multi-agent dev flow into this repo (BDL-048 / 052).
-In the `setup-*` family alongside `setup-rules` / `setup-mcp` /
-`setup-ai-techwriter`.
-
-```bash
-beadloom setup-agentic-flow [--project DIR] [--force] \
-    [--tool claude|cursor]...        # repeatable; default: flow.yml or claude
-    [--architecture ddd|fsd]         # default: flow.yml or ddd
-    [--stack python,fastapi,javascript,typescript,vuejs]  # CSV; default: flow.yml or auto-detected
-```
-
-Since **BDL-061 S3** every flow artifact is **composed** from four layers in a
-fixed order — the shipped stack-neutral CORE, one architecture overlay
-(`ddd`/`fsd`), each selected stack overlay **sorted**, and the project fragment
-under `.beadloom/flow/` — for all three kinds:
-
-| kind | written to | project fragment |
-|------|-----------|------------------|
-| `roles` | `.claude/agents/<role>.md`, `.cursor/agents/<role>.md` | `.beadloom/flow/roles/<role>.md` |
-| `commands` | `.claude/commands/<cmd>.md`; `.cursor/rules/beadloom-<cmd>.mdc` for `cursor` | `.beadloom/flow/commands/<cmd>.md` |
-| `claude` | `.claude/CLAUDE.md` | `.beadloom/flow/claude/CLAUDE.md` |
-| `cursor` | `.cursor/rules/beadloom-flow.mdc` | `.beadloom/flow/claude/CLAUDE.md`, then `.beadloom/flow/cursor/CLAUDE.md` |
-
-For `cursor` the composed core and the four commands are written as `alwaysApply` rules
-under `.cursor/rules/`, each body byte-identical to the file Claude reads, and the run
-prints `Wrote <rule> (cursor)` for each. Up to 9.0.0 Cursor received a 17-line
-`.cursor/rules/beadloom-flow.md` pointer instead (BDL-UX #356); one left on disk is listed
-under *Left by an older flow layout* and kept. Selection comes from `.beadloom/flow.yml`, overridden by the
-`--tool`/`--architecture`/`--stack` flags (defaults `claude` / `ddd` /
-auto-detected stack — **flag → flow.yml → default** precedence). An invalid
-selection raises a `FlowConfigError` naming the bad value + the allowed set.
-`config-check` compares each artifact against its composition, so a project
-fragment is part of the expected output while a change to a shipped fragment is
-not. See the [Project Overlays guide](../guides/project-overlays.md).
-
-`.claude/CLAUDE.md` keeps two auto-regions generated for THIS project via the
-same `refresh_claude_md` machinery `setup-rules --refresh` uses: `project-info`
-and `doc-language` (rendered from `language:` in `flow.yml`). Every bullet in
-`project-info` is read from **the target project** — its declared version
-(`pyproject.toml` including a `dynamic` one, `package.json`, `Cargo.toml`), its
-`requires-python` verbatim, its declared dependencies, its own `src/` packages
-and the architecture its `flow.yml` names. A fact that cannot be read is
-**omitted, never substituted**.
-
-> Until **BDL-061 S3b** it was not. The version bullet rendered Beadloom's own
-> `__version__` (a JavaScript project a major version behind was told ours), the
-> architecture line said `DDD packages` whatever the project declared, the stack
-> line matched the project's manifest against *Beadloom's* dependency names and
-> printed our Python floor as theirs, and the package scan fell back to looking
-> for `src/beadloom/` inside the adopter's tree. Each read correct on this one
-> repository by coincidence, which is why four slices of scrutiny passed over it
-> (BDL-UX #183). The same coincidence covered `beadloom doctor`, which audited
-> those four claims in an adopter's file against *our* state; it now reads
-> theirs, and reports `not verified` for a fact the project does not declare.
-
-**The command records the selection it composed from.** A first run writes
-`.beadloom/flow.yml` — and never writes over an existing one, since that file is
-the adopter's policy (`language` and `overlays.suppress` have no flag and live
-only there). Before BDL-061 S3b it resolved the selection in memory and never
-wrote it down, so a virgin scaffold on a fresh TypeScript project left
-`beadloom config-check` — the command this one's own closing advice recommends —
-at **exit 1 with four errors**, remediated by advice to add a `flow.yml` by
-running the command just run (BDL-UX #187). The same fix closed a divergence
-found alongside it: `scaffold()` re-resolved from disk *without* the flags, so
-`--architecture fsd` composed the role adapters as `fsd` and the commands and
-`CLAUDE.md` as `ddd`.
-
-It also writes the **flow-guard binding** (BDL-061 S1): `.claude/hooks/beadloom-guard.sh`
-— one `exec beadloom guard "$1" --hook claude-code` — and one `PreToolUse` entry per
-registered guard in `.claude/settings.json`, matched on
-`Edit|Write|MultiEdit|NotebookEdit|Bash`.
-The guard names come from the registry, so a guard added in a later release is wired by
-re-running this command. Registration is a **merge**: existing hooks survive, re-running adds
-only the missing entries, and a `settings.json` that cannot be parsed is reported and left
-untouched. The merge is on the command string, so a project scaffolded before `Bash` joined the
-matcher (BDL-068 S4, BDL-UX #170) keeps the narrower one across the upgrade; `beadloom guard
---liveness` reports that gap rather than leaving it silent (see
-[`beadloom guard`](#beadloom-guard)).
-
-The command makes the same whole-working-set `.gitignore` call `init` makes (see
-[`beadloom init`](#beadloom-init)), for a project initialised by a Beadloom older than
-the block: the guards' firing record is one entry in that set, not a special case owned
-by the guard scaffolder.
-
-**One policy for all three artifact kinds (BDL-068 `.67`, BDL-UX #191).** An
-artifact that already matches its composition is left alone; one Beadloom wrote
-and nobody touched is recomposed, so an upgrade lands; one whose body the flow
-manifest cannot prove Beadloom wrote — `hand_edited` or `unverified` — is
-**skipped**, named on stdout as `Skipped <path> (hand-edited)` and reported in
-the `Left alone` block with the project-layer path the edit belongs in. `--force`
-is the one door that adopts the composed body over it. Delegates to
-`onboarding/role_adapters.py:generate_adapters()` (the adapters) +
-`onboarding/agentic_flow_setup.py:scaffold()` (the commands + CLAUDE.md), and
-both are given the same declined set, `config_sync.declined_adapter_rewrites()`,
-that `config-check --fix` reads.
-
-> Until BDL-068 `.67` the role adapters were the exception: they were composed
-> with no `preserve` argument and recomposed over silently, so the same command
-> answered one hand edit two ways and nothing an adopter could read said which
-> was intended. Measured on a scratch project scaffolded by the shipped command,
-> with the same two lines appended to `.claude/agents/dev.md`,
-> `.claude/commands/coordinator.md` and `.claude/CLAUDE.md` and one re-run with
-> no flags: the first was destroyed and reported as `Wrote`, the other two were
-> preserved and reported. `config-check` printed "hand-edited: … It will **NOT**
-> be rewritten" over both of the first two, under a remediation that says to
-> re-run this command — so following that remediation literally destroyed one of
-> the two edits it was printed to protect. The `--force` help had promised the
-> new behaviour since the flag shipped. The one artifact that was still rewritten
-> unconditionally, the Cursor pointer, was retired in BDL-083 S2h; the rules that
-> replaced it go through the same policy.
-
-The same run also stopped printing two false lines about `CLAUDE.md`: a
-preserved body was reported as `Wrote .claude/CLAUDE.md`, and its skip travelled
-in `ScaffoldResult.commands_skipped`, where the caller rendered it through the
-commands path template and printed `Skipped .claude/commands/CLAUDE.md.md` — a
-path that exists in no project. `ScaffoldResult.claude_md_skipped` carries it
-now.
-
-The command **prints what it found**, not only what it wrote: the files an older
-layout left behind, each with the exact `rm -f` command (BDL-UX #137), and a
-migration note naming the project-layer path a hand edit belongs in.
-
-```
-Left alone (1) — your edits are the only copy of an intent, so Beadloom did not
-recompose over them:
-  = .claude/commands/coordinator.md: hand-edited … move the additions to
-    .beadloom/flow/commands/coordinator.md
-
-Left by an older flow layout (5) — reported, never deleted:
-  ? .claude/commands/dev.md: left by an older flow layout (the role moved to
-    .claude/agents/dev.md) — remove with `rm -f .claude/commands/dev.md`
-```
-
-Until BDL-061 S3b both lists were computed on every run and read by **nothing**
-outside the library, so BDL-UX #137's closure and S3's migration-guidance
-criterion were true of `scaffold()` and false of the command anybody runs. What
-the user saw instead was `Skipped .claude/commands/coordinator.md (hand-edited;
-use --force)` — advice to run the destructive flag, naming nowhere the edit could
-safely go (BDL-UX #188). NO CALLER, NO CAPABILITY.
-
-The command prints the **honest boundary**: the coordinator + `Agent`-spawn are
-Claude-Code-native (orchestration stays in the harness); the Beadloom MCP
-process-tools are the deterministic, tool-agnostic substrate the flow calls; and
-the single source of TRUE enforcement remains `beadloom ci` in CI (the in-flow
-gates are advisory-strong, not a substitute for CI). See the
-[Agentic Dev Flow guide](../guides/agentic-flow.md).
-
 ### beadloom setup-branch-protection
 
 Configure trunk-based branch protection on `main` via `gh api` (BDL-049), so the
@@ -4026,9 +3928,16 @@ beadloom setup-branch-protection --repo OWNER/NAME [--branch main] [--check CONT
 
 The command replaces branch protection on `main` or the branch selected with
 `--branch`. It requires a pull request, enforces protection for administrators
-and requires zero approving reviews. Its eight required status checks are
+and requires zero approving reviews. Its eight default status checks are
 `gate`, `tests (3.10)`, `tests (3.11)`, `tests (3.12)`, `tests (3.13)`,
 `tests-locale (C)`, `tests-locale (en_US.ISO-8859-1)` and `site-build`.
+
+**Existing issuer bindings.** This command sends context names and replaces
+the branch policy. Do not apply it to a branch protected by the independent
+Beadloom App. It can remove `beadloom/workflow`, the pinned App identities or
+other local settings. For existing protection, compare the live configuration
+with the approved policy and update only the required status checks through
+the repository administrator.
 
 **Upgrade note.** Applying the default again drops `ai-techwriter` from the
 required set. To keep it, supply all desired checks explicitly with `--check`,
@@ -4056,7 +3965,9 @@ Delegates to `onboarding/branch_protection.py:apply_branch_protection()` (the
 
 ### beadloom mcp-serve
 
-Launch MCP stdio server.
+Launch the optional [MCP stdio server](mcp.md). Discovery works before indexing.
+Architecture calls require the graph index. A scoped executor only receives the
+workflow pair. Configure the client separately.
 
 ```bash
 beadloom mcp-serve [--project DIR]
@@ -4072,9 +3983,9 @@ implementations live in the `src/beadloom/services/commands/` package — one
 cohesive module per command group: `_root` (the `main` group + global options),
 `query` (`ctx`/`search`/`why`/`graph`/`diff`), `index_ops` (`reindex`/`link`),
 `status` (`status` + `--debt-report` rendering), `docsync`
-(`sync-check`/`sync-update`/`install-hooks`/`active-sync`/`ci`), `federation`
-(`export`/`federate`), `docs` (the `docs` group: `generate`/`site`/`audit`/`polish`),
-`setup` (the `init`/`setup-*`/`mcp` commands), `dashboard` (`tui`/`ui`/`watch`),
+(`sync-check`/`sync-update`/`install-hooks`/`active-sync`), `federation`
+(`export`/`federate`/`lint`/`ci`), `docs` (the `docs` group: `generate`/`site`/`audit`/`polish`),
+`flow` (the workflow commands), `setup` (`init`, `config-check`, `setup-*` and `mcp-serve`), `dashboard` (`tui`/`ui`/`watch`),
 `snapshot` (the `snapshot` group), `waves` (`waves`), `review_brief`
 (`review-brief`), `mutation` (`mutation`) and `rooms` (`rooms`). The `status`
 command's data-gathering was
@@ -4083,20 +3994,21 @@ moved DOWN to the application layer (`application/status.py`:
 the Rich/JSON presentation. The CLI surface (every command, option, help text,
 output, and exit code) is unchanged by the split.
 
-Commands (re-exported from the package via the registration shell):
+The following list covers selected registered commands and their implementations.
 
 - `main` -- Click group: `beadloom [--verbose|-v] [--quiet|-q] [--version] COMMAND`
 - `reindex` -- rebuild SQLite index (incremental by default, `--full` for complete rebuild)
 - `ctx` -- get context bundle for ref_id(s)
 - `graph` -- show architecture graph (Mermaid, C4-Mermaid, C4-PlantUML, or JSON) with `--format`, `--level`, `--scope` options
-- `export` -- export the indexed graph as a deterministic federation artifact (JSON, schema v1) with `--out`
+- `flow` inspects work and routes guarded requests through the shared protocol.
+- `export` writes the indexed graph in federation schema 2 to stdout or `--out`.
 - `federate` -- aggregate >=2 satellite export artifacts into one federated graph (drift verdicts + staleness)
 - `doctor` -- run validation checks; exit 1 on any `ERROR` row, among them a project root below the git root (BDL-083 S2e)
 - `status` -- show index statistics with health trends and context metrics (data gathered by `application/status.py:gather_status`); `--debt-report` mode with `--fail-if`, `--category` flags
 - `sync_check` -- check doc-code sync with reason/details (reason-aware output for `untracked_files`, `missing_modules`, `symbols_changed`); `--since GIT_REF` measures drift against a git ref instead of the stored baseline (fresh-checkout / per-push drift detection)
 - `sync_update` -- review and update stale docs interactively; `--check` for status-only; `--yes`/`-y` for a non-interactive re-baseline; `--all` (with `--yes`) re-baselines every stale ref
-- `install_hooks` -- install/remove the pre-commit hook (ruff -> mypy over the declared typed surface -> `lint --staged --strict` -> sync-check -> declared-axes verdict -> guarded ACTIVE/tracker-coherence auto-fix step) AND/OR the pre-push Beadloom Gate hook (`beadloom ci --format rich`, blocks the push on red and on a Gate with no verdict; without `beadloom` on `PATH` it refuses the push with a sentence); `--pre-commit`/`--pre-push` selectors (default both), `--remove`, idempotent. The hook text is in `hook_templates.py`
-- `active_sync` -- reconcile each epic's ACTIVE.md bead-status table from `bd` (`--epic`/`--check`/`--json`/`--no-export`); fix mode also `bd export`s the tracked `.beads/issues.jsonl`; safe no-op when no ACTIVE table or no `bd`; delegates to `application/active_table/reconcile.py:reconcile_active_tables()`
+- `install_hooks` -- install/remove the pre-commit hook (ruff -> mypy over the declared typed surface -> `lint --staged --strict` -> sync-check -> declared-axes verdict -> read-only `active-sync --check`) AND/OR the pre-push Beadloom Gate hook (`beadloom ci --format rich`, blocks the push on red and on a Gate with no verdict; without `beadloom` on `PATH` it refuses the push with a sentence); `--pre-commit`/`--pre-push` selectors (default both), `--remove`, idempotent. The hook text is in `hook_templates.py`
+- `active_sync` compares ACTIVE tables with tracker state on a private copy. It requires `--check` and accepts `--epic`, `--json` and `--project`.
 - `link` -- manage external tracker links
 - `search` -- FTS5 search with LIKE fallback
 - `why` -- impact analysis (upstream + downstream) with `--reverse` and `--format {panel,tree}`
@@ -4107,14 +4019,17 @@ Commands (re-exported from the package via the registration shell):
 - `snapshot_compare` -- compare two snapshots (added/removed/changed nodes and edges)
 - `lint` -- architecture lint with `--strict`, `--fail-on-warn`, auto-format detection, agent-actionable `remediation`, and `--format {rich,json,porcelain,github}` (GitHub annotations)
 - `prime` -- compact project context for AI agents
-- `setup_mcp` -- configure MCP server for editor
-- `setup_rules` -- create IDE rules files
 - `setup_ai_techwriter` -- scaffold the AI tech-writer (vendored harness + recipe + chosen platform CI wrapper + getting-started guide) for one-command opt-in; delegates to `onboarding/ai_techwriter_setup.py:scaffold()`
-- `setup_agentic_flow` -- scaffold the packaged multi-agent dev flow (`.claude/agents/*` + `commands/*` vendored byte-identical + CLAUDE.md auto-regions per-project); idempotent, `--force` overwrites hand-edited flow files; delegates to `onboarding/agentic_flow_setup.py:scaffold()`
-- `config_check` -- AgentConfigAsCode drift gate (`--fix` regenerates); reuses the `setup-rules --refresh` generator; also drift-checks/restores the scaffolded agentic-flow files when the flow is present
-- `ci` -- unified enforcement gate composing reindex -> lint -> sync-check -> docs-audit -> docs-quality -> issue-log -> readme-pair -> doc-spaces -> scope-check -> config-check -> doctor -> (optional `--hub`) federate into one exit code; the verdict carries the room it was taken in (`GateResult.room`), printed in all three formats and changing no step's status; the docs-audit step blocks on stale facts (`stale>0`); honest per-step PASS/WARN/FAIL/SKIP/ERROR, where `ERROR` is a step that raised, fails the gate and lets the steps after it run (BDL-083 S1e); uniform `--format {rich,json,github}` (github = valid `::error file=,line=` annotations); `--tee FILE` writes a copy of the rendered report, the copy the pre-push hook reads its verdict from; the report is written whole to a pipe that will not wait (`console_streams.write_whole`, BDL-UX #226); delegates to `application/gate.py:run_ci_gate()`
+- `config_check` checks project guidance. The `--fix` option can create a missing `.beadloom/AGENTS.md` and leaves client settings intact.
+- `ci` delegates to `application/gate.py:run_ci_gate()` for the [Gate steps](#beadloom-ci),
+  including workflow verification where required. The report names the environment
+  (`GateResult.room`) in each format. `--tee FILE` saves the rendered report. The
+  pre-push hook reads the verdict from that copy.
 - `waves` -- decide which of the named beads may run at the same time, from the code-level independence of their declared node scopes; prints one named reason per serialised pair, the media a concurrent wave shares, one plan-time verdict per medium and each wave's `gate_owner` (`--json`; exit 0 clean / 1 findings / 2 undecidable); delegates to `application/waves/planner.py:plan_waves()`
-- `review_brief` -- assemble a reviewer's input (assignment, declared scope, specification documents, bound scenarios, changed files) while withholding the bead's own comments, and state what is REACHABLE per channel: bead comments (counted on that bead and on no other), the documents of the work item the branch names, the commit bodies of the reviewed range, and the launch prompt, which is named as a channel nothing here can inspect; `--release` prints the account once a verdict is recorded and reports whether that verdict's independence can be established (`--since`, `--json`; exit 0 clean / 1 findings / 2 unassemblable / 3 release refused); delegates to `application/review_brief/`
+- `review_brief` assembles the assignment, scope, specification, change inventory
+  and reachability report. `--release` reads the requested bead's comments after
+  a verdict and reports the first and latest decisions, assignment checks and
+  limits of the tracker evidence. See [review-brief](#beadloom-review-brief).
 - `mutation` -- the score a run produced over the declared `mutation.targets`, from the counters the project's own runner wrote (`--stats`/`--target`/`--only`/`--tool`/`--min-score`/`--json`); reads counters by NAME and reports one it did not find rather than as zero; folds the scope check in, so an empty population is a finding and not a 100%; exit 0 clean or nothing declared / 1 findings or under the floor / 2 counters named without the scope they cover; delegates to `application/mutation_scope/score.py:report_mutation_score()`
 - `rooms` -- the room this run is in and the rooms the project declares, derived from the packaging classifiers and every CI workflow and `.gitlab-ci.yml` (as `rooms.pipelines` declares) rather than from a list (`--dimension` prints one axis, one value per line, for a checklist to loop over; `--json`); exit 0 census taken / 2 `--dimension` names an axis no declared room carries; delegates to `application/rooms.py:take_census()`
 - `mcp_serve` -- run MCP stdio server
@@ -4125,9 +4040,17 @@ Commands (re-exported from the package via the registration shell):
 - `init` -- project initialization (bootstrap, import, interactive, non-interactive with `--yes`/`--mode`/`--force`); refused with exit 1 below the git root (BDL-083 S2e)
 - `landing_check` -- refuse a push whose exported `.beads/issues.jsonl` holds the merge slot for a bead the push carries (`--stdin` reads the pre-push refs; exit 0 clean / 1 refused / 2 not checked); delegates to `application/landing_slot.py`
 
-All commands accept `--project DIR` to specify the project root. The current directory is used by default.
+Commands with `--project DIR` accept an explicit project root. See each command's
+help for the default and any project discovery rules.
 
 ## Testing
+
+The workflow tests under `tests/integration/services/commands/` cover discovery,
+inspection, preflight, transitions and refusal paths. `test_work_protocol.py`
+compares CLI and MCP responses. `test_work_processes.py` crosses the process
+boundary. `test_neutral_installation.py` checks retired commands, neutral bootstrap
+and repair. The [upgrade procedure](../guides/workflow-upgrade.md) is exercised on
+disposable inputs in `tests/integration/application/work/test_work_migration.py`.
 
 CLI is tested via `click.testing.CliRunner`, and a command's tests are named
 `test_cli_<command>.py`. Where such a file tests one node it lives under that node's mirrored

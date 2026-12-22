@@ -49,7 +49,9 @@ from beadloom.graph.diff import compute_diff
 from beadloom.graph.linter import LintResult, lint
 from beadloom.graph.loader import update_node_in_yaml
 from beadloom.infrastructure.db import get_meta, open_db
+from beadloom.infrastructure.mcp_tools import PROCESS_TOOLS, WORK_TOOLS
 from beadloom.infrastructure.repository import count_stale_pairs
+from beadloom.infrastructure.work_host import channel as work_channel
 from beadloom.services.bd_seam import BdUnavailableError, run_bd
 from beadloom.services.bd_seam.answers import confirmed_suggestion, ready_ids
 from beadloom.services.bd_seam.creation import (
@@ -704,6 +706,10 @@ def handle_task_init(
     This is a single deterministic operation — it does NOT orchestrate or spawn
     agents; the coordinator/harness does that.
     """
+    from beadloom.infrastructure.mcp_tools import declared_work
+
+    if declared_work(project_root):
+        raise ValueError("outside_workflow")
     doc_paths = _scaffold_docs(project_root, type_=type_, key=key)
     bead_type = "feature" if type_ in _FULL_TYPES else "task"
     try:
@@ -805,6 +811,10 @@ def handle_bead_context(
     ``context_oracle`` (ctx + why) and ``graph.rule_engine`` (active rules) plus
     a CONTEXT.md/ACTIVE.md excerpt when present. Deterministic; read-only.
     """
+    from beadloom.infrastructure.mcp_tools import declared_work
+
+    if declared_work(project_root):
+        raise ValueError("outside_workflow")
     try:
         record = _bd_show(bead, project_root)
     except BdUnavailableError as exc:
@@ -996,6 +1006,10 @@ def handle_complete_bead(
     """
     # The suite this tool runs itself is named to the gate, so one run cannot
     # report the suite as not run while that run ran it (BDL-UX #247).
+    from beadloom.infrastructure.mcp_tools import declared_work
+
+    if declared_work(project_root):
+        raise ValueError("outside_workflow")
     gate = run_ci_gate(
         project_root,
         fail_on=None,
@@ -1128,6 +1142,10 @@ def handle_checkpoint(
     stays current by construction. Both ACTIVE.md updates are skipped cleanly if
     the file/table/row cannot be located. Deterministic; no orchestration.
     """
+    from beadloom.infrastructure.mcp_tools import declared_work
+
+    if declared_work(project_root):
+        raise ValueError("outside_workflow")
     try:
         record = _bd_show(bead, project_root)
         comment = run_bd(
@@ -1408,127 +1426,75 @@ _TOOLS = [
             },
         },
     ),
-    mcp.Tool(
-        name="task_init",
-        description=(
-            "Scaffold a work item: create its docs folder + per-type skeletons "
-            "(PRD/RFC/CONTEXT/PLAN/ACTIVE for epic/feature; BRIEF/ACTIVE otherwise) "
-            "and a valid 4-role bead DAG (dev -> test -> review -> tech-writer) via "
-            "the `bd` CLI. Returns created bead ids + doc paths. This is a single "
-            "deterministic operation: it does NOT orchestrate or spawn sub-agents."
-        ),
-        input_schema={
-            "type": "object",
-            "properties": {
-                "type": {
-                    "type": "string",
-                    "enum": ["epic", "feature", "bug", "task", "chore"],
-                    "description": "Work-item type (selects the doc set + bead type)",
-                },
-                "key": {
-                    "type": "string",
-                    "description": "Issue key (e.g. ABC-123) — names the docs folder",
-                },
-            },
-            "required": ["type", "key"],
-        },
-    ),
-    mcp.Tool(
-        name="bead_context",
-        description=(
-            "Return ONE structured payload for a bead: graph context (ctx) + impact "
-            "analysis (why) + CONTEXT.md/ACTIVE.md excerpt (if present) + the active "
-            "architecture rules for the bead's area. Resolves the bead's graph ref "
-            "from `bd show`. Read-only and deterministic."
-        ),
-        input_schema={
-            "type": "object",
-            "properties": {
-                "bead": {
-                    "type": "string",
-                    "description": "Bead id (e.g. bd-42)",
-                },
-            },
-            "required": ["bead"],
-        },
-    ),
-    mcp.Tool(
-        name="complete_bead",
-        description=(
-            "Refusing completion gate: run `beadloom ci` (every step of the Gate; the "
-            "verdict names every step that ran and its result) and, by default, the test "
-            "suite. "
-            "On PASS: close the bead (`bd close --suggest-next`) and return next-ready. "
-            "On FAIL: do NOT close — return the findings so the agent must fix them. "
-            "Advisory-strong only: the true enforcement point remains `beadloom ci` in CI."
-        ),
-        input_schema={
-            "type": "object",
-            "properties": {
-                "bead": {
-                    "type": "string",
-                    "description": "Bead id to complete",
-                },
-                "run_tests": {
-                    "type": "boolean",
-                    "default": True,
-                    "description": "Run the test suite too (False = fast gate-only check)",
-                },
-            },
-            "required": ["bead"],
-        },
-    ),
-    mcp.Tool(
-        name="checkpoint",
-        description=(
-            "Record a checkpoint: add `text` as a bead comment (`bd comments add`, "
-            "preserves history), best-effort append a timestamped progress note to "
-            "the bead's ACTIVE.md, AND flip the bead's bead-status table row to "
-            "`status` (default 'in progress') so the table stays current. "
-            "Deterministic; no orchestration."
-        ),
-        input_schema={
-            "type": "object",
-            "properties": {
-                "bead": {
-                    "type": "string",
-                    "description": "Bead id",
-                },
-                "text": {
-                    "type": "string",
-                    "description": "Checkpoint text",
-                },
-                "status": {
-                    "type": "string",
-                    "default": "in progress",
-                    "description": (
-                        "Status to write into the bead's ACTIVE.md table row "
-                        "(default 'in progress')"
-                    ),
-                },
-            },
-            "required": ["bead", "text"],
-        },
-    ),
 ]
 
 
-def create_server(project_root: Path) -> Server:
+def _workflow_tools() -> list[mcp.Tool]:
+    from beadloom.application.work.protocol import schema
+
+    return [
+        mcp.Tool(
+            name=t.name, description=t.summary, input_schema=schema(t.name.removeprefix("work_"))
+        )
+        for t in WORK_TOOLS
+    ]
+
+
+_TOOLS.extend(_workflow_tools())
+
+
+def _work_call(
+    project_root: Path, name: str, args: dict[str, Any], host: object
+) -> dict[str, object]:
+    from beadloom.application.work.protocol import dispatch
+    from beadloom.services.bd_seam.work import read_assignments
+
+    return dispatch(
+        project_root.resolve(),
+        args,
+        write=name == "work_apply",
+        tracker=read_assignments,
+        host=host,
+    )
+
+
+def create_server(project_root: Path, *, work_host: object = None) -> Server:
     """Create and configure the MCP server for a project."""
     db_path = project_root / ".beadloom" / "beadloom.db"
     cache = ContextCache()
+    scoped = work_host is not None or work_channel.connected()
+    tools=_workflow_tools() if scoped else _TOOLS
 
     async def _list_tools(
         _ctx: ServerRequestContext[Any],
         _params: mcp.types.PaginatedRequestParams | None,
     ) -> mcp.types.ListToolsResult:
-        return mcp.types.ListToolsResult(tools=_TOOLS)
+        return mcp.types.ListToolsResult(tools=tools)
 
     async def _call_tool(
         _ctx: ServerRequestContext[Any],
         params: mcp.types.CallToolRequestParams,
     ) -> mcp.types.CallToolResult:
         args = params.arguments or {}
+        if params.name in {t.name for t in WORK_TOOLS}:
+            report = _work_call(project_root, params.name, args, work_host)
+            return mcp.types.CallToolResult(
+                content=[TextContent(type="text", text=json.dumps(report, ensure_ascii=False))]
+            )
+        if scoped or params.name in PROCESS_TOOLS:
+            from beadloom.application.work.inspection import refusal
+
+            report = refusal(
+                "outside_workflow", "Use work_inspect or work_apply.", outcome="refused"
+            )
+            return mcp.types.CallToolResult(
+                content=[TextContent(type="text", text=json.dumps(report))]
+            )
+        if not db_path.is_file():
+            return mcp.types.CallToolResult(
+                content=[TextContent(type="text", text="Run beadloom reindex for graph tools.")],
+                is_error=True,
+            )
         conn = open_db(db_path)
         try:
             # Auto-reindex if stale (4.3).
@@ -1590,6 +1556,10 @@ def _dispatch_tool(
     l2_cache: SqliteCache | None = None,
 ) -> Any:
     """Route tool call to the appropriate handler."""
+    if name in PROCESS_TOOLS:
+        from beadloom.application.work.inspection import refusal
+
+        return refusal("outside_workflow", "Use work_inspect or work_apply.", outcome="refused")
     if name == "get_context":
         ref_id = args["ref_id"]
         depth = args.get("depth", 2)
@@ -1829,39 +1799,8 @@ def _dispatch_tool(
             category=args.get("category"),
         )
 
-    # --- Process-tools (BDL-048) ---
-    if name == "task_init":
-        if project_root is None:
-            msg = "task_init requires project_root"
-            raise ValueError(msg)
-        return handle_task_init(project_root, type_=str(args["type"]), key=str(args["key"]))
-
-    if name == "bead_context":
-        if project_root is None:
-            msg = "bead_context requires project_root"
-            raise ValueError(msg)
-        return handle_bead_context(project_root, bead=str(args["bead"]))
-
-    if name == "complete_bead":
-        if project_root is None:
-            msg = "complete_bead requires project_root"
-            raise ValueError(msg)
-        return handle_complete_bead(
-            project_root,
-            bead=str(args["bead"]),
-            run_tests=bool(args.get("run_tests", True)),
-        )
-
-    if name == "checkpoint":
-        if project_root is None:
-            msg = "checkpoint requires project_root"
-            raise ValueError(msg)
-        return handle_checkpoint(
-            project_root,
-            bead=str(args["bead"]),
-            text=str(args["text"]),
-            status=str(args.get("status", "in progress")),
-        )
+    if name in {t.name for t in WORK_TOOLS} and project_root is not None:
+        return _work_call(project_root,name,args,None)
 
     msg = f"Unknown tool: {name}"
     raise ValueError(msg)

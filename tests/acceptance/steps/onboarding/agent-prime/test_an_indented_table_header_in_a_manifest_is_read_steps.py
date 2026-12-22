@@ -112,8 +112,8 @@ def _doctor(world: dict[str, Any]) -> None:
 
 @when("beadloom setup-rules refreshes CLAUDE.md over the indented manifest")
 def _refresh(world: dict[str, Any]) -> None:
-    result = _cli(world["root"], "setup-rules", "--refresh")
-    assert result.exit_code == 0, result.output
+    from beadloom.onboarding.composed_core import refresh_core_regions
+    refresh_core_regions(world["root"])
 
 
 @then(parsers.parse('the indented manifest\'s test framework row reads "{row}"'))

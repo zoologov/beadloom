@@ -1,5 +1,13 @@
 # Guard Hooks (component)
 
+## Workflow conversion
+
+In a bound project the previous hook generator writes nothing. The offline
+kit compares the exact script, matcher and registered command before removing
+an owned entry. It preserves unrelated user hooks and refuses mixed or edited
+entries. The historical adapter format follows.
+
+
 Internal building block of the onboarding domain.
 
 **Source:** `src/beadloom/onboarding/guard_hooks.py`
@@ -8,9 +16,8 @@ Internal building block of the onboarding domain.
 
 ## Overview
 
-Emits the Claude Code hook adapter that binds the flow guards to the harness,
-and registers it in the project's `.claude/settings.json`. The adapter is the
-thinnest thing that can work:
+In an unbound test fixture, the helper writes a Claude Code hook adapter and
+registers it in `.claude/settings.json`. This was the historical adapter body.
 
 ```sh
 exec beadloom guard "$1" --hook claude-code
@@ -24,8 +31,9 @@ decision happens in the CLI, which is why a hook and a shell cannot disagree.
 
 ## Public surface
 
-- `scaffold_guard_hooks(project_root, *, guard_names)` — write the adapter and
-  register one `PreToolUse` entry per guard; returns a `GuardHookResult`.
+- `scaffold_guard_hooks(project_root, *, guard_names)` returns a `GuardHookResult`.
+  It writes nothing if `declared_work(project_root)` is true or no guards are named.
+  Otherwise it registers one `PreToolUse` entry per guard.
 - `hook_command(guard_name)` — the settings command string (rooted at
   `$CLAUDE_PROJECT_DIR`, so it does not depend on the shell's working directory).
   The adapter passes no `--project`, because `beadloom guard` now discovers the
@@ -114,7 +122,7 @@ adapter would have to re-derive it. The
 [flow-guards SPEC](../../../application/features/flow-guards/SPEC.md) states the
 class and the reasoning.
 
-## The dogfood runs the emitted script (BDL-061.35)
+## The pre-conversion repository script (BDL-061.35)
 
 Until S3 this repository was **not** bound through the emitted adapter: its
 `.claude/settings.json` registered the `beadloom guard` command directly, with a
@@ -136,14 +144,12 @@ run under rather than one only adopters meet.
 - **Merge, never rewrite.** An adopter's `settings.json` is their file: existing
   hooks (ours or anyone else's) survive, re-running adds nothing, and a file
   that cannot be parsed is reported and left untouched.
-- **Guard names are a parameter, not an import.** The registry lives in the
-  application layer above this domain; the CLI, which sits above both, supplies
-  the names — so a guard added in a later release is wired by re-running
-  `beadloom setup-agentic-flow`.
+- **Guard names are a parameter.** The application layer owns the guard registry.
+  This helper receives the names from the caller.
 
 ## Collaborators
 
-Called by `beadloom setup-agentic-flow` (`services/commands/setup.py`) with
-`GUARD_NAMES` from the guard registry. The emitted script calls `beadloom guard`
+The former client setup command passed `GUARD_NAMES` from the registry.
+The historical script calls `beadloom guard`
 (`services/commands/guard.py`), whose decision path is
 `application/guards/evaluation.py`.

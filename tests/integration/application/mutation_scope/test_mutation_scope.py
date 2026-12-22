@@ -15,7 +15,10 @@ than left to be assumed.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from pathlib import Path
+
+import pytest
+from click.testing import CliRunner
 
 from beadloom.application.mutation_scope import (
     MUTATION_OUTSIDE_SOURCE,
@@ -24,9 +27,8 @@ from beadloom.application.mutation_scope import (
     check_mutation_scope,
     load_mutation_targets,
 )
-
-if TYPE_CHECKING:
-    from pathlib import Path
+from beadloom.onboarding.flow_config import FlowConfigError, load_flow_config
+from beadloom.services.cli import main
 
 
 def _project(
@@ -54,6 +56,68 @@ def _source(root: Path, relative: str) -> None:
 
 
 class TestTargetsAreRead:
+    def test_io_failure_does_not_expose_the_os_error(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        root = _project(tmp_path, targets=None)
+
+        def denied(*args: object, **kwargs: object) -> str:
+            raise PermissionError("PRIVATE_VALUE")
+
+        monkeypatch.setattr(Path, "read_text", denied)
+        with pytest.raises(FlowConfigError, match="cannot read") as raised:
+            load_mutation_targets(root)
+        assert "PRIVATE_VALUE" not in str(raised.value)
+
+    def test_a_link_to_private_configuration_is_never_followed(self, tmp_path: Path) -> None:
+        config = tmp_path / ".beadloom"
+        config.mkdir()
+        private = tmp_path / "private.yml"
+        private.write_text("mutation: {targets: [PRIVATE_VALUE]}\n", encoding="utf-8")
+        (config / "flow.yml").symlink_to(private)
+
+        with pytest.raises(FlowConfigError, match=r"flow\.yml"):
+            load_mutation_targets(tmp_path)
+
+    @pytest.mark.parametrize(
+        ("content", "problem"),
+        [
+            (b"architecture: [\n", "invalid YAML"),
+            (b"private: !PRIVATE_VALUE example\n", "invalid YAML"),
+            (b"private: PRIVATE_VALUE\xff\n", "UTF-8"),
+            (b"private: 2001-13-45\n", "invalid YAML"),
+        ],
+    )
+    def test_bad_input_never_means_an_empty_scope(
+        self, tmp_path: Path, content: bytes, problem: str
+    ) -> None:
+        root = _project(tmp_path, targets=None)
+        path = root / ".beadloom/flow.yml"
+        path.write_bytes(content)
+        for read in (load_mutation_targets, load_flow_config):
+            with pytest.raises(FlowConfigError) as raised:
+                read(root)
+            assert ".beadloom/flow.yml" in str(raised.value)
+            assert problem in str(raised.value)
+            assert "PRIVATE_VALUE" not in str(raised.value)
+
+        for args, code in ((["config-check", "--fix"], 1), (["mutation"], 2)):
+            result = CliRunner().invoke(main, [*args, "--project", str(root)])
+            assert result.exit_code == code
+            assert isinstance(result.exception, SystemExit)
+            assert problem in result.stderr
+            assert "PRIVATE_VALUE" not in result.output
+        assert path.read_bytes() == content
+        assert not (root / ".beadloom/AGENTS.md").exists()
+
+    def test_work_declaration_needs_no_client_configuration(self, tmp_path: Path) -> None:
+        root = _project(tmp_path, targets=None)
+        (root / ".beadloom/flow.yml").write_text(
+            "work: {version: 1, project_id: shop}\nmutation: {targets: [src/]}\n",
+            encoding="utf-8",
+        )
+        assert load_mutation_targets(root) == ("src/",)
+
     def test_a_project_with_no_mutation_block_declares_no_targets(
         self, tmp_path: Path
     ) -> None:
@@ -160,10 +224,6 @@ class TestTheFailureWorthCatching:
 
 class TestSurfacedByConfigCheck:
     def test_config_check_reports_the_scope_finding(self, tmp_path: Path) -> None:
-        from click.testing import CliRunner
-
-        from beadloom.services.cli import main
-
         root = _project(tmp_path, targets=["src/gone/"])
         _source(root, "src/core/rules.py")
 

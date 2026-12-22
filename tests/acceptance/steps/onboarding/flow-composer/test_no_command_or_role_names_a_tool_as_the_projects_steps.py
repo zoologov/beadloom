@@ -19,6 +19,7 @@ from tests.support.declared_tooling_projects import (
     javascript_project,
     python_project,
 )
+from tests.support.previous_scaffold import previous_scaffold
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -69,7 +70,7 @@ def _javascript(world: dict[str, Any], first: str, second: str) -> None:
 
 @when("beadloom setup-agentic-flow composes the project's flow")
 def _compose(world: dict[str, Any]) -> None:
-    result = _cli(world["root"], "setup-agentic-flow")
+    result = CliRunner().invoke(previous_scaffold,["--project",str(world["root"])])
     assert result.exit_code == 0, result.output
 
 

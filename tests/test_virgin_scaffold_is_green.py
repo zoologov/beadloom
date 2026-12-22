@@ -20,6 +20,7 @@ from click.testing import CliRunner
 from beadloom.onboarding.flow_config import FLOW_CONFIG_RELPATH, load_flow_config
 from beadloom.services.cli import main
 from tests.support.adopter_project import typescript_project
+from tests.support.previous_scaffold import previous_scaffold
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -32,7 +33,7 @@ def _scaffolded(project_root: Path, *extra: str) -> CliRunner:
     )
     assert init.exit_code == 0, init.output
     result = runner.invoke(
-        main, ["setup-agentic-flow", "--project", str(project_root), *extra]
+        previous_scaffold, ["--project", str(project_root), *extra]
     )
     assert result.exit_code == 0, result.output
     return runner

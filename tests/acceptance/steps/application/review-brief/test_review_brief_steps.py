@@ -146,9 +146,60 @@ def _assemble_step(world: dict[str, Any]) -> None:
 @when("the author's account is requested")
 def _request_release(world: dict[str, Any]) -> None:
     world["brief"] = _assemble(world)
+    if "review" in world:
+        from beadloom.application.review_brief import resolve_reviewed_work
+
+        world["release"] = release_notes(
+            world["notes"],
+            bead_author=world["bead_author"],
+            reviewed_work=resolve_reviewed_work(
+                world["review"], lambda ids: [world["linked"][i] for i in ids]
+            ),
+        )
+        return
     world["release"] = release_notes(
         world["notes"], bead_author=world["bead_author"]
     )
+
+
+@given("the assigned reviewer checked the developer's work through a test assignment")
+def _dedicated(world: dict[str, Any]) -> None:
+    world["bead_author"] = "Lee"
+    world["review"] = {
+        "id": "alpha",
+        "description": "role: review",
+        "assignee": "Lee",
+        "dependencies": [{"id": "beta", "dependency_type": "blocks"}],
+    }
+    world["linked"] = {
+        "beta": {
+            "id": "beta",
+            "description": "role: test",
+            "assignee": "Sam",
+            "dependencies": [{"depends_on_id": "gamma", "type": "blocks"}],
+        },
+        "gamma": {"id": "gamma", "description": "role: dev", "assignee": "Pat"},
+    }
+
+
+@given("that reviewer reported issues before recording a pass")
+def _two_rounds(world: dict[str, Any]) -> None:
+    world["notes"] = [
+        AuthorNote("REVIEW ISSUES: missing check", "Lee", "2026-01-01T10:00:00Z"),
+        AuthorNote("REVIEW PASSED: check added", "Lee", "2026-01-01T12:00:00Z"),
+    ]
+
+
+@then("the pass is the latest decision and the issues ended withholding")
+def _two_decisions(world: dict[str, Any]) -> None:
+    assert world["release"].verdict_marker == "REVIEW ISSUES"
+    assert world["release"].latest_verdict_marker == "REVIEW PASSED"
+
+
+@then("the reviewer has a different tracker identity from both contributors")
+def _reviewer_is_distinct(world: dict[str, Any]) -> None:
+    assert world["release"].independence_note is None
+    assert {a.assignee for a in world["release"].reviewed_work.assignments} == {"Sam", "Pat"}
 
 
 @then(parsers.parse('the brief carries the changed file "{path}"'))

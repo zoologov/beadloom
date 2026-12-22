@@ -304,6 +304,14 @@ beadloom reindex [--project DIR] [--docs-dir DIR] [--full]
 
 By default, performs an incremental reindex (only changed files). Use `--full` to force a complete rebuild. When `nothing_changed` is detected, displays current DB totals instead of reindex counts.
 
+After adding or removing a tracker URL with [`beadloom link`](../../../../services/cli.md#beadloom-link),
+run `beadloom reindex` before reading the node through `ctx`. The link
+command edits graph YAML directly. The incremental path detects the changed
+graph file and delegates to a full rebuild, so no explicit `--full` is
+needed. The loader stores the node's `links` in `nodes.extra`. Removing the
+last URL also removes the optional `focus.links` field from the refreshed
+[context bundle](../../../context-oracle/README.md).
+
 Since BDL-082 S2a, after the counts and whether or not anything changed, it prints one line
 per language whose code files the index holds and no installed parser reads, most files first
 (`unread_code`, below):

@@ -427,6 +427,83 @@ def resolve_docs_dir(project_root: Path) -> str:
     return _docs_dir_from(data)
 
 
+class _UnreadableWorkFileError(ValueError):
+    """A failed read cannot establish that the project has no workflow binding."""
+
+
+def _read_work_file(path: Path) -> dict[str, object]:
+    """Require the policy reader's bounded, text-keyed mapping before legacy writes."""
+    import stat
+
+    import yaml
+
+    message = f"Cannot read .beadloom/{path.name}."
+    try:
+        if path.parent.is_symlink():
+            raise _UnreadableWorkFileError("ambiguous_root")
+        info = path.lstat()
+    except FileNotFoundError:
+        return {}
+    except OSError:
+        raise _UnreadableWorkFileError(message) from None
+    if stat.S_ISLNK(info.st_mode):
+        raise _UnreadableWorkFileError("ambiguous_root")
+    if not stat.S_ISREG(info.st_mode):
+        raise _UnreadableWorkFileError(message)
+    if info.st_size > 1_048_576:
+        raise _UnreadableWorkFileError(f"Expected at most 1 MiB at .beadloom/{path.name}.")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        raise _UnreadableWorkFileError(message) from None
+    try:
+        data = yaml.safe_load(text) if text.strip() else {}
+    except (
+        yaml.YAMLError,
+        ValueError,
+        RecursionError,
+        LookupError,
+        AttributeError,
+        TypeError,
+        OverflowError,
+    ):
+        # Scalar constructors can raise ordinary Python exceptions containing input.
+        raise _UnreadableWorkFileError(message) from None
+    if not isinstance(data, dict) or not all(isinstance(key, str) for key in data):
+        raise _UnreadableWorkFileError(
+            f"Expected a mapping with text keys at .beadloom/{path.name}."
+        )
+    return data
+
+
+def work_features(project_root: Path) -> str | None:
+    """Resolve the single declared root. Never search a second tree after binding."""
+    work: object = None
+    for name in ("config", "flow"):
+        path = project_root / ".beadloom" / (name + ".yml")
+        data = _read_work_file(path)
+        if "work" in data:
+            if work is not None:
+                raise ValueError("ambiguous_root")
+            work = data["work"]
+            if (
+                not isinstance(work, dict)
+                or type(work.get("version")) is not int
+                or work["version"] != 1
+            ):
+                raise ValueError("invalid_binding")
+    if not isinstance(work, dict):
+        return None
+    planning = work.get("root", "development/docs/features")
+    if (
+        not isinstance(planning, str)
+        or not re.fullmatch(r"[a-zA-Z0-9_./-]+", planning)
+        or any(p in {"", ".", ".."} for p in planning.split("/"))
+    ):
+        raise ValueError("invalid_root")
+    return planning
+
+
 def resolve_doc_spaces(project_root: Path) -> DocSpaces:
     """Read ``doc_roots`` from ``.beadloom/config.yml``, falling back to defaults.
 
@@ -441,13 +518,31 @@ def resolve_doc_spaces(project_root: Path) -> DocSpaces:
     if data is None:
         return default_doc_spaces(docs_dir)
     block = data.get(CONFIG_KEY)
+    try:
+        planning = work_features(project_root)
+    except _UnreadableWorkFileError:
+        # config-check reports the unreadable flow. Do not attribute it to
+        # config.yml or infer a legacy planning root while the binding is unknown.
+        planning = None
+        if block is None or isinstance(block, dict):
+            block = dict(block or {})
+            intent = block.get(SPACE_TO_BE)
+            if intent is None or isinstance(intent, dict):
+                block[SPACE_TO_BE] = {"roots": [], **(intent or {})}
+    except (ValueError, OSError) as exc:
+        return _with_errors(docs_dir, f"{CONFIG_KEY}: {exc}")
+    if planning and (block is None or isinstance(block, dict)):
+        block = dict(block or {})
+        home = planning.partition("/")[0]
+        block.setdefault(
+            SPACE_TO_BE, {"roots": [planning + "/*/*.md", home + "/*.md", home + "/Issues/*.md"]}
+        )
     if block is None:
         return default_doc_spaces(docs_dir)
     if not isinstance(block, dict):
         return _with_errors(
             docs_dir,
-            f"{CONFIG_KEY}: expected a mapping of space -> settings, "
-            f"got {type(block).__name__}",
+            f"{CONFIG_KEY}: expected a mapping of space -> settings, got {type(block).__name__}",
         )
     return _from_block(block, docs_dir)
 

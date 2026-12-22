@@ -10,11 +10,13 @@ Internal building block of the MCP server service.
 
 The boundary between this project and the `bd` (beads) CLI, in two halves.
 
-`client.py` is a single, thin, **mockable** seam. The MCP process-tools
-(`task_init` / `complete_bead` / `checkpoint`) drive the beads issue tracker;
-rather than scattering `subprocess` calls across the handlers, every `bd`
-invocation funnels through `run_bd`. Tests patch `run_bd` (or
-`bd_seam.client.subprocess.run`) so the tools run without a real `bd` binary.
+`client.py` provides `run_bd`. The workflow host uses `work.py` to check
+the measured Beads version and resolve the local project and database with
+`bd where`. A successful lookup of a different database is a refusal.
+Allocation uses plan-local keys. If interrupted allocation needs an edge
+repaired between existing IDs, the tracker verifies the direct parent and
+child from `bd dep tree` before the host rechecks the full graph. The public
+CLI and MCP surfaces never accept an executor-selected tracker.
 
 `invocations.py`, `assumptions.py` and `population.py` derive the other half:
 **where** this project reaches `bd` and **what each call form assumes about the
@@ -89,7 +91,8 @@ of one per bead and one per edge.
 ### Creating beads without authoring an id
 
 - `PlannedBead` — `key`, `title`, `bead_type`, `priority`, `parent_id`,
-  `depends_on`. `depends_on` holds PLAN-LOCAL KEYS and never ids.
+  `depends_on`, `description` and `metadata`. Dependencies use plan-local
+  keys. Description and metadata are omitted for callers that supply neither.
 - `graph_plan(beads)` → the JSON document `bd create --graph` accepts; raises
   `AuthoredNumberError` when a planned title states a bead number.
 - `allocated_ids(stdout)` — the `key -> id` mapping from `bd create --graph
@@ -97,6 +100,32 @@ of one per bead and one per edge.
 - `created_id(stdout)` — the id from `bd create --json`, or `None`.
 - `plan_is_required(bead_count)`, `PLAN_THRESHOLD`, `EDGE_BLOCKS`,
   `PLAN_SCHEMA_KEYS`.
+
+## Managed work
+
+`work.BeadsTracker` binds a host-selected embedded tracker at its canonical
+root. It checks the operator's expected tracker project ID, the measured
+binary version, the directory identity and the response to `bd where`.
+The logical project UUID survives a verified restore. The physical binding
+covers the embedded store, selected database and its Dolt directory.
+`work.embedded_identity` reads these from the filesystem without invoking
+the CLI. A recovery verifies the source binding and issues the journal
+against the actual destination. Replacing just the inner database also
+invalidates the original binding.
+Missing stores, redirects, directory replacement and unverified versions
+stop the operation. Passing an exported JSONL file cannot enable mutations.
+
+The adapter uses the shared `run_bd` seam. The list includes all statuses and
+has no page limit. It checks the completeness of the listing and ready set.
+The role writer updates status and the operation marker together. Reopening
+also clears the assignee. The coordinator reads back each effect before
+advancing. The read-only `read_assignments` adapter supplies unprivileged
+inspection through both transports. All eleven invocation forms are visible to
+`beadloom bd-calls`. The graph file is temporary and lives outside the checkout.
+Each node receives its binding metadata on creation. A write response alone
+does not establish completion. The [work application](../../../domains/application/components/work-flow/DOC.md)
+reads back the actual IDs, dependencies, markers, status, assignee and comments.
+The host must fence the original writer before repairing missing effects.
 
 ## Invariants
 
@@ -225,9 +254,10 @@ of one per bead and one per edge.
 
 ## Collaborators
 
-The single funnel for the MCP process-tools (`task_init` / `complete_bead` /
-`checkpoint`) that drive the beads tracker. Tests patch `run_bd` (or the
-module-level `subprocess.run`) to run the tools without a real `bd` binary.
+The workflow host connects `work_inspect` and `work_apply` to the same
+tracker port as the CLI. The integration suite verifies the port with an
+isolated embedded Beads database and rejects a successful lookup redirected
+to another project or store.
 
 > Component doc (BDL-051; the population added by BDL-068 S5,
 > `beadloom-0mdo.51`, the answer's coverage by `beadloom-0mdo.52`, and the

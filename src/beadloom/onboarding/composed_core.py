@@ -88,6 +88,10 @@ def refresh_core_regions(project_root: Path, *, dry_run: bool = False) -> dict[s
     A carrier that is absent or already current is not in the result. With
     ``dry_run`` the names are returned and nothing is written.
     """
+    from beadloom.infrastructure.mcp_tools import declared_work
+
+    if declared_work(project_root):
+        return {}
     changed: dict[str, list[str]] = {}
     for relpath in core_carriers():
         sections = refresh_auto_regions(project_root / relpath, project_root, dry_run=dry_run)

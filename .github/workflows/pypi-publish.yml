@@ -81,18 +81,32 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v6
 
-      - name: Build package
-        run: uv build
+      - name: Build from committed release inputs
+        shell: bash
+        run: |
+          export_dir=$(mktemp -d)
+          git archive HEAD -- pyproject.toml README.md LICENSE src/beadloom migration |
+            tar -x -C "$export_dir"
+          uv build "$export_dir" --out-dir "$PWD/dist"
+
+      - name: Check both distributions against the release checkout
+        run: python3 tests/release/check_distributions.py dist
 
       - name: Upload dist
         uses: actions/upload-artifact@v4
         with:
           name: dist
-          path: dist/
+          path: |
+            dist/*.tar.gz
+            dist/*.whl
+          if-no-files-found: error
 
   test-install:
     needs: build
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        artifact: ["*.whl", "*.tar.gz"]
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -102,11 +116,12 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v6
 
-      - name: Install from wheel
-        run: uv tool install dist/*.whl
-
-      - name: Verify CLI works
-        run: beadloom --version
+      - name: Install and verify the downloaded distribution
+        run: |
+          uv venv --python 3.12
+          uv pip install --no-cache dist/${{ matrix.artifact }}
+          .venv/bin/beadloom --version
+          .venv/bin/beadloom flow templates --json
 
   publish-testpypi:
     needs: test-install

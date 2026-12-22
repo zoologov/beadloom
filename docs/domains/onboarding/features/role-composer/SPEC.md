@@ -7,6 +7,11 @@ Composes role files from CORE + architecture + stack + **project** layers
 
 ---
 
+The following role files belong to the previous client installation.
+`config-check` uses this module for pre-conversion diagnostics. After conversion,
+inspect shared role duties with `beadloom flow --json`. See
+[project overlays](../../../../guides/project-overlays.md).
+
 ## Specification
 
 ### Purpose

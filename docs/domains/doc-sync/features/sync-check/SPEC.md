@@ -323,14 +323,24 @@ and after, for `sync-check --ref gone`:
 Sync check of gone: 1 row(s): 0 ok, 0 stale, 1 missing, 0 unverified, 0 exempt, 0 incomplete, 0 doc_changed; untracked check read across the project: 6 file(s) under 7 source(s), 20 extension(s), depth unlimited; measured by beadloom …
 ```
 
-The `--json` summary names the rows `total` counts as `scope` — `project`, `ref:<ref>`,
-`staged` or `ref:<ref>+staged` — beside the project's `untracked_check` and `declared_docs`,
-in the stored-baseline mode only, because the `--since` shape is a fixed contract. A `--staged`
-run git cannot answer narrows nothing (`commit_scope` reads `not_narrowed`), so its lead and
-its `scope` are the project's, or the ref's. The whole-project line is the line it was, byte
-for byte, and a scenario holds it to the words it printed before the change. Under `--since`
-the lead names a narrowed population the same way, and the line states no reach because that
-mode runs no untracked-file check.
+In stored-baseline mode, `summary.scope` describes the filters applied to the
+rows counted by `summary.total` (BDL-UX #412, #439). Both keys are always present.
+The project-wide counts in `untracked_check` and `declared_docs` keep their reach.
+
+| Filters | `summary.scope` |
+|---|---|
+| Whole project | `{"ref": null, "staged": false}` |
+| `--ref moved` | `{"ref": "moved", "staged": false}` |
+| `--staged` | `{"ref": null, "staged": true}` |
+| `--ref moved --staged` | `{"ref": "moved", "staged": true}` |
+
+The staged examples assume Git answered. An empty index selection still gives
+`staged: true`, even when no pair matches. If Git cannot report staged paths,
+`commit_scope` reads `not_narrowed` and `scope.staged` is false. Any ref filter
+remains in effect. The ref is the original ID, even when it contains punctuation.
+
+`--since` omits `summary.scope` and runs no untracked-file check. Its human lead
+still names the rows it counts. The whole-project line keeps its original wording.
 
 A narrowed run that matched no pair prints the same line over zero rows (BDL-UX #420). The
 sentence `No sync pairs found` belongs to the project's population alone: it is printed only
@@ -1367,6 +1377,15 @@ warning** when it differs. `mark_reference_synced` re-baselines a reference doc
 (via `sync-update <doc>`), clearing the drift. The signatures themselves live in
 `surface.py` (coarse identity sets, not file content).
 
+For `watches=flow.yml`, an inaccessible, missing or unparseable file has
+an empty signature. A denied file status check stops before reading the
+contents. This also covers invalid UTF-8, invalid tagged values, numeric
+overflow during construction and excessive nesting. Even a parsed value may exceed the recursion
+limit during serialization. That failure also returns an empty signature.
+A valid value keeps its normalized YAML digest. A reference comparison can
+still report a changed signature. The [configuration check](../../../onboarding/features/config-check/SPEC.md#repair)
+owns the blocking diagnostic for a failed read.
+
 `--check` holds on this path as well as on the symbol-pair one. It did not
 until BDL-061 S3b: the reference-doc branch was reached *before* the `check_only`
 guard, so `beadloom sync-update <doc-path> --check` re-baselined the doc and
@@ -1426,13 +1445,13 @@ Three properties make it a narrowing rather than a weakening:
   over the whole tree, so no pair reaches `main` unjudged. What moves is *when* a
   pair is judged, from "whenever a neighbour happens to be mid-edit" to "when the
   commit that changes it is made".
-- **The narrowing is counted and printed** — in the human shape, as a
-  `scope` record in `--porcelain`, and as `summary.not_checked_outside_commit`
-  plus `summary.commit_scope` in `--json`. The two JSON keys are present only in
-  this mode: without `--staged` nothing was left out, and a key reporting a
-  narrowing that did not happen is a fact about a run that never made it. The
-  closing line is led `Sync check of the staged pairs` and `summary.scope` reads
-  `staged`, a key every stored-baseline run carries (BDL-UX #412).
+- **Commit accounting.** Only `--staged` adds `summary.not_checked_outside_commit`
+  and `summary.commit_scope` to JSON. In `--porcelain` it adds a separate
+  five-column record with `scope` in column one, three empty columns and
+  `CommitScope.describe()` in column five. That last column reports the
+  commit counts or why Git could not narrow the run. A ref filter alone
+  emits no such record. The JSON object `summary.scope` describes the row
+  filters on every stored-baseline run, including runs without `--staged`.
 - **An absent answer narrows nothing.** When git cannot say what is staged — no
   work tree, no `git`, no `HEAD` — every pair is kept and `commit_scope` reads
   `not_narrowed`. Narrowing on an absent answer would be inventing the scope,

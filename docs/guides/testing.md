@@ -23,10 +23,10 @@ Every number below was measured on this repository on 2026-09-29, on `features/B
 
 ## What a test is here
 
-The standards are written once, in the `test` role that `beadloom setup-agentic-flow` composes
-into `.claude/agents/test.md` (and `.cursor/agents/test.md`), from the shipped core
-`src/beadloom/onboarding/templates/roles/core/test.md.txt` and the stack overlay. Read them
-there. In one line each:
+Managed Test assignments carry the required suite, coverage and omission
+checks. Read the [workflow](agentic-flow.md) and any project additions in
+`.beadloom/flow/roles/test.md`. These practices apply to this repository's
+tests regardless of the client that runs them.
 
 1. **One behaviour per test.** When only the data varies, write one parameterised test.
 2. **Arrange, act, assert.** An assertion before the action is a second test.

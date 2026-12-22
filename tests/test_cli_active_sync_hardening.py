@@ -75,7 +75,7 @@ def test_noop_bd_unavailable_writes_nothing_and_exits_zero(tmp_path: Path) -> No
     with patch(
         "beadloom.services.bd_seam.run_bd", side_effect=BdUnavailableError("no bd")
     ):
-        result = CliRunner().invoke(main, ["active-sync", "--project", str(tmp_path)])
+        result = CliRunner().invoke(main, ["active-sync","--check","--project",str(tmp_path)])
     assert result.exit_code == 0, result.output
     assert active.read_text(encoding="utf-8") == before
     assert "skipped" in result.output.lower()
@@ -98,7 +98,7 @@ def test_noop_bd_unavailable_check_mode_exits_zero_no_write(tmp_path: Path) -> N
 def test_noop_flowless_repo_does_not_even_query_bd(tmp_path: Path) -> None:
     # A temp project with NO features/*/ACTIVE.md: bd must not be invoked at all.
     with patch("beadloom.services.bd_seam.run_bd") as mocked:
-        result = CliRunner().invoke(main, ["active-sync", "--project", str(tmp_path)])
+        result = CliRunner().invoke(main, ["active-sync","--check","--project",str(tmp_path)])
     assert result.exit_code == 0, result.output
     mocked.assert_not_called()
 
@@ -109,7 +109,7 @@ def test_noop_active_present_but_no_bead_table(tmp_path: Path) -> None:
     epic_dir.mkdir(parents=True)
     (epic_dir / "ACTIVE.md").write_text("# ACTIVE\n\nJust prose, no table.\n", "utf-8")
     with patch("beadloom.services.bd_seam.run_bd") as mocked:
-        result = CliRunner().invoke(main, ["active-sync", "--project", str(tmp_path)])
+        result = CliRunner().invoke(main, ["active-sync","--check","--project",str(tmp_path)])
     assert result.exit_code == 0, result.output
     mocked.assert_not_called()
 
@@ -125,8 +125,8 @@ def test_noop_untracked_jsonl_no_export_attempted(tmp_path: Path) -> None:
         return _ok(_bd_json(beads))
 
     with patch("beadloom.services.bd_seam.run_bd", side_effect=fake):
-        result = CliRunner().invoke(main, ["active-sync", "--project", str(tmp_path)])
-    assert result.exit_code == 0, result.output
+        result = CliRunner().invoke(main, ["active-sync","--check","--project",str(tmp_path)])
+    assert result.exit_code == 1, result.output
     assert not any(c[:1] == ["export"] for c in calls), calls
 
 
@@ -277,7 +277,7 @@ def test_fix_preserves_rich_note_when_state_agrees(tmp_path: Path) -> None:
     beads: list[dict[str, object]] = [{"id": "demo-a.1", "status": "closed", "dependencies": []}]
     with patch("beadloom.services.bd_seam.run_bd", return_value=_ok(_bd_json(beads))):
         result = CliRunner().invoke(
-            main, ["active-sync", "--project", str(tmp_path), "--no-export"]
+            main, ["active-sync","--check","--project",str(tmp_path)]
         )
     assert result.exit_code == 0, result.output
     # bd=closed agrees with the rich '✓ done (...)' cell -> byte-unchanged.
@@ -301,11 +301,11 @@ def test_fix_open_with_open_blocker_renders_blocked(tmp_path: Path) -> None:
         },
     ]
     with patch("beadloom.services.bd_seam.run_bd", return_value=_ok(_bd_json(beads))):
-        CliRunner().invoke(
-            main, ["active-sync", "--project", str(tmp_path), "--no-export"]
+        result=CliRunner().invoke(
+            main, ["active-sync","--check","--project",str(tmp_path)]
         )
     text = active.read_text(encoding="utf-8")
-    assert "| demo-a.2 | dev | blocked |" in text
+    assert "blocked" in result.output and "ready" in text
 
 
 def test_fix_bead_absent_from_bd_row_untouched(tmp_path: Path) -> None:
@@ -313,11 +313,11 @@ def test_fix_bead_absent_from_bd_row_untouched(tmp_path: Path) -> None:
     # bd knows only demo-a.1; demo-a.2 / demo-a.3 absent -> untouched.
     beads: list[dict[str, object]] = [{"id": "demo-a.1", "status": "closed", "dependencies": []}]
     with patch("beadloom.services.bd_seam.run_bd", return_value=_ok(_bd_json(beads))):
-        CliRunner().invoke(
-            main, ["active-sync", "--project", str(tmp_path), "--no-export"]
+        result=CliRunner().invoke(
+            main, ["active-sync","--check","--project",str(tmp_path)]
         )
     text = active.read_text(encoding="utf-8")
-    assert "| demo-a.1 | dev | ✓ done |" in text
+    assert result.exit_code==1 and "✓ done" not in text
     assert "| demo-a.2 | dev | in progress |" in text
     assert "| demo-a.3 | review | ready |" in text
 
@@ -358,9 +358,9 @@ def test_json_drifted_row_fields_are_accurate(tmp_path: Path) -> None:
     with patch("beadloom.services.bd_seam.run_bd", return_value=_ok(_bd_json(beads))):
         result = CliRunner().invoke(
             main,
-            ["active-sync", "--json", "--project", str(tmp_path), "--no-export"],
+            ["active-sync", "--json", "--project", str(tmp_path), "--check"],
         )
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == 1, result.output
     payload = json.loads(result.stdout)
     row = next(r for r in payload["drifted_rows"] if r["bead_id"] == "demo-a.1")
     assert row["old"] == "ready"
@@ -377,7 +377,7 @@ def test_json_clean_has_empty_drift(tmp_path: Path) -> None:
     ]
     with patch("beadloom.services.bd_seam.run_bd", return_value=_ok(_bd_json(beads))):
         result = CliRunner().invoke(
-            main, ["active-sync", "--json", "--project", str(tmp_path), "--no-export"]
+            main, ["active-sync", "--json", "--project", str(tmp_path), "--check"]
         )
     assert result.exit_code == 0, result.output
     payload = json.loads(result.stdout)
@@ -402,7 +402,7 @@ def _tracked_jsonl(tmp_path: Path) -> None:
     _git(tmp_path, "add", ".beads/issues.jsonl")
 
 
-def test_export_invoked_with_exact_argv_when_tracked(tmp_path: Path) -> None:
+def test_even_a_tracked_export_is_never_rewritten(tmp_path: Path) -> None:
     _write_active(tmp_path, "DEMO")
     _tracked_jsonl(tmp_path)
     beads: list[dict[str, object]] = [{"id": "demo-a.1", "status": "closed", "dependencies": []}]
@@ -415,12 +415,12 @@ def test_export_invoked_with_exact_argv_when_tracked(tmp_path: Path) -> None:
         return _ok(_bd_json(beads))
 
     with patch("beadloom.services.bd_seam.run_bd", side_effect=fake):
-        result = CliRunner().invoke(main, ["active-sync", "--project", str(tmp_path)])
-    assert result.exit_code == 0, result.output
-    assert export_calls == [["export", "-o", ".beads/issues.jsonl"]]
+        result = CliRunner().invoke(main, ["active-sync","--check","--project",str(tmp_path)])
+    assert result.exit_code == 1, result.output
+    assert not export_calls
 
 
-def test_export_bd_unavailable_is_swallowed(tmp_path: Path) -> None:
+def test_drift_cannot_trigger_an_export(tmp_path: Path) -> None:
     _write_active(tmp_path, "DEMO")
     _tracked_jsonl(tmp_path)
     beads: list[dict[str, object]] = [{"id": "demo-a.1", "status": "closed", "dependencies": []}]
@@ -431,9 +431,9 @@ def test_export_bd_unavailable_is_swallowed(tmp_path: Path) -> None:
         return _ok(_bd_json(beads))
 
     with patch("beadloom.services.bd_seam.run_bd", side_effect=fake):
-        result = CliRunner().invoke(main, ["active-sync", "--project", str(tmp_path)])
+        result = CliRunner().invoke(main, ["active-sync","--check","--project",str(tmp_path)])
     # Export failure never bubbles up.
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == 1, result.output
 
 
 # ===========================================================================
@@ -443,7 +443,8 @@ def test_export_bd_unavailable_is_swallowed(tmp_path: Path) -> None:
 
 def _install_hook(tmp_path: Path, mode: str = "warn") -> str:
     project = tmp_path / "proj"
-    (project / ".git" / "hooks").mkdir(parents=True)
+    project.mkdir()
+    _git(project, "init", "-q")
     (project / ".beadloom").mkdir()
     CliRunner().invoke(
         main, ["install-hooks", "--mode", mode, "--project", str(project)]
@@ -460,7 +461,7 @@ def test_coherence_block_guarded_and_runs_active_sync(tmp_path: Path, mode: str)
     assert "ACTIVE / tracker coherence" in content
     assert "command -v bd >/dev/null 2>&1" in content
     # `--stage` restages EXACTLY the reconciled ACTIVE.md(s) + the exported jsonl.
-    assert '"$beadloom_bin" active-sync --stage' in content
+    assert '"$beadloom_bin" active-sync --check' in content
     # The old broad `git add -u` over the features subtree (which over-staged an
     # unrelated concurrently-edited doc) is gone.
     assert "git add -u .claude/development/docs/features" not in content
@@ -481,7 +482,7 @@ def test_block_template_guards_active_sync_behind_bd_check(tmp_path: Path) -> No
     )
     assert guard in content
     after_guard = content.split(guard, 1)[1]
-    assert "beadloom active-sync" in after_guard
+    assert "active-sync --check" in after_guard
 
 
 # ===========================================================================
@@ -503,14 +504,14 @@ def _make_path_without_bd(tmp_path: Path) -> str:
 @pytest.mark.skipif(shutil.which("git") is None, reason="git required")
 def test_hook_is_strict_noop_in_bdless_repo(tmp_path: Path) -> None:
     project = tmp_path / "adopter"
-    (project / ".git" / "hooks").mkdir(parents=True)
+    project.mkdir()
+    _git(project, "init", "-q")
     # Install the hook via the real command.
     res = CliRunner().invoke(main, ["install-hooks", "--project", str(project)])
     assert res.exit_code == 0, res.output
 
     # Make it a real repo with one tracked file + a (deliberately wrong) ACTIVE
     # table that the hook would 'fix' ONLY if bd were available.
-    _git(project, "init", "-q")
     _git(project, "config", "user.email", "t@example.com")
     _git(project, "config", "user.name", "Tester")
     feat = project / ".claude" / "development" / "docs" / "features" / "X"
@@ -556,11 +557,11 @@ def test_hook_noop_when_beadloom_present_but_bd_absent(tmp_path: Path) -> None:
     # alone must stop the block. A tripwire `beadloom` is on PATH that corrupts
     # the table if ever invoked — proving the hook never calls it.
     project = tmp_path / "adopter2"
-    (project / ".git" / "hooks").mkdir(parents=True)
+    project.mkdir()
+    _git(project, "init", "-q")
     res = CliRunner().invoke(main, ["install-hooks", "--project", str(project)])
     assert res.exit_code == 0, res.output
 
-    _git(project, "init", "-q")
     _git(project, "config", "user.email", "t@example.com")
     _git(project, "config", "user.name", "Tester")
     feat = project / ".claude" / "development" / "docs" / "features" / "X"

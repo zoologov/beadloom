@@ -351,6 +351,8 @@ class TestRunCiGate:
         result = run_ci_gate(tmp_path, fail_on=None, hub_exports=[], no_reindex=False)
         cfg_step = next(s for s in result.steps if s.name == "config-check")
         assert cfg_step.passed is False
+        advice = "Review the generated guide and preserve manual additions."
+        assert any(finding.get("remediation") == advice for finding in cfg_step.findings)
         assert result.ok is False
 
     def test_hub_breaking_fails_gate(self, tmp_path: Path) -> None:
@@ -517,7 +519,7 @@ class TestGithubAnnotationFormat:
             "severity": "error",
             "locations": [{"file": ".beadloom/AGENTS.md"}],
             "why": "agent-config drift",
-            "remediation": "run setup-rules --refresh",
+            "remediation": "Review the generated guide and preserve manual additions.",
         }
         result = GateResult(
             steps=[GateStep("config-check", passed=False, findings=[finding])]

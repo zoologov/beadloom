@@ -1,7 +1,7 @@
 """Steps for `onboarding/tool-reach/the_second_tool_reads_the_composed_flow.feature`.
 
 BDL-083 S2h (RFC D13, BDL-UX #356). Every step scaffolds a real project with the
-real ``setup-agentic-flow`` command and reads the files it wrote, or runs the real
+pre-conversion scaffold and reads the files it wrote, or runs the real
 ``config-check`` command and reads its exit code and output. The one step that
 writes files by hand is the one whose subject is the layout 9.0.0 left behind,
 because no command of this release writes that layout any more.
@@ -28,6 +28,7 @@ from beadloom.onboarding.tool_reach import (
     rule_body,
 )
 from beadloom.services.cli import main
+from tests.support.previous_scaffold import previous_scaffold
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -67,10 +68,10 @@ def _project(world: dict[str, Any], label: str) -> Path:
 
 
 def _scaffold(root: Path, *tools: str) -> None:
-    args = ["setup-agentic-flow", "--project", str(root), "--stack", "python"]
+    args = ["--project", str(root), "--stack", "python"]
     for tool in tools:
         args += ["--tool", tool]
-    result = CliRunner().invoke(main, args)
+    result = CliRunner().invoke(previous_scaffold, args)
     assert result.exit_code == 0, result.output
 
 

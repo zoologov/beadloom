@@ -1,5 +1,35 @@
 # Infrastructure
 
+## Workflow conversion
+
+A journal imported by [the work host](components/work-host/DOC.md) starts
+with ordinary access disabled. Restart verifies the approved input and
+each stored receipt before publishing missing entries. Every subsequent
+open requires a matching publication, project, epoch and active state.
+Documentation classification uses the declared work root. If the
+declaration is malformed, the [root reader](components/doc-roots/DOC.md)
+refuses it and the [MCP guard](components/mcp-tools/DOC.md) keeps
+previous writers disabled. This includes an oversized declaration and
+an invalid top-level sequence. Explicit documentation spaces can still
+be inspected while the operator repairs the declaration.
+
+For protected integration the work host checks the policy inputs and
+pinned workflow definitions against Git blobs at the exact candidate.
+Its read-only GitHub transport can fetch pull requests, individual runs,
+attempt jobs and check runs. The application compares these observations
+with the operator's required issuers. Publishing a check is a separate
+responsibility of the independent GitHub App.
+
+The private writer's `Operations.seal` validates the complete work item
+and project-record histories while holding the journal lock. Its
+`JournalSeal` binds ordered requests, observed effects and receipts
+to the active epoch. The integration service uses a separate durable
+intent store to reconcile a lost GitHub response without repeating a write.
+The [work host](components/work-host/DOC.md#journal-evidence-for-integration)
+verifies the approved journal prefix separately from the completion
+receipt. Restoring a session keeps both the original base and the
+confirmed merge identity.
+
 Domain-agnostic SQLite database layer, health metrics, and git activity analysis.
 
 > Note: the cross-domain orchestrators (`reindex`, `doctor`, `debt_report`, `watcher`)
@@ -10,10 +40,12 @@ Domain-agnostic SQLite database layer, health metrics, and git activity analysis
 
 Internal building blocks, each with a `DOC.md`:
 
+- **[Work host](components/work-host/DOC.md)** — Git snapshots, HEAD verification, revision and overlap checks, an isolated local container, a read-only forge transport, a preconnected workflow channel and a private journal.
+
 - **[DB](components/db/DOC.md)** — the domain-agnostic SQLite layer (connection, schema, migrations, `meta`).
 - **[Health](components/health/DOC.md)** — health snapshots + trend computation.
 - **[Git Activity](components/git-activity/DOC.md)** — per-node changed lines, commits and an activity level relative to the project, read from `git log --numstat`.
-- **[MCP Tools](components/mcp-tools/DOC.md)** — the canonical MCP tool-name catalog.
+- **[MCP Tools](components/mcp-tools/DOC.md)** — the project-aware catalog of architecture and workflow tool names.
 - **[Scan Paths](components/scan-paths/DOC.md)** — resolves source scan directories from `config.yml` so domains do not import `application`.
 - **[Node Source](components/node-source/DOC.md)** — whether a file lies under a node's declared source, by path component: the one rule `docs polish`, the route attribution of a reindex and git activity call.
 - **[File Owner](components/file-owner/DOC.md)** — the one owner of a file: its annotation's claim over the source that encloses it, for the document pair, the import edges and `doctor` alike (BDL-083 S4, BDL-UX #342).

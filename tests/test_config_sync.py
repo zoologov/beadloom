@@ -22,7 +22,6 @@ from beadloom.onboarding.config_sync import (
     refresh_agentic_flow_files,
     refresh_composed_adapters,
 )
-from beadloom.onboarding.role_composer import ROLE_NAMES
 from beadloom.onboarding.scanner import (
     _RULES_ADAPTER_TEMPLATE,
     generate_agents_md,
@@ -483,27 +482,15 @@ class TestRefreshAgenticFlowFiles:
         # one writer would report a capability the command still has.
         report = apply_config_fixes(project)
 
-        assert deleted.is_file()
-        assert ".claude/agents/test.md" in (*report.created, *report.rewritten)
+        assert not deleted.exists()
+        assert ".claude/agents/test.md" not in (*report.created, *report.rewritten)
         assert agent.read_text(encoding="utf-8") == "HAND EDITED\n"
         assert [d.file for d in report.declined] == [".claude/agents/dev.md"]
 
-    def test_rewrites_every_file_it_owns_even_when_in_sync(self, tmp_path: Path) -> None:
-        """On a fully-scaffolded repo, every flow file this writer OWNS is
-        reported rewritten — idempotent and byte-stable. CLAUDE.md is one of
-        them: since BDL-061 S3 its body is composed, not a snapshot of
-        Beadloom's own live file. `.claude/agents/*` is not: a repo whose
-        scaffold recorded a `flow.yml` (BDL-UX #187) has its role files written
-        by the composed-adapter writer, and having both write them would be two
-        owners for one file."""
-        project = _make_scaffolded_project(tmp_path)
-        written = refresh_agentic_flow_files(project)
-        expected = {f"commands/{n}.md" for n in COMMAND_FILES} | {"CLAUDE.md"}
-        assert set(written) == expected
-        # The role files still have an owner — asserted, not assumed.
-        assert set(refresh_composed_adapters(project).rewritten) == {
-            f".claude/agents/{n}.md" for n in ROLE_NAMES
-        }
+    def test_neither_repair_path_reinstalls_clients(self,tmp_path:Path)->None:
+        project=_make_scaffolded_project(tmp_path)
+        assert not refresh_agentic_flow_files(project)
+        assert not refresh_composed_adapters(project).rewritten
 
 
 # ---------------------------------------------------------------------------
@@ -571,7 +558,7 @@ class TestRefreshComposedAdapters:
         body = edited.read_text(encoding="utf-8") + "\n## Ours\n\nNo red merges.\n"
         edited.write_text(body, encoding="utf-8")
         stale = project / ".claude" / "agents" / "test.md"
-        composed_test = stale.read_text(encoding="utf-8")
+        assert stale.is_file()
         stale.unlink()
 
         report = refresh_composed_adapters(project)
@@ -581,9 +568,8 @@ class TestRefreshComposedAdapters:
         assert [d.file for d in report.declined] == [".claude/agents/dev.md"]
         assert "hand-edited" in report.declined[0].reason
         assert ".beadloom/flow/roles/dev.md" in (report.declined[0].remediation or "")
-        # Declining one file does not stop it fixing the others.
-        assert stale.read_text(encoding="utf-8") == composed_test
-        assert ".claude/agents/test.md" in report.rewritten
+        assert not stale.exists()
+        assert ".claude/agents/test.md" not in report.rewritten
         assert ".claude/agents/dev.md" not in report.rewritten
 
     def test_the_plain_vendored_scaffold_is_not_a_hand_edit(
@@ -607,8 +593,8 @@ class TestRefreshComposedAdapters:
         report = refresh_composed_adapters(project)
 
         assert report.declined == ()
-        assert ".claude/agents/dev.md" in report.rewritten
-        assert "Feature-Sliced Design" in (
+        assert not report.rewritten
+        assert "Feature-Sliced Design" not in (
             project / ".claude" / "agents" / "dev.md"
         ).read_text(encoding="utf-8")
 

@@ -1457,20 +1457,18 @@ class TestSetupMcpAuto:
 
 
 class TestBootstrapMcpIntegration:
-    """Tests that bootstrap_project calls setup_mcp_auto."""
+    """Bootstrap never selects or configures an editor."""
 
-    def test_bootstrap_creates_mcp_config(self, tmp_path: Path) -> None:
-        """Bootstrap creates .mcp.json in the project root."""
+    def test_bootstrap_leaves_mcp_configuration_to_its_owner(self, tmp_path: Path) -> None:
         _make_src_tree(tmp_path)
         bootstrap_project(tmp_path)
-        assert (tmp_path / ".mcp.json").exists()
+        assert not (tmp_path/".mcp.json").exists()
 
     def test_bootstrap_mcp_editor_in_result(self, tmp_path: Path) -> None:
         """Bootstrap result includes mcp_editor field."""
         _make_src_tree(tmp_path)
         result = bootstrap_project(tmp_path)
-        assert result["mcp_editor"] is not None
-        assert result["mcp_editor"] == "claude-code"
+        assert result["mcp_editor"] is None
 
 
 # ---------------------------------------------------------------------------
@@ -1878,8 +1876,8 @@ class TestInitEnhancedOutput:
         assert "Rules:" in result.output
         assert "rules.yml" in result.output
 
-    def test_init_bootstrap_shows_mcp(self, tmp_path: Path) -> None:
-        """Bootstrap shows MCP configuration line."""
+    def test_init_bootstrap_omits_editor_registration(self, tmp_path: Path) -> None:
+        """The summary must not claim a client was configured."""
         from click.testing import CliRunner
 
         from beadloom.services.cli import main
@@ -1888,8 +1886,8 @@ class TestInitEnhancedOutput:
         runner = CliRunner()
         result = runner.invoke(main, ["init", "--bootstrap", "--project", str(tmp_path)])
         assert result.exit_code == 0, result.output
-        assert "MCP:" in result.output
-        assert "configured for" in result.output
+        assert "MCP: configured" not in result.output
+        assert not (tmp_path/".mcp.json").exists()
 
 
 # ---------------------------------------------------------------------------
@@ -1963,68 +1961,23 @@ class TestSetupRulesAuto:
 
 
 class TestSetupRulesCli:
-    """Tests for setup-rules CLI command."""
-
-    def test_setup_rules_auto_detect(self, tmp_path: Path) -> None:
-        """Auto-detect mode creates rules for detected IDEs."""
+    def test_old_flags_cannot_replace_user_rules(self,tmp_path:Path)->None:
         from click.testing import CliRunner
 
         from beadloom.services.cli import main
-
-        (tmp_path / ".cursor").mkdir()
-        runner = CliRunner()
-        result = runner.invoke(main, ["setup-rules", "--project", str(tmp_path)])
-        assert result.exit_code == 0, result.output
-        assert ".cursorrules" in result.output
-
-    def test_setup_rules_explicit_tool(self, tmp_path: Path) -> None:
-        """Explicit --tool creates rules file without marker detection."""
-        from click.testing import CliRunner
-
-        from beadloom.services.cli import main
-
-        runner = CliRunner()
-        result = runner.invoke(
-            main, ["setup-rules", "--tool", "cursor", "--project", str(tmp_path)]
-        )
-        assert result.exit_code == 0, result.output
-        assert (tmp_path / ".cursorrules").exists()
-
-    def test_setup_rules_no_overwrite(self, tmp_path: Path) -> None:
-        """Does not overwrite existing rules files."""
-        from click.testing import CliRunner
-
-        from beadloom.services.cli import main
-
-        (tmp_path / ".cursorrules").write_text("# existing\n")
-        runner = CliRunner()
-        result = runner.invoke(
-            main, ["setup-rules", "--tool", "cursor", "--project", str(tmp_path)]
-        )
-        assert result.exit_code == 0
-        assert "already exists" in result.output
-
-    def test_setup_rules_no_markers(self, tmp_path: Path) -> None:
-        """No markers detected shows help message."""
-        from click.testing import CliRunner
-
-        from beadloom.services.cli import main
-
-        runner = CliRunner()
-        result = runner.invoke(main, ["setup-rules", "--project", str(tmp_path)])
-        assert result.exit_code == 0
-        assert "No IDE markers" in result.output
-
-
-# ---------------------------------------------------------------------------
-# bootstrap_project — setup_rules_auto integration
-# ---------------------------------------------------------------------------
+        rules=tmp_path/".cursorrules"
+        rules.write_bytes(b"owner")
+        for flags in ([],["--tool","cursor"],["--refresh"],["--force"]):
+            result=CliRunner().invoke(main,["setup-rules","--project",str(tmp_path),*flags])
+            assert result.exit_code==2
+            assert rules.read_bytes()==b"owner"
+            assert len(list(tmp_path.iterdir()))==1
 
 
 class TestBootstrapSetupRulesIntegration:
     """Tests for setup_rules_auto integration in bootstrap_project."""
 
-    def test_bootstrap_calls_setup_rules(self, tmp_path: Path) -> None:
+    def test_bootstrap_does_not_add_client_rules(self, tmp_path: Path) -> None:
         """bootstrap_project includes rules_files in result."""
         # Create .cursor marker to trigger auto-detection.
         (tmp_path / ".cursor").mkdir()
@@ -2033,8 +1986,8 @@ class TestBootstrapSetupRulesIntegration:
         result = bootstrap_project(tmp_path)
 
         assert "rules_files" in result
-        assert ".cursorrules" in result["rules_files"]
-        assert (tmp_path / ".cursorrules").exists()
+        assert result["rules_files"]==[]
+        assert not (tmp_path / ".cursorrules").exists()
 
     def test_bootstrap_no_ide_markers(self, tmp_path: Path) -> None:
         """bootstrap_project returns empty rules_files when no IDE detected."""
@@ -2044,8 +1997,8 @@ class TestBootstrapSetupRulesIntegration:
 
         assert result.get("rules_files") == []
 
-    def test_init_shows_rules_output(self, tmp_path: Path) -> None:
-        """init --bootstrap shows IDE rules in output."""
+    def test_init_omits_retired_rules(self, tmp_path: Path) -> None:
+        """No client rules are installed or advertised."""
         from click.testing import CliRunner
 
         from beadloom.services.cli import main
@@ -2056,8 +2009,8 @@ class TestBootstrapSetupRulesIntegration:
         runner = CliRunner()
         result = runner.invoke(main, ["init", "--bootstrap", "--project", str(tmp_path)])
         assert result.exit_code == 0, result.output
-        assert "IDE rules:" in result.output
-        assert ".cursorrules" in result.output
+        assert "IDE rules:" not in result.output
+        assert ".cursorrules" not in result.output
 
 
 # ---------------------------------------------------------------------------

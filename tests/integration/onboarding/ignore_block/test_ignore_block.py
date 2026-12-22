@@ -22,6 +22,7 @@ from beadloom.onboarding.ignore_block import (
     IGNORE_RELPATH,
     ensure_ignore_block,
 )
+from tests.support.previous_scaffold import previous_scaffold
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -214,7 +215,6 @@ class TestTheCallersThatOwnIt:
     ) -> None:
         from click.testing import CliRunner
 
-        from beadloom.services.cli import main
 
         repo = _git_repo(tmp_path)
         (repo / ".beadloom").mkdir()
@@ -222,7 +222,7 @@ class TestTheCallersThatOwnIt:
             "tools: [claude]\narchitecture: [ddd]\nstack: [python]\n", encoding="utf-8"
         )
 
-        result = CliRunner().invoke(main, ["setup-agentic-flow", "--project", str(repo)])
+        result = CliRunner().invoke(previous_scaffold, ["--project", str(repo)])
 
         assert result.exit_code == 0, result.output
         assert _is_ignored(repo, FIRINGS_PATTERN)

@@ -31,23 +31,29 @@ Feature: a sync-check line narrowed by --ref or --staged names the rows it count
   Scenario Outline: the JSON summary of a narrowed sync-check names its scope beside the project's reach
     Given a project holding one node in each verdict, committed to git with the moved node's document staged
     When sync-check is run with <arguments> --json
-    Then the summary's scope is "<scope>" and its total is <rows>
+    Then the summary's scope is <scope> and its total is <rows>
     And its untracked check and declared documents are the whole-project run's
 
     Examples:
-      | arguments            | scope            | rows |
-      | --ref gone           | ref:gone         | 1    |
-      | --staged             | staged           | 1    |
-      | --ref moved --staged | ref:moved+staged | 1    |
+      | arguments            | scope                            | rows |
+      | --ref gone           | {"ref": "gone", "staged": false} | 1    |
+      | --staged             | {"ref": null, "staged": true}    | 1    |
+      | --ref moved --staged | {"ref": "moved", "staged": true} | 1    |
 
   Scenario: the whole-project sync-check line keeps its words byte for byte
     Given a project holding one node in each verdict, outside git
     When sync-check is run over the whole project
     Then the closing line reads the words it read before the narrowed lines were named
-    And the JSON summary's scope is "project"
+    And the JSON summary's scope is {"ref": null, "staged": false}
 
   Scenario: a staged sync-check that git cannot answer counts the project's rows in the whole-project words
     Given a project holding one node in each verdict, outside git
     When sync-check is run with --staged
     Then the closing line reads the words it read before the narrowed lines were named
-    And the JSON summary's scope is "project"
+    And the JSON summary's scope is {"ref": null, "staged": false}
+
+  Scenario: when Git cannot narrow the commit, the ref filter still applies
+    Given a project holding one node in each verdict, outside git
+    When sync-check is run with --ref gone --staged --json
+    Then the summary's scope is {"ref": "gone", "staged": false} and its total is 1
+    And its untracked check and declared documents are the whole-project run's

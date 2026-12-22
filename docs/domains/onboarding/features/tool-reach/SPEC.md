@@ -7,6 +7,11 @@ another does not.
 
 ---
 
+The following client files belong to the previous client installation.
+`config-check` uses this module for pre-conversion diagnostics. After conversion,
+inspect shared role duties with `beadloom flow --json`. See
+[project overlays](../../../../guides/project-overlays.md).
+
 ## Specification
 
 ### Purpose
@@ -41,10 +46,9 @@ alwaysApply: true
 ```
 
 `cursor_rule_text(body, description=...)` writes that form and `rule_body(text)` reads
-the body back, so the core rule's body is compared byte for byte with `.claude/CLAUDE.md`
-and each command rule's body with its `.claude/commands/<name>.md`. The core rule's
-auto-regions are rendered for the project by `scanner.render_auto_regions`, the same
-renderer `refresh_claude_md` uses, which is what makes the two bodies identical.
+the body back. A command rule carries the same body as the corresponding
+`.claude/commands/<name>.md`. The two core files share the renderer for managed
+regions, but their texts can differ when a Cursor-only fragment is present.
 
 ### Which project layer reaches which tool
 
@@ -73,7 +77,7 @@ the set of layers another declared tool reads and this one does not.
 
 `config-check` reports each gap at `error`, naming the lacking tool, the tool it is
 compared with and the layers: the shipped ones by count, the project layer by path.
-`--fix` and `setup-agentic-flow` compose the missing files.
+The finding remains after `--fix`, which leaves client files untouched.
 
 The case it exists for is a project 9.0.0 composed for both tools: Claude reads the
 core, the STACK overlay and the project layer, Cursor reads none of them, and

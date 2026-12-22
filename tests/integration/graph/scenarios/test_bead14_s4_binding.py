@@ -579,7 +579,9 @@ class TestTheScenariosExecute:
 
         assert stepping_aside == []
 
-    def test_a_step_the_suite_no_longer_implements_reddens_the_run(self, tmp_path: Path) -> None:
+    def test_a_step_the_suite_no_longer_implements_reddens_the_run(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Sabotage as a test: the runner must adjudicate the scenario, not host it.
 
         The shipped suite is copied out, one step implementation is renamed so the
@@ -600,7 +602,31 @@ class TestTheScenariosExecute:
             suite.parent / "support",
             ignore=shutil.ignore_patterns("__pycache__"),
         )
-        shutil.copyfile(REPO_ROOT / "tests" / "__init__.py", suite.parent / "__init__.py")
+        # The offline conversion kit is intentionally absent from the installed wheel.
+        shutil.copytree(
+            REPO_ROOT / "migration", tmp_path / "migration",
+            ignore=shutil.ignore_patterns("__pycache__"),
+        )
+        # The copied suite needs the release, GitHub App and WorkHost imports.
+        # Keep the list explicit so no operator profiles or deployment files travel.
+        for relative in (
+            "tests/__init__.py",
+            "ops/delivery/check_delivery_scope.py",
+            "ops/github_app/__init__.py",
+            "ops/github_app/protocol.py",
+            "ops/github_app_vps/__init__.py",
+            "ops/github_app_vps/events.py",
+            "ops/github_app_vps/integration.py",
+            "ops/github_app_vps/ledger.py",
+            "ops/github_app_vps/managed.py",
+            "ops/github_app_vps/merge_host.py",
+            "ops/github_app_vps/primary.py",
+            "ops/workhost_vps/check.py",
+            "ops/workhost_vps/profile.py",
+        ):
+            target = tmp_path / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(REPO_ROOT / relative, target)
         steps = suite / "steps" / "common" / "test_scenario_coverage_steps.py"
         source = steps.read_text(encoding="utf-8")
         broken = source.replace(
@@ -610,6 +636,7 @@ class TestTheScenariosExecute:
         assert broken != source, "the anchor for the sabotage is gone"
         steps.write_text(broken, encoding="utf-8")
 
+        monkeypatch.setenv("BEADLOOM_APP_PROFILE", "sandbox")
         code, outcomes = run_pytest([str(suite)], cwd=tmp_path, report=tmp_path / "report.xml")
 
         assert code != 0, outcomes

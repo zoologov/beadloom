@@ -10,6 +10,11 @@ The shape of a generated document — its template, its values, and the sections
 
 ### Purpose
 
+The [document generator](../doc-generator/SPEC.md) supplies `beadloom_readme_values()`
+to `render_doc()` for the project quick start. Its `mcp_tool_list` value comes from
+`mcp_tool_names()`. All projects get the same catalog, including `work_inspect`
+and `work_apply`. A generated page grants no workflow permissions.
+
 Until BDL-061 S4b every doc skeleton was an f-string inside `doc_generator.py`. Two consequences
 followed, and both are why this module exists: an adopter had **nothing to adapt** — the shape of
 their architecture documentation was a Python literal inside our package — and **nothing held the
@@ -53,7 +58,7 @@ the template does not use is allowed: an overlay is free to drop a fact it has n
 
 ### Required sections are derived, never declared twice
 
-`required_sections(kind)` reads the literal `## ` headings of the **composed** template, with
+`required_sections(name, config=..., project_root=...)` reads the literal `## ` headings of the **composed** template, with
 placeholders erased first. Two consequences follow from that one rule:
 
 - A project fragment at `.beadloom/flow/docs/domain.md` that appends `## Runbook` makes `Runbook`
@@ -65,22 +70,28 @@ placeholders erased first. Two consequences follow from that one rule:
   same way, and that is what lets the skeleton gain it without a single existing document being
   found to lack it on upgrade.
 
-### The same derivation, over the PLANNING documents
+### Planning reports and workflow previews
 
-BDL-068 S1.4 extended the rule above to the other family of composed templates rather than
-building a second mechanism beside it. The BRIEF, RFC, PRD, CONTEXT, PLAN and ACTIVE skeletons
-are not `docs` artifacts at all — they are fenced blocks inside the composed `/templates`
-slash command, which is what the flow actually hands an author.
+Two readers use different template sources.
 
-`planning_skeletons()` reads each `## <KIND>.md` heading and the fenced blocks under it;
-`required_sections_by_document_kind()` runs the same `section_titles` extraction over them. Only
-the FENCED text is read: the prose around a skeleton is commentary, and reading it would make
-the commentary's own headings required of the document. A project fragment at
-`.beadloom/flow/commands/templates.md` that appends `## RUNBOOK.md` with its own headings makes
-them required by the same act — the same property the node templates already had.
+| Consumer | Source | Project addition |
+|---|---|---|
+| Planning document shape checks | Fenced skeletons in the composed `commands/templates` text | `.beadloom/flow/commands/templates.md` |
+| `beadloom flow templates` and `work_inspect` | `application.work.catalog.templates()` | `.beadloom/flow/templates/<NAME>.md` |
 
-`## Axes` is required of a BRIEF and of an RFC because those two skeletons carry it. Nothing in
-code names the section.
+For the first reader, `planning_skeletons()` extracts fenced blocks under headings
+like `## BRIEF.md`. This is the format of the former `/templates` command.
+`required_sections_by_document_kind()` applies `section_titles()` to those blocks.
+A heading outside a fence is commentary. A fenced skeleton below `## RUNBOOK.md`
+can add a kind to the report. BRIEF and RFC both require `Axes` because both
+skeletons contain that heading.
+
+The workflow reader offers `ACTIVE`, `BRIEF`, `CONTEXT`, `ISSUE`, `ISSUES`, `PLAN`,
+`PRD`, `RFC` and `ROADMAP`. For example, `beadloom flow templates --document BRIEF`
+shows the packaged text with any addition from `.beadloom/flow/templates/BRIEF.md`.
+It writes no file. An addition to `commands/templates.md` changes the purpose of
+the `templates` entry in workflow discovery, independently of those document previews.
+See the [overlay examples](../../../../guides/project-overlays.md).
 
 ### A doc composition carries no suppression notice
 

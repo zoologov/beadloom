@@ -58,9 +58,10 @@ one thing in this module that must not be read as generous.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import TYPE_CHECKING
 
-from beadloom.application.review_brief.models import AuthorNote, ReleaseOutcome
+from beadloom.application.review_brief.models import AuthorNote, ReleaseOutcome, ReviewedWork
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -88,11 +89,9 @@ REFUSED_NO_VERDICT = (
 #: them, kept apart because their remedies differ: one says the identities matched
 #: and one says the tracker gave none.
 #:
-#: **Reported rather than refused, and the reason is measured.** In this
-#: repository every comment on every bead carries the one tracker identity
-#: `v.zoologov` — the dev agent, the review agent and the human all write under
-#: it, and it is also the assignee of every bead. A gate that refused a
-#: self-recorded verdict would therefore refuse every release here, and a gate
+#: **Reported rather than refused.** Older records used one tracker identity
+#: for the dev agent, the review agent and the human. A gate that refused a
+#: self-recorded verdict would therefore refuse every such release, and a gate
 #: nobody can pass is bypassed rather than obeyed: the reviewer would run
 #: `bd comments` directly, which this module has never been able to prevent. So
 #: the comparison is made, its answer is printed BEFORE the account, and it costs
@@ -134,19 +133,35 @@ def _opening_marker(text: str) -> str | None:
     return None
 
 
-def _verdict_note(notes: Sequence[AuthorNote]) -> tuple[AuthorNote, str] | None:
-    """The first note that records a verdict, with the marker it recorded it in."""
-    for note in notes:
-        marker = _opening_marker(note.text)
-        if marker is not None:
-            return note, marker
-    return None
-
-
 def verdict_recorded(notes: Sequence[AuthorNote]) -> str | None:
-    """The marker of the first recorded verdict among *notes*, or ``None``."""
-    found = _verdict_note(notes)
-    return found[1] if found is not None else None
+    """The first marker in the supplied sequence, regardless of timestamp order."""
+    return next((m for n in notes if (m := _opening_marker(n.text))), None)
+
+
+def _instant(note: AuthorNote) -> datetime:
+    """Compare tracker times as instants, including on Python 3.10."""
+    stamp = note.created
+    instant = datetime.fromisoformat(stamp[:-1] + "+00:00" if stamp.endswith("Z") else stamp)
+    if instant.tzinfo is None:
+        raise ValueError("no timezone")
+    return instant
+
+
+_Verdict = tuple[AuthorNote, str]
+
+
+def _endpoints(verdicts: Sequence[_Verdict]) -> tuple[_Verdict | None, _Verdict | None, bool]:
+    """A tie obscures only the endpoints it touches. An undated verdict can be either."""
+    if len(verdicts) == 1:
+        return verdicts[0], verdicts[0], True
+    timed: dict[datetime, _Verdict | None] = {}
+    try:
+        for pair in verdicts:
+            instant = _instant(pair[0])
+            timed[instant] = None if instant in timed else pair
+    except ValueError:
+        return None, None, False
+    return timed[min(timed)], timed[max(timed)], len(timed) == len(verdicts)
 
 
 def _same_party(one: str, other: str) -> bool:
@@ -155,33 +170,63 @@ def _same_party(one: str, other: str) -> bool:
 
 
 def release_notes(
-    notes: Sequence[AuthorNote], *, bead_author: str = ""
+    notes: Sequence[AuthorNote],
+    *,
+    bead_author: str = "",
+    reviewed_work: ReviewedWork | None = None,
 ) -> ReleaseOutcome:
     """Release the author's account, or refuse with the reason it stays withheld.
 
-    ``bead_author`` is the tracker's assignee for the bead — the party whose
-    account is being withheld. It is COMPARED with the author of the verdict
-    comment, and the answer is reported on the outcome. Before
-    ``beadloom-mr2l.83`` the field was read from the tracker and never used, so
-    the author of a bead released the author's own account by writing a verdict
-    comment on it, and nothing said so.
+    For ordinary work the assignee is the author. On a dedicated review the
+    assignee is the expected reviewer and ``reviewed_work`` names the authors.
+    Keep the opening verdict separate from the latest recorded decision.
     """
-    found = _verdict_note(notes)
-    if found is None:
-        return ReleaseOutcome(released=(), refused_reason=REFUSED_NO_VERDICT)
-    note, marker = found
+    verdicts = [(n, m) for n in notes if (m := _opening_marker(n.text))]
+    if not verdicts:
+        return ReleaseOutcome(refused_reason=REFUSED_NO_VERDICT, bead_assignee=bead_author)
+    opening, closing, ordered = _endpoints(verdicts)
+    first, marker = opening or (AuthorNote(""), None)
+    latest, latest_marker = closing or (AuthorNote(""), None)
+    findings = [
+        reason
+        for note, _ in verdicts
+        if (reason := _independence_note(note.author, bead_author, reviewed_work))
+    ]
+    if not ordered:
+        findings.append("verdict order is unknown because tracker times are missing or tied")
     return ReleaseOutcome(
-        released=tuple(AuthorNote(n.text, n.author, n.created) for n in notes),
+        released=tuple(notes),
         verdict_marker=marker,
-        verdict_author=note.author,
-        independence_note=_independence_note(note.author, bead_author),
+        verdict_author=first.author,
+        verdict_created=first.created,
+        verdict_comment_id=first.comment_id,
+        latest_verdict_marker=latest_marker,
+        latest_verdict_author=latest.author,
+        latest_verdict_created=latest.created,
+        latest_verdict_comment_id=latest.comment_id,
+        independence_note=". ".join(dict.fromkeys(findings)) or None,
+        reviewed_work=reviewed_work,
+        bead_assignee=bead_author,
     )
 
 
-def _independence_note(verdict_author: str, bead_author: str) -> str | None:
+def _independence_note(
+    verdict_author: str, bead_author: str, work: ReviewedWork | None
+) -> str | None:
     """What the gate could not establish about who recorded the verdict."""
-    if not verdict_author.strip() or not bead_author.strip():
+    if not verdict_author.strip():
         return UNNAMED_VERDICT_AUTHOR
+    if not bead_author.strip():
+        return "the tracker named no assignee for this bead"
+    if work is not None:
+        if work.finding or not work.assignments:
+            return work.finding or "the tracker named no reviewed assignments"
+        if not _same_party(verdict_author, bead_author):
+            return "the verdict author differs from the assigned reviewer"
+        for item in work.assignments:
+            if _same_party(verdict_author, item.assignee):
+                return f"same tracker identity as {item.role} on {item.bead_id}"
+        return None
     if _same_party(verdict_author, bead_author):
         return SELF_RECORDED_VERDICT.format(author=verdict_author.strip())
     return None

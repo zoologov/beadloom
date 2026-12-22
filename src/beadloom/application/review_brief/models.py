@@ -159,6 +159,24 @@ class AuthorNote:
     text: str
     author: str = ""
     created: str = ""
+    comment_id: str = ""
+
+
+@dataclass(frozen=True)
+class ReviewedAssignment:
+    """One explicit contributor on a blocking path from the review."""
+
+    bead_id: str
+    role: str
+    assignee: str
+
+
+@dataclass(frozen=True)
+class ReviewedWork:
+    """A complete set of reviewed assignments or the reason it is unknown."""
+
+    assignments: tuple[ReviewedAssignment, ...] = ()
+    finding: str | None = None
 
 
 @dataclass(frozen=True)
@@ -202,6 +220,14 @@ class ReleaseOutcome:
     verdict_marker: str | None = None
     verdict_author: str = ""
     independence_note: str | None = None
+    verdict_created: str = ""
+    verdict_comment_id: str = ""
+    latest_verdict_marker: str | None = None
+    latest_verdict_author: str = ""
+    latest_verdict_created: str = ""
+    latest_verdict_comment_id: str = ""
+    reviewed_work: ReviewedWork | None = None
+    bead_assignee: str = ""
 
 
 @dataclass(frozen=True)

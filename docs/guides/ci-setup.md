@@ -3,6 +3,12 @@
 Beadloom integrates with CI/CD to check documentation freshness and enforce
 architecture boundaries on every PR/MR.
 
+For the unpublished 10.0.0 candidate, run CI with the verified candidate
+wheel or the exact reviewed checkout. Record `beadloom --version` and the
+artifact digest alongside the tested commit. A registry install may still
+resolve to the previous release. Keep publication disabled during these
+checks. See the [release procedure](../../CONTRIBUTING.md#release-process).
+
 ## GitHub Actions
 
 Add to your workflow (`.github/workflows/doc-sync.yml`):
@@ -137,13 +143,12 @@ writes the index.
 
 ## Unified Gate (`beadloom ci`)
 
-`beadloom ci` composes, in order, **reindex -> lint --strict -> sync-check ->
-docs audit -> docs-quality -> issue-log -> readme-pair -> doc-spaces -> scope-check ->
-config-check -> doctor -> (optional) federate landscape gate** into a single verdict with one
-exit code (0 = every step passed, 1 = any step failed). The order is `run_ci_gate`'s, listed
-once in the [application README](../domains/application/README.md#api). It never
-short-circuits — every step runs and contributes findings — and it names every step that ran
-with its honest result (PASS/WARN/FAIL/SKIP/ERROR), and a green is never a silently skipped step.
+`beadloom ci` evaluates the checks applicable to the project. Its report
+names each step and its result. Exit 1 indicates a failure or error.
+Exit 0 may include warnings and skips. Inspect the result of each required
+check. A passing run over an unenrolled checkout cannot confirm workflow
+compliance. Run the test suite, type checker and all other required checks
+in their own jobs. A report can contain PASS, WARN, FAIL, SKIP or ERROR.
 `ERROR` is a step that raised (BDL-083 S1e, BDL-UX #318): it fails the gate, the steps after
 it still run, and the verdict reads `FAIL — 1 step(s) crashed: docs-audit — gate blocked`.
 All steps share one agent-actionable finding shape
@@ -178,9 +183,10 @@ the branch's tree for an hour, and no verdict said which copy ran. The other ver
 | `readme-pair` | the declared document pairs, compared by shape | no pair declared under `document_pairs:` (NAMED skip) |
 | `doc-spaces` | recorded intent that never reached a document of reality — **warn only** | no TO-BE document matched (NAMED skip) |
 | `scope-check` | the branch's paths against the axes its work item declares — **warn only** | no branch, work item, index or `## Axes` section (NAMED skip) |
-| `config-check` | AgentConfigAsCode — generated agent-config matches the graph | — |
+| `config-check` | Generated guidance, configuration drift and conversion diagnostics | — |
 | `doctor` | graph integrity | — |
 | `federate --fail-on` | cross-service landscape gate | no `--hub` exports given |
+| `workflow` | Verify a trusted publication against the approved plan, actual revision and required evidence | Unconverted project, `migration_required`. An unbound project without a declaration can have no workflow step. |
 
 `scope-check` judges `<base>...HEAD`, where the base is the merge-base with the branch this one
 was cut from, else the trunk, and its line names it (BDL-083 S1d). In pull-request CI the
@@ -188,8 +194,30 @@ branch is read from `GITHUB_HEAD_REF` or `CI_MERGE_REQUEST_SOURCE_BRANCH_NAME` b
 checkout's own name, so the step runs on a detached checkout where it used to skip (BDL-UX
 #300).
 
-Beadloom dogfoods this gate on its own CI: every step above runs on every Beadloom PR. The
-cross-service landscape step is opt-in via `--hub`.
+### Protected workflow acceptance
+
+The check that runs in a proposed checkout cannot establish its own trust.
+Before enabling writes, provision a verifier outside the submitted branch.
+Give it a trusted publication source, the required issuer identities and
+the expected project and policy. A project declaration alone supplies none
+of those. Keep the requirement in the protected configuration so a patch
+that removes the declaration still gets checked.
+
+1. The host checks transition authority, protected integration and isolation
+   before accepting a write. It publishes independently verified evidence
+   for the exact revision and approved assignments.
+2. The workflow Gate compares the candidate, assignment and check
+   commitments, required role decisions and outstanding review resolutions.
+   A missing provider for a required workflow produces an error. A required
+   check that was skipped cannot count as evidence.
+3. The coordinator waits for every required result on that same head,
+   including the Gate, before accepting completion. A changed revision
+   requires new evidence. Completion never pushes or merges a branch.
+
+Use the [upgrade procedure](workflow-upgrade.md) to check trust and recovery
+before cutover. The examples below run local diagnostics. The older project
+layout can return a successful local verdict while reporting
+`workflow SKIP` with `migration_required`.
 
 ### The JSON report
 
@@ -228,13 +256,17 @@ and `unread_bead_lines` holds one `{placement, stated, count, commits}` row per 
 the vocabulary `outside_final` (outside the message's final paragraph) or `unread_final` (in a
 final paragraph git does not read as a trailer block), and `stated` is the sentence the text
 report prints for it. Each `findings` entry is `{rule, verdict, node, beads, where, files,
-uncommitted}`. The MCP `complete_bead` tool returns the same object as `owners`
-([MCP reference](../services/mcp.md)).
+uncommitted}`. These fields describe a Gate run. For task status, request
+a scoped workflow read through [MCP](../services/mcp.md#managed-workflow)
+or `beadloom flow --task ID --json`.
 
 ### The git hooks
 
-`beadloom install-hooks` writes two hooks, and an installed hook keeps the text it was
-written with: re-run the command after upgrading.
+`beadloom install-hooks` selects pre-commit and pre-push by default. Check
+the effective location and the invocation result reported for each hook.
+The installer refuses a custom hooks directory or a conflicting hook.
+Preserve existing hooks. Use your hook manager to arrange any integration
+explicitly and keep a protected check independent of local settings.
 
 Both hooks run the project's own environment's beadloom, `.venv/bin/beadloom` beside the
 repository, when it exists, and only otherwise the `beadloom` on the `PATH` git runs them with
@@ -269,10 +301,11 @@ pre-commit lint leg read `NOT CHECKED` because that release had no `lint --stage
   ruff's own exit code read so `ruff did not run (exit N)` is told apart from violations
   (BDL-UX #327), the type check over the declared typed surface, the architecture lint over
   the nodes that own a staged path (`beadloom lint --staged --strict`, BDL-083 S1a),
-  `sync-check --staged`, the declared-axes verdict, and the ACTIVE/tracker coherence step.
-  `--mode warn` reports an error and `--mode block` refuses the commit on it. A leg that could
-  not run reads `NOT CHECKED` and blocks in neither mode, and the declared-axes verdict warns in
-  both.
+  `sync-check --staged`, the declared-axes verdict and the ACTIVE/tracker
+  check. With Beads present, `active-sync --check` reports drift. It never
+  updates ACTIVE, exports issues or stages files. A blocking check can
+  reject a commit in `--mode block`. Unavailable checks and declared
+  scope findings remain visible as diagnostics.
 
 ### What `docs audit` reports: three populations, not one
 
@@ -356,29 +389,23 @@ the AI tech-writer harness passes the push parent for.
 
 ### AgentConfigAsCode (`config-check`)
 
-`config-check` treats the generated agent-config as code: it regenerates
-`AGENTS.md`, the auto-managed regions of `CLAUDE.md`, and the IDE rules adapters
-**in memory** (reusing the exact `setup-rules --refresh` generator — no parallel
-reimplementation) and diffs them against disk. It exits `1` on drift, `0` when
-clean. `config-check --fix` regenerates the artifacts and re-checks.
-
-It checks **only** the auto-managed regions (between `beadloom:auto-start` /
-`beadloom:auto-end` markers) — never user-authored prose — so it cannot
-false-positive on hand-written content. This is principle 7 in practice: local
-rules files are verified-fresh, never hand-maintained.
+Use the comparison to find differences between the generated guide and
+the graph. If the project still has a previous-generation setup, the
+report can also identify material to reconcile before migration.
 
 ```bash
-beadloom config-check          # exit 1 on agent-config drift, 0 when clean
-beadloom config-check --fix    # regenerate drifted artifacts, then re-check
+beadloom config-check
+beadloom config-check --fix
 ```
 
-Since BDL-083 S2 the verdict is the same in a checkout, a `git worktree` and a clean room of the
-same files: the composition takes the project's name from `.beadloom/config.yml`
-`project_name:` or a root manifest, never from the directory, and every run names the file it
-compared, the flow configuration it composed from, the layers and the name's source (S2c). On
-a project whose `flow.yml` declares `claude` and `cursor`, a tool whose files lack a layer the
-other tool's carry exits 1 (S2h). The [CLI reference](../services/cli.md#beadloom-config-check)
-has the measurements.
+A blocking difference returns exit 1. The repair command can create a
+missing `.beadloom/AGENTS.md` and then rerun the comparison. It preserves
+unverified changes to existing instructions and leaves client files alone.
+Review the differences before regenerating a guide. An existing client
+manifest in a bound project signals an incomplete conversion.
+
+See the [CLI reference](../services/cli.md#beadloom-config-check) and the
+[operator guide](workflow-upgrade.md) before changing an older installation.
 
 ### GitHub Actions (composite Action)
 

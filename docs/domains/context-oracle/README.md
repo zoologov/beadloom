@@ -110,7 +110,12 @@ Parameters: `depth` (default 2), `max_nodes` (node limit, default 20).
 }
 ```
 
-The `focus.links` and `focus.activity` fields are optional and only present when the focus node's `extra` JSON contains them. The `constraints`, `routes`, and `tests` fields are always present (may be empty list/null).
+The optional `focus.links` and `focus.activity` fields come from the
+indexed node's `extra` JSON. After a URL edit, `beadloom link REF_ID`
+reads the new value directly from YAML. Run [`beadloom reindex`](../application/features/reindex/SPEC.md#cli-interface)
+to refresh the copy used by `beadloom ctx REF_ID --json`. A node with no
+remaining links omits `focus.links`. The `constraints`, `routes` and `tests`
+fields remain present and may contain an empty list or null.
 `test_placements` (BDL-074 C2) counts the project's indexed test files by placement, read by
 `infrastructure.repository.count_test_files_by_placement`; it is `{}` for an index older than
 the test tables. `test_unplaced` (BDL-074 G2) is the `describe_unplaced()` sentence stated
@@ -817,6 +822,12 @@ The context-oracle domain exposes functionality through CLI commands registered 
   - `beadloom why REF_ID [--depth N] [--reverse] [--format panel|tree] [--json] [--project DIR]` -- Impact analysis
   - `beadloom graph [REF_IDS...] [--json] [--depth N] [--format mermaid|c4|c4-plantuml] [--level context|container|component] [--scope REF_ID] [--project DIR]` -- Architecture graph (Mermaid, C4-Mermaid, C4-PlantUML, or JSON; a JSON edge carries `from_tests: true` when only tests import through it, BDL-UX #338). C4 formats use `--level` for diagram granularity and `--scope` to show internals of one container (only with `--level=component`).
 - **`services/commands/federation.py`** — federation, gate, and lint commands:
+  - `beadloom ci` reads the optional `work_gate` channel from the host's
+    root Click context and passes it to `run_ci_gate` as `workflow`.
+    A context bundle describes the indexed project. It cannot supply the
+    [independent evidence](../application/features/ci-gate/SPEC.md#managed-workflow)
+    needed for workflow acceptance. A project declaring `work` without
+    that channel gets a workflow error even when architectural lint passes.
   - `beadloom lint [--strict] [--fail-on-warn] [--no-reindex] [--staged] [--format rich|json|porcelain|github] [--project DIR]` -- Architecture lint rules. `--staged` judges only the nodes that own a path the commit stages and leads with one sentence counting what it left to the pre-push Gate; the composed pre-commit hook runs it (BDL-083 S1a, BDL-UX #326). The `github` format emits GitHub Actions `::error` annotations for CI integration, led by a `::notice` per layer rule stating how much of its edge set that rule judged (BDL-070 A3); `porcelain` states the same fact on a `# `-marked line ahead of its violation records.
   - The Gate renderers live here too. `_format_gate_rich` prints one line per step through `application.gate.gate_step_line` (`[STATUS] name: summary`) rather than spelling that shape itself, because `beadloom init` quotes the same line to say what `beadloom ci` will report about the graph it just judged (BDL-067 `.14`). All three renderers also print the ROOM the verdict was taken in and how many declared rooms the run did not enter (BDL-068 S3.2), from the census `GateResult.room` carries — one computation, three renderings, so the formats cannot say different things about one run. Since BDL-068 S6 they print a second qualification read from the same result — the verifications the project's pipeline declares that no step of the run performed (`GateResult.coverage`), whose block every surface quotes from `application.gate_coverage.gate_coverage_lines` for the same reason (BDL-UX #247). Since BDL-083 S1e each renderer also counts the steps that raised, from `application.gate.crashed_clause` — the rich verdict reads `FAIL — 1 step(s) crashed: <steps> — gate blocked` with a `Crashed` block under it, the JSON carries `error` per step and `crashed`, and the GitHub format one `::notice::` (BDL-UX #318). Since BDL-083 S1e2 `ci` writes the rendered report through `infrastructure.console_streams.write_whole`, which survives a non-blocking pipe whose reader is slow, and `--tee FILE` writes a copy the pre-push hook reads its verdict from (BDL-UX #226). Since BDL-083 S2a a census that derived no room is printed as `rooms: not derived — <reason>` in the rich and GitHub formats and carried as `room.not_derived` in the JSON, where 9.0.0 printed `0 of 0 declared room(s)` (BDL-UX #332).
 

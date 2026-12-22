@@ -1,0 +1,20 @@
+nodes:
+  - ref_id: work-host
+    kind: component
+    summary: "Private Git snapshots, local container execution and read-only branch queries for a workflow host"
+    source: src/beadloom/infrastructure/work_host/
+    tests:
+      - tests/integration/infrastructure/work_host/test_container_contract.py
+      - tests/integration/infrastructure/work_host/test_private_tree.py
+      - tests/integration/infrastructure/work_host/test_branch_reads.py
+      - tests/integration/infrastructure/work_host/test_work_journal.py
+      - tests/integration/infrastructure/work_host/test_handoff_revisions.py
+    docs:
+      - docs/domains/infrastructure/components/work-host/DOC.md
+edges:
+  - src: work-host
+    dst: infrastructure
+    kind: part_of
+  - src: work-flow
+    dst: work-host
+    kind: depends_on

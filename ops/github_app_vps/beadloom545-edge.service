@@ -1,0 +1,31 @@
+[Unit]
+Description=Isolated HTTPS frontend for the disposable ORD-17 App
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+User=bdl545-edge
+Group=bdl545-ipc
+RuntimeDirectory=beadloom545-edge
+RuntimeDirectoryMode=0750
+WorkingDirectory=/opt/beadloom545
+ExecStart=/opt/beadloom545/lib/nginx -p /opt/beadloom545/ -e stderr -c /etc/beadloom545/nginx.conf -g 'daemon off;'
+Restart=on-failure
+RestartSec=5s
+Slice=beadloom545.slice
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+MemoryMax=48M
+TasksMax=8
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

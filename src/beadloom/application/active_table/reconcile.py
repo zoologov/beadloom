@@ -116,23 +116,17 @@ class ReconcileResult:
         return dict(Counter(row.shape for row in self.unresolved_rows))
 
 
-_FEATURES_GLOB = ".claude/development/docs/features/*/ACTIVE.md"
-
-
 def discover_active_files(project_root: Path, epic: str | None) -> list[Path]:
-    """Return the ACTIVE.md files to reconcile (one epic, or scan the flow dir)."""
+    """Inspect one root. Legacy tables are diagnostics for an unconverted project."""
+    from beadloom.infrastructure.doc_roots import work_features
+
+    folder=project_root/(work_features(project_root) or ".claude/development/docs/features")
     if epic is not None:
-        candidate = (
-            project_root
-            / ".claude"
-            / "development"
-            / "docs"
-            / "features"
-            / epic
-            / "ACTIVE.md"
-        )
+        if "/" in epic or "\\" in epic or epic in {".",".."}:
+            raise ValueError("invalid_work_key")
+        candidate=folder/epic/"ACTIVE.md"
         return [candidate] if candidate.is_file() else []
-    return sorted(project_root.glob(_FEATURES_GLOB))
+    return sorted(folder.glob("*/ACTIVE.md"))
 
 
 def _beads_of_epic(bd_statuses: Mapping[str, str], prefix: str) -> list[str]:

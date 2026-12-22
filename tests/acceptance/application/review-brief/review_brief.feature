@@ -83,3 +83,13 @@ Feature: the reviewer's input carries the change and the specification, never th
     When the author's account is requested
     Then the author's account is released
     And the release says it cannot tell the verdict from the author's own
+
+  @bead:beadloom-fcr5
+  Scenario: A separate reviewer records findings and then accepts the correction
+    Given a bead "alpha" declaring the node scope "billing"
+    And the assigned reviewer checked the developer's work through a test assignment
+    And that reviewer reported issues before recording a pass
+    When the author's account is requested
+    Then the author's account is released
+    And the pass is the latest decision and the issues ended withholding
+    And the reviewer has a different tracker identity from both contributors

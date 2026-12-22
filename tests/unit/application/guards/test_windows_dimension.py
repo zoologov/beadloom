@@ -96,6 +96,13 @@ from tests.support.symlink_capability import (
 #: ``<file>::<qualified name>``, where ``<module>`` means a module-level
 #: ``pytestmark``. A skip with no entry here fails :func:`test_no_win32_skip_is_unjudged`.
 JUDGED_WINDOWS_SKIPS: dict[str, WindowsSkip] = {
+    (
+        "integration/services/commands/test_workspace_write_confinement.py"
+        "::test_host_denies_access_to_the_worker_child_and_candidate"
+    ): WindowsSkip(
+        facility="macOS sandbox-exec with a Seatbelt profile",
+        why="The probe checks OS denial in both a shell and its child under that profile.",
+    ),
     "test_decoding_symmetry.py::<module>": WindowsSkip(
         facility="raw undecodable bytes in file names and git object headers",
         why=(
