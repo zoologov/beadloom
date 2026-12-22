@@ -2,14 +2,41 @@
 
 ## Workflow conversion
 
-`work_features` reads one explicit workflow binding. The declared feature
-root and sibling ROADMAP and Issues paths supply the planning defaults when
-a project has no explicit space override. An ambiguous declaration blocks
-resolution. No second directory is searched for a bound project.
+`work_features` checks both `.beadloom/config.yml` and `.beadloom/flow.yml`
+for a single workflow binding. A project may declare it in either file,
+even when the other file is absent. Only a successful check that finds no
+binding permits the original planning defaults.
 
-If the workflow file is malformed, the binding reader refuses the
-declaration. It must not enable an earlier writer. An initialized project
-can still inspect explicitly configured documentation spaces. The
+The read-only `active-sync --check` command uses `work_features` to locate
+ACTIVE.md. Its temporary copy can contain just `work.version` and `work.root`.
+This lookup checks the path and version. It cannot certify project identity
+or authorise a write. Any declared binding blocks local issue allocation.
+The [workflow policy](../../../application/components/work-flow/DOC.md#public-surface)
+requires a valid project ID for a full declaration.
+
+`resolve_doc_spaces` checks each component of the declared feature root
+before deriving paths for the intent reader and indexer. A symbolic link
+in any component disables all implicit TO-BE paths, including when its
+target is inside the project or missing. A failed inspection also reports
+`invalid_root` without quoting the path. A project may declare ordinary
+directories before creating them.
+
+An explicitly invalid `work.project_id`
+or a legacy `tools` selection in `flow.yml` alongside a binding disables
+implicit TO-BE paths. The report names the failure. A `tools` key in
+`config.yml` does not select legacy clients.
+
+For example, a feature root of `plan/tasks` supplies the three
+TO-BE patterns `plan/tasks/*/*.md`, `plan/*.md` and `plan/Issues/*.md`.
+Setting only `kinds` or `intent_documents` keeps those patterns. An explicit
+`doc_roots.to_be.roots` replaces them, including when the list is empty.
+
+If either file is unreadable or the binding is invalid or ambiguous, the
+binding reader refuses the declaration. No implicit TO-BE paths enter
+the index. An initialized project can still inspect explicitly configured
+documentation spaces from a readable configuration. The spaces report
+names an unreadable config file without quoting YAML or parser errors.
+A top-level sequence supplies no documentation settings. The
 [configuration check](../../../onboarding/features/config-check/SPEC.md#repair)
 reports the blocking error without quoting the input. A non-mapping
 document or a declaration larger than 1 MiB cannot prove that a project
@@ -116,8 +143,18 @@ Node 'added' declares docs: ../NOTES.md, which resolves outside docs/ (docs_dir)
 
 ## Configuration
 
-`.beadloom/config.yml`, key `doc_roots`. Every part is optional; what a project
-does not declare keeps the shipped default.
+`.beadloom/config.yml`, key `doc_roots`. Every part is optional. The example
+shows the defaults for a standalone project. A workflow binding changes
+the TO-BE roots as described above.
+
+Space names must be text. The report identifies invalid names while keeping
+valid overrides. A `roots` value is a nonempty project-relative glob or a
+list of such globs. Use forward slashes, as in `plans/**/*.md`. The reader
+rejects backslashes before discovery and classification so all supported
+Python versions interpret recursive patterns consistently.
+An empty list disables discovery under that space's own
+roots. A malformed value also clears the affected roots and produces a
+configuration finding so a typing error cannot restore an implicit path.
 
 ```yaml
 doc_roots:

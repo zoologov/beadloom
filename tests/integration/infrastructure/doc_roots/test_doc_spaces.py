@@ -17,7 +17,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 import yaml
+from click.testing import CliRunner
 
+from beadloom.application.active_table import discover_active_files
 from beadloom.application.doc_spaces import (
     FINDING_CONFIG,
     FINDING_NO_AS_IS,
@@ -29,6 +31,10 @@ from beadloom.application.doc_spaces import (
     jsonl_records,
     read_epic_intents,
 )
+from beadloom.application.intent_reader import read_intent
+from beadloom.application.reindex import reindex
+from beadloom.context_oracle.intent import REASON_CONFIG_ERROR
+from beadloom.infrastructure.db import readonly_connection
 from beadloom.infrastructure.doc_roots import (
     SPACE_AS_IS,
     SPACE_TO_BE,
@@ -38,9 +44,11 @@ from beadloom.infrastructure.doc_roots import (
     resolve_doc_spaces,
     work_features,
 )
+from beadloom.services.cli import main
 from tests.support.adopter_project import typescript_project
 
 if TYPE_CHECKING:
+    from os import stat_result
     from pathlib import Path
 
 _EPICS = ".claude/development/docs/features"
@@ -58,6 +66,12 @@ def _config(root: Path, block: dict[str, object]) -> None:
 
 def _context(refs: str) -> str:
     return f"# CONTEXT\n\n## Goal\n\nShip it.\n\n## Related Files\n\n{refs}\n"
+
+
+def _indexed_intent(project: Path) -> set[str]:
+    assert not reindex(project).errors
+    with readonly_connection(project / ".beadloom/beadloom.db") as conn:
+        return {row[0] for row in conn.execute("SELECT path FROM docs WHERE space='to_be'")}
 
 
 def _report(root: Path, **kwargs: object) -> SpacesReport:
@@ -240,6 +254,258 @@ class TestConfiguredRoots:
         target.write_bytes(binding.ljust(1_048_577, b"x"))
         with pytest.raises(ValueError, match="1 MiB"):
             work_features(tmp_path)
+
+
+class TestWorkflowDocumentRoots:
+    _BINDING = "work: {version: 1, project_id: shop, root: plan/tasks}\n"
+    _TOOLS = "tools: [claude]\narchitecture: ddd\nstack: python\n"
+    _CURRENT = "plan/tasks/SHOP-1/CONTEXT.md"
+
+    @pytest.fixture
+    def project(self, tmp_path: Path) -> Path:
+        _write(tmp_path, f"{_EPICS}/LEG-1/CONTEXT.md", _context("`legacy`"))
+        _write(tmp_path, ".claude/development/ROADMAP.md", "# Old roadmap\n")
+        _write(tmp_path, self._CURRENT, _context("`current`"))
+        _write(tmp_path, "plan/ROADMAP.md", "# Roadmap\n")
+        _write(tmp_path, "plan/Issues/1.md", "# Observation\n")
+        return tmp_path
+
+    @pytest.mark.parametrize("source", ["flow-only", "config", "both-files"])
+    def test_binding_supplies_missing_roots_to_intent_and_index(
+        self, project: Path, source: str
+    ) -> None:
+        partial = "doc_roots: {to_be: {kinds: [CONTEXT], intent_documents: [CONTEXT.md]}}\n"
+        if source != "config":
+            _write(project, ".beadloom/flow.yml", self._BINDING)
+        if source != "flow-only":
+            config = self._BINDING + partial if source == "config" else partial
+            _write(project, ".beadloom/config.yml", config)
+
+        reading = read_intent(project, known_refs=frozenset({"legacy", "current"}))
+        assert [d.document for d in reading.declarations] == [self._CURRENT]
+        assert _indexed_intent(project) == {self._CURRENT, "plan/ROADMAP.md", "plan/Issues/1.md"}
+        spaces = resolve_doc_spaces(project)
+        assert not spaces.config_errors
+        if source != "flow-only":
+            assert spaces.kinds[SPACE_TO_BE] == ("CONTEXT",)
+            assert spaces.intent_documents == ("CONTEXT.md",)
+
+    @pytest.mark.parametrize(
+        ("alias", "target", "suffix"),
+        [
+            ("plan/PRIVATE", "tasks", ""),
+            ("PRIVATE", "plan", "/tasks"),
+            ("plan/PRIVATE", "tasks", "/further"),
+            ("plan/PRIVATE", "missing", ""),
+        ],
+        ids=["final", "first", "middle", "dangling"],
+    )
+    def test_linked_root_cannot_supply_implicit_paths(
+        self, project: Path, alias: str, target: str, suffix: str
+    ) -> None:
+        (project / alias).symlink_to(target, target_is_directory=True)
+        binding = self._BINDING.replace("plan/tasks", alias + suffix)
+        _write(project, ".beadloom/flow.yml", binding)
+
+        reading = read_intent(project, known_refs=frozenset({"legacy", "current"}))
+        indexed = _indexed_intent(project)
+        assert not reading.declarations and reading.unreadable_reason == REASON_CONFIG_ERROR
+        assert indexed == set()
+        spaces = resolve_doc_spaces(project)
+        assert spaces.config_errors == ("doc_roots: invalid_root",)
+        assert spaces.roots[SPACE_TO_BE] == ()
+        assert (project / ".beadloom/flow.yml").read_text(encoding="utf-8") == binding
+        assert (project / alias).is_symlink()
+
+    def test_denied_planning_component_has_a_safe_diagnostic(
+        self, project: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _write(project, ".beadloom/flow.yml", self._BINDING)
+        lstat = type(project).lstat
+
+        def guarded(path: Path) -> stat_result:
+            if path == project / "plan":
+                raise PermissionError("PRIVATE")
+            return lstat(path)
+
+        monkeypatch.setattr(type(project), "lstat", guarded)
+        spaces = resolve_doc_spaces(project)
+        assert spaces.config_errors == ("doc_roots: invalid_root",)
+        assert spaces.roots[SPACE_TO_BE] == ()
+
+    def test_linked_binding_keeps_explicit_document_roots(self, project: Path) -> None:
+        (project / "plan/alias").symlink_to("tasks", target_is_directory=True)
+        config = self._BINDING.replace("plan/tasks", "plan/alias")
+        config += "doc_roots: {to_be: {roots: ['plan/tasks/*/*.md']}}\n"
+        _write(project, ".beadloom/config.yml", config)
+        assert _indexed_intent(project) == {self._CURRENT}
+        assert resolve_doc_spaces(project).config_errors == ("doc_roots: invalid_root",)
+
+    def test_absent_planning_directories_can_be_created_later(self, project: Path) -> None:
+        _write(project, ".beadloom/flow.yml", self._BINDING.replace("tasks", "new/tasks"))
+        spaces = resolve_doc_spaces(project)
+        assert not spaces.config_errors
+        assert spaces.roots[SPACE_TO_BE][0] == "plan/new/tasks/*/*.md"
+        assert _indexed_intent(project) == {"plan/ROADMAP.md", "plan/Issues/1.md"}
+        assert not (project / "plan/new").exists()
+
+    @pytest.mark.parametrize("pattern", [r"plans\**\*.md", "plans/**/*.md"])
+    def test_recursive_root_uses_one_spelling_for_validation_and_matching(
+        self, project: Path, pattern: str
+    ) -> None:
+        config = f"doc_roots: {{to_be: {{roots: ['{pattern}']}}}}\n"
+        _write(project, ".beadloom/config.yml", config)
+        _write(project, "plans/BRIEF.md", _context("`current`"))
+        _write(project, "plans/sub/notes.md", "# Notes\n")
+        spaces = resolve_doc_spaces(project)
+        found = {
+            p.relative_to(project).as_posix() for p in spaces.documents_in(project, SPACE_TO_BE)
+        }
+        indexed = _indexed_intent(project)
+        if "\\" in pattern:
+            assert spaces.roots[SPACE_TO_BE] == ()
+            assert "doc_roots.to_be.roots" in spaces.config_errors[0]
+            assert found == indexed == set()
+            assert spaces.space_of("plans/sub/notes.md") is None
+        else:
+            assert not spaces.config_errors
+            assert found == indexed == {"plans/BRIEF.md", "plans/sub/notes.md"}
+            assert spaces.space_of("plans/sub/notes.md") == SPACE_TO_BE
+
+    @pytest.mark.parametrize(
+        ("config", "flow", "diagnostic"),
+        [
+            (_BINDING, "", None),
+            (_BINDING + _TOOLS, "", None),
+            ("", "work: {version: 1, root: plan/tasks}", None),
+            (_BINDING.replace("shop", "[]"), "", "invalid_binding"),
+            ("", _BINDING.replace("shop", "null"), "invalid_binding"),
+            (_BINDING.replace("shop", "PRIVATE/value"), "", "invalid_binding"),
+            (_BINDING, _TOOLS, "migration_required"),
+            ("", _BINDING + _TOOLS, "migration_required"),
+        ],
+        ids=[
+            "valid",
+            "config-tools",
+            "diagnostic",
+            "id-list",
+            "id-null",
+            "id-path",
+            "separate-tools",
+            "flow-tools",
+        ],
+    )
+    def test_read_only_active_lookup_grants_no_write_or_index_authority(
+        self, project: Path, config: str, flow: str, diagnostic: str | None
+    ) -> None:
+        _write(project, ".beadloom/config.yml", config)
+        _write(project, ".beadloom/flow.yml", flow)
+        current = "plan/tasks/SHOP-1/ACTIVE.md"
+        _write(project, current, "# Current\n")
+        _write(project, f"{_EPICS}/LEG-1/ACTIVE.md", "# Old\n")
+        assert work_features(project) == "plan/tasks"
+        assert discover_active_files(project, None) == [project / current]
+
+        before = {p: p.read_bytes() for p in project.rglob("*") if p.is_file()}
+        result = CliRunner().invoke(
+            main, ["issue-number", "allocate", "--holder", "shop-1", "--project", str(project)]
+        )
+        assert result.exit_code == 2 and "workflow writer" in result.stderr
+        assert before == {p: p.read_bytes() for p in project.rglob("*") if p.is_file()}
+        spaces = resolve_doc_spaces(project)
+        if diagnostic:
+            assert spaces.config_errors == (f"doc_roots: {diagnostic}",)
+            assert spaces.documents_in(project, SPACE_TO_BE) == []
+        else:
+            assert not spaces.config_errors
+            assert project / self._CURRENT in spaces.documents_in(project, SPACE_TO_BE)
+
+    @pytest.mark.parametrize("binding", ["", _BINDING, "work: {version: false}"])
+    def test_mixed_space_names_keep_explicit_roots_and_report_errors(
+        self, project: Path, binding: str
+    ) -> None:
+        block = "doc_roots: {1: {}, extra: {}, to_be: {roots: ['plan/tasks/*/*.md']}}\n"
+        _write(project, ".beadloom/config.yml", block + binding)
+        spaces = resolve_doc_spaces(project)
+        assert spaces.documents_in(project, SPACE_TO_BE) == [project / self._CURRENT]
+        assert any("text" in error for error in spaces.config_errors)
+        assert any("doc_roots.extra" in error for error in spaces.config_errors)
+        assert FINDING_CONFIG in {finding.rule for finding in _report(project).findings}
+
+    @pytest.mark.parametrize("roots", ["", " ", None, [None], 42, [""], "/abs/*.md", "../*.md"])
+    def test_invalid_explicit_roots_never_restore_implicit_paths(
+        self, project: Path, roots: object
+    ) -> None:
+        _config(project, {"to_be": {"roots": roots}})
+        spaces = resolve_doc_spaces(project)
+        assert spaces.documents_in(project, SPACE_TO_BE) == []
+        assert spaces.roots[SPACE_TO_BE] == ()
+        assert "doc_roots.to_be.roots" in spaces.config_errors[0]
+
+    @pytest.mark.parametrize(
+        "flow", [_BINDING, "architecture: [", _BINDING + _TOOLS, _BINDING.replace("shop", "[]")]
+    )
+    @pytest.mark.parametrize("roots", [["custom/*/*.md"], []])
+    def test_explicit_roots_override_the_planning_default(
+        self, project: Path, flow: str, roots: list[str]
+    ) -> None:
+        _write(project, ".beadloom/flow.yml", flow)
+        custom = "custom/APP-1/BRIEF.md"
+        _write(project, custom, "# BRIEF\n")
+        _config(project, {"to_be": {"roots": roots}})
+        spaces = resolve_doc_spaces(project)
+        assert spaces.roots[SPACE_TO_BE] == tuple(roots)
+        assert spaces.documents_in(project, SPACE_TO_BE) == ([project / custom] if roots else [])
+
+    @pytest.mark.parametrize(
+        ("config", "flow", "diagnostic"),
+        [
+            (None, "architecture: [", None),
+            (None, "- one\n- two\n", None),
+            (_BINDING, _BINDING, "ambiguous_root"),
+            ("work: {version: true}", None, "invalid_binding"),
+            ("work: {version: 1, root: ../other}", None, "invalid_root"),
+            ("work: {version: 1, project_id: [], root: ../other}", _TOOLS, "invalid_root"),
+            ("private: [PRIVATE", _BINDING, "unreadable"),
+            ("private: 2001-13-45", None, "unreadable"),
+            ("private: !!bool PRIVATE", None, "unreadable"),
+            ("private: !!timestamp {=: PRIVATE}", None, "unreadable"),
+            ("private: " + "1:" * 175 + "1.0", None, "unreadable"),
+        ],
+        ids=[
+            "flow",
+            "list",
+            "duplicate",
+            "version",
+            "path",
+            "path-first",
+            "syntax",
+            "date",
+            "bool",
+            "timestamp",
+            "overflow",
+        ],
+    )
+    def test_uncertain_binding_never_defaults_to_the_legacy_tree(
+        self, project: Path, config: str | None, flow: str | None, diagnostic: str | None
+    ) -> None:
+        if config is not None:
+            _write(project, ".beadloom/config.yml", config)
+        if flow is not None:
+            _write(project, ".beadloom/flow.yml", flow)
+        with pytest.raises(ValueError):
+            work_features(project)
+
+        spaces = resolve_doc_spaces(project)
+        assert spaces.roots[SPACE_TO_BE] == ()
+        assert spaces.documents_in(project, SPACE_TO_BE) == []
+        assert spaces.roots[SPACE_AS_IS] == default_doc_spaces().roots[SPACE_AS_IS]
+        if diagnostic:
+            assert diagnostic in spaces.config_errors[0]
+            assert "PRIVATE" not in str(spaces.config_errors)
+            assert FINDING_CONFIG in {finding.rule for finding in _report(project).findings}
+        else:
+            assert not spaces.config_errors
 
 
 class TestWorkingExemption:
