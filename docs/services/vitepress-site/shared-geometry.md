@@ -29,6 +29,9 @@ cut the viewer into slices (RFC D3). How the viewer uses each part is described 
   a cell index (measured in Node.js on an adopter-sized graph, recorded in the file).
 - `routeIndex.js` — which drawn routes run through a point along one line (`routeIndexOf`,
   `routesAlong`), read from the routes alone, so a filter that hides a member leaves it out.
+  When sizing an arrowhead, `nearestCrossing` counts bends within one layout unit of
+  the last run. This includes bends onto parallel lines that `nearestBeside` treats
+  as sharing the run. The pointer still picks up lines within half a layout unit.
 - `grownBoxes.js` — the overview's top-level nodes drawn larger than their layout to hold their
   titles: `grownBoxesOf`, `drawnBoxOf`, `crossesAny`, and `pathOutside`, where a line into a
   grown box stops. `grownBoxesOf` takes `limit` (BDL-080 S4i), a box no drawn box passes,
@@ -73,4 +76,5 @@ Used by `site-shared-bundling`, `site-shared-grid-routing`, `site-shared-map-lev
 No spec is declared on this node; the specs of `site-graph-viewer` drive it. `routes.spec.js`
 holds every edge drawn along its route and a box drawn at ELK's size, `look.spec.js` the rounded
 corners, and `overview.spec.js` the grown titles and the pill search, the last by importing
-`shared/geometry/pillPoints.js` into the page.
+`shared/geometry/pillPoints.js` into the page. `heads.spec.js` checks both directions
+of a bend near an arrowhead and keeps the full head where the line has room.

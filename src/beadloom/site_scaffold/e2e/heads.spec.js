@@ -75,6 +75,36 @@ function closingZoomOf(boxes, data) {
 }
 const SIZES = { head: HEAD_PX, smallest: SMALLEST_HEAD_PX, step: STEP };
 
+for (const axis of ["vertical", "horizontal"]) {
+  test(`a bend onto an almost aligned ${axis} run leaves room for the arrowhead`, async ({ page }) => {
+    await openThemeModules(page);
+    const measured = await page.evaluate(async (axis) => {
+      const { routeIndexOf } = await import("/shared/geometry/index.js");
+      const { SAME_END } = await import("/entities/graph-edges/lib/heads.js");
+      const { headLengthAt } = await import("/entities/graph-edges/lib/lineMarks.js");
+      const point = (across, back) => axis === "vertical" ? { x: across, y: -back } : { x: back, y: across };
+      const tip = point(0, 0);
+      const from = point(0, 30);
+      // The other line turns ten units behind the tip. It misses the run by
+      // more than a hover can reach, yet the two lines still share that run.
+      function bend(gap) {
+        const points = [point(20, 10), point(gap, 10), point(gap, 60)];
+        const lines = routeIndexOf([{ id: "other", points }]);
+        const crossing = lines.nearestCrossing(tip, from, SAME_END);
+        const hovered = lines.throughPoint(point(0, 10)).length;
+        const run = Math.min(30, crossing);
+        const beside = lines.nearestBeside(tip, from, 40, SAME_END, 30);
+        return { run, hovered, head: headLengthAt(2, { run, ...beside }) };
+      }
+      return [0.5, 0.6, 1, 1.01, 16].map(bend);
+    }, axis);
+    expect(measured.map(({ run }) => run)).toEqual([10, 10, 10, 30, 30]);
+    expect(measured.map(({ hovered }) => hovered)).toEqual([1, 0, 0, 0, 0]);
+    expect(measured[1].head).toBeCloseTo(10 / 1.5);
+    expect(measured[4].head).toBe(HEAD_PX * 2);
+  });
+}
+
 test("crowded arrivals keep the shared head before a single one, with violations still first", async ({ page }) => {
   await openThemeModules(page);
   const kept = await page.evaluate(async () => {
