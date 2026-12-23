@@ -133,7 +133,7 @@ def import_history(
         if not text.strip() or (header and int(header[1]) != number):
             raise MigrationError("reservation_conflict")
         claims[number] = text
-        destinations[name] = ""
+        destinations[name] = f"Issues/{number:04d}.md"
     retired = "".join(_structure(raw.splitlines(keepends=True))).partition("## Retired numbers")[2]
     reserved = {int(v) for v in re.findall(r"(?<!\w)#(\d+)\b", retired)}
     # Dated summaries may describe retired numbers without defining a

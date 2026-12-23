@@ -107,11 +107,12 @@ For a moved roadmap, include its original file name in `rewrite` when it
 contains a reference to the old root. The converter updates the strategy
 before adding the managed sections. It recognises complete root prefixes
 and relative paths that lead back to the project root. A neighbouring
-directory named `nodev` stays unchanged when `dev` moves. External URLs,
-including their query parameters and fragments, keep their original text.
-For example, `dev/ROADMAP.md` moves but `https://example.invalid/?to=dev/ROADMAP.md`
-stays unchanged in the same reviewed document. Check other forms
-of relative links on the staged copy. Moved regular files retain their
+directory named `nodev` stays unchanged when `dev` moves. External destinations
+such as HTTPS and `mailto:` links keep their parameters and fragments. A local
+link following one of them is checked separately, even without a space.
+A link to a declared reservation such as `dev/Feedback/0002.md` moves to
+`development/Issues/0002.md`. The numbered record includes the original claim.
+Check other forms of relative links on the staged copy. Moved regular files retain their
 read, write and execute permissions. Special privilege bits are never
 propagated to a new file. Retiring the only `tools` setting leaves a
 valid empty YAML mapping.

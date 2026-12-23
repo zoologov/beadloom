@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import posixpath
 import re
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -239,6 +240,31 @@ def _known(path: str) -> bool:
     return parent == ".cursor/rules" and name in {f"beadloom-{c}.mdc" for c in ENTRIES}
 
 
+def _url_end(content: bytes, start: int) -> int:
+    """Stop at this destination's end, regardless of what separates adjacent links."""
+    angled = content[start - 1 : start] == b"<"
+    depth = 0
+    i = start
+    while i < len(content):
+        char = content[i]
+        if char in b"\r\n>":
+            break
+        if char == ord("\\"):
+            i += 2
+            continue
+        if not angled:
+            if char == ord("("):
+                depth += 1
+            elif char == ord(")"):
+                if not depth:
+                    break
+                depth -= 1
+            elif not depth and char in b' \t<"`':
+                break
+        i += 1
+    return i
+
+
 class _Inventory:
     def __init__(self, source: Path, recipe: Recipe):
         self.source = source
@@ -461,7 +487,8 @@ class _Inventory:
         self.book.restore(tuple(history))
         for path, tail in special.items():
             self.moves[path] = f"{home}/{tail}" if tail else ""
-            if tail:
+            # Reservations are part of the numbered records rendered below.
+            if tail.startswith("archive/"):
                 self.image(self.moves[path], (self.source / path).read_bytes())
         for path, stamp in self.files.items():
             if not path.startswith(old + "/") or not stamp.startswith("f:") or path in special:
@@ -532,6 +559,13 @@ class _Inventory:
         """Rewrite a complete project path once, never a suffix of a URL or another path."""
         old, home = self.recipe.old_home, self.recipe.home
         replacements = {p: f"{home}/{s}" for p, s in special.items() if s}
+        # A local link can also point from the roadmap (or a nested document)
+        # straight into the old ledger, without naming the planning root.
+        for source, tail in special.items():
+            if tail.startswith("Issues/"):
+                local = posixpath.relpath(source, posixpath.dirname(name))
+                dest = self.moves.get(name, name)
+                replacements[local] = posixpath.relpath(f"{home}/{tail}", posixpath.dirname(dest))
         prefix = old + "/"
         replacements[prefix] = home + "/"
         # A file with a similar name (Feedback.md.bak) moves under the new
@@ -542,25 +576,31 @@ class _Inventory:
             if path != prefix
         ]
         choices.append(re.escape(prefix))
-        pattern = r"""(?<![^\s(<\[{="'`,:])((?:\.\.?/)*)(""" + "|".join(choices) + ")"
-
-        # Consume URL tokens before matching path prefixes. A query or
-        # fragment can contain "=", apostrophes and nested parentheses.
-        # Stop before the next adjacent Markdown link.
-        external = rb"""//(?:(?!\)\[)[^\s<>"`])+"""
+        boundary = r"""(?<![^\s(<\[{="'`,:])"""
+        pattern = boundary + r"((?:\.\.?/)*)(" + "|".join(choices) + ")"
+        # An absolute URI need not have an authority (for example, mailto:).
+        # Keep its query and fragment opaque, including assignments after "=".
+        external = boundary + r"(?:[A-Za-z][A-Za-z0-9+.-]*:|/|[?#])(?=\S)"
+        protected_until = 0
 
         def mapped(match: re.Match[bytes]) -> bytes:
+            nonlocal protected_until
+            if match.start() < protected_until:
+                return match[0]
             relative, target = match.groups()
             if target is None:
+                protected_until = _url_end(content, match.start())
                 return match[0]
             if b"../" in relative:
                 # A relative prefix must reach the project root from this file.
-                if relative.count(b"../") != name.count("/"):
+                if relative.count(b"../") != name.count("/") or (
+                    target != prefix.encode() and target.decode() not in special
+                ):
                     return match[0]
                 relative = b"../" * self.moves.get(name, name).count("/")
             return relative + replacements[target.decode()].encode()
 
-        return re.sub(external + b"|" + pattern.encode(), mapped, content)
+        return re.sub((external + "|" + pattern).encode(), mapped, content)
 
     def plan(self) -> Preview:
         for action in (self.sources, self._convert, self._native, self._tracker):

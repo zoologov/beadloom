@@ -1387,3 +1387,77 @@ def test_rewrite_keeps_external_urls_between_local_paths_intact(tmp_path, extern
         f"[external]({external})[map](development/ROADMAP.md#summary)\n"
         "path=development/ROADMAP.md\n"
     )
+
+
+@pytest.mark.parametrize(
+    ("url", "separator"),
+    [
+        ("https://example.invalid", ","),
+        ("https://example.invalid/f(a(b)c)?to=.claude/development/ROADMAP.md#part", ";"),
+        ("mailto:demo@example.invalid?body=.claude/development/Feedback.md", " "),
+        ("urn:sample:value#path=.claude/development/ROADMAP.md", ". "),
+        ("//example.invalid/path?to=.claude/development/Feedback.md", "—"),
+        ("/absolute/view?ref=.claude/development/Feedback.md", " / "),
+        ("<https://example.invalid/a b?to=.claude/development/Feedback.md>", ","),
+    ],
+)
+def test_rewrite_keeps_the_external_destination_separate_from_the_next_link(
+    tmp_path, url, separator
+):
+    run = session(tmp_path)
+    gap = " " if separator == ". " else ""
+    prefix = f"[web]({url}){separator}[map]({gap}"
+    text = prefix + '.claude/development/ROADMAP.md#work "My roadmap")\n'
+    write(run.source, "README.md", text)
+    run = replace(run, recipe=replace(run.recipe, rewrite=("README.md",)))
+    plan = run.preview()
+    assert not plan.blockers
+    assert (
+        plan.images["README.md"].decode() == prefix + 'development/ROADMAP.md#work "My roadmap")\n'
+    )
+
+
+@pytest.mark.parametrize("filename", ["0002.md", "2.md"])
+def test_rewrite_moves_a_reservation_reference_to_its_rendered_record(tmp_path, filename):
+    run = session(tmp_path)
+    old = ".claude/development"
+    ledger = run.source / old / "Feedback"
+    if filename != "0002.md":
+        (ledger / "0002.md").rename(ledger / filename)
+    claim = f"Feedback/{filename}"
+    web = f"[remote](mailto:demo@example.invalid?body={old}/{claim})"
+    write(run.source, "README.md", f"{web},[entry]({old}/{claim}?view=full#note)\n")
+    write(run.source, f"{old}/ROADMAP.md", f"# Plan\n[claim](./{claim}#note)\n")
+    run = replace(run, recipe=replace(run.recipe, rewrite=("README.md", f"{old}/ROADMAP.md")))
+    plan = run.preview()
+    assert not plan.blockers
+    root = run.apply(plan.digest).root
+    dest = "development/Issues/0002.md"
+    assert plan.destinations[f"{old}/{claim}"] == dest
+    assert (root / "README.md").read_text(
+        encoding="utf-8"
+    ) == f"{web},[entry]({dest}?view=full#note)\n"
+    assert "[claim](./Issues/0002.md#note)" in (root / "development/ROADMAP.md").read_text(
+        encoding="utf-8"
+    )
+    assert "**Holder:** shop-1" in (root / dest).read_text(encoding="utf-8")
+    assert not (root / "development" / claim).exists()
+
+
+def test_rewrite_only_maps_a_relative_claim_from_the_declared_ledger(tmp_path):
+    run = session(tmp_path)
+    old = ".claude/development"
+    path = f"{old}/ROADMAP.md"
+    write(run.source, "Feedback/0002.md", "Independent record\n")
+    write(
+        run.source,
+        path,
+        "# Plan\n[ours](Feedback/0002.md) [unrelated](../../Feedback/0002.md)\n",
+    )
+    run = replace(run, recipe=replace(run.recipe, rewrite=(path,)))
+    plan = run.preview()
+    assert not plan.blockers
+    assert (
+        b"[ours](Issues/0002.md) [unrelated](../../Feedback/0002.md)"
+        in plan.images["development/ROADMAP.md"]
+    )
