@@ -14,6 +14,12 @@ Feature: Planning search follows the configured root after an incremental reinde
       | outline/*/*.md     |
 
   @bead:beadloom-fvjb
+  Scenario: A plan removed after discovery does not hide the manual on retry
+    Given a plan and a linked manual sharing one index key
+    When the selected plan disappears before the index reads its text
+    Then search and documentation sync recover the manual as in a full build
+
+  @bead:beadloom-fvjb
   Scenario Outline: A readable plan omitted by the directory listing yields to the manual
     Given a plan and a linked manual sharing one index key
     When the listing omits that readable plan <change>

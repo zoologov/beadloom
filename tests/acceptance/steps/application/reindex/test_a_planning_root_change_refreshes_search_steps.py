@@ -129,6 +129,23 @@ def _remove_plan(tmp_path: Path) -> None:
     _cli(tmp_path, "reindex")
 
 
+@when("the selected plan disappears before the index reads its text")
+def _disappearing_plan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    plan = tmp_path / _PLAN
+    read_text = type(plan).read_text
+
+    def remove_before_read(path: Path, *args: object, **kwargs: object) -> str:
+        if path == plan and path.exists():
+            plan.unlink()
+        return read_text(path, *args, **kwargs)
+
+    (tmp_path / "src/app.py").write_text("def brew(): return 2\n", encoding="utf-8")
+    with monkeypatch.context() as patch:
+        patch.setattr(type(plan), "read_text", remove_before_read)
+        _cli(tmp_path, "reindex")
+    assert not plan.exists()
+
+
 @when(parsers.parse("the listing omits that readable plan {change}"))
 def _omit_plan(tmp_path: Path, change: str, monkeypatch: pytest.MonkeyPatch) -> None:
     # Model a directory with search permission but no listing permission,

@@ -179,6 +179,45 @@ def test_a_reference_and_a_plan_share_an_index_key(project: Path) -> None:
             assert bool(search_fts5(conn, "reference", kind="service")) == (not bound)
 
 
+@pytest.mark.parametrize("edit_source", [False, True])
+def test_retry_restores_a_manual_missing_from_an_earlier_refresh(
+    project: Path, edit_source: bool
+) -> None:
+    _linked_manual(project)
+    (project / _FLOW).write_text(_WORK, encoding="utf-8")
+    reindex(project)
+    assert incremental_reindex(project).nothing_changed
+
+    # State left by an old refresh that removed the plan after discovery:
+    # file_index retains the manual, but neither space owns the key in docs.
+    (project / _NEW).unlink()
+    with closing(open_db(index_path(project))) as conn, conn:
+        removed = conn.execute("DELETE FROM docs WHERE path=? AND space='to_be'", (_NEW,))
+        assert removed.rowcount == 1
+        conn.execute("DELETE FROM search_index WHERE ref_id=?", (_NEW,))
+    if edit_source:
+        (project / "src/tea.py").write_text("def brew(): return 2\n", encoding="utf-8")
+
+    def manual() -> tuple[object, ...]:
+        with readonly_connection(index_path(project)) as conn:
+            entry = conn.execute("SELECT space,ref_id FROM docs WHERE path=?", (_NEW,)).fetchone()
+            pairs = conn.execute("SELECT doc_path FROM sync_state WHERE ref_id='tea'")
+            return (
+                tuple(entry) if entry else None,
+                sorted(r[0] for r in pairs),
+                [r["ref_id"] for r in search_fts5(conn, "reference", kind="service")],
+            )
+
+    assert manual() == (None, ["z-guide.md"], [])
+    assert not incremental_reindex(project).nothing_changed
+    restored = manual()
+    assert restored == (("as_is", "tea"), [_NEW, "z-guide.md"], ["tea"])
+    assert incremental_reindex(project).nothing_changed
+    assert manual() == restored
+    reindex(project)
+    assert manual() == restored
+
+
 @pytest.mark.parametrize("condition", ["invalid_utf8", "unreadable", "empty"])
 def test_only_readable_plans_displace_a_manual(
     project: Path, condition: str, monkeypatch: pytest.MonkeyPatch

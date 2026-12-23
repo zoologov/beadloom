@@ -237,7 +237,8 @@ placement; `beadloom init` prints them under its own `Tests:` line.
 3. **Fallback to full reindex** if:
    - `file_index` has no recorded files and either the scan found files or the parser fingerprint is missing.
    - The effective reference directory changed or the index predates `meta.docs_dir`.
-   - A rule change or a plan that disappears or becomes unreadable can restore a reference with the same key.
+   - A surviving reference no longer has an indexed row or a selected plan covering
+     its key. This also repairs an incomplete index from a previous refresh.
    - Parser fingerprint changed (new tree-sitter grammar installed).
    - The index predates derived-edge provenance (`meta.import_edge_provenance` absent or older). One rebuild is required because a derived `depends_on` edge is otherwise indistinguishable from a graph-declared one, so refreshing the first would delete the second.
    - The index predates the test tables (`meta.test_index_version` absent or not `1`, `needs_full_test_reindex`). Only a full rebuild reads the `tests:` declarations.
@@ -297,6 +298,10 @@ this digest detects changes in the rules alone. Both builds use
 the readable paths and their hashes with the TO-BE rows in `docs` before
 returning `nothing_changed`. Matching inputs skip document writes and search
 rebuilding. A refresh uses the same selection even when source files changed.
+After reading the documents, the incremental build checks the actual TO-BE paths
+and hashes against that selection. If a selected plan vanished during the read,
+it runs one full build before recording the selection as current. This recovers
+the manual even if the two sets of plans would be empty on the next run.
 
 An older index missing the digest refreshes once. Before replacing TO-BE rows,
 the incremental path removes the previous digest. Both modes record the selection

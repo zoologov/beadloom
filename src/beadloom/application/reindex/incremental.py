@@ -56,13 +56,17 @@ from beadloom.application.reindex.test_index import (
 )
 from beadloom.graph.import_manifests import manifests_changed
 from beadloom.infrastructure.db import create_schema, get_meta, open_db, set_meta
-from beadloom.infrastructure.doc_roots import SPACE_TO_BE
+from beadloom.infrastructure.doc_roots import SPACE_AS_IS, SPACE_TO_BE
 from beadloom.infrastructure.health import take_snapshot
 
 if TYPE_CHECKING:
     import sqlite3
     from collections.abc import Iterable, Sequence
     from pathlib import Path
+
+
+def _indexed_plans(conn: sqlite3.Connection) -> dict[str, str]:
+    return dict(conn.execute("SELECT path, hash FROM docs WHERE space = ?", (SPACE_TO_BE,)))
 
 
 def incremental_reindex(
@@ -154,7 +158,21 @@ def incremental_reindex(
     # with a plan leaving the listing, so observe both on every refresh.
     selection = to_be_selection(spaces)
     plans = planning_files(project_root, spaces)
-    recorded = dict(conn.execute("SELECT path, hash FROM docs WHERE space = ?", (SPACE_TO_BE,)))
+    recorded = _indexed_plans(conn)
+
+    # A prior refresh may have lost both rows at a shared key. Every surviving
+    # manual must be indexed or covered by a currently selected plan. A new
+    # manual needs a full rebuild only when replacing a plan in chapter order.
+    missing = {path for path, (_, kind) in current_files.items() if kind == "doc"}
+    if missing:
+        references = conn.execute("SELECT path FROM docs WHERE space = ?", (SPACE_AS_IS,))
+        missing.difference_update((docs_dir_rel / row[0]).as_posix() for row in references)
+        missing.difference_update((docs_dir_rel / plan).as_posix() for plan in plans)
+        if missing - added or any(
+            (docs_dir_rel / name).as_posix() in missing for name in recorded
+        ):
+            conn.close()
+            return reindex(project_root, docs_dir=docs_dir)
 
     # Test files are not in file_index (they must not become code), so a
     # test-only change is seen by comparing the test index against the disk.
@@ -174,14 +192,6 @@ def incremental_reindex(
         conn.close()
         result.nothing_changed = True
         return result
-
-    # An unlisted plan may still be readable by its old path. Only selected
-    # plans displace references. Restore lost references in chapter order.
-    for plan in recorded.keys() - plans.keys():
-        source = (docs_dir_rel / plan).as_posix()
-        if source in current_files and current_files[source][1] == "doc":
-            conn.close()
-            return reindex(project_root, docs_dir=docs_dir)
 
     # Document writes commit before FTS is rebuilt. Invalidate the old
     # selection first so retries also work after a configuration revert.
@@ -335,6 +345,13 @@ def incremental_reindex(
         preserved_symbols=old_symbols or None,
         preserved_pairs=old_pairs or None,
     )
+
+    # The document reader skips a plan that vanished after discovery. Carry
+    # the preserved sync baselines into one full build before marking the
+    # selection current, so any displaced manual returns with its chapters.
+    if _indexed_plans(conn) != plans:
+        conn.close()
+        return reindex(project_root, docs_dir=docs_dir)
 
     # Re-baseline reference-doc surface hashes, preserving existing baselines
     # (BDL-057 Layer 2; advisory). Unlike sync_state this is NOT deleted first —
