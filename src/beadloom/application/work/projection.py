@@ -6,13 +6,13 @@ from __future__ import annotations
 
 import hashlib
 import os
+import sys
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from beadloom.application.work.policy import competing_root, project_file
 from beadloom.application.work.tracker import TrackerError
-from beadloom.infrastructure.atomic_io import write_text_atomic
 from beadloom.infrastructure.work_host.journal import ABSENT
 
 if TYPE_CHECKING:
@@ -60,6 +60,8 @@ def active(item: Item) -> bytes:
 
 
 def read_exact(path: Path) -> bytes | None:
+    if path.is_symlink():
+        raise TrackerError("document_conflict")
     if not path.exists():
         return None
     if not path.is_file() or path.stat().st_nlink != 1:
@@ -67,22 +69,51 @@ def read_exact(path: Path) -> bytes | None:
     return path.read_bytes()
 
 
+def _install_new(staged: Path, target: Path) -> None:
+    """Atomically publish without replacing a file that appeared during staging.
+
+    Python's POSIX rename replaces the destination. Linking and then unlinking
+    instead leaves two names after a crash, indistinguishable from a foreign link.
+    """
+    import ctypes
+
+    libc = ctypes.CDLL(None, use_errno=True)
+    source, destination = os.fsencode(staged), os.fsencode(target)
+    if sys.platform == "darwin" and hasattr(libc, "renamex_np"):
+        # Darwin RENAME_EXCL.
+        result = libc.renamex_np(source, destination, 0x00000004)
+    elif sys.platform == "linux" and hasattr(libc, "renameat2"):
+        # Linux AT_FDCWD, RENAME_NOREPLACE.
+        result = libc.renameat2(-100, source, -100, destination, 1)
+    else:
+        raise TrackerError("exclusive_rename_unavailable")
+    if result != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error))
+
+
 def publish_exact(path: Path, previous: bytes | None, desired: bytes) -> None:
     """Publish only under the host's exclusive writer lock after resolving the path."""
     if read_exact(path) != previous:
         raise TrackerError("document_conflict")
-    if previous is not None:
-        write_text_atomic(path, desired.decode("utf-8"))
-        return
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+    # The Issues directory is an exact set. An interrupted staging write
+    # must never leave another name in the collection.
+    directory = path.parent.parent if path.parent.name == "Issues" else path.parent
+    with tempfile.NamedTemporaryFile(dir=directory, delete=False) as stream:
         temporary = Path(stream.name)
         try:
             stream.write(desired)
             stream.flush()
             os.fsync(stream.fileno())
-            os.link(temporary, path)
-        finally:
+            if previous is None:
+                _install_new(temporary, path)
+            elif read_exact(path) == previous:
+                temporary.replace(path)
+            else:
+                raise TrackerError("document_conflict")
+        except BaseException:
             temporary.unlink(missing_ok=True)
+            raise
 
 
 class WorkingFiles:

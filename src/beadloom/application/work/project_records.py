@@ -423,7 +423,7 @@ class ProjectBook:
         self._check_findings(book, key, candidate)
         if book.work[key].status == "blocked":
             raise TrackerError("blocked_work")
-        for number in book.linked(key):
+        for number in book.obligations(key):
             for entry in book.chain(number):
                 if entry.status in OPEN:
                     raise TrackerError("unresolved_issues")

@@ -16,6 +16,7 @@ from beadloom.application.work.policy import read_policy
 from beadloom.application.work.projection import WorkingFiles, active, digest
 from beadloom.application.work.records import check_graph
 from beadloom.application.work.tracker import EFFECT_FAILURES, ProjectChange, TrackerError, partial
+from beadloom.application.work.wire import recovery_wire
 from beadloom.doc_sync.axes_section import read_axes_section
 from beadloom.infrastructure.work_host.journal import Request
 from beadloom.infrastructure.work_host.tree import validate_paths
@@ -40,6 +41,11 @@ def _validate(binding: HostBinding, plan: Artifact, documents: dict[str, bytes])
         or not delivery.required_checks
     ):
         raise TrackerError("delivery_missing")
+    checks = delivery.required_checks
+    if any(not isinstance(name, str) or not name or name != name.strip() for name in checks):
+        raise TrackerError("invalid_test_evidence")
+    if len(set(checks)) != len(checks):
+        raise TrackerError("duplicate_test")
     validate_paths(delivery.allowed_paths)
     for body in documents.values():
         body.decode("utf-8")
@@ -316,4 +322,11 @@ def resume_activation(planner: Planner, task: str, ports: WorkflowPorts) -> Crea
     view = planner.inspect()
     if not view.approvals or view.pending_request != pending.request.id:
         raise TrackerError("approval_changed")
-    return activate(planner, view, view.approvals[-1].digest, pending.request.id, ports)
+    return activate(
+        planner,
+        view,
+        view.approvals[-1].digest,
+        pending.request.id,
+        ports,
+        wire=recovery_wire(pending, binding.role),
+    )

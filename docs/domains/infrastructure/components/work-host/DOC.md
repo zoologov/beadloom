@@ -156,8 +156,11 @@ Git plumbing used by `verified_diff` before candidate acceptance.
 socket supplied by the launcher. Each process receives a descriptor for its
 own session. There is no address to discover in the checkout. The host checks
 the workspace and authenticated binding before invoking the shared workflow.
-A broken connection cannot switch to a local writer. After a lost reply,
-inspect the request ID before retrying.
+Each call carries a fresh exchange ID outside the workflow request. The
+host echoes it with the response. A timeout, incomplete frame or mismatched
+reply shuts down the stream for all copies of the descriptor. A broken
+connection cannot switch to a local writer. After a lost reply, reconnect
+through the launcher and inspect the request ID before retrying.
 
 ## Testing
 

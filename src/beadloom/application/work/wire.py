@@ -98,6 +98,17 @@ def original(op: Operation, role: str) -> dict[str, Any]:
     return dict(saved["request"])
 
 
+def recovery_wire(op: Operation, role: str) -> str:
+    """Rebuild the transport portion only for requests reserved through the host."""
+    intent = json.loads(op.request.intent)
+    if not isinstance(intent, dict) or "wire" not in intent:
+        return ""
+    request = original(op, role)
+    if request.get("request_id") != op.request.id:
+        raise TrackerError("intent_mismatch")
+    return envelope(request, role)
+
+
 def receipt(op: Operation, request: dict[str, Any]) -> dict[str, object]:
     if not op.receipt:
         raise TrackerError("unconfirmed_effects")

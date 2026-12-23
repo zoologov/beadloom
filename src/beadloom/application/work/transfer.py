@@ -42,6 +42,7 @@ from beadloom.application.work.transfer_model import (
     recovered_change,
 )
 from beadloom.application.work.transitions import actions, advance, effects
+from beadloom.application.work.wire import recovery_wire
 from beadloom.infrastructure.work_host.journal import JournalError, Request
 from beadloom.infrastructure.work_host.tree import validate_paths
 
@@ -326,7 +327,9 @@ class Transfers:
             ):
                 raise TrackerError("pending_changed")
             command = recovered_change(pending.request.intent)
-        return self.apply(view, command, view.pending)
+        return self.apply(
+            view, command, view.pending, wire=recovery_wire(pending, self._actor.role)
+        )
 
     def apply(self, view: TaskView, change: Change, request_id: str, *, wire: str = "") -> Receipt:
         self._guard()

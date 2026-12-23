@@ -6,7 +6,10 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
+import select
 import socket
+from contextlib import suppress
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -65,11 +68,31 @@ def call(
             body = (
                 raw.decode("utf-8") if isinstance(raw, bytes) else json.dumps(raw, allow_nan=False)
             )
-            _send(
-                peer,
-                {"workspace": str(root.resolve()), "write": write, "entry": entry, "body": body},
-            )
-            return _receive(peer)
+            exchange = secrets.token_hex(16)
+            packet = {
+                "exchange": exchange,
+                "workspace": str(root.resolve()),
+                "write": write,
+                "entry": entry,
+                "body": body,
+            }
+            try:
+                # A response before the request, or EOF after shutdown, cannot
+                # belong to this call. Do not dispatch on an ambiguous stream.
+                if select.select([peer], [], [], 0)[0]:
+                    raise ValueError("unexpected_reply")
+                _send(peer, packet)
+                reply = _receive(peer)
+                result = reply.get("result")
+                if reply.get("exchange") != exchange or not isinstance(result, dict):
+                    raise ValueError("invalid_reply")
+                return result
+            except BaseException:
+                # Closing a duplicate leaves the launcher's original stream alive.
+                # A partial frame or late reply makes every descriptor unsafe to reuse.
+                with suppress(OSError):
+                    peer.shutdown(socket.SHUT_RDWR)
+                raise
     except (OSError, ValueError, TypeError, EOFError, OverflowError, RecursionError):
         return None
 
@@ -84,7 +107,10 @@ def serve_packets(
     try:
         while True:
             packet = _receive(peer)
+            exchange = packet.pop("exchange", None)
+            if not isinstance(exchange, str) or len(exchange) != 32:
+                raise ValueError("invalid_exchange")
             result = handler(packet)
-            _send(peer, result)
+            _send(peer, {"exchange": exchange, "result": result})
     except (OSError, EOFError, ValueError, RecursionError):
         return

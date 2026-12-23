@@ -174,6 +174,10 @@ class Book:
     def linked(self, key: str) -> tuple[int, ...]:
         return tuple(sorted(n for n, e in self.entries.items() if key in e.keys))
 
+    def obligations(self, key: str) -> tuple[int, ...]:
+        """Retired numbers keep their history but cannot be claimed or resolved."""
+        return tuple(n for n in self.linked(key) if self.entries[n].status != "retired")
+
     def get(self, number: int) -> Entry:
         if (
             type(number) is not int
@@ -225,7 +229,7 @@ class Book:
             or (item and item.outcome != change.outcome)
         ):
             raise TrackerError("outcome_conflict")
-        if change.action == "create" and not set(self.linked(key)) <= set(change.issues):
+        if change.action == "create" and not set(self.obligations(key)) <= set(change.issues):
             raise TrackerError("unlinked_observations")
         if change.action not in {"create", "intake"} and (
             not item

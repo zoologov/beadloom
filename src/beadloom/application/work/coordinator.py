@@ -39,7 +39,7 @@ from beadloom.application.work.tracker import (
     partial,
 )
 from beadloom.application.work.transfer import completion_guard, guard
-from beadloom.application.work.wire import envelope
+from beadloom.application.work.wire import envelope, recovery_wire
 from beadloom.infrastructure.work_host.journal import Request
 
 if TYPE_CHECKING:
@@ -402,7 +402,7 @@ class Coordinator:
                 values["findings"] = tuple(values["findings"])
                 values["evidence_ids"] = tuple(values["evidence_ids"])
             command = kind(**values)
-        return self.apply(view, command, view.pending)
+        return self.apply(view, command, view.pending, wire=recovery_wire(op, self.b.role))
 
     def _certificate(self, d: Destinations, reads: ClosureReads | None = None) -> Certificate:
         b = self.b

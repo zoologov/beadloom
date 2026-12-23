@@ -348,8 +348,10 @@ The host supplies a live [tracker](../../../../services/components/bd-seam/DOC.m
 a project record writer and a way to verify that a previous writer stopped.
 `activation.activate` takes a scoped planning view and approved digest. The
 committed plan supplies the assignment graph and exact document bytes.
-Conflicting documents or unavailable references stop activation before any
-tracker effects. Existing approved specifications retain their original bytes.
+Conflicting documents, unavailable references or duplicate required check
+names stop activation before any tracker effects. Check names must be nonempty
+and have no surrounding whitespace. Existing approved specifications retain
+their original bytes.
 
 `allocation.py` matches each logical assignment to one real tracker ID using
 project, operation, work key, role, assignment and format markers. It checks
@@ -377,7 +379,10 @@ and claim generation. Its host-side actions operate as follows.
 
 `projection.py` compares the expected image before writing ACTIVE. The status
 row and progress note land together. A conflicting edit stops the operation.
-`retry_pending` uses the authority's stored intent after a fresh inspection.
+After a fresh inspection, `resume_activation` and both `retry_pending` methods
+retain the original transport request if one was recorded. Only the context
+receipt is renewed. Changing the request ID or input cannot repair a pending
+operation.
 A missing response never means an operation failed before writing. The journal
 preserves the last confirmed version and the list of unverified destinations.
 
@@ -427,10 +432,18 @@ Planning intake can precede assignment. A repeated symptom needs an explicit
 match. Duplicate decisions follow their surviving record and a deferral
 requires an owner, reason and revisit condition. The project-record check
 for completion revalidates decisions and the exact revision for a fix.
-Unrelated findings remain visible to the coordinator.
+Unrelated findings remain visible to the coordinator. Retired issue numbers
+keep their historical links and cannot be reused. They require no new
+assignment or disposition to close the work.
 
 `project_documents.py` uses the headings in `catalog.py` and renders the
 numbered bodies, their open and historical index and the managed roadmap.
+The writer installs a new document by an exclusive rename on macOS or Linux.
+If the filesystem lacks this operation, publication stops. A successful
+rename leaves one name even if the writer stops before recording success.
+Staging files stay outside the numbered Issues directory. An extra hard link
+or an unexpected entry still requires reconciliation.
+
 Owner prose is preserved. The private project journal reserves numbers and
 target digests under the same lock used for the assignment. Recovery checks
 the old or expected bytes at every destination, then reads back the complete

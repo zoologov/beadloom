@@ -318,3 +318,50 @@ def test_project_cannot_close_while_the_tracker_checkpoint_is_pending(tmp_path: 
         log.require_close("ORD-17", base)
     actor.retry_pending()
     log.require_close("ORD-17", base)
+
+
+def test_a_late_creator_cannot_be_replaced_by_a_pending_document(tmp_path, monkeypatch):
+    from beadloom.application.work import projection
+
+    path = tmp_path / "ROADMAP.md"
+    original = projection._install_new
+
+    def race(staged, target):
+        target.write_bytes(b"Author's own text")
+        original(staged, target)
+
+    monkeypatch.setattr(projection, "_install_new", race)
+    with pytest.raises(FileExistsError):
+        projection.publish_exact(path, None, b"Managed copy")
+    assert path.read_bytes() == b"Author's own text"
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_an_external_link_cannot_be_mistaken_for_a_publication(tmp_path):
+    from beadloom.application.work.projection import publish_exact, read_exact
+
+    path = tmp_path / "BRIEF.md"
+    other = tmp_path / "outside"
+    other.write_bytes(b"Original")
+    path.hardlink_to(other)
+    with pytest.raises(TrackerError, match="document_conflict"):
+        read_exact(path)
+    with pytest.raises(TrackerError, match="document_conflict"):
+        publish_exact(path, b"Original", b"Replacement")
+    assert path.samefile(other) and path.stat().st_nlink == 2
+    assert other.read_bytes() == b"Original"
+
+
+@pytest.mark.parametrize(
+    ("status", "numbers", "error"),
+    [("retired", (42,), "unknown_issue"), ("open", (), "unlinked_observations")],
+)
+def test_archived_links_do_not_relax_current_obligations(tmp_path, status, numbers, error):
+    project = prepared(tmp_path, issues=numbers)
+    project.records = book(project.rig)
+    project.records.initialise(
+        history=(Historical(42, "Carried over", "low", status, "Record", ("ORD-17",)),)
+    )
+    with pytest.raises(TrackerError, match=error):
+        project.activate()
+    assert not project.tracker.rows
