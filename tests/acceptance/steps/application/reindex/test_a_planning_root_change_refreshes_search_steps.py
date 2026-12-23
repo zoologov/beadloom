@@ -134,10 +134,15 @@ def _disappearing_plan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     plan = tmp_path / _PLAN
     read_text = type(plan).read_text
 
-    def remove_before_read(path: Path, *args: object, **kwargs: object) -> str:
+    def remove_before_read(
+        path: Path, encoding: str, errors: str | None = None, newline: str | None = None
+    ) -> str:
+        assert encoding, f"Expected an explicit encoding when reading {path}"
         if path == plan and path.exists():
             plan.unlink()
-        return read_text(path, *args, **kwargs)
+        # Path.read_text gained the newline parameter in Python 3.13.
+        options = {} if newline is None else {"newline": newline}
+        return read_text(path, encoding=encoding, errors=errors, **options)
 
     (tmp_path / "src/app.py").write_text("def brew(): return 2\n", encoding="utf-8")
     with monkeypatch.context() as patch:
