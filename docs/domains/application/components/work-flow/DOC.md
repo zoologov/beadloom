@@ -380,9 +380,10 @@ and claim generation. Its host-side actions operate as follows.
 `projection.py` compares the expected image before writing ACTIVE. The status
 row and progress note land together. A conflicting edit stops the operation.
 After a fresh inspection, `resume_activation` and both `retry_pending` methods
-retain the original transport request if one was recorded. Only the context
-receipt is renewed. Changing the request ID or input cannot repair a pending
-operation.
+call `wire.recovery_wire`. For a request recorded through the transport,
+it checks the stored role and request ID and reconstructs the original input
+without the expired context receipt. Direct requests keep their original
+form. The journal rejects a change of intent under the same request ID.
 A missing response never means an operation failed before writing. The journal
 preserves the last confirmed version and the list of unverified destinations.
 
@@ -438,8 +439,9 @@ assignment or disposition to close the work.
 
 `project_documents.py` uses the headings in `catalog.py` and renders the
 numbered bodies, their open and historical index and the managed roadmap.
-The writer installs a new document by an exclusive rename on macOS or Linux.
-If the filesystem lacks this operation, publication stops. A successful
+For a new document, `projection._install_new` uses `renamex_np` on macOS
+or `renameat2` on Linux. The exclusive rename fails if a file has appeared
+at the destination or if the platform lacks the operation. A successful
 rename leaves one name even if the writer stops before recording success.
 Staging files stay outside the numbered Issues directory. An extra hard link
 or an unexpected entry still requires reconciliation.

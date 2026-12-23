@@ -83,8 +83,10 @@ Each feature has its own `SPEC.md`:
   It preserves historical numbers and recovers incomplete index updates.
   The shared request boundary dispatches CLI and MCP transitions, replays
   committed receipts and recovers pending effects for an authenticated host.
-  After an interruption the host retains the original request and its identity.
-  It reconciles recorded effects before retrying the same operation.
+  To resume a pending operation, the host checks the stored role and request
+  ID, obtains fresh context and reconciles the recorded effects. When publishing
+  a new document, the writer uses an exclusive rename so it cannot replace a
+  file created during staging. An unexpected hard link stops recovery.
   The host coordinator checks role evidence, records review rounds and
   reconciles tracker effects before issuing a completion receipt.
   `Coordinator.publication` binds the certificate to the locked journal

@@ -30,6 +30,11 @@ verifies the approved journal prefix separately from the completion
 receipt. Restoring a session keeps both the original base and the
 confirmed merge identity.
 
+The [local request channel](components/work-host/DOC.md#local-request-channel)
+uses a new exchange ID for each call. A timeout, incomplete reply or
+mismatched ID shuts down the shared socket. Reconnect through the launcher
+and inspect the original workflow request before retrying.
+
 Domain-agnostic SQLite database layer, health metrics, and git activity analysis.
 
 > Note: the cross-domain orchestrators (`reindex`, `doctor`, `debt_report`, `watcher`)
