@@ -105,31 +105,16 @@ def planning_digest(path: Path) -> str | None:
     return content_digest(raw)
 
 
-def planning_files_match(project_root: Path, conn: sqlite3.Connection, spaces: DocSpaces) -> bool:
-    """Check TO-BE membership and bytes without building the full classification report."""
+def planning_files(project_root: Path, spaces: DocSpaces) -> dict[str, str]:
+    """Use the full build's discovery and retain only the readable planning inputs."""
     from beadloom.infrastructure.doc_roots import SPACE_TO_BE
 
-    recorded = dict(conn.execute("SELECT path, hash FROM docs WHERE space = ?", (SPACE_TO_BE,)))
-    try:
-        # Kind wins over root, so a plan can also occur under a reference or
-        # working glob. Hash only planning files, once even for overlapping roots.
-        seen: set[str] = set()
-        for patterns in spaces.roots.values():
-            for pattern in patterns:
-                for path in project_root.glob(pattern):
-                    rel = path.relative_to(project_root).as_posix()
-                    if rel in seen or spaces.space_of(rel) != SPACE_TO_BE:
-                        continue
-                    digest = planning_digest(path)
-                    if digest is None:
-                        continue
-                    if recorded.get(rel) != digest:
-                        return False
-                    seen.add(rel)
-        return len(seen) == len(recorded)
-    except OSError:
-        # Leave unreadable documents to the standard document indexer.
-        return False
+    files = {}
+    for path in spaces.documents_in(project_root, SPACE_TO_BE):
+        digest = planning_digest(path)
+        if digest is not None:
+            files[path.relative_to(project_root).as_posix()] = digest
+    return files
 
 
 def _resolve_docs_dir(project_root: Path) -> Path:
@@ -433,7 +418,11 @@ def _index_single_code_file(
 
 
 def index_to_be_space(
-    project_root: Path, conn: sqlite3.Connection, spaces: DocSpaces
+    project_root: Path,
+    conn: sqlite3.Connection,
+    spaces: DocSpaces,
+    *,
+    selected: Iterable[str] | None = None,
 ) -> DocIndexResult:
     """Index the TO-BE space in place, from the project's configured doc roots.
 
@@ -450,8 +439,14 @@ def index_to_be_space(
     from beadloom.doc_sync.doc_indexer import index_space_documents
     from beadloom.infrastructure.doc_roots import SPACE_TO_BE
 
+    # A refresh already discovered the paths when deciding whether to rebuild.
+    paths = (
+        spaces.documents_in(project_root, SPACE_TO_BE)
+        if selected is None
+        else [project_root / name for name in selected]
+    )
     return index_space_documents(
-        spaces.documents_in(project_root, SPACE_TO_BE),
+        paths,
         conn,
         project_root=project_root,
         space=SPACE_TO_BE,

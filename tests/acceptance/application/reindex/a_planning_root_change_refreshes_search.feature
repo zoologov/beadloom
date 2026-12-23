@@ -1,6 +1,29 @@
 @bead:beadloom-o3ks @node:reindex
 Feature: Planning search follows the configured root after an incremental reindex
 
+  @bead:beadloom-fvjb
+  Scenario Outline: A newly listed plan stays searchable after an ordinary refresh
+    Given a project with code and the planning pattern "<pattern>"
+    When I add a matching plan without editing the code and run reindex
+    Then search finds it on the first refresh, a repeat and a full build
+
+    Examples:
+      | pattern            |
+      | ./outline/*/*.md   |
+      | outline/[AB]*/*.md |
+      | outline/*/*.md     |
+
+  @bead:beadloom-fvjb
+  Scenario Outline: A readable plan omitted by the directory listing yields to the manual
+    Given a plan and a linked manual sharing one index key
+    When the listing omits that readable plan <change>
+    Then search and documentation sync recover the manual as in a full build
+
+    Examples:
+      | change              |
+      | with unchanged code |
+      | with a source edit  |
+
   @bead:beadloom-9qbv
   Scenario: An edit to the plan alone changes search in a project with code
     Given a configured plan with an unchanged source file

@@ -292,10 +292,11 @@ Removing the binding restores the standalone defaults unless a declaration overr
 
 The index stores a digest of the resolved roots and kinds of all three spaces in
 `meta.to_be_selection`. A working kind can exclude a planning document. Checking
-this digest detects changes in the rules alone. Before returning `nothing_changed`,
-compare the selected planning paths and their file hashes with the TO-BE rows in
-`docs`. This catches additions, edits and deletions even when all source files
-are unchanged. Matching inputs skip the document writes and search rebuild.
+this digest detects changes in the rules alone. Both builds use
+`DocSpaces.documents_in` to discover plans. The incremental build compares
+the readable paths and their hashes with the TO-BE rows in `docs` before
+returning `nothing_changed`. Matching inputs skip document writes and search
+rebuilding. A refresh uses the same selection even when source files changed.
 
 An older index missing the digest refreshes once. Before replacing TO-BE rows,
 the incremental path removes the previous digest. Both modes record the selection
@@ -306,7 +307,9 @@ has been restored. Indexing grants no workflow permissions.
 The `docs.path` key is unique. A readable UTF-8 plan, even an empty one, takes
 precedence when its project-relative path matches a reference key. If the plan
 disappears, becomes unreadable or leaves the selection, a full rebuild restores
-the reference in chapter order, including its search text and sync pairs.
+the reference in chapter order, including its search text and sync pairs. A
+plan absent from a directory listing leaves the selection even if reading its
+previous path directly would succeed.
 An unchanged unreadable plan does not force another rebuild. Once the plan
 is readable again, the next refresh indexes it in place of the reference.
 

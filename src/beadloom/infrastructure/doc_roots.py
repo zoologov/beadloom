@@ -34,7 +34,7 @@ from functools import lru_cache
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterator, Mapping
     from pathlib import Path
 
 #: Intent: what the system is to become.
@@ -271,6 +271,20 @@ class DocSpaces:
         prefix = self.docs_dir.strip("/")
         return f"{prefix}/{posix}" if prefix else posix
 
+    def _placements(self, project_root: Path) -> Iterator[tuple[Path, str, str]]:
+        """Yield each discovered document, its relative name and its space, in file order."""
+        found: dict[Path, str] = {}
+        for space in _ROOT_PRECEDENCE:
+            for pattern in self.roots.get(space, ()):
+                for path in project_root.glob(pattern):
+                    if path.is_file():
+                        found.setdefault(path, space)
+        for path, by_root in sorted(found.items()):
+            rel = _relative(path, project_root)
+            # A glob can find a file even if the normalised name does not
+            # match its spelling, for example a pattern beginning with "./".
+            yield path, rel, self.space_of(rel) or by_root
+
     def classify(self, project_root: Path) -> Classification:
         """Place every document the declared roots found, in one scan.
 
@@ -288,20 +302,9 @@ class DocSpaces:
         Deterministically ordered and de-duplicated: two globs may name one file
         and a report that counts it twice is wrong about its own population.
         """
-        found: dict[Path, str] = {}
-        for space in _ROOT_PRECEDENCE:
-            for pattern in self.roots.get(space, ()):
-                for path in project_root.glob(pattern):
-                    if path.is_file():
-                        found.setdefault(path, space)
         buckets: dict[str, list[Path]] = {space: [] for space in SPACES}
         outside: list[Path] = []
-        for path, by_root in sorted(found.items()):
-            rel = _relative(path, project_root)
-            # `space_of` cannot answer None for a path a root matched — it falls
-            # back to the roots itself — and the found-by space is carried anyway
-            # so the loop has no branch that can drop a document.
-            space = self.space_of(rel) or by_root
+        for path, rel, space in self._placements(project_root):
             buckets.setdefault(space, []).append(path)
             declared = self.roots.get(space, ())
             if declared and not any(path_matches(rel, p) for p in declared):
@@ -313,7 +316,7 @@ class DocSpaces:
 
     def documents_in(self, project_root: Path, space: str) -> list[Path]:
         """*space*'s population — every document the classifier placed there."""
-        return list(self.classify(project_root).by_space.get(space, ()))
+        return [path for path, _, placed in self._placements(project_root) if placed == space]
 
     def working_documents(self, project_root: Path) -> list[Path]:
         """Every document in the WORKING space, wherever its root found it.
@@ -643,8 +646,7 @@ def _from_block(
         errors.append(f"{CONFIG_KEY}: expected text keys for documentation spaces")
     unknown = sorted(key for key in block if isinstance(key, str) and key not in SPACES)
     errors.extend(
-        f"{CONFIG_KEY}.{name}: not a documentation space — "
-        f"expected one of {', '.join(SPACES)}"
+        f"{CONFIG_KEY}.{name}: not a documentation space — expected one of {', '.join(SPACES)}"
         for name in unknown
     )
     working, working_errors = _working_from(

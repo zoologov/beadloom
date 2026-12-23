@@ -120,13 +120,37 @@ class TestSpaceOf:
 
 
 class TestConfiguredRoots:
+    def test_overlapping_globs_keep_one_placement_in_report_and_index(
+        self, tmp_path: Path
+    ) -> None:
+        _config(
+            tmp_path,
+            {
+                "to_be": {"roots": ["./outline/*/*.md", "outline/[AB]*/*.md"]},
+                "working": {"roots": ["./outline/B*/*.md"]},
+            },
+        )
+        for name in ("A1/notes.md", "B1/notes.md", "B1/PLAN.md", "A1/ACTIVE.md"):
+            _write(tmp_path, "outline/" + name, "# Inventory\n")
+        spaces = resolve_doc_spaces(tmp_path)
+        assert not spaces.config_errors
+        report = spaces.classify(tmp_path)
+        for space, names in (
+            (SPACE_TO_BE, ["A1/notes.md", "B1/PLAN.md"]),
+            (SPACE_WORKING, ["A1/ACTIVE.md", "B1/notes.md"]),
+            (SPACE_AS_IS, []),
+        ):
+            expected = [tmp_path / "outline" / name for name in names]
+            assert spaces.documents_in(tmp_path, space) == expected
+            assert list(report.by_space[space]) == expected
+        assert _indexed_intent(tmp_path) == {"outline/A1/notes.md", "outline/B1/PLAN.md"}
+
     def test_roots_move(self, tmp_path: Path) -> None:
         _config(tmp_path, {"to_be": {"roots": ["planning/*/*.md"]}})
         _write(tmp_path, "planning/RIDE-9/CONTEXT.md", _context("`x`"))
         _write(tmp_path, f"{_EPICS}/DECOY/CONTEXT.md", _context("`x`"))
         found = [
-            p.as_posix()
-            for p in resolve_doc_spaces(tmp_path).documents_in(tmp_path, SPACE_TO_BE)
+            p.as_posix() for p in resolve_doc_spaces(tmp_path).documents_in(tmp_path, SPACE_TO_BE)
         ]
         assert any("planning/RIDE-9" in p for p in found)
         assert not any("DECOY" in p for p in found)
@@ -630,9 +654,7 @@ class TestRelatedFilesIsADeclaration:
 class TestRelation:
     def test_closed_beads_and_no_as_is_document_is_reported(self, tmp_path: Path) -> None:
         _write(tmp_path, f"{_EPICS}/BDL-1/CONTEXT.md", _context("`billing`"))
-        report = _report(
-            tmp_path, known={"billing"}, beads={"BDL-1": ("closed", "closed")}
-        )
+        report = _report(tmp_path, known={"billing"}, beads={"BDL-1": ("closed", "closed")})
         assert [f.rule for f in report.findings] == [FINDING_NO_AS_IS]
         assert report.refs_checked == 1
 

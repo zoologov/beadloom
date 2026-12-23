@@ -7,12 +7,15 @@ import json
 from typing import TYPE_CHECKING
 
 from click.testing import CliRunner
-from pytest_bdd import given, scenarios, then, when
+from pytest_bdd import given, parsers, scenarios, then, when
 
 from beadloom.services.cli import main
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
+
+    import pytest
 
 scenarios("../../../application/reindex/a_planning_root_change_refreshes_search.feature")
 
@@ -30,6 +33,36 @@ def _cli(root: Path, *args: str) -> str:
 def _plans(root: Path) -> list[str]:
     hits = json.loads(_cli(root, "search", "teashop", "--json", "--kind", "to_be"))
     return [hit["ref_id"] for hit in hits]
+
+
+@given(parsers.parse('a project with code and the planning pattern "{pattern}"'))
+def _pattern(tmp_path: Path, pattern: str) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src/app.py").write_text("def brew(): pass\n", encoding="utf-8")
+    (tmp_path / ".beadloom").mkdir()
+    (tmp_path / ".beadloom/config.yml").write_text(
+        f'doc_roots: {{to_be: {{roots: ["{pattern}"]}}}}\n', encoding="utf-8"
+    )
+    _cli(tmp_path, "reindex", "--full")
+    assert _plans(tmp_path) == []
+
+
+@when("I add a matching plan without editing the code and run reindex")
+def _add_plan(tmp_path: Path) -> None:
+    plan = tmp_path / "outline/A1/notes.md"
+    plan.parent.mkdir(parents=True)
+    plan.write_text("# Goal\n\nOpen a teashop.\n", encoding="utf-8")
+    _cli(tmp_path, "reindex")
+
+
+@then("search finds it on the first refresh, a repeat and a full build")
+def _listed(tmp_path: Path) -> None:
+    assert _plans(tmp_path) == ["outline/A1/notes.md"]
+    for mode in ((), ("--full",), ()):
+        output = _cli(tmp_path, "reindex", *mode)
+        if not mode:
+            assert output.startswith("No changes detected.")
+        assert _plans(tmp_path) == ["outline/A1/notes.md"]
 
 
 @given("a searchable plan and a second plan in a different tree")
@@ -96,6 +129,23 @@ def _remove_plan(tmp_path: Path) -> None:
     _cli(tmp_path, "reindex")
 
 
+@when(parsers.parse("the listing omits that readable plan {change}"))
+def _omit_plan(tmp_path: Path, change: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Model a directory with search permission but no listing permission,
+    # including on platforms where chmod cannot reproduce that distinction.
+    plan = tmp_path / _PLAN
+    glob = type(tmp_path).glob
+
+    def listing(root: Path, pattern: str, **options: bool | None) -> Iterator[Path]:
+        yield from (path for path in glob(root, pattern, **options) if path != plan)
+
+    monkeypatch.setattr(type(tmp_path), "glob", listing)
+    assert "teashop" in plan.read_text(encoding="utf-8")
+    if change == "with a source edit":
+        (tmp_path / "src/app.py").write_text("def brew(): return 2\n", encoding="utf-8")
+    _cli(tmp_path, "reindex")
+
+
 @then("search and documentation sync recover the manual as in a full build")
 def _manual_restored(tmp_path: Path) -> None:
     assert _plans(tmp_path) == []
@@ -103,6 +153,7 @@ def _manual_restored(tmp_path: Path) -> None:
     assert [row["ref_id"] for row in hits] == ["tea"]
     pairs = json.loads(_cli(tmp_path, "sync-check", "--json"))["pairs"]
     assert [(r["doc_path"], r["code_path"]) for r in pairs] == [(_PLAN, "src/app.py")]
+    assert _cli(tmp_path, "reindex").startswith("No changes detected.")
     _cli(tmp_path, "reindex", "--full")
     assert json.loads(_cli(tmp_path, "search", "kettles", "--kind", "service", "--json")) == hits
     assert json.loads(_cli(tmp_path, "sync-check", "--json"))["pairs"] == pairs

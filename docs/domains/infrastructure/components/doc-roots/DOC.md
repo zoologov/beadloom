@@ -85,11 +85,13 @@ epics and their documents while the gate printed a plausible number. A space
 that declares **no** root has said nothing about where its documents live and
 contradicts nothing, which is why the shipped `ACTIVE.md` layout is silent.
 
-**One scan places every document.** `DocSpaces.classify(project_root)` globs
-every declared root once and classifies each file once, so
-`sum(len(bucket) for bucket in by_space.values())` equals the number of files the
-roots matched, on any tree. `documents_in` and `working_documents` read off that
-classification rather than assembling a population from a space's own glob.
+**One scan places every document.** `DocSpaces.classify(project_root)`,
+`documents_in` and `working_documents` share the same traversal. Each file the
+roots find is assigned once. If the normalised name has no matching kind
+or root, the first root that found the file supplies its space. This matters
+for patterns such as `./outline/*/*.md` and `outline/[AB]*/*.md`. The space
+queries can omit the report of documents outside their declared roots without
+changing membership or file order.
 
 **Among kinds, WORKING is consulted first** (`_KIND_PRECEDENCE`, separate from
 `SPACES`, which is the order a report reads best). A kind a project declares for

@@ -36,8 +36,7 @@ from beadloom.application.reindex.indexing import (
     _index_single_doc,
     document_sources,
     index_to_be_space,
-    planning_digest,
-    planning_files_match,
+    planning_files,
     record_declared_docs,
     to_be_selection,
 )
@@ -151,11 +150,11 @@ def incremental_reindex(
     aliases = import_aliases(project_root)
     manifests_moved = manifests_changed(project_root, conn, aliases=aliases)
 
-    # Planning documents live outside file_index, even in projects with code.
-    # Other changes already force a refresh, so compare their bytes only on
-    # the fast path. A missing plan can also uncover a reference below.
+    # Planning documents live outside file_index. A source edit can coincide
+    # with a plan leaving the listing, so observe both on every refresh.
     selection = to_be_selection(spaces)
-    selection_changed = get_meta(conn, _TO_BE_SELECTION_KEY) != selection
+    plans = planning_files(project_root, spaces)
+    recorded = dict(conn.execute("SELECT path, hash FROM docs WHERE space = ?", (SPACE_TO_BE,)))
 
     # Test files are not in file_index (they must not become code), so a
     # test-only change is seen by comparing the test index against the disk.
@@ -164,9 +163,9 @@ def incremental_reindex(
         and not added
         and not deleted
         and not manifests_moved
-        and not selection_changed
+        and get_meta(conn, _TO_BE_SELECTION_KEY) == selection
+        and plans == recorded
         and is_test_index_current(project_root, conn)
-        and planning_files_match(project_root, conn, spaces)
     ):
         # Nothing changed — just update timestamp.
         now = datetime.now(tz=timezone.utc).isoformat()
@@ -176,16 +175,11 @@ def incremental_reindex(
         result.nothing_changed = True
         return result
 
-    # A plan that can no longer be indexed uncovers the reference with
-    # the same docs.path. Rebuild in file order to restore chapter order in FTS.
-    plans = conn.execute("SELECT path FROM docs WHERE space = ?", (SPACE_TO_BE,))
-    for (plan,) in plans.fetchall():
+    # An unlisted plan may still be readable by its old path. Only selected
+    # plans displace references. Restore lost references in chapter order.
+    for plan in recorded.keys() - plans.keys():
         source = (docs_dir_rel / plan).as_posix()
-        if (
-            source in current_files
-            and current_files[source][1] == "doc"
-            and (selection_changed or planning_digest(project_root / plan) is None)
-        ):
+        if source in current_files and current_files[source][1] == "doc":
             conn.close()
             return reindex(project_root, docs_dir=docs_dir)
 
@@ -330,7 +324,7 @@ def incremental_reindex(
 
     # Apply TO-BE precedence before sync pairing, as in a full build.
     conn.execute("DELETE FROM docs WHERE space = ?", (SPACE_TO_BE,))
-    to_be = index_to_be_space(project_root, conn, spaces)
+    to_be = index_to_be_space(project_root, conn, spaces, selected=plans)
     result.docs_indexed += to_be.docs_indexed
     result.chunks_indexed += to_be.chunks_indexed
 
