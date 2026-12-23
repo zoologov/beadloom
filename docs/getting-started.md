@@ -63,8 +63,15 @@ version before using the workflow commands.
 candidate=$(mktemp -d)
 uv venv "$candidate/env"
 uv pip install --python "$candidate/env/bin/python" /path/to/beadloom-10.0.0-py3-none-any.whl
-"$candidate/env/bin/beadloom" --version
+source "$candidate/env/bin/activate"
+command -v beadloom
+beadloom --version
+beadloom flow --help
 ```
+
+Check that the command resolves to `$candidate/env/bin/beadloom` and reports
+`10.0.0`. Use the same activated shell for the examples below. In another
+shell, activate that environment again or use its full executable path.
 
 Installing the wheel leaves existing projects untouched. Follow the
 [upgrade guide](guides/workflow-upgrade.md) before enabling managed writes.

@@ -77,8 +77,20 @@ def _case(runner, condition):
         stale = replace(review, subject=replace(review.subject, candidate=cert.base))
         return publication(replace(cert, reviews=(stale,))), "independent_review_required"
     if condition.startswith("the PR deletes"):
-        (root / ".beadloom/config.yml").unlink()
-        return publication(cert), "policy_changed"
+        config = ".beadloom/config.yml"
+        (root / config).unlink()
+        # Keep the local drift check on the original head.
+        channel = publication(cert)
+        code, report, step = _gate(root, channel)
+        assert code == 1 and not report["ok"]
+        assert step["status"] == "FAIL" and "policy_changed" in step["summary"]
+        # Now bind the actual PR head. The trusted scope stays unchanged.
+        # The Git diff must reject the protected path before reading the certificate.
+        head = _commit(root, [config], "delete the mandatory workflow policy")
+        assert head == "git:" + git(root, "rev-parse", "HEAD")
+        assert git(root, "diff", "--name-status", cert.candidate[4:], head[4:]) == "D\t" + config
+        target = replace(channel.current(root), candidate=head)
+        return replace(channel, current=lambda _: target), "candidate_diff_conflict"
     if condition.startswith("only an untrusted"):
         (root / "evidence.json").write_bytes(b'{"verdict":"PASS"}')
         return publication(cert, load=lambda _: None), "certificate_unavailable"

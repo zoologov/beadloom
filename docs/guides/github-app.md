@@ -157,8 +157,11 @@ permissions to the check App. Never grant it branch bypass.
    the expected generation. Before sending, check the repository,
    installation, PR, branch, candidate, policy and current generation
    again. Read back the check by ID and compare the App, name, revision,
-   status and opaque `external_id`. That value correlates decisions.
-   It is neither a secret nor a bearer credential.
+   `status`, `conclusion` and opaque `external_id` with the expected decision.
+   Require `completed` with `success` for approval and `completed` with
+   `failure` for refusal or withdrawal. Apply the same comparison after a
+   lost response. A mismatched result leaves delivery unconfirmed.
+   The `external_id` correlates decisions and grants no access.
 6. **Revoke.** A changed base or head, new policy, withdrawn approval,
    replacement epoch, revoked key or lost control invalidates the current
    decision. Cancel pending sends and block integration immediately.

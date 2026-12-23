@@ -1,6 +1,18 @@
 @bead:beadloom-o3ks @node:reindex
 Feature: Planning search follows the configured root after an incremental reindex
 
+  @bead:beadloom-9qbv
+  Scenario: An edit to the plan alone changes search in a project with code
+    Given a configured plan with an unchanged source file
+    When I edit only the plan and refresh the index
+    Then search returns the revised plan and forgets its previous wording
+
+  @bead:beadloom-9qbv
+  Scenario: Removing a plan restores the manual it displaced
+    Given a plan and a linked manual sharing one index key
+    When I delete the plan and edit the source without changing the binding
+    Then search and documentation sync recover the manual as in a full build
+
   Scenario: Only the binding changes
     Given a searchable plan and a second plan in a different tree
     When I bind the project to the second tree and run reindex

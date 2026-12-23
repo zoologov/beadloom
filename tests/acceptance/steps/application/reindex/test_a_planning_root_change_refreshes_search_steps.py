@@ -1,5 +1,5 @@
 # beadloom:feature=reindex
-"""Exercise the configuration-only transition through the public CLI."""
+"""Exercise planning edits and configuration changes through the public CLI."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ scenarios("../../../application/reindex/a_planning_root_change_refreshes_search.
 
 _OLD = ".claude/development/docs/features/LEG-1/CONTEXT.md"
 _NEW = "sprint/work/NEW-1/CONTEXT.md"
+_PLAN = "sprint/work/TEA-1/notes.md"
 
 
 def _cli(root: Path, *args: str) -> str:
@@ -39,6 +40,73 @@ def _indexed(tmp_path: Path) -> None:
         path.write_text("# Goal\n\nOpen a teashop.\n", encoding="utf-8")
     _cli(tmp_path, "reindex", "--full")
     assert _plans(tmp_path) == [_OLD]
+
+
+@given("a configured plan with an unchanged source file")
+def _with_source(tmp_path: Path) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src/app.py").write_text("def brew(): pass\n", encoding="utf-8")
+    (tmp_path / ".beadloom").mkdir()
+    (tmp_path / ".beadloom/flow.yml").write_text(
+        "work: {version: 1, project_id: tea, root: sprint/work}\n", encoding="utf-8"
+    )
+    (tmp_path / _PLAN).parent.mkdir(parents=True)
+    (tmp_path / _PLAN).write_text("# Tea\n\nOpen a teashop.\n", encoding="utf-8")
+    _cli(tmp_path, "reindex", "--full")
+    assert _plans(tmp_path) == [_PLAN]
+
+
+@when("I edit only the plan and refresh the index")
+def _edit_plan(tmp_path: Path) -> None:
+    (tmp_path / _PLAN).write_text("# Tea\n\nOpen a tearoom.\n", encoding="utf-8")
+    _cli(tmp_path, "reindex")
+
+
+@then("search returns the revised plan and forgets its previous wording")
+def _new_text(tmp_path: Path) -> None:
+    assert _plans(tmp_path) == []
+    current = _cli(tmp_path, "search", "tearoom", "--json", "--kind", "to_be")
+    assert [row["ref_id"] for row in json.loads(current)] == [_PLAN]
+    _cli(tmp_path, "reindex", "--full")
+    assert _cli(tmp_path, "search", "tearoom", "--json", "--kind", "to_be") == current
+
+
+@given("a plan and a linked manual sharing one index key")
+def _shared_key(tmp_path: Path) -> None:
+    _with_source(tmp_path)
+    guide = tmp_path / "docs" / _PLAN
+    guide.parent.mkdir(parents=True)
+    guide.write_text("# Reference\n\nKettles in `app.py` use `brew`.\n", encoding="utf-8")
+    graph = tmp_path / ".beadloom/_graph/tea.yml"
+    graph.parent.mkdir(exist_ok=True)
+    graph.write_text(
+        "nodes:\n  - ref_id: tea\n    kind: service\n    source: src/\n"
+        f"    docs: [docs/{_PLAN}]\n",
+        encoding="utf-8",
+    )
+    _cli(tmp_path, "reindex", "--full")
+    assert _plans(tmp_path) == [_PLAN]
+    assert json.loads(_cli(tmp_path, "search", "kettles", "--json")) == []
+
+
+@when("I delete the plan and edit the source without changing the binding")
+def _remove_plan(tmp_path: Path) -> None:
+    (tmp_path / _PLAN).unlink()
+    (tmp_path / "src/app.py").write_text("def brew(): return 2\n", encoding="utf-8")
+    _cli(tmp_path, "reindex")
+
+
+@then("search and documentation sync recover the manual as in a full build")
+def _manual_restored(tmp_path: Path) -> None:
+    assert _plans(tmp_path) == []
+    hits = json.loads(_cli(tmp_path, "search", "kettles", "--kind", "service", "--json"))
+    assert [row["ref_id"] for row in hits] == ["tea"]
+    pairs = json.loads(_cli(tmp_path, "sync-check", "--json"))["pairs"]
+    assert [(r["doc_path"], r["code_path"]) for r in pairs] == [(_PLAN, "src/app.py")]
+    _cli(tmp_path, "reindex", "--full")
+    assert json.loads(_cli(tmp_path, "search", "kettles", "--kind", "service", "--json")) == hits
+    assert json.loads(_cli(tmp_path, "sync-check", "--json"))["pairs"] == pairs
+    assert _cli(tmp_path, "reindex").startswith("No changes detected.")
 
 
 @when("I bind the project to the second tree and run reindex")

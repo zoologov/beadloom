@@ -235,9 +235,9 @@ placement; `beadloom init` prints them under its own `Tests:` line.
 1. Check project configuration and resolve both document sources before opening the database. Scan current project files and compute SHA-256 hashes.
 2. Read stored file hashes from `file_index` table.
 3. **Fallback to full reindex** if:
-   - `file_index` has no recorded files, unless both scans are empty, the parser fingerprint is present and the planning files match the index.
+   - `file_index` has no recorded files and either the scan found files or the parser fingerprint is missing.
    - The effective reference directory changed or the index predates `meta.docs_dir`.
-   - A change in the planning selection can restore a reference that shared a key with a plan.
+   - A rule change or a deleted plan can restore a reference that shared a key with a plan.
    - Parser fingerprint changed (new tree-sitter grammar installed).
    - The index predates derived-edge provenance (`meta.import_edge_provenance` absent or older). One rebuild is required because a derived `depends_on` edge is otherwise indistinguishable from a graph-declared one, so refreshing the first would delete the second.
    - The index predates the test tables (`meta.test_index_version` absent or not `1`, `needs_full_test_reindex`). Only a full rebuild reads the `tests:` declarations.
@@ -245,7 +245,7 @@ placement; `beadloom init` prints them under its own `Tests:` line.
 4. **Early return** if all four checks pass. Set `nothing_changed=True`, update the timestamp and take a health snapshot.
    - No file in the project scan changed.
    - `graph.import_manifests.manifests_changed` finds no change to the `meta.import_manifests` fingerprint. Inputs include `go.mod`, `go.work`, `Package.swift`, tsconfig/jsconfig, `imports.aliases:` and `expo-module.config.json`. Both this check and `reindex_file_imports` use the aliases read at the start of the run.
-   - The [planning document selection](#planning-document-selection) matches `meta.to_be_selection`.
+   - The [planning document selection](#planning-document-selection) matches `meta.to_be_selection` and the selected paths and file hashes still match the TO-BE rows.
    - `is_test_index_current` matches the files on disk and the layout in `meta.test_layout`. It hashes the files under test roots and test trees separately because they are outside `file_index`.
 5. **True incremental path**:
    - Snapshot `symbols_hash` from `sync_state` before modifications for drift preservation.
@@ -292,10 +292,10 @@ Removing the binding restores the standalone defaults unless a declaration overr
 
 The index stores a digest of the resolved roots and kinds of all three spaces in
 `meta.to_be_selection`. A working kind can exclude a planning document. Checking
-this digest requires no planning tree walk. It detects changes in the selection rules
-only. In a project with no tracked files, the previous fallback rebuilt the index
-on every run. Only in this case, compare the selected planning paths and file hashes
-with `docs` before skipping a rebuild so that edits and deletions remain visible.
+this digest detects changes in the rules alone. Before returning `nothing_changed`,
+compare the selected planning paths and their file hashes with the TO-BE rows in
+`docs`. This catches additions, edits and deletions even when all source files
+are unchanged. Matching inputs skip the document writes and search rebuild.
 
 An older index missing the digest refreshes once. Before replacing TO-BE rows,
 the incremental path removes the previous digest. Both modes record the selection
@@ -304,8 +304,9 @@ clearing the bundle cache. If search fails, retry `reindex` even if the configur
 has been restored. Indexing grants no workflow permissions.
 
 The `docs.path` key is unique. A project-relative plan can occupy the same key as
-a reference relative to the docs directory. If the rules change and a previously indexed plan
-shares a key with a current reference, the indexer rebuilds in full. An indexed
+a reference relative to the docs directory. If a previously indexed plan shares a
+key with a current reference, changing the rules or deleting that plan triggers a
+full rebuild. An indexed
 plan takes precedence. If the plan drops out of the selection, the reference
 returns in file order, preserving chapter order in search snippets.
 
@@ -779,7 +780,8 @@ one line each. A graph node declared `kind: site` reads:
 - Full reindex is not atomic: it drops all tables then recreates them. A crash mid-reindex leaves the database in an incomplete state. Re-running reindex resolves this.
 - Incremental reindex conservatively invalidates `sync_state` and `bundle_cache` entirely, even when only a single file changed.
 - Any graph YAML change (`.beadloom/_graph/*.yml`) forces a full reindex. There is no incremental graph update path.
-- The `file_index` table must exist and be populated for incremental reindex to work. An empty or missing `file_index` triggers automatic fallback to full reindex.
+- A planning-only project with a recorded parser fingerprint can have no ordinary
+  entries in `file_index`. The same planning file checks apply there.
 - `_build_doc_ref_map` resolves doc path conflicts by keeping the first reference. Subsequent references to the same doc from different nodes emit warnings but do not overwrite.
 - Code symbol indexing depends on `tree-sitter` being available for the target language. Missing parsers result in zero symbols for that file (not an error).
 

@@ -263,6 +263,27 @@ def test_edits_and_deletions_are_still_visible_in_a_planning_only_project(projec
     assert incremental_reindex(project).nothing_changed
 
 
+@pytest.mark.parametrize("edit", ["add", "modify", "delete"])
+def test_planning_content_changes_with_unchanged_code(project: Path, edit: str) -> None:
+    (project / "src/tea.py").write_text("def brew(): pass\n", encoding="utf-8")
+    (project / _FLOW).write_text(_WORK, encoding="utf-8")
+    plan = project / _NEW
+    if edit == "add":
+        plan.unlink()
+    reindex(project)
+    assert incremental_reindex(project).nothing_changed
+    if edit == "delete":
+        plan.unlink()
+    else:
+        plan.write_text("# Tea\n\nRevised inventory.\n", encoding="utf-8")
+    assert not incremental_reindex(project).nothing_changed
+    expected = None if edit == "delete" else _NEW
+    indexed = _check_index(project, expected)
+    assert incremental_reindex(project).nothing_changed
+    reindex(project)
+    assert _check_index(project, expected) == indexed
+
+
 def test_declarations_and_refusals_survive_a_missing_directory(project: Path) -> None:
     (project / "docs/DOC.md").unlink()
     (project / "docs").rmdir()

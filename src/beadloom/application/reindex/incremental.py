@@ -110,12 +110,7 @@ def incremental_reindex(
     # A planning-only project may have no scanned files besides the parser
     # sentinel, which a full build writes last.
     if get_meta(conn, _DOCS_DIR_KEY) != docs_dir_rel.as_posix() or (
-        not stored_files
-        and (
-            current_files
-            or stored_fingerprint is None
-            or not planning_files_match(project_root, conn, spaces)
-        )
+        not stored_files and (current_files or stored_fingerprint is None)
     ):
         conn.close()
         return reindex(project_root, docs_dir=docs_dir)
@@ -155,8 +150,9 @@ def incremental_reindex(
     aliases = import_aliases(project_root)
     manifests_moved = manifests_changed(project_root, conn, aliases=aliases)
 
-    # Planning documents live outside file_index. Compare the effective rules
-    # from both configuration files, using the same snapshot for indexing.
+    # Planning documents live outside file_index, even in projects with code.
+    # Other changes already force a refresh, so compare their bytes only on
+    # the fast path. A missing plan can also uncover a reference below.
     selection = to_be_selection(spaces)
     selection_changed = get_meta(conn, _TO_BE_SELECTION_KEY) != selection
 
@@ -169,6 +165,7 @@ def incremental_reindex(
         and not manifests_moved
         and not selection_changed
         and is_test_index_current(project_root, conn)
+        and planning_files_match(project_root, conn, spaces)
     ):
         # Nothing changed — just update timestamp.
         now = datetime.now(tz=timezone.utc).isoformat()
@@ -178,16 +175,18 @@ def incremental_reindex(
         result.nothing_changed = True
         return result
 
-    if selection_changed:
-        # A planning row can displace a reference with the same docs.path.
-        # Rebuild in file order so a restored chapter also regains its
-        # position in the node's search text.
-        plans = conn.execute("SELECT path FROM docs WHERE space = ?", (SPACE_TO_BE,))
-        for (plan,) in plans.fetchall():
-            source = (docs_dir_rel / plan).as_posix()
-            if source in current_files and current_files[source][1] == "doc":
-                conn.close()
-                return reindex(project_root, docs_dir=docs_dir)
+    # A change in selection or a deletion can uncover a reference with the
+    # same docs.path. Rebuild in file order to restore chapter order in FTS.
+    plans = conn.execute("SELECT path FROM docs WHERE space = ?", (SPACE_TO_BE,))
+    for (plan,) in plans.fetchall():
+        source = (docs_dir_rel / plan).as_posix()
+        if (
+            source in current_files
+            and current_files[source][1] == "doc"
+            and (selection_changed or not (project_root / plan).is_file())
+        ):
+            conn.close()
+            return reindex(project_root, docs_dir=docs_dir)
 
     # Document writes commit before FTS is rebuilt. Invalidate the old
     # selection first so retries also work after a configuration revert.

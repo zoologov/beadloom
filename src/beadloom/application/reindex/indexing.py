@@ -94,15 +94,24 @@ def to_be_selection(spaces: DocSpaces) -> str:
 
 
 def planning_files_match(project_root: Path, conn: sqlite3.Connection, spaces: DocSpaces) -> bool:
-    """Keep detecting edits in planning-only projects, which used to rebuild every run."""
+    """Check TO-BE membership and bytes without building the full classification report."""
     from beadloom.infrastructure.doc_roots import SPACE_TO_BE
 
     recorded = dict(conn.execute("SELECT path, hash FROM docs WHERE space = ?", (SPACE_TO_BE,)))
     try:
-        return recorded == {
-            path.relative_to(project_root).as_posix(): file_digest(path)
-            for path in spaces.documents_in(project_root, SPACE_TO_BE)
-        }
+        # Kind wins over root, so a plan can also occur under a reference or
+        # working glob. Hash only planning files, once even for overlapping roots.
+        seen: set[str] = set()
+        for patterns in spaces.roots.values():
+            for pattern in patterns:
+                for path in project_root.glob(pattern):
+                    rel = path.relative_to(project_root).as_posix()
+                    if rel in seen or spaces.space_of(rel) != SPACE_TO_BE or not path.is_file():
+                        continue
+                    if rel not in recorded or file_digest(path) != recorded[rel]:
+                        return False
+                    seen.add(rel)
+        return len(seen) == len(recorded)
     except OSError:
         # Leave unreadable documents to the standard document indexer.
         return False
