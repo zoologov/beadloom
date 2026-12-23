@@ -544,8 +544,15 @@ class _Inventory:
         choices.append(re.escape(prefix))
         pattern = r"""(?<![^\s(<\[{="'`,:])((?:\.\.?/)*)(""" + "|".join(choices) + ")"
 
+        # Consume URL tokens before matching path prefixes. A query or
+        # fragment can contain "=", apostrophes and nested parentheses.
+        # Stop before the next adjacent Markdown link.
+        external = rb"""//(?:(?!\)\[)[^\s<>"`])+"""
+
         def mapped(match: re.Match[bytes]) -> bytes:
             relative, target = match.groups()
+            if target is None:
+                return match[0]
             if b"../" in relative:
                 # A relative prefix must reach the project root from this file.
                 if relative.count(b"../") != name.count("/"):
@@ -553,7 +560,7 @@ class _Inventory:
                 relative = b"../" * self.moves.get(name, name).count("/")
             return relative + replacements[target.decode()].encode()
 
-        return re.sub(pattern.encode(), mapped, content)
+        return re.sub(external + b"|" + pattern.encode(), mapped, content)
 
     def plan(self) -> Preview:
         for action in (self.sources, self._convert, self._native, self._tracker):

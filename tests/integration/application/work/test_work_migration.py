@@ -1357,3 +1357,33 @@ def test_restore_never_initializes_a_missing_vault(tmp_path):
     with pytest.raises(MigrationError, match="backup_missing"):
         run.restore()
     assert not run.vault.exists()
+
+
+@pytest.mark.parametrize(
+    "external",
+    [
+        "https://example.invalid/view?path=.claude/development/Feedback.md",
+        "https://example.invalid/view?a=1&to=.claude/development/ROADMAP.md#summary",
+        "https://example.invalid/#page=.claude/development/Feedback.md",
+        "https://example.invalid/guide(v1)?path=./.claude/development/ROADMAP.md",
+        "//example.invalid/view#part=one&file=.claude/development/Feedback.md",
+        "https://example.invalid/files;path=.claude/development/ROADMAP.md",
+        "https://example.invalid/o'neill?to=.claude/development/Feedback.md",
+        "https://example.invalid/view?filter=(a(b))&to=.claude/development/Feedback.md",
+        "https://example.invalid/view?path='.claude/development/Feedback.md'",
+    ],
+)
+def test_rewrite_keeps_external_urls_between_local_paths_intact(tmp_path, external):
+    run = session(tmp_path)
+    before = "[log](./.claude/development/Feedback.md?view=all#open)"
+    after = "[map](.claude/development/ROADMAP.md#summary)"
+    body = f"{before}[external]({external}){after}\npath=.claude/development/ROADMAP.md\n"
+    write(run.source, "README.md", body)
+    run = replace(run, recipe=replace(run.recipe, rewrite=("README.md",)))
+    plan = run.preview()
+    assert not plan.blockers
+    assert plan.images["README.md"].decode() == (
+        "[log](./development/archive/Issues-source.md?view=all#open)"
+        f"[external]({external})[map](development/ROADMAP.md#summary)\n"
+        "path=development/ROADMAP.md\n"
+    )
