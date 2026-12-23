@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import os
 import secrets
-import select
+import selectors
 import socket
 from contextlib import suppress
 from typing import TYPE_CHECKING
@@ -79,8 +79,11 @@ def call(
             try:
                 # A response before the request, or EOF after shutdown, cannot
                 # belong to this call. Do not dispatch on an ambiguous stream.
-                if select.select([peer], [], [], 0)[0]:
-                    raise ValueError("unexpected_reply")
+                # The duplicate can exceed select()'s descriptor range.
+                with selectors.DefaultSelector() as selector:
+                    selector.register(peer, selectors.EVENT_READ)
+                    if selector.select(timeout=0):
+                        raise ValueError("unexpected_reply")
                 _send(peer, packet)
                 reply = _receive(peer)
                 result = reply.get("result")

@@ -31,9 +31,10 @@ receipt. Restoring a session keeps both the original base and the
 confirmed merge identity.
 
 The [local request channel](components/work-host/DOC.md#local-request-channel)
-uses a new exchange ID for each call. A timeout, incomplete reply or
-mismatched ID shuts down the shared socket. Reconnect through the launcher
-and inspect the original workflow request before retrying.
+checks for pending data or end of stream before sending a command, even
+on a high-numbered socket. Each call uses a fresh exchange ID. A timeout,
+incomplete reply or mismatched ID shuts down the shared socket. Reconnect
+through the launcher and inspect the original workflow request before retrying.
 
 Domain-agnostic SQLite database layer, health metrics, and git activity analysis.
 
