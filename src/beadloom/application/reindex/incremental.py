@@ -36,6 +36,7 @@ from beadloom.application.reindex.indexing import (
     _index_single_doc,
     document_sources,
     index_to_be_space,
+    planning_digest,
     planning_files_match,
     record_declared_docs,
     to_be_selection,
@@ -175,15 +176,15 @@ def incremental_reindex(
         result.nothing_changed = True
         return result
 
-    # A change in selection or a deletion can uncover a reference with the
-    # same docs.path. Rebuild in file order to restore chapter order in FTS.
+    # A plan that can no longer be indexed uncovers the reference with
+    # the same docs.path. Rebuild in file order to restore chapter order in FTS.
     plans = conn.execute("SELECT path FROM docs WHERE space = ?", (SPACE_TO_BE,))
     for (plan,) in plans.fetchall():
         source = (docs_dir_rel / plan).as_posix()
         if (
             source in current_files
             and current_files[source][1] == "doc"
-            and (selection_changed or not (project_root / plan).is_file())
+            and (selection_changed or planning_digest(project_root / plan) is None)
         ):
             conn.close()
             return reindex(project_root, docs_dir=docs_dir)

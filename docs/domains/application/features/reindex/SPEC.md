@@ -237,7 +237,7 @@ placement; `beadloom init` prints them under its own `Tests:` line.
 3. **Fallback to full reindex** if:
    - `file_index` has no recorded files and either the scan found files or the parser fingerprint is missing.
    - The effective reference directory changed or the index predates `meta.docs_dir`.
-   - A rule change or a deleted plan can restore a reference that shared a key with a plan.
+   - A rule change or a plan that disappears or becomes unreadable can restore a reference with the same key.
    - Parser fingerprint changed (new tree-sitter grammar installed).
    - The index predates derived-edge provenance (`meta.import_edge_provenance` absent or older). One rebuild is required because a derived `depends_on` edge is otherwise indistinguishable from a graph-declared one, so refreshing the first would delete the second.
    - The index predates the test tables (`meta.test_index_version` absent or not `1`, `needs_full_test_reindex`). Only a full rebuild reads the `tests:` declarations.
@@ -303,12 +303,12 @@ only after rebuilding search and
 clearing the bundle cache. If search fails, retry `reindex` even if the configuration
 has been restored. Indexing grants no workflow permissions.
 
-The `docs.path` key is unique. A project-relative plan can occupy the same key as
-a reference relative to the docs directory. If a previously indexed plan shares a
-key with a current reference, changing the rules or deleting that plan triggers a
-full rebuild. An indexed
-plan takes precedence. If the plan drops out of the selection, the reference
-returns in file order, preserving chapter order in search snippets.
+The `docs.path` key is unique. A readable UTF-8 plan, even an empty one, takes
+precedence when its project-relative path matches a reference key. If the plan
+disappears, becomes unreadable or leaves the selection, a full rebuild restores
+the reference in chapter order, including its search text and sync pairs.
+An unchanged unreadable plan does not force another rebuild. Once the plan
+is readable again, the next refresh indexes it in place of the reference.
 
 ### Configuration
 

@@ -141,9 +141,9 @@ def test_an_index_without_a_selection_record_refreshes_once(project: Path) -> No
     assert incremental_reindex(project).nothing_changed
 
 
-def test_a_reference_and_a_plan_share_an_index_key(project: Path) -> None:
+def _linked_manual(project: Path) -> None:
     # AS-IS paths are relative to docs/, TO-BE paths to the project. The
-    # planning row takes precedence until the root no longer selects it.
+    # planning row takes precedence while selected and readable.
     reference = project / "docs" / _NEW
     reference.parent.mkdir(parents=True)
     reference.write_text("# Manual\n\nReference.\n", encoding="utf-8")
@@ -154,6 +154,10 @@ def test_a_reference_and_a_plan_share_an_index_key(project: Path) -> None:
         f"    docs: [docs/{_NEW}, docs/z-guide.md]\n",
         encoding="utf-8",
     )
+
+
+def test_a_reference_and_a_plan_share_an_index_key(project: Path) -> None:
+    _linked_manual(project)
     reindex(project)
     for bound in (True, False):
         if bound:
@@ -173,6 +177,59 @@ def test_a_reference_and_a_plan_share_an_index_key(project: Path) -> None:
                 snippet = search_fts5(conn, "reference", kind="service")[0]["snippet"]
                 assert snippet.index("Reference") < snippet.index("Last chapter")
             assert bool(search_fts5(conn, "reference", kind="service")) == (not bound)
+
+
+@pytest.mark.parametrize("condition", ["invalid_utf8", "unreadable", "empty"])
+def test_only_readable_plans_displace_a_manual(
+    project: Path, condition: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _linked_manual(project)
+    (project / _FLOW).write_text(_WORK, encoding="utf-8")
+    plan = project / _NEW
+    original = plan.read_bytes()
+
+    def state() -> tuple[object, ...]:
+        with readonly_connection(index_path(project)) as conn:
+            row = conn.execute("SELECT space,ref_id FROM docs WHERE path=?", (_NEW,)).fetchone()
+            pairs = conn.execute("SELECT doc_path FROM sync_state WHERE ref_id='tea'")
+            return (
+                tuple(row) if row else None,
+                sorted(r[0] for r in pairs),
+                [r["ref_id"] for r in search_fts5(conn, "reference", kind="service")],
+                [r["ref_id"] for r in search_fts5(conn, "inventory", kind="to_be")],
+            )
+
+    reindex(project)
+    baseline = state()
+    assert baseline == (("to_be", None), ["z-guide.md"], [], [_NEW])
+    with monkeypatch.context() as patch:
+        if condition == "unreadable":
+            # A chmod-only test gives a different result when run as root.
+            open_file = type(plan).open
+
+            def denied(path: Path, *args: object, **kwargs: object):
+                if path == plan:
+                    raise PermissionError
+                return open_file(path, *args, **kwargs)
+
+            patch.setattr(type(plan), "open", denied)
+        else:
+            plan.write_bytes(b"\xff\xfe" if condition == "invalid_utf8" else b"")
+        assert not incremental_reindex(project).nothing_changed
+        ordinary = state()
+        if condition == "empty":
+            assert ordinary == (("to_be", None), ["z-guide.md"], [], [])
+        else:
+            assert ordinary == (("as_is", "tea"), [_NEW, "z-guide.md"], ["tea"], [])
+        assert incremental_reindex(project).nothing_changed
+        assert state() == ordinary
+        reindex(project)
+        assert state() == ordinary
+
+    plan.write_bytes(original)
+    assert not incremental_reindex(project).nothing_changed
+    assert state() == baseline
+    assert incremental_reindex(project).nothing_changed
 
 
 @pytest.mark.parametrize("directory", ["manual", "docs/manual", "../manual"])

@@ -93,6 +93,18 @@ def to_be_selection(spaces: DocSpaces) -> str:
     return content_digest(rules.encode())
 
 
+def planning_digest(path: Path) -> str | None:
+    """Match index_space_documents: only readable UTF-8 can occupy a planning row."""
+    try:
+        if not path.is_file():
+            return None
+        raw = path.read_bytes()
+        raw.decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    return content_digest(raw)
+
+
 def planning_files_match(project_root: Path, conn: sqlite3.Connection, spaces: DocSpaces) -> bool:
     """Check TO-BE membership and bytes without building the full classification report."""
     from beadloom.infrastructure.doc_roots import SPACE_TO_BE
@@ -106,9 +118,12 @@ def planning_files_match(project_root: Path, conn: sqlite3.Connection, spaces: D
             for pattern in patterns:
                 for path in project_root.glob(pattern):
                     rel = path.relative_to(project_root).as_posix()
-                    if rel in seen or spaces.space_of(rel) != SPACE_TO_BE or not path.is_file():
+                    if rel in seen or spaces.space_of(rel) != SPACE_TO_BE:
                         continue
-                    if rel not in recorded or file_digest(path) != recorded[rel]:
+                    digest = planning_digest(path)
+                    if digest is None:
+                        continue
+                    if recorded.get(rel) != digest:
                         return False
                     seen.add(rel)
         return len(seen) == len(recorded)
