@@ -215,7 +215,10 @@ previous release and inventory external consumers separately.
   configuration, tests, CI and tracker references. List approved path edits in `rewrite`.
   For historical references or old-layout test inputs under `docs/` or `tests/`,
   each `retain` entry needs the exact file path, byte SHA-256 and a reason.
-  Check joined paths, relative links and tests of the repository itself on the copy.
+  Include the old path of ROADMAP.md in `rewrite` if its strategy names the old
+  root. Review complete path segments and check joined and relative links after
+  the move. Verify the read, write and execute bits of moved regular files.
+  Run the project's own tests on the copy.
 - Compare raw and managed hashes. Cover every file recorded in the old manifest with
   contiguous rule ranges, each with a group, owner, destination and verification
   reference. Check the replacement actually works. Preserve manual additions, private
@@ -225,7 +228,9 @@ previous release and inventory external consumers separately.
   Compare the issue log, number reservations and archive with `records` and `gaps`.
   Resolve conflicting descriptions, missing bodies and ambiguous dispositions.
   Preserve retired and excluded numbers. The kit can use verified archive ranges
-  for retired numbers. A mention in prose cannot allocate a number.
+  for retired numbers. Hash those lines with their original endings, including CRLF.
+  A mention in prose cannot allocate a number. A heading inside a fenced example
+  cannot end a record or declare the next issue closed.
 
 ## Freeze and prove recovery
 
@@ -340,6 +345,13 @@ second vault. For an unfinished conversion, retry `run.apply(approved_digest)`.
   previous release. Conversion cannot resume in this vault.
 
 ## Roll back
+
+If either original directory was lost, retain its original absolute path in
+`Switch`. Do not create an empty replacement. With a surviving verified vault
+and the writer fence in force, `run.restore()` can recover both trees without
+reading either original. The locations must still be separate and free of
+symbolic links. This is a rollback only. Resuming an unfinished conversion
+requires the original inputs.
 
 1. Fence every writer again. Archive newer work, journal changes, evidence and remote
    effects separately. Leave the candidate and original backup intact.

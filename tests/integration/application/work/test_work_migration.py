@@ -1147,3 +1147,213 @@ def test_native_export_rejects_replaced_scratch_store(tmp_path, monkeypatch):
     monkeypatch.setattr("migration.switch.run_bd", simulate_swap)
     with pytest.raises(MigrationError, match="tracker_changed"):
         native_export(run.source, tracker_project_id=run.recipe.tracker_project_id)
+
+
+@pytest.mark.parametrize(
+    "settings", ["tools: [claude]\n", "tools:\n  - cursor\n", "# Keep\ntools: [cursor]\n"]
+)
+def test_retiring_the_last_flow_setting_preserves_an_empty_mapping(tmp_path, settings):
+    import yaml
+
+    run = session(tmp_path)
+    write(run.source, ".beadloom/flow.yml", settings)
+    plan = run.preview()
+    assert not plan.blockers
+    output = plan.images[".beadloom/flow.yml"]
+    assert yaml.safe_load(output) == {}
+    assert (b"# Keep" in output) == ("# Keep" in settings)
+
+
+def test_an_approved_roadmap_rewrite_preserves_relative_links(tmp_path):
+    run = session(tmp_path)
+    path = ".claude/development/ROADMAP.md"
+    write(
+        run.source,
+        path,
+        "# Strategy\n[brief](../../.claude/development/docs/features/ORD-17/BRIEF.md)\n",
+    )
+    run = replace(run, recipe=replace(run.recipe, rewrite=(path,)))
+    root = run.apply(run.preview().digest).root
+    result = (root / "development/ROADMAP.md").read_text(encoding="utf-8")
+    assert "[brief](../development/docs/features/ORD-17/BRIEF.md)" in result
+    assert (root / "development/../development/docs/features/ORD-17/BRIEF.md").is_file()
+
+
+def test_rewriting_a_short_root_leaves_other_paths_and_urls_alone(tmp_path):
+    run = session(tmp_path)
+    (run.source / ".claude/development").rename(run.source / "dev")
+    config = run.source / ".beadloom/config.yml"
+    config.write_bytes(config.read_bytes().replace(b".claude/development", b"dev"))
+    untouched = "nodev/file.md some/dev/book.md non-dev/file.md https://host/dev/Feedback.md"
+    write(
+        run.source,
+        "README.md",
+        f"[ok](./dev/file.md) dev/Feedback.md#open dev/Feedback.md.bak\n{untouched}\n",
+    )
+    run = replace(run, recipe=replace(run.recipe, old_home="dev", rewrite=("README.md",)))
+    plan = run.preview()
+    assert not plan.blockers
+    assert plan.images["README.md"].decode() == (
+        "[ok](./development/file.md) development/archive/Issues-source.md#open "
+        f"development/Feedback.md.bak\n{untouched}\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "fence, marker", [("```", "## Closed"), ("~~~", "## Excluded"), ("````", "### Example")]
+)
+def test_fenced_headings_are_issue_text_not_dispositions(tmp_path, fence, marker):
+    run = session(tmp_path)
+    body = f"## Open\n2. First\n{fence}md\n{marker}\n99. Example\n{fence}\nKeep me.\n3. Next\n"
+    write(run.source, ".claude/development/Feedback.md", body)
+    plan = run.preview()
+    assert not plan.blockers and plan.issues == (1, 2, 3)
+    assert "Keep me." in plan.book.get(2).original
+    assert plan.book.get(3).status == "open"
+    assert plan.images["development/archive/Issues-source.md"] == body.encode()
+
+
+def test_a_fenced_retirement_does_not_allocate_a_number(tmp_path):
+    run = session(tmp_path)
+    write(
+        run.source,
+        ".claude/development/Feedback.md",
+        "2. Open\n~~~\n## Retired numbers\n#88\n~~~\n",
+    )
+    plan = run.preview()
+    assert not plan.blockers and plan.issues == (1, 2)
+
+
+@pytest.mark.parametrize("newline", [b"\r\n", b"\n"])
+def test_archive_proof_is_over_exact_bytes_including_endings(tmp_path, newline):
+    run = session(tmp_path)
+    write(run.source, ".claude/development/Feedback.md", "2. Open\n## Retired numbers\n#7\n")
+    body = b"Decision #7" + newline + b"Reason" + newline
+    original = b"## History\n" + body
+    (run.source / ".claude/development/archive/Feedback-closed.md").write_bytes(original)
+    run = replace(run, recipe=replace(run.recipe, supplements=((7, 2, 3, sha(body)),)))
+    plan = run.preview()
+    assert not plan.blockers and plan.book.entries[7].original.encode() == body
+    assert plan.images["development/archive/Issues-history.md"] == original
+
+
+def test_normalized_proof_cannot_confirm_a_different_archive(tmp_path):
+    run = session(tmp_path)
+    write(run.source, ".claude/development/Feedback.md", "2. Open\n## Retired numbers\n#7\n")
+    (run.source / ".claude/development/archive/Feedback-closed.md").write_bytes(b"Decision #7\r\n")
+    recipe = replace(run.recipe, supplements=((7, 1, 1, sha(b"Decision #7\n")),))
+    assert "unverified_history" in {
+        g.reason for g in replace(run, recipe=recipe).preview().blockers
+    }
+
+
+@pytest.mark.parametrize("mode", [0o755, 0o640])
+def test_preserve_moved_file_permissions_without_modifying_the_backup(tmp_path, mode):
+    run = session(tmp_path)
+    path = ".claude/development/tools/check.sh"
+    write(run.source, path, "#!/bin/sh\nexit 0\n").chmod(mode)
+    before = tree(run.source)
+    root = run.apply(run.preview().digest).root
+    assert tree(root)["development/tools/check.sh"] == before[path]
+    assert tree(run.vault / "backup/repository") == tree(run.source) == before
+
+
+@pytest.mark.parametrize("missing", ["source", "private", "both"])
+def test_restore_with_missing_inputs_uses_the_verified_vault_only(tmp_path, missing):
+    run = session(tmp_path)
+    before = tree(run.source), tree(run.private)
+    run.apply(run.preview().digest)
+    for name in ("source", "private"):
+        if missing in (name, "both"):
+            getattr(run, name).rename(tmp_path / ("absent-" + name))
+    restored = run.restore()
+    assert (tree(restored), tree(restored.parent / "private")) == before
+    assert run.restore() == restored
+    assert run.active() is None
+    for name in ("source", "private"):
+        assert getattr(run, name).exists() == (missing not in (name, "both"))
+
+
+@pytest.mark.parametrize(
+    "failure", ["repository", "private", "manifest", "verifier", "tracker", "fence"]
+)
+def test_vault_only_restore_refuses_invalid_evidence(tmp_path, failure):
+    run = session(tmp_path)
+    run.apply(run.preview().digest)
+    run.source.rename(tmp_path / "saved")
+    run.private.rename(tmp_path / "held")
+    if failure in ("repository", "private"):
+        write(run.vault / "backup" / failure, "extra", "unexpected")
+    elif failure == "manifest":
+        write(run.vault, "recovery.json", "{}")
+    else:
+        change = {
+            "verifier": {"restore_check": lambda *_: False},
+            "tracker": {"live": lambda _: b'{"id":"changed"}'},
+            "fence": {"frozen": lambda: False},
+        }
+        run = replace(run, operator=replace(run.operator, **change[failure]))
+    expected = {
+        "repository": "backup_changed",
+        "private": "backup_changed",
+        "manifest": "recovery_changed",
+        "verifier": "restore_unverified",
+        "tracker": "tracker_mismatch",
+        "fence": "writers_not_fenced",
+    }
+    before = tree(run.vault / "candidate"), tree(run.vault / "authority")
+    with pytest.raises(MigrationError, match=expected[failure]):
+        run.restore()
+    assert (tree(run.vault / "candidate"), tree(run.vault / "authority")) == before
+    assert not run.source.exists() and not run.private.exists()
+
+
+@pytest.mark.parametrize("bad", ["linked", "ancestor", "inside", "manifest", "destination"])
+def test_vault_only_recovery_rejects_aliases_and_overlaps(tmp_path, bad):
+    run = session(tmp_path)
+    run.apply(run.preview().digest)
+    run.source.rename(tmp_path / "original")
+    run.private.rename(tmp_path / "external")
+    if bad == "linked":
+        run.source.symlink_to(tmp_path / "missing")
+    elif bad == "ancestor":
+        run.source.symlink_to(tmp_path / "original")
+        run = replace(run, source=run.source / "missing")
+    elif bad == "inside":
+        run = replace(run, private=run.vault / "missing")
+    elif bad == "manifest":
+        manifest = run.vault / "recovery.json"
+        manifest.rename(tmp_path / "copy.json")
+        manifest.symlink_to(tmp_path / "copy.json")
+    else:
+        (run.vault / "restored").symlink_to(tmp_path / "external")
+    before = tree(tmp_path / "external"), tree(tmp_path / "original")
+    with pytest.raises(MigrationError):
+        run.restore()
+    assert before == (tree(tmp_path / "external"), tree(tmp_path / "original"))
+
+
+def test_interrupted_restore_rechecks_both_copies_without_source_paths(tmp_path):
+    run = session(tmp_path)
+    original = tree(run.source), tree(run.private)
+    run.apply(run.preview().digest)
+    run.source.rename(tmp_path / "saved")
+    run.private.rename(tmp_path / "held")
+    checks = iter((True, False))
+    paused = replace(run, operator=replace(run.operator, frozen=lambda: next(checks)))
+    with pytest.raises(MigrationError, match="writers_not_fenced"):
+        paused.restore()
+    assert json.loads((run.vault / "state.json").read_bytes())["phase"] == "restoring"
+    restored = run.restore()
+    assert (tree(restored), tree(restored.parent / "private")) == original
+    write(restored, "pending.txt", "newer")
+    with pytest.raises(MigrationError, match="copy_mismatch"):
+        run.restore()
+    assert (restored / "pending.txt").read_bytes() == b"newer"
+
+
+def test_restore_never_initializes_a_missing_vault(tmp_path):
+    run = session(tmp_path)
+    with pytest.raises(MigrationError, match="backup_missing"):
+        run.restore()
+    assert not run.vault.exists()

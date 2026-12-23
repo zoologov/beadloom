@@ -76,6 +76,9 @@ def update_yaml(path: Path, desired: dict[str, Any]) -> bytes:
             if k in desired
             else ""
         )
+        # Keep the document a mapping even after its last setting is retired.
+        if not desired and key is node.value[0][0]:
+            replacement = "{}\n"
         lines[begin:end] = [replacement]
     result = "".join(lines)
     added = {k: v for k, v in desired.items() if k not in original}

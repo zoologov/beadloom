@@ -470,11 +470,11 @@ class _Inventory:
             dest = f"{home}/{suffix}"
             self.moves[path] = dest
             content = (self.source / path).read_bytes()
+            if path in recipe.rewrite:
+                content = self.relink(content, path, special)
             if suffix == "ROADMAP.md":
                 self.book.strategy = content.decode()
                 continue
-            if path in recipe.rewrite:
-                content = self.relink(content, old, home, special)
             self.image(dest, content, replace=old == home)
         if not self.book.strategy.strip():
             self.gap(old + "/ROADMAP.md", "missing_roadmap")
@@ -486,7 +486,7 @@ class _Inventory:
             ) and name not in ("AGENTS.md", "README.md", ".gitlab-ci.yml"):
                 raise MigrationError("unowned_rewrite")
             content = (self.source / relative(name)).read_bytes()
-            self.image(name, self.relink(content, old, home, special), replace=True)
+            self.image(name, self.relink(content, name, special), replace=True)
             self.moves[name] = name
         for item in recipe.items:
             key = item.created.key
@@ -526,14 +526,34 @@ class _Inventory:
             raise MigrationError("invalid_doc_quality")
         quality.setdefault("paths", [home + "/docs/features/*/*.md"])
         text = update_yaml(self.source / CONFIG, config)
-        self.image(CONFIG, self.relink(text, old, home, special), replace=True)
+        self.image(CONFIG, self.relink(text, CONFIG, special), replace=True)
 
-    @staticmethod
-    def relink(content: bytes, old: str, home: str, special: dict[str, str]) -> bytes:
-        for path, suffix in special.items():
-            if suffix:
-                content = content.replace(path.encode(), f"{home}/{suffix}".encode())
-        return content.replace((old + "/").encode(), (home + "/").encode())
+    def relink(self, content: bytes, name: str, special: dict[str, str]) -> bytes:
+        """Rewrite a complete project path once, never a suffix of a URL or another path."""
+        old, home = self.recipe.old_home, self.recipe.home
+        replacements = {p: f"{home}/{s}" for p, s in special.items() if s}
+        prefix = old + "/"
+        replacements[prefix] = home + "/"
+        # A file with a similar name (Feedback.md.bak) moves under the new
+        # root but is not the archived Feedback.md itself.
+        choices = [
+            re.escape(path) + r"""(?=$|[\s?#)\]}>"'`,;])"""
+            for path in replacements
+            if path != prefix
+        ]
+        choices.append(re.escape(prefix))
+        pattern = r"""(?<![^\s(<\[{="'`,:])((?:\.\.?/)*)(""" + "|".join(choices) + ")"
+
+        def mapped(match: re.Match[bytes]) -> bytes:
+            relative, target = match.groups()
+            if b"../" in relative:
+                # A relative prefix must reach the project root from this file.
+                if relative.count(b"../") != name.count("/"):
+                    return match[0]
+                relative = b"../" * self.moves.get(name, name).count("/")
+            return relative + replacements[target.decode()].encode()
+
+        return re.sub(pattern.encode(), mapped, content)
 
     def plan(self) -> Preview:
         for action in (self.sources, self._convert, self._native, self._tracker):

@@ -103,6 +103,16 @@ built from separate strings. For mixed files prepare edits to the live
 references on the copy first, then pin the reviewed bytes. Compare relative
 links and run the project's own checks against the proposed destinations.
 
+For a moved roadmap, include its original file name in `rewrite` when it
+contains a reference to the old root. The converter updates the strategy
+before adding the managed sections. It recognises complete root prefixes
+and relative paths that lead back to the project root. A neighbouring
+directory named `nodev` stays unchanged when `dev` moves. Check other forms
+of relative links on the staged copy. Moved regular files retain their
+read, write and execute permissions. Special privilege bits are never
+propagated to a new file. Retiring the only `tools` setting leaves a
+valid empty YAML mapping.
+
 Cover each recorded file with contiguous, non-overlapping ranges. A source
 reference is not evidence that its replacement works. The operator must
 validate the mapping and its evidence. A failed rule check names the
@@ -115,7 +125,9 @@ settings, original logs, dated dispositions and the raw source in recovery
 storage. For history explicitly listed as retired but present only in a dated
 summary, `supplements` contains arrays of number, first line, last line and
 SHA-256 of those exact archive lines, including line endings. A mere mention
-does not create an allocation.
+does not create an allocation. Hash the original bytes before any newline
+conversion, including both bytes of a CRLF ending. Headings inside fenced
+code samples are text and cannot close a record or set the next status.
 
 ## Rehearsal and publication
 
@@ -170,6 +182,17 @@ test suite. The fixture providers are unsuitable as evidence for deployment.
    separate directory. It leaves the later candidate and journal intact.
    Reconcile newer work and remote changes before allowing a single original
    installation to run. No remote state is restored automatically.
+
+If the original volumes are lost after a verified backup, use the
+surviving private vault and the original absolute input paths with the
+same `run.restore()` call. Keep the writers fenced. Do not recreate the
+missing directories. Existing path components must remain physical and
+the locations must still be separate. This path verifies the recorded
+manifest and both backup trees before copying into `vault/restored/`.
+Check the release and tracker on that restored copy. Leave conflicting
+files untouched for reconciliation. Preview and conversion still need
+both original directories. The vault alone cannot restore remote services
+or supply the operator's independent evidence.
 
 This implementation refuses unsupported external Git state, symlinks,
 non-regular files and unknown ownership. Supply a self-contained recovery

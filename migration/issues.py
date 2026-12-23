@@ -16,18 +16,37 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+def _structure(lines: list[str]) -> list[str]:
+    """Mask fenced examples without changing the line numbers of the original text."""
+    visible = []
+    fence = ""
+    for line in lines:
+        if fence:
+            if line.strip().startswith(fence) and not line.strip().strip(fence[0]):
+                fence = ""
+        elif match := re.match(r"^\s*(~{3,}|`{3,})", line):
+            fence = match[1]
+        else:
+            visible.append(line)
+            continue
+        visible.append("\n")
+    return visible
+
+
 def _bodies(text: str, default: str) -> dict[int, tuple[str, str, str, str]]:
     # Reuse the shipped fence-aware reader for both historical list styles.
     lines = text.splitlines(keepends=True)
+    visible = _structure(lines)
     parsed = "".join(
-        re.sub(r"^- (\d{1,6}\. )", r"\1", line) if default == "closed" else line for line in lines
+        re.sub(r"^- (\d{1,6}\. )", r"\1", line) if default == "closed" else line
+        for line in visible
     )
     numbers = read_log_numbers(parsed)
     result: dict[int, tuple[str, str, str, str]] = {}
     for i, entry in enumerate(numbers.entries):
         start = entry.line - 1
         end = numbers.entries[i + 1].line - 1 if i + 1 < len(numbers.entries) else len(lines)
-        heading = next((x.lower() for x in reversed(lines[:start]) if x.startswith("## ")), "")
+        heading = next((x.lower() for x in reversed(visible[:start]) if x.startswith("## ")), "")
         status = (
             "excluded" if "excluded" in heading else "closed" if "closed" in heading else default
         )
@@ -37,7 +56,7 @@ def _bodies(text: str, default: str) -> dict[int, tuple[str, str, str, str]]:
             status = "retired"
         severity = re.search(r"\[(critical|high|medium|low|info)\]", entry.title, re.I)
         for n in range(start + 1, end):
-            if lines[n].startswith(("## ", "### ", "#### ")):
+            if visible[n].startswith(("## ", "### ", "#### ")):
                 end = n
                 break
         title = entry.title.strip()
@@ -115,20 +134,21 @@ def import_history(
             raise MigrationError("reservation_conflict")
         claims[number] = text
         destinations[name] = ""
-    retired = raw.partition("## Retired numbers")[2]
+    retired = "".join(_structure(raw.splitlines(keepends=True))).partition("## Retired numbers")[2]
     reserved = {int(v) for v in re.findall(r"(?<!\w)#(\d+)\b", retired)}
     # Dated summaries may describe retired numbers without defining a
     # numbered entry. Never infer an issue from a mention alone.
     if supplements:
-        source_lines = (source / archive).read_text(encoding="utf-8").splitlines(keepends=True)
+        source_lines = (source / archive).read_bytes().splitlines(keepends=True)
         for n, first, last, expected in supplements:
-            body = "".join(source_lines[first - 1 : last])
+            selected = b"".join(source_lines[first - 1 : last])
+            body = selected.decode("utf-8")
             if (
                 n not in reserved
                 or n in opened
                 or n in closed
                 or not 1 <= first <= last <= len(source_lines)
-                or sha(body.encode()) != expected
+                or sha(selected) != expected
                 or not re.search(rf"#{n}\b", body)
             ):
                 raise MigrationError("unverified_history")

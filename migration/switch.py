@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import secrets
+import stat
 import tempfile
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
@@ -24,10 +25,12 @@ from .storage import (
     atomic,
     copy_verified,
     fingerprint,
+    folded,
     locked,
     record,
     root,
     tree,
+    unique_fields,
 )
 
 if TYPE_CHECKING:
@@ -124,6 +127,20 @@ def _rebind_intent(files: dict[str, str], expected: str) -> str:
     return fingerprint((retained, expected))
 
 
+def _recovery_input(path: Path) -> Path:
+    """An original volume may be absent. Existing components must still be real directories."""
+    if not path.is_absolute() or ".." in path.parts or path.resolve() != path:
+        raise MigrationError("unsafe_root")
+    for part in (*reversed(path.parents), path):
+        try:
+            mode = part.lstat().st_mode
+        except FileNotFoundError:
+            return path
+        if not stat.S_ISDIR(mode):
+            raise MigrationError("unsafe_root")
+    return root(path)
+
+
 @dataclass(frozen=True)
 class Switch:
     source: Path
@@ -132,13 +149,16 @@ class Switch:
     recipe: Recipe
     operator: Operator
 
-    def _layout(self) -> None:
-        roots = (root(self.source), root(self.private), self.vault)
+    def _layout(self, *, recovery: bool = False) -> None:
+        check = _recovery_input if recovery else root
+        roots = (check(self.source), check(self.private), self.vault)
         root(self.vault.parent)
         if not self.vault.is_absolute() or self.vault.resolve() != self.vault:
             raise MigrationError("unsafe_vault")
-        for i, path in enumerate(roots):
-            for other in roots[i + 1 :]:
+        # Even missing path components can alias a store on case-insensitive volumes.
+        locations = tuple(Path(folded(p.as_posix())) for p in roots)
+        for i, path in enumerate(locations):
+            for other in locations[i + 1 :]:
                 if path.is_relative_to(other) or other.is_relative_to(path):
                     raise MigrationError("overlapping_store")
 
@@ -257,7 +277,7 @@ class Switch:
             raise MigrationError("unsafe_state")
         if not path.exists():
             return {}
-        state = json.loads(path.read_bytes())
+        state = json.loads(path.read_bytes(), object_pairs_hook=unique_fields)
         _require(
             state.get("project") == self.recipe.project and state.get("version") == 1,
             "wrong_authority",
@@ -265,8 +285,8 @@ class Switch:
         return dict(state)
 
     def active(self) -> Installation | None:
-        self._layout()
-        if not self.vault.exists():
+        self._layout(recovery=True)
+        if not self.source.is_dir() or not self.private.is_dir() or not self.vault.exists():
             return None
         state = self._read()
         if state.get("phase") != "active":
@@ -312,7 +332,9 @@ class Switch:
         self._store(state, "verified")
 
     def _verify_backup(self, state: dict[str, Any]) -> dict[str, Any]:
-        manifest = json.loads((self.vault / "recovery.json").read_bytes())
+        path = self.vault / "recovery.json"
+        _require(not path.is_symlink() and path.is_file(), "unsafe_recovery_manifest")
+        manifest = json.loads(path.read_bytes(), object_pairs_hook=unique_fields)
         _require(fingerprint(manifest) == state["backup"], "recovery_changed")
         for name in ("repository", "private"):
             _require(tree(self.vault / "backup" / name) == manifest[name], "backup_changed")
@@ -331,11 +353,21 @@ class Switch:
             target = output / folder
             if folder.parts and target.is_dir() and not any(target.iterdir()):
                 target.rmdir()
+        # A moved file has already been unlinked from the staged copy. Use its
+        # frozen mode, never special privilege bits, for a new destination.
+        moved_modes = {
+            dest: int(plan.inventory[src].split(":")[1], 8) & 0o777
+            for src, dest in plan.destinations.items()
+            if dest and src != dest and plan.inventory[src].startswith("f:")
+        }
         for name, data in plan.images.items():
             dest = output / name
-            mode = dest.stat().st_mode & 0o777 if dest.exists() else 0o600
+            mode = dest.stat().st_mode & 0o777 if dest.exists() else moved_modes.get(name, 0o600)
             atomic(dest, data, mode)
-            _require(dest.read_bytes() == data, "output_mismatch")
+            _require(
+                dest.read_bytes() == data and stat.S_IMODE(dest.stat().st_mode) == mode,
+                "output_mismatch",
+            )
         (output / self.recipe.home / "Issues").mkdir(exist_ok=True)
         result = tree(output)
         for name, stamp in plan.inventory.items():
@@ -465,8 +497,10 @@ class Switch:
             return self._installation(state)
 
     def restore(self) -> Path:
-        self._layout()
+        """Recover exclusively from the recorded backup. Never create the original roots."""
+        self._layout(recovery=True)
         _require(self.operator.frozen(), "writers_not_fenced")
+        _require(self.vault.is_dir(), "backup_missing")
         with locked(self.vault):
             state = self._read()
             _require("backup" in state, "backup_missing")
