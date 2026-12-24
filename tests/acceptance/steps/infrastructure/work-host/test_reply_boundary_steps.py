@@ -34,7 +34,9 @@ def descriptor(request):
 
     soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
     if 0 <= hard <= _FD_SETSIZE:
-        pytest.skip("hard descriptor limit does not allow a high duplicate")
+        pytest.fail(
+            f"High descriptor tests require hard RLIMIT_NOFILE > {_FD_SETSIZE}, got {hard}"
+        )
     if 0 <= soft <= _FD_SETSIZE:
         resource.setrlimit(resource.RLIMIT_NOFILE, (_FD_SETSIZE + 1, hard))
     try:
