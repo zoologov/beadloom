@@ -337,7 +337,8 @@ def scaffolded(tmp_path: Path) -> Path:
         "tools:\n- claude\narchitecture:\n- ddd\nstack:\n- python\n",
         encoding="utf-8",
     )
-    result = CliRunner().invoke(main, ["setup-agentic-flow", "--project", str(tmp_path)])
+    from tests.support.previous_scaffold import previous_scaffold
+    result = CliRunner().invoke(previous_scaffold,["--project",str(tmp_path)])
     assert result.exit_code == 0, result.output
     return tmp_path
 

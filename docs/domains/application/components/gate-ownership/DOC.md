@@ -202,9 +202,6 @@ Every surface prints the rule it attributed by and the base, from one wording
   `not_compared` and `unread_bead_lines`, each finding `verdict`, `beads`, `where`, `files` and
   `uncommitted`.
 - `--format github` — the same sentences, one `::notice::` each.
-- the MCP `complete_bead` tool — `owners` on the FAIL payload, the JSON report's payload,
-  where the agent reading it holds one of the claimed beads and needs to know whether the
-  refusal is about its own work.
 
 The tracker is asked only when the run produced a finding: a green run has nothing to
 attribute, and shelling out to `bd` on every push to say nothing is a cost with no reader.

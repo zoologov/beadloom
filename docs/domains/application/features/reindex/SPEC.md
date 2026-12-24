@@ -8,7 +8,7 @@ Source: `src/beadloom/application/reindex/` (package; decomposed by cohesion in 
 
 ### Purpose
 
-The reindex module orchestrates the complete data pipeline that transforms YAML graph definitions, Markdown documentation, and source code into a queryable SQLite database. It provides two modes: a full reindex that drops all tables and rebuilds from scratch, and an incremental reindex that processes only changed files. The incremental path uses SHA-256 file hashes stored in a `file_index` table to detect changes, and falls back to full reindex when graph YAML files change or no prior file index exists. Every path the index stores — `file_index`, `code_symbols`, `code_imports`, `docs`, `declared_docs` and the pairs derived from them — is written as `relative_to(root).as_posix()`, with forward slashes on every platform (BDL-083 S2f, RFC D11): until then a Windows checkout stored backslashes, which no `source:` matched. An index an older version built on Windows is rebuilt by `reindex --full`, and `doctor` names it.
+The reindex module orchestrates the complete data pipeline that transforms YAML graph definitions, Markdown documentation, and source code into a queryable SQLite database. It provides two modes: a full reindex that drops all tables and rebuilds from scratch, and an incremental reindex that checks files and the rules for selecting planning documents. The incremental path uses SHA-256 file hashes stored in a `file_index` table to detect changes, and falls back to full reindex when graph YAML files change or no prior file index exists. Every path the index stores — `file_index`, `code_symbols`, `code_imports`, `docs`, `declared_docs` and the pairs derived from them — is written as `relative_to(root).as_posix()`, with forward slashes on every platform (BDL-083 S2f, RFC D11): until then a Windows checkout stored backslashes, which no `source:` matched. An index an older version built on Windows is rebuilt by `reindex --full`, and `doctor` names it.
 
 ### Data Structures
 
@@ -25,7 +25,7 @@ The reindex module orchestrates the complete data pipeline that transforms YAML 
 | `rules_loaded` | `int` | `0` | Number of architecture rules loaded from `rules.yml` |
 | `test_files_indexed` | `int` | `0` | Test files recorded in `test_files` (BDL-074 C1) |
 | `test_files_unplaced` | `int` | `0` | Of those, the files not under a kind folder, which bind to no node |
-| `nothing_changed` | `bool` | `False` | `True` when incremental reindex detects no file changes |
+| `nothing_changed` | `bool` | `False` | `True` when the incremental checks find no change, including the planning document selection rules |
 | `errors` | `list[str]` | `[]` | Errors encountered during reindex: a graph declaration the load cannot honour, and since BDL-UX #449 each `docs:` entry refused for resolving outside the docs directory. The CLI prints each as an `[ERR]` line and still exits 0 |
 | `warnings` | `list[str]` | `[]` | Non-fatal warnings (e.g., duplicate doc references) |
 | `infos` | `list[str]` | `[]` | What the graph load read differently from how a file wrote it, with nothing to fix: a kind read through its alias (BDL-080 S1a, from `GraphLoadResult.infos`; filled by the full path, which is the one that loads the graph) |
@@ -95,20 +95,16 @@ _DEFAULT_SCAN_DIRS = ("src", "lib", "app")
 
 | Step | Action | Module |
 |------|--------|--------|
+| Before opening the database | Check project configuration and resolve both document sources | `document_sources` |
 | 0 | Snapshot sync baselines (`symbols_hash`, `file_symbols_hash`, `file_symbols`, two-phase hashes and baseline PROVENANCE from `sync_state`) | `_snapshot_sync_baselines` |
 | 1 | Drop all tables (`_TABLES_TO_DROP`) | `_drop_all_tables` |
 | 2 | Create schema | `infrastructure.db.create_schema` |
 | 3 | Load YAML graph from `.beadloom/_graph/*.yml` | `graph.loader.load_graph` |
 | 3a | Copy each node's `tests:` declaration into `test_overrides`; a declaration that is not a list of path strings becomes a warning and binds nothing | `test_index.record_declared_test_overrides` |
 | 3b | Store deep config in root node's `extra` | `onboarding.config_reader.read_deep_config` |
-| 4 | Index Markdown documents from docs directory | `doc_sync.doc_indexer.index_docs` |
-| 4b | Cache the DECLARED doc surface (every `docs:` entry, existing or not): the documents inside the docs directory in `declared_docs`, the refused entries in `refused_docs` and in `errors` | `record_declared_docs` |
+| 4 | Record graph declarations in `declared_docs` even if the directory is absent. Record refusals in `refused_docs` and `errors`. | `record_declared_docs` |
+| 4b | Index the Markdown files if the reference directory exists | `doc_sync.doc_indexer.index_docs` |
 | 4c | Index the TO-BE space in place, from the configured `doc_roots` | `index_to_be_space` → `doc_sync.doc_indexer.index_space_documents` |
-
-Step 4c runs on BOTH paths. The incremental path rebuilds the TO-BE space
-wholesale rather than tracking it in `file_index`: the planning tree is
-small, and the two reindex paths disagreeing about what is in the index is a
-defect class this project has already paid for twice (BDL-UX #142, #146).
 | 5 | Extract and index code symbols from source files | `context_oracle.code_indexer.extract_symbols` |
 | 5b | Extract code imports and create `depends_on` edges, then the Expo bridge `uses` edges; the `imports.aliases:` pairs are read here (`application.import_aliases.import_aliases`) and passed as `aliases=` | `graph.import_resolver.index_imports` |
 | 5c | Load architecture rules from `.beadloom/_graph/rules.yml` | `graph.rule_engine.load_rules` |
@@ -121,6 +117,10 @@ defect class this project has already paid for twice (BDL-UX #142, #146).
 | 7 | Populate FTS5 search index | `context_oracle.search.populate_search_index` |
 | 8 | Clear `bundle_cache`, set meta, take health snapshot | Multiple internal functions |
 | 9 | Store parser fingerprint | `_store_parser_fingerprint` |
+
+A full build and an incremental refresh both run step 4c. An unchanged run skips it.
+Both paths replace the entire TO-BE space. Planning files have no separate entries
+in `file_index` (BDL-UX #142, #146).
 
 Step **5g** moved ahead of step 6 in BDL-061.50, and the ordering is now load
 bearing rather than incidental. A node's owned files are read from `file_index`
@@ -232,15 +232,22 @@ placement; `beadloom init` prints them under its own `Tests:` line.
 
 `incremental_reindex(project_root, *, docs_dir=None)` follows this decision tree:
 
-1. Scan current project files and compute SHA-256 hashes.
+1. Check project configuration and resolve both document sources before opening the database. Scan current project files and compute SHA-256 hashes.
 2. Read stored file hashes from `file_index` table.
 3. **Fallback to full reindex** if:
-   - `file_index` is empty (first run or post-upgrade).
+   - `file_index` has no recorded files and either the scan found files or the parser fingerprint is missing.
+   - The effective reference directory changed or the index predates `meta.docs_dir`.
+   - A surviving reference no longer has an indexed row or a selected plan covering
+     its key. This also repairs an incomplete index from a previous refresh.
    - Parser fingerprint changed (new tree-sitter grammar installed).
    - The index predates derived-edge provenance (`meta.import_edge_provenance` absent or older). One rebuild is required because a derived `depends_on` edge is otherwise indistinguishable from a graph-declared one, so refreshing the first would delete the second.
    - The index predates the test tables (`meta.test_index_version` absent or not `1`, `needs_full_test_reindex`). Only a full rebuild reads the `tests:` declarations.
    - Any graph YAML file changed, detected via `_graph_yaml_changed()` which directly compares hashes for files with `kind == "graph"` (belt-and-suspenders check that catches changes even when `file_index` is stale).
-4. **Early return** if no files changed, no import manifest changed (`graph.import_manifests.manifests_changed`: a `go.mod`, `go.work` or `Package.swift` an import is resolved through, and since BDL-080 S3a/S3b a tsconfig/jsconfig, an `imports.aliases:` entry or an `expo-module.config.json`, compared by the fingerprint `meta.import_manifests` holds; BDL-078 `beadloom-jcng`; the aliases are read once per run and passed both to `manifests_changed(..., aliases=)` and to `reindex_file_imports(..., aliases=)`) and the test index matches the test files on disk (`is_test_index_current`; test files under the roots are not in `file_index`, so a test-only change is detected by hashing the files under the roots and test trees, and a test layout that differs from the one `meta.test_layout` records is a change too) (sets `nothing_changed=True`, updates meta timestamp, takes health snapshot).
+4. **Early return** if all four checks pass. Set `nothing_changed=True`, update the timestamp and take a health snapshot.
+   - No file in the project scan changed.
+   - `graph.import_manifests.manifests_changed` finds no change to the `meta.import_manifests` fingerprint. Inputs include `go.mod`, `go.work`, `Package.swift`, tsconfig/jsconfig, `imports.aliases:` and `expo-module.config.json`. Both this check and `reindex_file_imports` use the aliases read at the start of the run.
+   - The [planning document selection](#planning-document-selection) matches `meta.to_be_selection` and the selected paths and file hashes still match the TO-BE rows.
+   - `is_test_index_current` matches the files on disk and the layout in `meta.test_layout`. It hashes the files under test roots and test trees separately because they are outside `file_index`.
 5. **True incremental path**:
    - Snapshot `symbols_hash` from `sync_state` before modifications for drift preservation.
    - Delete old data for changed and deleted files (from `docs`, `code_symbols`, `sync_state`).
@@ -250,11 +257,66 @@ placement; `beadloom init` prints them under its own `Tests:` line.
    - Update `file_index` incrementally, BEFORE anything derives ownership from it, as the full path's step 5g does. A node's files are read from `file_index`, so while the pairs were rebuilt first, a file added under a node's source got no pair and read `untracked_files` until `reindex --full`, and a deleted one kept its pair (BDL-UX #348, `beadloom-js85`).
    - Rebuild the test index and `extra["tests"]` wholesale (`index_test_files`): a code file added or removed can change what a mirror names. After `file_index`, because a test's imports resolve through it, and before `sync_state`, because a test beside the code pairs with no document and `test_files` is where the pairing learns which files those are (BDL-UX #349).
    - Record which derived edges only tests import through (`mark_test_edges`, BDL-UX #338), after the test index for the reason the full path gives: the edges were refreshed before a new spec file was recorded as a test.
+   - Replace the TO-BE documents and their chunks using the current planning document selection.
    - Rebuild `sync_state` from scratch (full table delete + rebuild) with preserved `symbols_hash`. An incremental index holds the pairs a fresh index of the same tree holds.
    - Rebuild FTS5 search index.
    - Clear `bundle_cache` (conservative invalidation).
    - Update meta timestamps and take health snapshot.
    - **Backfill result counts**: Populate `nodes_loaded`, `edges_loaded`, and `symbols_indexed` with live-DB totals (not per-run deltas), matching the behavior of the `nothing_changed` path.
+
+### Planning document selection
+
+Both modes check whether the project configuration can be read before opening the
+database. For example, invalid YAML or invalid UTF-8 in `.beadloom/config.yml`
+stops the command with exit code 1. Its diagnostic on stderr names the file and
+omits the contents. Search still reflects the previous index. Repair the file and
+run `reindex` before using those results. A missing configuration file is valid.
+
+The full build records the effective project-relative reference directory in
+`meta.docs_dir`. An explicit `--docs-dir` overrides `docs_dir` in the configuration.
+Switching between a directory and one of its subdirectories can change every
+reference key even if all the scanned paths stay the same. A change to this
+directory requires a full rebuild. A relative `docs_dir` can name a sibling
+such as `../manual`. The scanner keeps that spelling in `meta.docs_dir` and
+`file_index` while the reference keys remain relative to the selected directory.
+The restrictions on `work.root` still apply to planning documents.
+
+Both builds record the graph's `docs:` entries and refusals even if the directory
+does not exist. A missing declared guide still makes `sync-check` exit 2 after
+a planning change, an unchanged run or an explicit full rebuild.
+
+Both modes use `resolve_doc_spaces` to select the TO-BE documents. A change to
+`work.root` in `.beadloom/config.yml` or `.beadloom/flow.yml` can change search results
+even when every Markdown file is unchanged. An unreadable flow file removes implicit
+planning roots. Explicit `doc_roots.to_be.roots` still apply, including an empty list.
+Removing the binding restores the standalone defaults unless a declaration overrides them.
+
+The index stores a digest of the resolved roots and kinds of all three spaces in
+`meta.to_be_selection`. A working kind can exclude a planning document. Checking
+this digest detects changes in the rules alone. Both builds use
+`DocSpaces.documents_in` to discover plans. The incremental build compares
+the readable paths and their hashes with the TO-BE rows in `docs` before
+returning `nothing_changed`. Matching inputs skip document writes and search
+rebuilding. A refresh uses the same selection even when source files changed.
+After reading the documents, the incremental build checks the actual TO-BE paths
+and hashes against that selection. If a selected plan vanished during the read,
+it runs one full build before recording the selection as current. This recovers
+the manual even if the two sets of plans would be empty on the next run.
+
+An older index missing the digest refreshes once. Before replacing TO-BE rows,
+the incremental path removes the previous digest. Both modes record the selection
+only after rebuilding search and
+clearing the bundle cache. If search fails, retry `reindex` even if the configuration
+has been restored. Indexing grants no workflow permissions.
+
+The `docs.path` key is unique. A readable UTF-8 plan, even an empty one, takes
+precedence when its project-relative path matches a reference key. If the plan
+disappears, becomes unreadable or leaves the selection, a full rebuild restores
+the reference in chapter order, including its search text and sync pairs. A
+plan absent from a directory listing leaves the selection even if reading its
+previous path directly would succeed.
+An unchanged unreadable plan does not force another rebuild. Once the plan
+is readable again, the next refresh indexes it in place of the reference.
 
 ### Configuration
 
@@ -302,7 +364,15 @@ beadloom reindex [--project DIR] [--docs-dir DIR] [--full]
 | `--docs-dir` | `Path` | from config | Documentation directory |
 | `--full` | flag | `False` | Force full rebuild (drop all tables and re-create) |
 
-By default, performs an incremental reindex (only changed files). Use `--full` to force a complete rebuild. When `nothing_changed` is detected, displays current DB totals instead of reindex counts.
+The default incremental run also checks the [planning document selection](#planning-document-selection). Use `--full` to force a complete rebuild. When `nothing_changed` is detected, displays current DB totals instead of reindex counts.
+
+After adding or removing a tracker URL with [`beadloom link`](../../../../services/cli.md#beadloom-link),
+run `beadloom reindex` before reading the node through `ctx`. The link
+command edits graph YAML directly. The incremental path detects the changed
+graph file and delegates to a full rebuild, so no explicit `--full` is
+needed. The loader stores the node's `links` in `nodes.extra`. Removing the
+last URL also removes the optional `focus.links` field from the refreshed
+[context bundle](../../../context-oracle/README.md).
 
 Since BDL-082 S2a, after the counts and whether or not anything changed, it prints one line
 per language whose code files the index holds and no installed parser reads, most files first
@@ -330,7 +400,7 @@ Full reindex: drop all tables, recreate schema, and reload everything from disk.
 def incremental_reindex(project_root: Path, *, docs_dir: Path | None = None) -> ReindexResult
 ```
 
-Incremental reindex: only process files that changed since the last reindex. Falls back to `reindex()` when graph YAML changed or no prior file index exists. The returned `ReindexResult` has `nodes_loaded`, `edges_loaded`, and `symbols_indexed` populated with live-DB totals (not per-run deltas), ensuring accurate reporting even when the incremental path does not touch the graph.
+`incremental_reindex` checks the [incremental inputs](#incremental-reindex-pipeline) and can refresh planning documents after a configuration change alone. An incremental refresh reports live totals for `nodes_loaded`, `edges_loaded` and `symbols_indexed`. On an early return, `nothing_changed` is true and the CLI reads the totals from the database.
 
 ```python
 def resolve_scan_paths(project_root: Path) -> list[str]
@@ -701,8 +771,7 @@ one line each. A graph node declared `kind: site` reads:
 - WAL mode is enabled on every database connection opened by `open_db`.
 - Foreign keys are enabled per-connection via `open_db`.
 - File hashes are SHA-256 hex digests of the bytes as stored, in `file_index`, `code_symbols` and `docs` alike, from one function (`infrastructure/content_digest`, BDL-UX #370).
-- Incremental reindex always rebuilds `sync_state` from scratch (full delete + rebuild) even though only some files changed, using preserved `symbols_hash` values.
-- Incremental reindex always clears `bundle_cache` (conservative invalidation).
+- When an incremental run refreshes the index, it rebuilds `sync_state` with the preserved symbol hashes and clears `bundle_cache`. An early return leaves both intact.
 - Incremental reindex re-extracts API routes after code changes.
 - A route, a symbol handed to `docs polish` and a commit counted as activity are attributed to a node by one rule, `NodeSource.holds`. None of those three readers compares a file path with a source by itself, and a test asserts it of each. Ownership, which node a file BELONGS to, is a different rule and lives in `repository.source_covers`.
 - Incremental reindex re-extracts imports for changed/added code files and deletes those of removed files, then rebuilds the derived `depends_on` edges, so the incremental import graph is identical to the one a full rebuild produces. Measured on Beadloom's own tree (67 nodes, 1255 symbols, 1322 imports): +29 ms for one changed file, +42 ms for five, against 755 ms for a full rebuild.
@@ -719,7 +788,8 @@ one line each. A graph node declared `kind: site` reads:
 - Full reindex is not atomic: it drops all tables then recreates them. A crash mid-reindex leaves the database in an incomplete state. Re-running reindex resolves this.
 - Incremental reindex conservatively invalidates `sync_state` and `bundle_cache` entirely, even when only a single file changed.
 - Any graph YAML change (`.beadloom/_graph/*.yml`) forces a full reindex. There is no incremental graph update path.
-- The `file_index` table must exist and be populated for incremental reindex to work. An empty or missing `file_index` triggers automatic fallback to full reindex.
+- A planning-only project with a recorded parser fingerprint can have no ordinary
+  entries in `file_index`. The same planning file checks apply there.
 - `_build_doc_ref_map` resolves doc path conflicts by keeping the first reference. Subsequent references to the same doc from different nodes emit warnings but do not overwrite.
 - Code symbol indexing depends on `tree-sitter` being available for the target language. Missing parsers result in zero symbols for that file (not an error).
 

@@ -1,21 +1,23 @@
 # Agentic Flow Setup
 
-The `setup-agentic-flow` scaffolder, in the onboarding domain.
+Historical client layout and fixture scaffolder.
 
 **Source:** `src/beadloom/onboarding/agentic_flow_setup.py`
-
----
 
 ## Specification
 
 ### Purpose
 
-Make Beadloom's proven multi-agent development flow reproducible on a fresh repo
-in one command. `beadloom setup-agentic-flow` writes the `.claude/commands/*`
-slash skills and `.claude/CLAUDE.md`, and generates the CLAUDE.md auto-managed
-regions for the target project. The flow's effectiveness lives in the exact
-wording, so the shipped CORE is preserved verbatim — never rewritten or
-condensed — and a project adapts it by *appending*, not by editing.
+The former `setup-agentic-flow` command installed client-specific files.
+It is absent from the installed CLI. Use [workflow discovery](../../../../guides/agentic-flow.md)
+for new projects and the [upgrade procedure](../../../../guides/workflow-upgrade.md)
+for existing installations.
+
+The module remains available for diagnostics and test fixtures. Its `scaffold()`
+helper refuses a declared workflow with `ValueError("client_registration_retired")`
+before writing, including with `force=True`. The following sections describe the
+unbound fixtures and the history of the old files. Configuration repair never
+calls this scaffolder.
 
 ### Composed, not snapshotted (BDL-061 S3, completed by BDL-068 `beadloom-iur5`)
 
@@ -33,7 +35,7 @@ repository's live `.claude/agents/`, refreshed by the same `sync_agentic_flow`
 and asserted byte-identical by two tests. `beadloom-iur5` deleted the assets and
 the function.
 
-The direction is now reversed for every artifact this command writes:
+The historical fixture derives each output from package data.
 
 - the shipped CORE is **authored package data** — `templates/agentic_flow/` for
   the commands and `CLAUDE.md`, `templates/roles/` for the role protocols;
@@ -54,50 +56,30 @@ run inside Beadloom's own repo can no longer overwrite the
 
 `AGENT_FILES` is `role_composer.ROLE_NAMES` itself since BDL-068 S1.5, not a second literal beside it: the two used to be separate tuples whose comments each claimed to mirror the other, so a role added to one was present to the composer and absent from this module's scaffold and from `orphaned_flow_files`.
 
-Since BDL-052 the role files (`.claude/agents/*`) are composed from a CORE
-definition plus DDD/FSD and stack overlays by `role_adapters.generate_adapters`,
-which is the source of truth for those files and writes one adapter set per
-configured tool. `scaffold(..., include_agents=False)` leaves them to it, and the
-CLI passes exactly that.
-
-The default, `include_agents=True`, is not dead and is not a byte-copy any more.
-It is reached from `config_sync.refresh_agentic_flow_files()`, which passes
-`include_agents=not has_flow` — so `config-check --fix` on a repository that
-adopted the flow before `.beadloom/flow.yml` existed writes the single
-`.claude/agents/` set here, because `refresh_composed_adapters()` returns empty
-without a `flow.yml` and there is no adapter generator to defer to. Since
-`beadloom-iur5` that path goes through `_scaffold_composed()` like the commands:
-the bodies are `compose_all_roles(config, project_root)`, each write is recorded
-in the flow manifest, and a hand-edited file is preserved and reported instead of
-being compared against fixed bytes and skipped without a remedy.
-
-That change has a second effect worth stating plainly: the snapshot was ONE
-composition — this project's `ddd` and `python` — so an adopter whose flow
-declared anything else received role protocols for an architecture they do not
-use. They now receive their own.
+The former CLI delegated per-tool role files to `role_adapters.generate_adapters`
+and used `scaffold(..., include_agents=False)` for the other files. The default,
+`include_agents=True`, creates a single `.claude/agents/` set in an unbound
+fixture. The bodies come from `compose_all_roles(config, project_root)` and
+the scaffold records their digests. This removed a dependency on a snapshot
+of this repository's own DDD and Python selection.
 
 ### One policy for every artifact the command writes
 
-The command writes three kinds of artifact into a repository it does not own:
-the composed role adapters (`.claude/agents/*`), the slash commands
-(`.claude/commands/*`) and `.claude/CLAUDE.md`. All three answer a hand edit the
-same way, and `--force` is the one door that adopts the composed body over one.
-
-`_scaffold_composed()` classifies the commands and `CLAUDE.md` through the flow
-manifest before touching them; the role adapters are classified by
-`config_sync.declined_adapter_rewrites()` — the same classification
-`config-check` prints and `--fix` decides on — and passed to
-`generate_adapters(..., preserve=…)`:
+The retired command wrote role adapters, slash commands and the core. The table
+summarises its historical treatment of file bodies. The Python fixture still
+uses `_scaffold_composed()` for role and command bodies, and `_scaffold_core()`
+for core files. A separate call to `generate_adapters()` respects only the paths
+the caller explicitly supplies in `preserve`.
 
 | state | action |
 |-------|--------|
 | `clean` | nothing |
 | `stale` — matches what Beadloom last wrote | recomposed in place |
 | `hand_edited` | **skipped**, reported with the `.beadloom/flow/<kind>/<name>.md` path the edit belongs in |
-| `unverified` — nothing accounts for it | skipped, reported, `--force` adopts the composed version |
+| `unverified` — nothing accounts for it | existing files skipped unless forced |
 | `missing` — recorded and gone from disk | recomposed in place |
 
-That is the difference between an idempotent generator and one that eats work.
+Core auto-regions were rendered separately even when the file body was skipped.
 
 #### The role adapters were the exception until BDL-068 `.67` (BDL-UX #191)
 
@@ -113,59 +95,26 @@ appended to one file of each kind and one re-run with no flags:
 | `.claude/commands/coordinator.md` | edit preserved | `Skipped …` + the migration note |
 | `.claude/CLAUDE.md` | edit preserved | `Skipped …` + the migration note |
 
-Two readings were defensible — a repair must not destroy, a scaffold may
-reasonably reinstate the shipped flow — so the inconsistency was the defect
-either way. It was settled towards preservation on evidence already in the
-product rather than on preference:
-
-- The `--force` flag is documented as "Overwrite hand-edited scaffolded flow
-  files (default: preserve them)". A role adapter is a scaffolded flow file, so
-  the default was already specified and only the adapters broke it.
-- `config-check` prints the identical sentence over `.claude/agents/dev.md` and
-  `.claude/commands/coordinator.md` — "hand-edited: … It will **NOT** be
-  rewritten" — under a remediation that says to re-run `setup-agentic-flow`.
-  Following that remediation literally destroyed one of the two edits.
-- It removes a policy rather than adding one. Three artifact kinds now answer
-  one question one way, and the flow manifest still lets every body Beadloom
-  wrote be recomposed, so an upgrade lands unchanged.
-
-The decision was previously recorded in one place only: the docstring of
-`tests/test_cli_setup_agentic_flow.py::test_cli_recomposes_hand_edited_agent_file`,
-which asserted the opposite of what the same file's command help promised. That
-test now asserts preservation and carries the retired reading in its docstring.
-
-A neighbouring artifact was settled the other way for its own reason and does
-not contradict this: the generated `.gitignore` block is **reported and never
-rewritten at all**, because `ignore_block`'s published contract is written-once
-and no manifest could prove a line there is Beadloom's. Here a manifest can, so
-"recompose what we wrote" stays available. See the
-[config-check SPEC](../config-check/SPEC.md).
+The old repair and setup commands eventually shared the declined paths from
+`config_sync.declined_adapter_rewrites()`. The former CLI passed them to
+`generate_adapters(..., preserve=...)` (BDL-UX #186 and #191). The current
+[config check](../config-check/SPEC.md) uses that information only for reporting.
+The generated `.gitignore` block has always had its own write-once policy.
 
 ### Cross-major re-init (BDL-UX #137)
 
-`orphaned_flow_files(project_root)` reports files a PRIOR layout left behind —
-the four role files and `epic-init.md` under `.claude/commands/`, which this
-layout no longer owns — each with the exact `rm -f` command and, for a role, the
-path it moved to. They are **reported, never removed**: deleting a file the
-adopter may have edited is not ours to decide.
-
-**They now reach the terminal (BDL-UX #188).** Until BDL-061 S3b both this list
-and `ScaffoldResult.migration_notes` were computed on every run and read by
-nothing outside the library: `#137` was recorded as closed *by the orphan
-report* and S3's criterion "a hand-edited scaffolded file is reported with
-migration guidance" as met, and both claims were true of `scaffold()` and false
-of `beadloom setup-agentic-flow`. What the user actually saw was `Skipped
-.claude/commands/coordinator.md (hand-edited; use --force)` — advice to run the
-destructive flag, naming nowhere the edit could safely go. The command prints
-both lists after the write summary; the `--force` line is gone. NO CALLER, NO
-CAPABILITY: a function nothing calls reads as "the feature exists".
+`orphaned_flow_files(project_root)` reports files from a previous layout, including
+role names and `epic-init.md` under `.claude/commands/`. It never removes them.
+BDL-061 S3b surfaced `ScaffoldResult.orphans` and `migration_notes` in the former
+command (BDL-UX #188). Treat any cleanup text returned by the fixture as historical
+output. Preserve old files for the offline inventory.
 
 ### The second tool reads the same flow (BDL-083 S2h, BDL-UX #356)
 
 For a flow declaring `cursor`, `scaffold()` writes the rules a Cursor agent reads the
 composed flow from: `.cursor/rules/beadloom-flow.mdc`, the core, and
 `.cursor/rules/beadloom-<cmd>.mdc` for each of the four commands. Each is an `alwaysApply`
-rule, and its body is byte-identical to `.claude/CLAUDE.md` (auto-regions rendered for the
+rule. Without Cursor-specific additions its body matches `.claude/CLAUDE.md` (auto-regions rendered for the
 project by the same renderer) or to `.claude/commands/<cmd>.md`. `cursor_rules(config,
 project_root)` returns them; the write goes through the same policy as every other
 composed file, so a hand-edited rule is reported with the project-layer file the edit
@@ -188,8 +137,8 @@ command and kept. The `.claude/` files are still written for every flow, Cursor-
 included.
 
 The composed `task-init` text names the plan file for `bd create --graph` as
-`plan="$(mktemp -d)/plan.json"`, an absolute path outside the project, as the MCP
-`task_init` tool already does. The relative `plan.json` it named three times was written
+`plan="$(mktemp -d)/plan.json"`, an absolute path outside the project, as the retired MCP
+`task_init` tool did. The relative `plan.json` it named three times was written
 into the document folder and left there (BDL-UX #356 g).
 
 ### What a composed file states about the project (BDL-UX #490)
@@ -197,7 +146,7 @@ into the document folder and left there (BDL-UX #356 g).
 A composed file names the project's tools only where they are read from the project and
 refreshed when the project changes. The two files that carry the composed core hold them in
 auto-regions: section 0.1's `project-info` lines and, for a Python flow, the `stack-commands`
-region of the STACK section, which `setup-rules --refresh` re-renders with the others. The
+region of the STACK section, which the fixture renders along with the others. The
 slash commands and the role files carry no auto-region, so they state no tool: they point at
 those regions, and the coordinator's permission posture names one `Bash(<tool>:*)` per tool
 the project's own commands run. This module is not edited by that: `scaffold` already renders
@@ -215,25 +164,17 @@ existing one. See the flow-config SPEC for why a virgin scaffold used to leave
 
 ## Invariants
 
-- The scaffold is idempotent and safe to re-run.
-- A hand-edited file is never rewritten without `--force`, and is always
-  reported with somewhere to put the edit — for **every** artifact kind the
-  command writes, the role adapters included (BDL-UX #191).
-- A file the flow manifest proves Beadloom wrote is still recomposed on every
-  run, so an upgrade lands without `--force`.
-- Orphans from a previous layout are named, never deleted — **and printed**.
-- A first scaffold leaves `beadloom config-check` at exit 0.
-- Beadloom's own `.claude/` reproduces exactly from CORE + its overlays + its
-  own project layer — the drift-guard that replaced "the template equals our
-  file".
+- A workflow declaration prevents the fixture writer from installing any client files.
+- On an unbound fixture, the manifest records composed bodies and ignores rendered
+  core regions in their digests. Unforced writes preserve hand-edited bodies.
+- The helper reports older files and leaves them in place.
 
 ## API
 
 Module `src/beadloom/onboarding/agentic_flow_setup.py`:
 
 - `scaffold(project_root, *, force=False, include_agents=True, config=None) -> ScaffoldResult`
-  — `config` is the caller's already-resolved selection (the CLI's, with its
-  flags); omitting it re-resolves from disk
+  — `config` is the caller's resolved selection. Omitting it re-resolves from disk.
 - `composed_command(name, config, project_root) -> str`
 - `composed_claude_md(config, project_root, *, project_name, kind="claude") -> str` —
   `kind="cursor"` composes the core a Cursor agent reads. The scaffold, `cursor_rules`
@@ -252,4 +193,7 @@ Module `src/beadloom/onboarding/agentic_flow_setup.py`:
 
 ## Testing
 
-Tests: `tests/test_cli_setup_agentic_flow.py`, `tests/test_flow_composition.py`
+`tests/integration/services/commands/test_neutral_installation.py` checks the
+missing CLI command and the refusal on a declared workflow.
+`tests/test_cli_setup_agentic_flow.py` and `tests/test_flow_composition.py` cover
+the historical formats.

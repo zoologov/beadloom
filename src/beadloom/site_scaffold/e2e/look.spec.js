@@ -21,6 +21,7 @@
 // head at every zoom is `heads.spec.js`'s; the head case here holds the sizes.
 
 import { test, expect } from "@playwright/test";
+import { hoverClearEdge, leaveHoverGraph, openHoverGraph } from "./support/hoverGraph.js";
 import {
   AA_TEXT,
   NON_TEXT,
@@ -178,17 +179,6 @@ function busiestSource(data) {
   return busiest;
 }
 
-/** Rest the pointer on the middle of an edge clear of other edges and nodes (`edgeMidpoint`). */
-async function hoverAnEdge(page) {
-  await page.getByTestId("graph-canvas").scrollIntoViewIfNeeded();
-  // Cytoscape reads where its canvas is when the scroll reaches it (`edges.spec.js`).
-  await twoFrames(page);
-  const found = await viewer(page, "edgeMidpoint");
-  requireShape(Boolean(found), "no drawn edge has a middle clear of other edges and nodes");
-  await page.mouse.move(found[1].x, found[1].y);
-  await expect.poll(async () => (await viewer(page, "hoveredEdges")).length).toBeGreaterThan(0);
-}
-
 test("every drawn line has one weight on screen: at the overview, zoomed in, at full detail, followed and outside a selection", async ({
   page,
   request,
@@ -332,18 +322,17 @@ test("no bridge and no junction dot is drawn: the layers over the canvas draw th
 
 test("a hovered line is drawn on top in its full colour, over a casing in the canvas's colour, and its label shows only while it is hovered", async ({
   page,
+  request,
 }) => {
-  await openArchitecture(page);
-  await openEveryBox(page);
+  await openHoverGraph(page, request);
   await zoomToOne(page);
-  expect((await viewer(page, "followed")).edges).toEqual([]);
-  await hoverAnEdge(page);
+  const { id, before } = await hoverClearEdge(page);
 
   const followed = await viewer(page, "followed");
   const along = await viewer(page, "hoveredEdges");
   expect(followed.edges.map((edge) => edge.id).sort()).toEqual(along);
   const background = await canvasBackground(page);
-  const rest = Object.fromEntries((await viewer(page, "lineLooks")).map((look) => [look.id, look]));
+  const rest = Object.fromEntries(before.map((look) => [look.id, look]));
   // At rest a line is drawn lighter than its full colour, but for one that reports a problem;
   // followed, it is drawn in the full one.
   const strength = (edge) => contrastRatio(edge.colour, background) - contrastRatio(rest[edge.id].colour, background);
@@ -355,15 +344,12 @@ test("a hovered line is drawn on top in its full colour, over a casing in the ca
   // Every casing is drawn before any line, so the lines of one bundle cut no slit into each other;
   // a title a line runs through is drawn again over the lines (`levels.spec.js`), and the label last.
   expect(followed.passes.map((pass) => pass.name)).toEqual(["casings", "lines", "heads", "titles", "labels"]);
+  expect(followed.passes.find((pass) => pass.name === "casings").edges).toEqual([id]);
   const labels = followed.passes.find((pass) => pass.name === "labels");
-  // The pointer is over one edge, though not always the one whose middle it aimed at (`edges.spec.js`).
-  expect(labels.edges).toHaveLength(1);
-  expect(along).toContain(labels.edges[0]);
+  expect(labels.edges).toEqual([id]);
   expect(await viewer(page, "shownEdgeLabels")).toEqual(labels.edges);
 
-  await page.mouse.move(2, 2);
-  await expect.poll(async () => (await viewer(page, "followed")).edges).toEqual([]);
-  expect(await viewer(page, "shownEdgeLabels")).toEqual([]);
+  await leaveHoverGraph(page);
 });
 
 test("a selection's walk is drawn on top with casings, and a selected line shows no label", async ({ page, request }) => {

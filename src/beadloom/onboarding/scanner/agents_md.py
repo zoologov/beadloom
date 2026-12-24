@@ -39,6 +39,10 @@ def setup_mcp_auto(project_root: Path) -> str | None:
 
     Returns editor name on success, or *None* if config already exists.
     """
+    from beadloom.infrastructure.mcp_tools import declared_work
+
+    if declared_work(project_root):
+        return None
     # Detect editor (most specific marker first).
     editor = _MCP_DEFAULT_EDITOR
     for marker, name in _MCP_EDITOR_MARKERS:
@@ -139,6 +143,10 @@ def setup_rules_auto(project_root: Path) -> list[str]:
 
     Returns list of created/updated file names.
     """
+    from beadloom.infrastructure.mcp_tools import declared_work
+
+    if declared_work(project_root):
+        return []
     created: list[str] = []
 
     for _ide, cfg in _RULES_CONFIGS.items():
@@ -202,16 +210,11 @@ _AGENTS_MD_TEMPLATE_V2 = """\
 """
 
 
-def _build_mcp_tools_section() -> str:
-    """Build the MCP tools table from the canonical catalog.
-
-    Enumerates the single-source-of-truth ``MCP_TOOL_CATALOG`` so the
-    documented tool count can never drift from the live registry
-    (BDL-UX-Issues #93).
-    """
+def _build_mcp_tools_section()->str:
+    """List only the tools available in the installed runtime."""
     from beadloom.infrastructure.mcp_tools import MCP_TOOL_CATALOG
 
-    lines = ["| Tool | Description |", "|------|-------------|"]
+    lines=["| Tool | Description |","|------|-------------|"]
     for entry in MCP_TOOL_CATALOG:
         lines.append(f"| `{entry.name}` | {entry.summary} |")
     return "\n".join(lines)

@@ -156,6 +156,8 @@ class TestASuppressionThatSuppressesNothingSaysSo:
         # Assert
         assert [d.severity for d in expiry] == ["warn"]
         assert past in expiry[0].reason
+        assert not expiry[0].fixable
+        assert "until:" in (expiry[0].remediation or "")
 
     def test_an_event_shaped_exit_condition_is_never_reported_as_expired(
         self, tmp_path: Path
@@ -228,6 +230,14 @@ class TestASuppressionThatSuppressesNothingSaysSo:
         assert [d.severity for d in dead] == ["warn"]
         assert dead[0].file == ".beadloom/flow.yml"
         assert "delete" in (dead[0].remediation or "").lower()
+        assert not dead[0].fixable
+
+        flow = project / ".beadloom" / "flow.yml"
+        before = flow.read_bytes()
+        result = CliRunner().invoke(main, ["config-check", "--fix", "--project", str(project)])
+        assert result.exit_code == 0, result.output
+        assert "overlays.suppress" in result.output
+        assert flow.read_bytes() == before
 
 
 class TestAMissingManifestIsUnverifiedNotAbsent:

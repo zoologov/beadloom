@@ -917,9 +917,11 @@ the Azure DevOps `raw` route is the least certain. A refused entry is named by i
 
 ## Building and previewing
 
-The portal needs `Node.js 22` or later (`engines.node: >=22` in the shipped `package.json`; an older
-Node makes `npm ci` print an `EBADENGINE` warning). Every npm dependency is pinned exactly in the
-shipped lockfile. The Python generator and the Mermaid guard stay fully
+The portal declares `engines.node: >=22`. For the complete pinned toolchain,
+use a compatible runtime such as `Node.js 22.18`. With Node 22.9,
+`npm ci` warned about the required engines for Steiger and cosmiconfig.
+Node 22.18 passed `npm ci --engine-strict`, `npm run lint:fsd` and
+`npm run docs:build` on macOS ARM64. The Python generator and the Mermaid guard stay fully
 pytest-testable without Node.
 
 ```bash

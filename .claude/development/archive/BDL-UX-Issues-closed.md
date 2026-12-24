@@ -57,6 +57,31 @@
 
 ## Closed Issues
 
+### Verified on the local BDL-085 candidate on 2026-12-17
+
+546. [2026-12-17] [CRITICAL] A detached workflow verdict accepts an incomplete assignment list
+
+    **Command:** `beadloom ci` workflow step with a synthetic evidence source.
+    **Context:** the ORD-17 route requires Dev, Test, Review and Tech Writer.
+    **Issue:** omitting only the review decision raised `review_missing`.
+    A provider returning a publication without the Review assignment,
+    finish proof or decision received a pass. Removing the other roles one
+    at a time also passed. This measures a gap in structural validation of
+    trusted inputs. No ordinary caller was shown to control the provider.
+    **Expected:** verify required roles, independent decisions and mandatory
+    measurements against the approved plan before granting acceptance.
+    **Bead:** `beadloom-sa7s.3`, from the [BEAD-11 review](../docs/features/BDL-085/REVIEW.md).
+    **measured_on:** 2026-12-17, local BDL-085 candidate over `2f71bfa4`,
+    CPython 3.13.7, clean room with a synthetic publication provider.
+
+    **Closed 2026-12-17.** R3 binds assignment, claim, measurement and
+    resolution commitments to the trusted publication. The original probes
+    now reject omission of Dev, Test, Review or Tech Writer, the suite,
+    an empty measurement ID and a required resolution. A valid approval
+    after rework still passes with 29 obligations. The reviewer reproduced
+    the rejection independently. See the [review record](../docs/features/BDL-085/REVIEW.md).
+    This is local verification and does not change live branch protection.
+
 ### Ruled by the owner on 2026-10-20 (BDL-083 S4 step 0)
 
 Ten entries leave the open index on the owner's rulings of 2026-10-20, given on the rulings
@@ -5168,3 +5193,182 @@ The report cites the original checks. Commands were not rerun individually durin
     **measured_on:** 2026-10-20 9.0.0
 
     **Closed 2026-12-16.** Covered by #458. Verified in `beadloom-btyv` at `7de551c8`, `237caccb`. Related records `beadloom-jd2g`.
+
+## BDL-083 S5 · 2026-12-17
+
+439. [2026-10-25] [LOW] `--json`'s `scope` is a string the consumer has to parse
+
+    **Severity:** low (an unreleased key; cheap now, Breaking after a release)
+    **Command:** `beadloom sync-check --json --ref steady --staged --project <fixture>` → `"scope": "ref:steady+staged"`
+    **Context:** #412 judgement calls 1–2 (`vb4b`, 2026-10-25): the coordinator proposed the string form and on 2026-10-25 called it a mistake — a mini-grammar (`:`, `+`) on the reader's side; the owner agreed.
+    **Issue:** four string shapes (`project`, `ref:<id>`, `staged`, `ref:<id>+staged`) encode two facts a consumer wants as fields.
+    **Expected:** `"scope": {"ref": "<id>" | null, "staged": true | false}` rendered by one `CheckPopulation` method; the #412 tests and scenarios move to the object; `--porcelain`'s `scope` record read and aligned or named as a different record; `--since` still carries none; public-api.md's key list, SPEC, ref-attestation DOC and the #412 CHANGELOG Added entry rewritten (nothing was released in between); lands before any release bead.
+    **Workaround:** split on `+` and `:`.
+    **Bead:** `beadloom-hux5` (filed by the coordinator on 2026-10-25 on the owner's ruling; S5, before the next release)
+    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `cd214c6d`)
+
+    **Resolution, 2026-12-17.** Fixed locally in `beadloom-hux5` on
+    `codex/BDL-085` based on `2f71bfa4`. All four stored-baseline forms
+    report the ref ID or null and the actual staged selection as a boolean.
+    A staged `docs/moved.md` gave `{"ref": "moved", "staged": true}`.
+    With Git unavailable a ref selection still applied and staging was
+    false. The five-column porcelain record and the omission of scope
+    under `--since` were verified separately. Delivery is pending.
+    See [verification](../docs/features/BDL-083/ACTIVE.md#json-scope).
+
+## BDL-085 release preparation · 2026-12-17
+
+552. [2026-12-17] [HIGH] The sdist includes internal workflow state
+
+    **Command:** `uv build` on a disposable projection of the intended source.
+    **Issue:** the source archive contained seven files under `.beads/`,
+    including the task export and interaction history, and 684 files under
+    `.claude/`, including client settings. The wheel does not represent
+    the source archive's distribution surface. This is an inclusion finding,
+    not a finding of leaked credentials.
+    **Expected:** specify the public source manifest, approve the handling of
+    the offline kit and reject accidental state in both distributions before
+    an upload. Check the Git publication separately.
+    **measured_on:** 2026-12-17, Darwin arm64, candidate over `2f71bfa4`,
+    3,832 input files. See [release process](../../../CONTRIBUTING.md#release-process).
+
+    **Resolution, 2026-12-17.** Fixed locally in `beadloom-sa7s.7` on
+    `codex/BDL-085` based on `2f71bfa4`. Built the wheel from the sdist
+    and checked both before upload. The sdist contained only 718 package
+    files, nine offline kit files and four build, license and README files.
+    The unchanged wheel installed no migration kit. Both clean installs
+    passed. The Git diff requires a separate review before publication.
+    See [verification](../docs/features/BDL-085/tracker-evidence.md#public-distributions).
+
+553. [2026-12-17] [MEDIUM] Migration guidance hides the manual repair for a suppression
+
+    **Command:** `pytest -q tests/test_config_check_names_what_it_could_not_verify.py`
+    **Measured on:** the pre-bump BDL-085 checkout (9.0.0) and the 10.0.0
+    candidate, both over `2f71bfa4`. A suppression naming a missing heading
+    received generic migration advice. An expired suppression also lost
+    its renewal guidance. The inventory treated both as automatic repairs.
+    **Resolution, 2026-12-17:** `beadloom-sa7s.8` marked both findings as
+    manual. Both regression checks failed before the fix. All 25 tests
+    passed afterwards, including byte comparison of `flow.yml` after
+    `config-check --fix`. Local verification only.
+
+301. [2026-09-14] [MEDIUM] a release's own "verified on the published wheel" sentences fail the Gate on the next version bump, and the suppression that excuses them is file-wide
+
+    **Severity:** medium (no wrong release shipped; what is wrong is that the release flow requires a verification to name the release it was taken on, the audit reads that true sentence as a stale current-version claim, and the only remedy silences more than the sentence)
+    **Command:** `beadloom docs audit`, and `beadloom ci` on a version-bump commit
+    **Context:** BDL-071, 2026-09-13: R1 (`beadloom-2716`, 5.0.0) and R5 (`beadloom-h784`, 6.0.0). The width of the suppression was found by R3's review (`beadloom-u7jp`, minor 2).
+    **What happened.** Measured before planning: bumping only the true current-version places left `beadloom ci` at rc 1, and the audit's stale findings were exactly three `version` mentions of 4.0.0. Two say "measured on the published 4.0.0 wheel", in `docs/domains/graph/components/graph-loader/DOC.md` and `docs/domains/onboarding/README.md`. The third says "Measured on this repository on 2026-09-11, against `4.0.0`", in `docs/services/cli.md`. Each stays true after the bump. Each got a `{path, fact, value}` triple in `.beadloom/config.yml`, on `release/5.0.0` and again on `main` for 6.0.0.
+    **The suppression is wider than its sentence.** An ignore rule matches path, fact and value, and no line (`IgnoreRule`, `doc_sync/audit.py`), so the cli.md triple silences every 4.0.0 in cli.md. The config records the measurement, taken 2026-09-14: with cli.md:821, the current-release example, put back to 4.0.0 under a 6.0.0 manifest, `beadloom docs audit` exited 0 with "No stale mentions found" and 17 verified mentions where it had 18. What caught the regression was `tests/test_version_surface.py`, and it catches it only while cli.md:821 is the single audit-checked line of cli.md that states the current version.
+    **Why it recurs.** `_extract_versions` matches every `\bv?\d+\.\d+\.\d+\b` outside a pin and has no notion of a dated past tense — #205 is that general form, and still open. What this entry adds is that the project's own release discipline now produces the sentence: a verification must name the release it measured, so every release that records one in a scanned document plants a finding for the next bump. BDL-071 avoided planting new ones only by a rule in its CONTEXT, that verification records go to `ROADMAP.md` and the issue log and never into a scanned document.
+    **Expected:** a version beside a dated or attributed measurement ("measured on", "published", a date in the same clause) is read as history, not as a claim about the current version. Or a suppression can be scoped to a line or a sentence, so a triple excuses what it names and nothing else.
+    **What is NOT established:** how an adopter's documents fare. Only this repository's three sentences were measured, and no count was taken of dated version sentences on another project.
+    **Tracker:** not filed as a bead. The number is held by `beadloom-tmgp`, which recorded it.
+    **Related:** #205 (the past tense, the general form, open), #253 (a dependency's version, resolved by attribution to a subject name), #190 (a version mentioned as an example).
+    **Bead:** `beadloom-y3qu` (re-measured live on 2026-10-20 by BDL-083 S3a, `beadloom-k6f1`)
+    **measured_on:** 2026-10-20 9.0.0
+
+    **Resolution, 2026-12-17.** The owner chose an explicit condition on
+    reviewed wording. `beadloom-sa7s.8` added optional literal contexts to
+    `docs_audit.ignore`. The current release claim in a guide remained
+    protected even with historic measurements of the same version on that
+    page. On a private copy the Gate exited 0, then 1 with a single stale
+    finding after restoring an obsolete value in the current claim.
+    The [candidate checks](../docs/features/BDL-085/tracker-evidence.md#unpublished-1000-candidate)
+    cover the real configuration and an independent project. The broader
+    attribution and count problem in #205 stays with `beadloom-y3qu`.
+
+554. [2026-12-17] [MEDIUM] The Gate recommends a retired command for invalid flow configuration
+
+    **Command:** Run `beadloom ci --format json` on a disposable project
+    with only `tools: [claude]` in `.beadloom/flow.yml`.
+    **Observed:** The Gate correctly exits 1 and reports the missing
+    architecture. The `config-drift` finding recommends
+    `beadloom setup-rules --refresh`, which exits 2 as an unknown command.
+    **Expected:** Give a supported manual repair when the finding has no
+    specific advice. Preserve existing advice and the blocking verdict.
+    Keep the old registration commands retired.
+    **Workaround:** Review the legacy configuration and supply the actual
+    architecture. On the fixture, a complete DDD and Python declaration
+    cleared the configuration error. The workflow step still reported
+    `SKIP migration_required`.
+    **measured_on:** 2026-12-17, unpublished 10.0.0, both wheel and
+    source installs on CPython 3.12.12. Reported by `beadloom-sa7s.9`
+    and assigned to `beadloom-sa7s.10`.
+
+    **Resolution, 2026-12-17.** `beadloom-sa7s.10` replaced the generic
+    Gate advice with manual correction and a read-only recheck. An
+    interrupted conversion directs the operator to preserve the manifest
+    and recover from the original vault. Verified JSON, rich and GitHub
+    formats on the rebuilt wheel and sdist. The original declaration still
+    blocked and the corrected fixture passed with `migration_required`.
+    See [package evidence](../docs/features/BDL-085/tracker-evidence.md#configuration-repair-advice).
+
+555. [2026-12-17] [MEDIUM] Invalid YAML in flow.yml produces a traceback during config-check
+
+    **Reproduce:** In an indexed disposable project, put the single line
+    `architecture: [` in `.beadloom/flow.yml`. Run `beadloom config-check`
+    and `beadloom ci --format json`.
+    **Observed:** Both exit 1. The standalone command prints a traceback.
+    The Gate reports a checker `ERROR` instead of a configuration finding.
+    `load_mutation_targets` raises a YAML parser exception before the
+    Gate can render any `config-drift` advice. This failure is distinct
+    from issue 554, which involved syntactically valid YAML.
+    **Expected:** Identify the file and failed read without a traceback
+    or private content. Keep the verdict blocking and preserve the original
+    file and the protection against earlier client writers.
+    **Workaround:** Correct the syntax manually and repeat both checks.
+    **measured_on:** 2026-12-17, both CPython 3.12.12 installations of the
+    10.0.0 candidate, reported by `beadloom-sa7s.10`. Follow up in
+    `beadloom-sa7s.11`.
+
+    **Resolution, 2026-12-17.** `beadloom-sa7s.11` made a failed flow read
+    a blocking configuration finding. The CLI and Gate exit 1 without
+    exposing the source line. Repair stops before creating guidance.
+    Both rebuilt distributions passed the malformed-input checks and
+    recovered after the fixture was corrected. See the [verification
+    record](../docs/features/BDL-085/tracker-evidence.md#malformed-flow-yaml).
+
+    **Follow-up, 2026-12-21.** An initialized project also read the
+    workflow file while resolving document roots. The original fixture
+    did not reach that path. The delivery review also found scalar
+    construction errors, a serialization failure after a successful
+    parse and a schema error after guidance creation. The
+    [corrected implementation](../docs/features/BDL-085/tracker-evidence.md#malformed-flow-yaml)
+    covers `beadloom-thy5`, `beadloom-sa7s.27` and `beadloom-sa7s.28`.
+    The first package check used separate installed environments. Further
+    review identified malformed tagged mappings, numeric overflow and
+    invalid declarations that could still permit a reservation or repair.
+    See the [second repair](../docs/features/BDL-085/tracker-evidence.md#malformed-flow-yaml).
+
+551. [2026-12-17] [HIGH] A source inventory alone cannot verify tracker coverage
+
+    **Context:** the offline preview maps files, claims and rule groups.
+    **Issue:** file inventory alone cannot account for non-closed tasks.
+    A preview without approved work bindings raised `unbound_open_task`
+    even when limited to deferred work.
+    **Expected:** obtain a separate live census and a verified conversion
+    disposition for every non-closed ID. Include deferred work and preserve
+    its intent. Never close a row just to pass the check.
+    **measured_on:** 2026-12-17, Beads 1.0.4, before the audit claim.
+    **Resolution, 2026-12-17.** On copies, `beadloom-sa7s.14` verified
+    individually pinned inactive rows and non-runnable holds. Omitting
+    a required decision blocked conversion. Repeat the census and each
+    [binding check](../docs/features/BDL-085/TRANSITION-PLAN.md#4-prepare-one-conversion)
+    on the frozen input. Preserve inactive work without activation.
+
+550. [2026-12-17] [HIGH] The managed tracker refuses this project's legacy metadata
+
+    **Command:** `bd where --readonly --sandbox --json` and a disposable
+    `BeadsTracker` construction on the same freshly initialised test store.
+    **Issue:** the local CLI resolves an embedded store. The project's
+    metadata lacks the backend, mode and project identity required by the
+    adapter. Substituting only this metadata on the scratch store produced
+    `tracker_mismatch`. The original scratch metadata restored access.
+    **Expected:** verify a supported identity-preserving upgrade or import
+    on a restored copy and compare the store, IDs, claims, edges and comments.
+    Do not guess an identity or initialise over the live store.
+    **measured_on:** 2026-12-17, Darwin arm64, CPython 3.13.7, Beads 1.0.4.
+    **Resolution, 2026-12-17.** On copies, `beadloom-sa7s.14` verified
+    recovery of the original project identity, export, ready set and queue
+    from a second native backup. Repeat the [binding and recovery checks](../docs/features/BDL-085/TRANSITION-PLAN.md#4-prepare-one-conversion)
+    at freeze. Issue a new identity only once on the frozen copy.

@@ -2,8 +2,10 @@
 
 <!-- beadloom:watches=cli,flow.yml -->
 
-This guide takes you from zero to a working Beadloom setup — including the
-configurable, multi-agent dev flow.
+Use this guide to build the graph, inspect the project's rules and try the
+workflow in a fresh checkout. The workflow examples describe the development
+candidate. If `beadloom flow --help` is unavailable, check your installation
+before following the [upgrade procedure](guides/workflow-upgrade.md).
 
 ## What Beadloom does
 
@@ -15,15 +17,18 @@ plain YAML in Git, then continuously checks the real code against it:
 - **Docs that can't go stale.** Beadloom tracks which docs describe which code and flags the ones that fall behind — on every commit, in CI, or on demand.
 - **Boundaries that are enforced.** You write architecture rules in YAML; `beadloom lint` blocks violations in CI, no matter who (or which AI tool) wrote the code.
 - **Contracts checked across services.** Federate per-repo graphs into one landscape and Beadloom reconciles what each service *says it provides* against what its consumers *actually use* — catching a broken contract before it ships.
-- **Context for AI agents.** `beadloom prime` hands an agent a compact (<2K-token) picture of the architecture, and `setup-agentic-flow` composes a full multi-agent workflow (explore, then dev → test → review → tech-writer) for Claude Code and Cursor.
+- **Context for AI agents.** Use `beadloom prime` for the project overview and `beadloom flow --task ID` to resume an assignment from its verified state.
 - **A self-governing model.** No shadow code: every source module must be a tracked graph node or explicitly exempt, enforced as a CI error.
 
 ## Requirements
 
 - Python 3.10+
 - uv (recommended) or pip
-- Optional: a git repo (for the hooks and the agentic flow), `bd` (the [beads](https://github.com/steveyegge/beads) tracker, for the agentic flow)
-- Optional: `Node.js 22` or later with npm, to build the [portal](#publish-the-portal)
+- Git for revision checks and optional Git hooks. Graph queries work without a tracker.
+- Managed work requires a trusted host, live tracker, isolated execution
+  and protected integration. The supplied [Beads](https://github.com/steveyegge/beads)
+  integration verifies the tracker version and database binding.
+- Optional for the [portal](#publish-the-portal) — Node.js and npm. The current lockfile was verified with `Node.js 22.18`.
 
 ## Install
 
@@ -49,12 +54,27 @@ import from a file in any other language, so no edge is drawn from that code, an
 you unless the run finds no symbol at all. Install the extra for a project in any other
 language.
 
-The current release is **9.0.0**. `beadloom --version` reports the build you actually
-installed. This line is the one place a document states the version as a claim, and
-`beadloom docs audit` compares it against `pyproject.toml` on every run — so a release that
-bumps the manifest and forgets the prose is reported instead of merely being wrong. Every
-other version literal in the documentation is a dependency pin or a historical reference to
-the release a feature arrived in.
+This checkout targets **10.0.0**. It is an unpublished candidate. The
+registry commands above install the published release. To try the candidate
+in a separate environment, install the verified local wheel and check the
+version before using the workflow commands.
+
+```bash
+candidate=$(mktemp -d)
+uv venv "$candidate/env"
+uv pip install --python "$candidate/env/bin/python" /path/to/beadloom-10.0.0-py3-none-any.whl
+source "$candidate/env/bin/activate"
+command -v beadloom
+beadloom --version
+beadloom flow --help
+```
+
+Check that the command resolves to `$candidate/env/bin/beadloom` and reports
+`10.0.0`. Use the same activated shell for the examples below. In another
+shell, activate that environment again or use its full executable path.
+
+Installing the wheel leaves existing projects untouched. Follow the
+[upgrade guide](guides/workflow-upgrade.md) before enabling managed writes.
 
 ## Initialize
 
@@ -91,11 +111,13 @@ that take no verdict, and the one graph file shape that still ends `init` in a t
   Swift project `tests.mirrors`, and on a Python project `tests.flat_tests: true`
 - `.beadloom/AGENTS.md` and `.beadloom/README.md`
 - `docs/` — documentation skeletons for each graph node (an existing file is never overwritten)
-- `.mcp.json` (or equivalent) — MCP config for the detected editor
 - `.gitignore` — two additions, both appended and never rewritten:
   - the generated working set under `.beadloom/` (the index and its SQLite sidecars, the guard
     firing record), written once;
   - `/site/`, the directory `beadloom docs site` writes the portal into, checked on every run.
+
+Bootstrap leaves editor settings and MCP configuration under the project's
+control. It never registers agent commands or installs a client.
 
 The `/site/` line is not written when a line of `.gitignore` already decides for `site/`
 (`site/`, `/site/**`, or `!/site/` to commit the portal), when `site/` already holds files —
@@ -383,45 +405,40 @@ relative path, and a folder that names nothing in the project are each refused b
 `beadloom config-check` and the Gate's `config-check` step block on them, under ``The `imports:`
 block of .beadloom/config.yml (N):``.
 
-### `.beadloom/flow.yml` — the agentic dev flow
+### Project workflow
 
-Declare *what your project is*, once. `setup-agentic-flow` reads this to compose
-the role workflow:
+Inspect the workflow with `beadloom flow`. A project can select architecture,
+stack, quality and language layers without choosing a client.
 
 ```yaml
-tools:        [claude, cursor]   # generate adapters for one or both
-architecture: [ddd]              # ddd | fsd (exactly one)
-stack:        [python]           # python, fastapi, javascript, typescript, vuejs
-quality:      [clean-code, tdd]
-language:     en                 # the language the flow's documents are written in
+# .beadloom/flow.yml
+architecture: [ddd]
+stack: [python]
+quality: [clean-code, tdd]
+language: en
 ```
 
-Then:
+Project guidance belongs in `.beadloom/flow/project.md`. A maintainer binds
+the project separately. Run these commands from the project root.
+The following example uses `src/orders.py` and the sample key `ORD-17`.
 
 ```bash
-# Compose the roles, the slash commands and CLAUDE.md from
-# CORE + architecture overlay + stack overlays + your project layer:
-beadloom setup-agentic-flow
-
-# Override the flow.yml selection from flags:
-beadloom setup-agentic-flow --tool cursor --architecture fsd --stack typescript,vuejs
+beadloom prime
+beadloom flow --json
+beadloom flow templates --document BRIEF
+beadloom flow task-init --key ORD-17 --target src/orders.py --json
 ```
 
-This writes `.claude/agents/*` (Claude Code) and/or `.cursor/agents/*` (Cursor)
-at parity, plus `.claude/commands/*` and `.claude/CLAUDE.md`. For `cursor` it also writes
-the composed core and the four commands as `alwaysApply` rules under `.cursor/rules/`
-(`beadloom-flow.mdc`, `beadloom-coordinator.mdc`, `beadloom-task-init.mdc`,
-`beadloom-checkpoint.mdc`, `beadloom-templates.mdc`), each body byte-identical to the file
-Claude reads; up to 9.0.0 Cursor received a 17-line pointer instead (BDL-083 S2h). `config-check`
-compares each of them against its composition, so the workflow never silently
-drifts, and exits 1 when one declared tool's files lack a layer the other's carry.
+On an unbound installation the last call returns the exploration step.
+It leaves the tracker and project records untouched. Check the JSON fields
+`enrolment`, `controls` and `allowed_actions`. A successful preview may have
+no permitted writes. Activating writes requires the host to verify all
+three controls on every transition.
 
-Your project's own rules go in `.beadloom/flow/{roles,commands,claude}/` rather
-than into the composed files: that fourth layer composes last, is never
-overwritten, and survives every upgrade. `.beadloom/flow/claude/CLAUDE.md` reaches the core
-of both tools, and `.beadloom/flow/cursor/CLAUDE.md` reaches Cursor's alone. See the
-[Project Overlays guide](guides/project-overlays.md) for adding a fragment,
-declaring a suppression, and migrating an edit you already made by hand.
+Use the [workflow guide](guides/agentic-flow.md) to plan the first task.
+Existing projects need a [verified conversion](guides/workflow-upgrade.md)
+before the new workflow can take over. Keep the existing installation and
+its working documents intact until that switch.
 
 ### Git hooks — pre-commit + the pre-push Gate
 
@@ -429,31 +446,31 @@ declaring a suppression, and migrating an edit you already made by hand.
 beadloom install-hooks
 ```
 
-Installs **both** hooks by default:
+By default the command selects both hooks. Check for a `verified` result
+with the effective path for each hook. If the repository has a custom
+`core.hooksPath`, a foreign hook or no usable Git metadata, inspect the
+reported refusal before proceeding. Preserve the existing hooks. A local
+installation can give early feedback but cannot replace protected CI.
 
-- **pre-commit** (lighter) — judges **the commit, not the tree**: ruff over the staged source files (its own exit code read, so `ruff did not run` is told apart from violations), the architecture lint over the nodes that own a staged path (`beadloom lint --staged --strict`, BDL-083 S1a), a type check over the staged files inside the surface the project declares typed (derived per run from `[tool.mypy]`; a surface that could not be derived reads `NOT CHECKED` with its reason and never blocks), `sync-check --staged` over the pairs the commit stages either side of, and the ACTIVE/tracker coherence step (`warn` or `block` via `--mode`). It prints how many modified or untracked files outside the commit it did not judge, so a narrow green is not read as a whole-tree green. Re-run `beadloom install-hooks` after upgrading — an already-installed hook keeps its old whole-tree behaviour until you do.
+- **pre-commit** checks staged source, type coverage, graph and documentation
+  changes. It reports checks that could not run. When Beads is available,
+  `active-sync --check` reports tracker drift. The hook leaves ACTIVE and
+  the index untouched. The trusted workflow writer reconciles the records.
 - **pre-push Beadloom Gate** (authoritative for what it runs) — runs every step of `beadloom ci` over the whole tree (the [CLI reference](services/cli.md#beadloom-ci) lists them) and **blocks the push on red**. It does **not** run your test suite, and it says so: under the verdict it names the verifications your own pipeline declares that no step of the run performed, each with the command your workflow runs for it. A push the hook cannot judge is refused, not let through (BDL-083 S1a, BDL-UX #326): without `beadloom` on the `PATH` git runs the hook with, it exits 1 with a sentence saying so, where 9.0.0 exited 0 in silence. It reads the Gate's verdict line from a copy of the report (`beadloom ci --format rich --tee <temporary file>`), and a run that leaves no verdict line is reported as `the Gate did not run` and refused, never as stale documentation.
   Before the Gate it runs `beadloom landing-check --stdin` and refuses (exit 1) a push whose exported tracker still holds the merge slot for a bead the push carries, naming the landing sequence acquire → commit → release → `bd export` → the export landed → push (BDL-083 S2g, BDL-UX #354). Until this release that push went through, and the next clone's `acquire` was refused.
-  `git push --no-verify` is the documented escape hatch. Re-run `beadloom install-hooks` after upgrading: an installed hook keeps the text it was written with.
+  Skipping a local hook cannot bypass the managed project's protected checks.
 
 Both hooks run the project's own `beadloom`: `.venv/bin/beadloom` (or `.venv/Scripts/beadloom.exe`) beside the repository's top level when it is there, and the `beadloom` on the `PATH` only otherwise, chosen each time the hook runs (BDL-UX #374). The pre-commit hook prints which one it runs (`Beadloom pre-commit checks run <path>`), and the pre-push hook adds `-- run by <path>` after the landing-check and the Gate verdicts. A hook written by an earlier release runs the bare `beadloom`, so a copy installed as a tool ahead of the project's environment judges the tree until `install-hooks` rewrites it.
 
 Select one with `--pre-commit` / `--pre-push`; remove with `--remove`.
 
-### MCP + IDE rules
+### Workflow and MCP
 
-```bash
-beadloom setup-mcp                 # .mcp.json (Claude Code) / .cursor/mcp.json (Cursor) / Windsurf config
-beadloom setup-mcp --tool cursor   # target a specific editor
-beadloom setup-rules               # thin IDE adapter files pointing at .beadloom/AGENTS.md
-```
-
-The MCP configuration names the server's command as `beadloom`, resolved on each clone's own
-`PATH`, never one machine's absolute path (BDL-083 S2h).
-
-The MCP server (`beadloom mcp-serve`) exposes 18 tools — 14 graph read/write
-tools plus four process tools (`task_init`, `bead_context`, `checkpoint`,
-`complete_bead`) that drive the agentic flow.
+Use `beadloom mcp-serve` to start the optional stdio server. The ordinary
+catalog contains 16 tools. An isolated worker receives only
+`work_inspect` and `work_apply`. Both use the same workflow service as
+the CLI. Starting a server cannot grant write authority. See the
+[MCP reference](services/mcp.md#managed-workflow) for request formats.
 
 ## Usage examples
 
@@ -508,24 +525,27 @@ PASS — measured by beadloom 9.0.0 from <checkout>/src/beadloom — gate clean
 > not verifiable — it is not a softer PASS. See the
 > [Document Kinds guide](guides/document-kinds.md).
 
-### B. The agentic dev flow walkthrough
+### B. Resume work
 
-With `flow.yml` configured and `setup-agentic-flow` run, a feature flows through
-gated waves. The process roles live in your editor adapters (`.claude/commands/*`
-for Claude Code); the five work roles are subagents:
+After an owner approves a plan and the authority creates its assignments,
+use the actual ID returned for your role. For example, a developer assigned
+`shop-93c` can start a fresh session with the first command below. The
+coordinator uses the work key instead.
 
-1. **`/task-init`** — scaffold the work item (PRD/RFC/CONTEXT/PLAN/ACTIVE or BRIEF) and create the beads (tracked in `bd`).
-   - **explore** — step 0.5, mandatory and before the type is chosen: derive the `## Axes` section with `beadloom impact <path|symbol> --section` and paste it into the BRIEF or the RFC. The axis count is what says whether a work item is a bug, so the type is decided from a derivation rather than from how the request was phrased. This role creates no bead, so the bead DAG stays four-role.
-2. **`/coordinator`** — orchestrate the waves, gated by bead dependencies. `beadloom waves <bead>...` decides which of the ready beads may run at the same time from the code they occupy, names each wave's gate owner and each bead's clean room — which `beadloom clean-room <bead>` then builds, deriving the directory from the bead and refusing one it did not create — and states the seven media every wave shares whatever its width — the graph the plan is derived from, the working tree, the commit gate, the landing order, the focus document, the doc baseline and the tracker's id space:
-   - **dev** — implement the bead (TDD), update its `SPEC.md`/`DOC.md`.
-   - **test** — write/extend tests, verify coverage.
-   - **review** — read-only quality + boundary check (`beadloom review-brief`, `beadloom diff`, `lint`); the brief withholds the author's own comments until a verdict is recorded.
-   - **tech-writer** — refresh the docs the change touched (`sync-update`).
-3. **Push** — the **pre-push Beadloom Gate** runs `beadloom ci`; a red gate blocks the push ("no code reaches `main` without current docs and clean boundaries").
-4. **PR** — opening the PR triggers CI *and* the AI tech-writer (below); a human merges once green.
+```bash
+beadloom flow --task shop-93c --json
+beadloom flow coordinator --key ORD-17 --json
+```
 
-Each agent starts from `beadloom prime` / `beadloom ctx <ref>` instead of
-grepping the codebase from scratch, so it works inside your architecture.
+Check the goal, current owner, revision, pending checks and permitted next
+action before editing. If the host reports `migration_required` or
+`authority_unbound`, resolve the missing setup with the maintainer. A
+retry of an existing task starts by reading its ID. Creating a second plan
+can obscure which work is already in progress.
+
+The host reconciles `ROADMAP.md` and the issue register at each checkpoint,
+even when the list of new issues is empty. See [managed transitions](services/cli.md#managed-transitions)
+for approval, retry and hand-off semantics.
 
 ### C. The AI tech-writer
 
@@ -570,9 +590,10 @@ landscape gate into the unified CI verdict.
 
 `beadloom docs site` turns the graph into a VitePress site: an interactive architecture viewer
 with impact and neighbourhood modes, a page per node, a metrics dashboard, the contract
-landscape, and your `docs/` with a freshness badge on each. The theme ships in the package, so
-nothing else needs installing besides `Node.js 22` or later. From a fresh install to a published
-portal:
+landscape, and your `docs/` with a freshness badge on each. The theme ships
+in the package. The portal declares `node >=22`, but some pinned dependencies
+require a newer minor version. The build and theme lint were verified with
+Node 22.18 and `npm ci --engine-strict` on macOS ARM64.
 
 ```bash
 pip install "beadloom[languages]"       # or: uv tool install "beadloom[languages]"
@@ -657,7 +678,9 @@ carries the sections its kind's peers carry. It never blocks. See
 
 ## Next steps
 
-- [Architecture](architecture.md) — system design, the node-kind model, the rules engine, the agentic-flow configurator.
+- [Architecture](architecture.md) — system design, the node-kind model, the rules engine and workflow authority.
+- [Workflow](guides/agentic-flow.md) — roles, required records and guarded transitions.
+- [Upgrade and recovery](guides/workflow-upgrade.md) — operator checks before conversion and restoration.
 - [Executable acceptance scenarios](guides/bdd-scenarios.md) — Gherkin as the source of truth, and what `scenario-coverage` reports.
 - [Document kinds](guides/document-kinds.md) — required sections and the five writing-standard checks.
 - [Testing](guides/testing.md) — where a test lives, how it binds to a node, the suite rules, and mutation per change and weekly.

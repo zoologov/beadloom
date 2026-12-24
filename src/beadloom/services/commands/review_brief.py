@@ -39,6 +39,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -63,6 +64,11 @@ _EXIT_CLEAN = 0
 _EXIT_FINDINGS = 1
 _EXIT_UNASSEMBLABLE = 2
 _EXIT_WITHHELD = 3
+
+_IDENTITY_LIMIT = (
+    "Tracker assignments and comment authors only. Real identities and candidate "
+    "revisions are unverified."
+)
 
 #: How long git is given to answer before the change is reported as unmeasured.
 _GIT_TIMEOUT_S = 30
@@ -187,16 +193,33 @@ def _bead_fields(bead_id: str, project_root: Path) -> dict[str, Any]:
     """
     from beadloom.services.bd_seam import run_bd
 
-    result = run_bd(["show", bead_id, "--json"], cwd=str(project_root))
+    result = run_bd(["show", bead_id, "--json", "--readonly", "--sandbox"], cwd=str(project_root))
     if not result.ok or not result.stdout.strip():
         msg = f"the tracker has no bead {bead_id!r} ({result.stderr.strip()})"
         raise LookupError(msg)
     parsed = json.loads(result.stdout)
-    record = parsed[0] if isinstance(parsed, list) and parsed else parsed
-    if not isinstance(record, dict):
+    record = parsed[0] if isinstance(parsed, list) and len(parsed) == 1 else parsed
+    if not isinstance(record, dict) or record.get("id") != bead_id:
         msg = f"the tracker's answer for {bead_id!r} was not a bead record"
         raise LookupError(msg)
     return record
+
+
+def _linked_assignments(keys: tuple[str, ...], project_root: Path) -> list[dict[str, object]]:
+    """Read only the linked assignments. bd show would also fetch their comments."""
+    from beadloom.services.bd_seam import run_bd
+
+    ids = ",".join(keys)
+    result = run_bd(
+        ["list", "--id", ids, "--all", "--limit", "0", "--readonly", "--sandbox", "--json"],
+        cwd=str(project_root),
+    )
+    if not result.ok:
+        raise LookupError(f"the tracker could not read assignments {ids!r}")
+    rows = json.loads(result.stdout)
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        raise LookupError("invalid tracker assignment list")
+    return rows
 
 
 def _bead_record(bead_id: str, fields: dict[str, Any]) -> tuple[Any, str]:
@@ -230,7 +253,8 @@ def _bead_author(fields: dict[str, Any]) -> str:
     reading it as an independent verdict: an unknown identity is not a different
     one.
     """
-    return str(fields.get("assignee", "") or "")
+    value = fields.get("assignee")
+    return value if isinstance(value, str) else ""
 
 
 def _author_notes(bead_id: str, project_root: Path) -> tuple[AuthorNote, ...]:
@@ -243,7 +267,9 @@ def _author_notes(bead_id: str, project_root: Path) -> tuple[AuthorNote, ...]:
     from beadloom.application.review_brief import AuthorNote
     from beadloom.services.bd_seam import run_bd
 
-    result = run_bd(["comments", bead_id, "--json"], cwd=str(project_root))
+    result = run_bd(
+        ["comments", bead_id, "--json", "--readonly", "--sandbox"], cwd=str(project_root)
+    )
     if not result.ok:
         msg = f"the tracker would not list comments for {bead_id!r} ({result.stderr.strip()})"
         raise LookupError(msg)
@@ -253,15 +279,24 @@ def _author_notes(bead_id: str, project_root: Path) -> tuple[AuthorNote, ...]:
     if not isinstance(parsed, list):
         msg = f"the tracker's comment list for {bead_id!r} was not a list"
         raise LookupError(msg)
-    return tuple(
-        AuthorNote(
-            text=str(item.get("text", "")),
-            author=str(item.get("author", "")),
-            created=str(item.get("created_at", "")),
+    notes = []
+    for item in parsed:
+        if (
+            not isinstance(item, dict)
+            or item.get("issue_id") != bead_id
+            or not isinstance(item.get("text"), str)
+        ):
+            raise LookupError(f"invalid comment record for {bead_id!r}")
+        author = item.get("author")
+        notes.append(
+            AuthorNote(
+                text=item["text"],
+                author=author if isinstance(author, str) else "",
+                created=str(item.get("created_at") or ""),
+                comment_id=str(item.get("id") or ""),
+            )
         )
-        for item in parsed
-        if isinstance(item, dict)
-    )
+    return tuple(notes)
 
 
 def _suite_scenarios(project_root: Path) -> tuple[Any, ...]:
@@ -417,10 +452,22 @@ def _render_release(
             err=True,
         )
         return
+    latest = outcome.latest_verdict_marker
     click.echo(
-        f"RELEASED — {len(outcome.released)} author comment(s), on the verdict "
-        f"{outcome.verdict_marker!r} already recorded."
+        f"RELEASED — {len(outcome.released)} comment(s) on {bead}. "
+        f"Latest recorded verdict {latest or 'UNKNOWN'} "
+        f"{outcome.latest_verdict_author} {outcome.latest_verdict_created} "
+        f"{outcome.latest_verdict_comment_id}".rstrip()
     )
+    click.echo(
+        f"Withholding ended on {outcome.verdict_marker or 'UNKNOWN'} {outcome.verdict_author} "
+        f"{outcome.verdict_created} {outcome.verdict_comment_id}".rstrip()
+    )
+    click.echo(f"Assigned to {outcome.bead_assignee or 'UNKNOWN'}")
+    if outcome.reviewed_work is not None:
+        for item in outcome.reviewed_work.assignments:
+            click.echo(f"Reviewed {item.role} {item.bead_id} assigned to {item.assignee}")
+    click.echo(_IDENTITY_LIMIT)
     if outcome.independence_note is not None:
         # Before the account, not after it: a reviewer reads top-down, and a
         # caveat printed under the thing it qualifies arrives too late to qualify
@@ -432,11 +479,27 @@ def _render_release(
         click.echo(note.text)
 
 
-def _release_as_dict(outcome: ReleaseOutcome, notes: Sequence[AuthorNote]) -> dict[str, Any]:
+def _release_as_dict(
+    outcome: ReleaseOutcome, notes: Sequence[AuthorNote], *, bead: str
+) -> dict[str, Any]:
     return {
+        "bead_id": bead,
+        "bead_assignee": outcome.bead_assignee,
         "withheld_count": len(notes),
         "verdict_marker": outcome.verdict_marker,
         "verdict_author": outcome.verdict_author,
+        "verdict_created": outcome.verdict_created,
+        "verdict_comment_id": outcome.verdict_comment_id,
+        "latest_verdict_marker": outcome.latest_verdict_marker,
+        "latest_verdict_author": outcome.latest_verdict_author,
+        "latest_verdict_created": outcome.latest_verdict_created,
+        "latest_verdict_comment_id": outcome.latest_verdict_comment_id,
+        "reviewed_assignments": (
+            [asdict(item) for item in outcome.reviewed_work.assignments]
+            if outcome.reviewed_work is not None
+            else None
+        ),
+        "identity_limit": _IDENTITY_LIMIT,
         "independence_note": outcome.independence_note,
         "refused_reason": outcome.refused_reason,
         "released": [
@@ -461,12 +524,20 @@ def _release_exit_code(outcome: ReleaseOutcome) -> int:
 
 def _run_release(bead: str, project_root: Path, *, output_json: bool) -> int:
     """The AFTER half: the author's account, once a verdict is on the record."""
-    from beadloom.application.review_brief import release_notes
+    from beadloom.application.review_brief import (
+        release_notes,
+        resolve_reviewed_work,
+        verdict_recorded,
+    )
 
+    fields = _bead_fields(bead, project_root)
     notes = _author_notes(bead, project_root)
-    outcome = release_notes(notes, bead_author=_bead_author(_bead_fields(bead, project_root)))
+    work = None
+    if verdict_recorded(notes):
+        work = resolve_reviewed_work(fields, lambda keys: _linked_assignments(keys, project_root))
+    outcome = release_notes(notes, bead_author=_bead_author(fields), reviewed_work=work)
     if output_json:
-        click.echo(json.dumps(_release_as_dict(outcome, notes), indent=2))
+        click.echo(json.dumps(_release_as_dict(outcome, notes, bead=bead), indent=2))
     else:
         _render_release(outcome, notes, bead=bead)
     return _release_exit_code(outcome)

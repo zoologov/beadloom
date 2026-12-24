@@ -11,10 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from click.testing import CliRunner
 from pytest_bdd import given, parsers, scenarios, then, when
-
-from beadloom.services.cli import main
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -68,11 +65,9 @@ def _project(world: dict[str, Any], flow: str) -> None:
 
 @when("beadloom setup-rules refreshes the document-language region")
 def _refresh(world: dict[str, Any]) -> None:
-    result = CliRunner().invoke(
-        main, ["setup-rules", "--refresh", "--project", str(world["root"])]
-    )
-    assert result.exit_code == 0, result.output
-    assert "doc-language" in result.output, result.output
+    from beadloom.onboarding.composed_core import refresh_core_regions
+    changed=refresh_core_regions(world["root"])
+    assert "doc-language" in changed[".claude/CLAUDE.md"]
 
 
 @then(parsers.parse('the document-language region ends "{ending}"'))

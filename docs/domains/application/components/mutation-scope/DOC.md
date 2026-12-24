@@ -42,6 +42,12 @@ five modules state the part it covered — see
 All three are `warn`. A project that declares no `mutation:` block declares no targets and is
 reported nothing: not opting in is not a violation.
 
+An unreadable `.beadloom/flow.yml` leaves the scope unknown.
+`load_mutation_targets` handles a missing file as an empty scope and
+propagates `FlowReadError` on a failed read. Configuration checks block
+with exit 1. The `mutation` command exits 2 without producing a score,
+including when it needs the declaration for `--changed-since`.
+
 ## Configuration
 
 ```yaml
@@ -252,9 +258,9 @@ finding disappear exactly when it is least likely to be noticed.
 
 It lives in `application` rather than beside the rest of the flow configuration because it joins
 two sources: `flow.yml`'s declaration and `config.yml`'s scan paths, the second read through the
-infrastructure seam that `onboarding` may not import (`onboarding-no-direct-infra`). Reading
-`flow.yml` directly here follows the precedent of `application.guards.config`, which owns the
-`guards:` block the same way.
+infrastructure seam that `onboarding` may not import (`onboarding-no-direct-infra`).
+The scope and guards readers use [the same YAML reader](../../../onboarding/features/flow-config/SPEC.md#reading-the-shared-file)
+and interpret their respective blocks independently.
 
 Since BDL-074 D1 the change and survivor halves also read the index: `change.py` and
 `survivors.py` ask `infrastructure.repository` for a file's owning node, and `change.py` reads

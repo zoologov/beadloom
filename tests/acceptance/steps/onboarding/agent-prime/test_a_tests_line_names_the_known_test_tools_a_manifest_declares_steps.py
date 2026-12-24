@@ -89,8 +89,8 @@ def _go_mod(world: dict[str, Any], first: str, second: str) -> None:
 
 @when("beadloom setup-rules refreshes the known test tools and doctor runs")
 def _refresh_and_doctor(world: dict[str, Any]) -> None:
-    refresh = _cli(world["root"], "setup-rules", "--refresh")
-    assert refresh.exit_code == 0, refresh.output
+    from beadloom.onboarding.composed_core import refresh_core_regions
+    refresh_core_regions(world["root"])
     world["result"] = _cli(world["root"], "doctor")
     assert world["result"].exit_code == 0, world["result"].output
 

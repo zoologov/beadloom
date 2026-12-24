@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 from click.testing import CliRunner
-from pytest_bdd import given, scenarios, then, when
+from pytest_bdd import given, parsers, scenarios, then, when
 
 from beadloom.doc_sync.issue_numbers import (
     DUPLICATE_NUMBER,
@@ -381,3 +381,44 @@ def _same_reason(world: dict[str, Any]) -> None:
     assert reasons, world["gate_step"]
     for reason in reasons:
         assert reason in world["text"].output, world["text"].output
+
+
+@given(parsers.parse("the project has {declaration}"))
+def _workflow_declaration(world: dict[str, Any], declaration: str) -> None:
+    config = world["root"] / ".beadloom"
+    binding = "work: {version: 1, project_id: shop}\n"
+    if declaration == "conflicting workflow bindings":
+        with (config / "config.yml").open("a", encoding="utf-8") as settings:
+            settings.write(binding)
+    if declaration == "an oversized flow file":
+        body = "tools: [unknown]\narchitecture: ddd\nstack: python\n#" + "a" * 1_048_576
+    else:
+        body = {
+            "a workflow binding": binding,
+            "conflicting workflow bindings": binding,
+            "a binding inside a YAML sequence": "- " + binding,
+            "invalid workflow syntax": "tools: [PRIVATE }",
+            "an invalid timestamp value": "tools: !!timestamp {=: PRIVATE}",
+            "a number that overflows on import": "tools: " + "1:" * 175 + "1.0",
+        }[declaration]
+    (config / "flow.yml").write_text(body, encoding="utf-8")
+
+
+@when("the CLI attempts to allocate an issue number")
+def _allocate_at_the_command_line(world: dict[str, Any]) -> None:
+    runner = CliRunner()
+    args = ["issue-number", "allocate", "--holder", "test-123", "--project", str(world["root"])]
+    world["json"] = runner.invoke(main, [*args, "--json"])
+    world["text"] = runner.invoke(main, args)
+
+
+@then("both output formats refuse safely without creating the legacy ledger")
+def _safe_refusal(world: dict[str, Any]) -> None:
+    assert not (world["root"] / ".claude/development/issues").exists()
+    for result in (world["text"], world["json"]):
+        assert result.exit_code == 2
+        assert isinstance(result.exception, SystemExit)
+        assert "PRIVATE" not in result.output and "Traceback" not in result.output
+    message = json.loads(world["json"].stdout)["refused"]
+    assert message and world["text"].stderr.strip() == f"Refused: {message}"
+    assert not world["text"].stdout and not world["json"].stderr

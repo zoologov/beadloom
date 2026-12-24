@@ -20,14 +20,12 @@ from __future__ import annotations
 import sqlite3
 from typing import TYPE_CHECKING
 
-from click.testing import CliRunner
-
 from beadloom.onboarding.agentic_flow_setup import scaffold
+from beadloom.onboarding.composed_core import refresh_core_regions
 from beadloom.onboarding.config_sync import apply_config_fixes, check_config_drift
 from beadloom.onboarding.flow_config import FlowConfig, persist_flow_config
 from beadloom.onboarding.role_adapters import generate_adapters
 from beadloom.onboarding.tool_reach import cursor_core_rule_relpath, rule_body
-from beadloom.services.cli import main
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -90,9 +88,9 @@ class TestAReleaseOnABothToolsProject:
     def test_setup_rules_refresh_repairs_both_files_into_one_text(self, tmp_path: Path) -> None:
         root = _composed(tmp_path, "claude", "cursor")
         _released(root)
-        result = CliRunner().invoke(main, ["setup-rules", "--refresh", "--project", str(root)])
-        assert result.exit_code == 0, result.output
-        assert f"Updated {_CURSOR_CORE} sections: project-info" in result.output
+        changed=refresh_core_regions(root)
+        assert _CURSOR_CORE in changed
+        assert "project-info" in changed[_CURSOR_CORE]
         assert _blocking(root) == []
         claude_md, cursor_body = _texts(root)
         assert "2.0.0" in claude_md
@@ -104,19 +102,16 @@ class TestAReleaseOnABothToolsProject:
         root = _composed(tmp_path, "claude", "cursor")
         _released(root)
         before = _texts(root)
-        result = CliRunner().invoke(
-            main, ["setup-rules", "--refresh", "--dry-run", "--project", str(root)]
-        )
-        assert result.exit_code == 0, result.output
-        assert f"Would update {_CLAUDE_MD} sections: project-info" in result.output
-        assert f"Would update {_CURSOR_CORE} sections: project-info" in result.output
+        changed=refresh_core_regions(root,dry_run=True)
+        assert all("project-info" in changed[p] for p in (_CURSOR_CORE,_CLAUDE_MD))
         assert _texts(root) == before
 
-    def test_config_check_fix_repairs_both_files_into_one_text(self, tmp_path: Path) -> None:
+    def test_config_check_fix_leaves_both_previous_files_unchanged(self, tmp_path: Path) -> None:
         root = _composed(tmp_path, "claude", "cursor")
         _released(root)
+        before=_texts(root)
         apply_config_fixes(root)
-        assert _blocking(root) == []
+        assert _texts(root)==before and _blocking(root)
         claude_md, cursor_body = _texts(root)
         assert cursor_body == claude_md
 
@@ -156,8 +151,8 @@ class TestAHandEditOfTheRenderedSection:
     def test_in_the_cursor_rule_is_re_rendered_by_the_refresh(self, tmp_path: Path) -> None:
         root = _composed(tmp_path, "claude", "cursor")
         self._edit_section(root / _CURSOR_CORE)
-        result = CliRunner().invoke(main, ["setup-rules", "--refresh", "--project", str(root)])
-        assert result.exit_code == 0, result.output
+        changed=refresh_core_regions(root)
+        assert _CURSOR_CORE in changed
         assert _blocking(root) == []
         claude_md, cursor_body = _texts(root)
         assert cursor_body == claude_md

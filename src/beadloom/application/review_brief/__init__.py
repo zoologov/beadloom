@@ -7,6 +7,7 @@ withheld.
 """
 
 from beadloom.application.review_brief.assembly import assemble_brief
+from beadloom.application.review_brief.assignments import resolve_reviewed_work
 from beadloom.application.review_brief.models import (
     CHANNEL_BEAD_COMMENTS,
     CHANNEL_COMMIT_BODIES,
@@ -29,6 +30,8 @@ from beadloom.application.review_brief.models import (
     Reachability,
     ReleaseOutcome,
     ReviewBrief,
+    ReviewedAssignment,
+    ReviewedWork,
     SpecDocument,
     WithheldNotes,
 )
@@ -82,6 +85,8 @@ __all__ = [
     "Reachability",
     "ReleaseOutcome",
     "ReviewBrief",
+    "ReviewedAssignment",
+    "ReviewedWork",
     "SpecDocument",
     "WithheldNotes",
     "assemble_brief",
@@ -92,6 +97,7 @@ __all__ = [
     "prompts_naming_documents",
     "reachability_of",
     "release_notes",
+    "resolve_reviewed_work",
     "verdict_recorded",
     "work_item_documents_channel",
 ]

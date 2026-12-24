@@ -1,0 +1,151 @@
+{
+  "site": {
+    "platform": "dedicated-linux-vps",
+    "host": null,
+    "operator": null,
+    "provider": null,
+    "region": null,
+    "verifier_host": null,
+    "verifier_operator": null,
+    "recovery_host": null,
+    "retention_days": null
+  },
+  "binding": {
+    "format": "beadloom-workhost-v1",
+    "activation": "blocked",
+    "project": null,
+    "epoch": null,
+    "writer": null,
+    "policy": null,
+    "conversion": null,
+    "operator_release": null,
+    "enrollment": null,
+    "issued": null,
+    "expires": null
+  },
+  "state": {
+    "storage": "local-posix",
+    "writers": 1,
+    "vault": "/var/lib/beadloom-workhost",
+    "switch_state": "/var/lib/beadloom-workhost/state.json",
+    "switch_lock": "/var/lib/beadloom-workhost/writer.lock",
+    "checkout": "/var/lib/beadloom-workhost/candidate",
+    "tracker": "/var/lib/beadloom-workhost/candidate/.beads/embeddeddolt",
+    "tracker_uuid": null,
+    "embedded_identity": null,
+    "journal": "/var/lib/beadloom-workhost/authority",
+    "lock": "/var/lib/beadloom-workhost/authority/writer.lock",
+    "private_keys": [
+      "writer"
+    ],
+    "account": "beadloom-writer"
+  },
+  "entry": {
+    "account": "beadloom-entry",
+    "transport": "authenticated-fixed-command",
+    "channel": "AF_UNIX/SOCK_STREAM/socketpair",
+    "descriptor": "BEADLOOM_WORK_FD",
+    "max_body": 1048576,
+    "shell": false,
+    "allow_forwarding": false,
+    "launcher": null,
+    "identities": null,
+    "bind_each_request": [
+      "principal",
+      "workspace",
+      "role",
+      "generation"
+    ]
+  },
+  "worker": {
+    "engine": "/usr/bin/docker",
+    "socket": "/run/docker.sock",
+    "image": null,
+    "network": false,
+    "root": "/var/lib/beadloom-workers",
+    "mounts": [
+      "private-workspace:/work"
+    ],
+    "quota_mib": null,
+    "job_policy": null,
+    "non_root": true,
+    "credentials": [],
+    "deny": [
+      "candidate",
+      "child",
+      "worker"
+    ],
+    "revoke_before_seal": true
+  },
+  "keys": {
+    "writer": null,
+    "identity": null,
+    "witness": null,
+    "app_signer": null,
+    "verifier": null,
+    "publisher": null,
+    "merger": null
+  },
+  "evidence": {
+    "controls": [
+      "transitions",
+      "integration",
+      "isolation"
+    ],
+    "guards": [
+      "evidence",
+      "identity",
+      "ownership",
+      "scope",
+      "stage"
+    ],
+    "hooks": [
+      "after",
+      "before",
+      "readback"
+    ],
+    "live_generation": true,
+    "independent_commitments": true,
+    "readback_seconds": 30,
+    "result_seconds": 300
+  },
+  "target": {
+    "repo": "zoologov/beadloom",
+    "repository": 1152008756,
+    "owner": 1625074,
+    "branch": "main",
+    "workflow": 231843118,
+    "workflow_path": ".github/workflows/ci.yml",
+    "verifier": 6274449,
+    "verification_installation": 194257338,
+    "merger": 6275306,
+    "merge_installation": 194275884,
+    "bot": 370497827
+  },
+  "checks": {
+    "gate": "github-app:15368",
+    "tests (3.10)": "github-app:15368",
+    "tests (3.11)": "github-app:15368",
+    "tests (3.12)": "github-app:15368",
+    "tests (3.13)": "github-app:15368",
+    "site-build": "github-app:15368",
+    "tests-locale (C)": "github-app:15368",
+    "tests-locale (en_US.ISO-8859-1)": "github-app:15368",
+    "beadloom/workflow": "github-app:6274449"
+  },
+  "definitions": {
+    ".github/workflows/ci.yml": null,
+    ".github/actions/beadloom-gate/action.yml": null,
+    ".beadloom/config.yml": null,
+    ".beadloom/flow.yml": null
+  },
+  "rule": {
+    "source": "zoologov/beadloom",
+    "source_type": "Repository",
+    "id": null,
+    "node_id": null,
+    "created_at": null,
+    "updated_at": null,
+    "snapshot": null
+  }
+}

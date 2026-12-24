@@ -420,7 +420,8 @@ class TestOverlaySurvivesAnUpgradeOfTheCoreUnderneathIt:
         # Assert — recomposable, NOT 'hand-edited': the adopter changed nothing
         assert [(d.file, d.severity) for d in drifts] == [(".claude/CLAUDE.md", "error")]
         assert "hand-edited" not in drifts[0].reason
-        assert "setup-agentic-flow" in (drifts[0].remediation or "")
+        assert "migration" in (drifts[0].remediation or "")
+        assert not drifts[0].fixable
 
     def test_recomposing_adopts_the_new_core_and_keeps_the_overlay(
         self, tmp_path: Path, upgradable: Path

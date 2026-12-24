@@ -179,20 +179,35 @@ def graph_signature(conn: sqlite3.Connection) -> str:
 def flow_signature(project_root: Path) -> str:
     """Coarse signature of ``.beadloom/flow.yml`` (canonical re-serialization).
 
-    Returns ``""`` when the file is absent or empty/invalid YAML. Otherwise the
-    parsed mapping is re-serialized with sorted keys, so comments, key order and
-    whitespace do not move the signature — only the effective config does.
+    Returns ``""`` for missing, empty, unreadable or unserializable YAML.
+    Sorting the keys keeps comments, key order and whitespace out of the digest.
+    The separate config-check still decides whether the configuration is valid.
     """
     flow_path = project_root / ".beadloom" / "flow.yml"
-    if not flow_path.is_file():
+    try:
+        if not flow_path.is_file():
+            return ""
+        text = flow_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
         return ""
     try:
-        data = yaml.safe_load(flow_path.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError):
+        data = yaml.safe_load(text)
+        if data is None:
+            return ""
+        canonical = yaml.safe_dump(data, sort_keys=True, default_flow_style=False)
+    except (
+        yaml.YAMLError,
+        ValueError,
+        RecursionError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        TypeError,
+        OverflowError,
+    ):
+        # PyYAML can raise built-in errors when constructing scalars or dumping
+        # a deeply nested value. Exception text can include the source.
         return ""
-    if data is None:
-        return ""
-    canonical = yaml.safe_dump(data, sort_keys=True, default_flow_style=False)
     return _digest(canonical)
 
 

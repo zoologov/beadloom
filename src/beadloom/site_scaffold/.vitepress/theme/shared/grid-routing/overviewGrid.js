@@ -56,8 +56,8 @@ const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 export const DX = Object.freeze([0, 1, 0, -1]);
 export const DY = Object.freeze([-1, 0, 1, 0]);
 
-/** Tracks closer than this share of a pitch carry one line between them. */
-const TIGHT_SHARE = 0.6;
+/** How close another line may end on the same track, as a share of the pitch. */
+const END_SHARE = 0.6;
 /** Two tracks through box middles closer than this share of a pitch are one. */
 const MIDDLE_SHARE = 1;
 /** How much of the room to the next box a halo may take: under half, so two halos never meet. */
@@ -187,15 +187,17 @@ function extentOf(obstacles) {
  * A box with no way out on these tracks gets one more (`freedTracksOf`).
  *
  * `{ xs, ys, nx, ny, interior, inside, covered, band, bandAxis, band2, band2Axis,
- * crowded, near, ports, lead, stem, cellAt }`: the tracks; per cell, the box whose
+ * crowded, near, parallel, ports, lead, stem, turnRoom, cellAt }`: the tracks; per cell, the box whose
  * margin it is in (-1 for none) and whether it lies in the box itself, whether a
  * plate covers it, the one or two boxes whose
  * halo it is in and the axis a line of that box crosses it along (2 for none),
  * and whether it is in three halos; per axis and track, the first and the last
- * track nearer it than a lane (`[low, high]`); each box's ports `[{ cell, dir,
+ * track too close for a line ending on that track or running parallel to it
+ * (`[low, high]`); each box's ports `[{ cell, dir,
  * at, lead, off, side, slot }]`; per cell of a box's margin, the port cell
  * whose way in it lies on (-1 for none), where an arriving line's arrowhead is;
- * per cell, the box whose stem it is on; and the cell nearest a point.
+ * per cell, the boxes whose stems it is on; each box's extra room for a full
+ * corner; and the cell nearest a point.
  */
 export function gridOf(boxes, plates, marks, degree, cores = [], frame = null) {
   const { pitch } = marks;
@@ -281,12 +283,12 @@ function gridOn(xs, ys, boxes, plates, marks, cores) {
   const ny = ys.length;
   const cells = nx * ny;
   const half = pitch / 2;
-  const nearOf = (tracks) => {
+  const nearOf = (tracks, distance) => {
     const [low, high] = [new Int32Array(tracks.length), new Int32Array(tracks.length)];
     for (let i = 0; i < tracks.length; i += 1) {
       let [a, b] = [i, i];
-      while (a > 0 && tracks[i] - tracks[a - 1] < TIGHT_SHARE * pitch) a -= 1;
-      while (b + 1 < tracks.length && tracks[b + 1] - tracks[i] < TIGHT_SHARE * pitch) b += 1;
+      while (a > 0 && tracks[i] - tracks[a - 1] < distance) a -= 1;
+      while (b + 1 < tracks.length && tracks[b + 1] - tracks[i] < distance) b += 1;
       [low[i], high[i]] = [a, b];
     }
     return [low, high];
@@ -338,13 +340,20 @@ function gridOn(xs, ys, boxes, plates, marks, cores) {
 
   const lead = new Int32Array(cells).fill(-1);
   const ports = boxes.map((box, b) => portsOf(box, b, { xs, ys, nx, ny, interior }, lead, cores[b] || box));
-  const stem = new Int32Array(cells).fill(-1);
+  // Facing ports can put the same cell inside both protected runs.
+  // Only cells on a stem allocate a set, independent of box order.
+  const stem = new Array(cells);
+  // A crossing needs to clear the head and its stem. Only a turn of the
+  // box's own line needs the extra room for a full corner. In a narrow
+  // gap that extra room can belong to both boxes.
   const reachNeeded = marks.run - marks.corner / 2;
+  const turnRoom = boxes.map(() => new Set());
   ports.forEach((list, b) => {
     for (const port of list) {
       let c = port.cell;
-      for (let reach = port.lead; reach < reachNeeded; ) {
-        if (stem[c] < 0) stem[c] = b;
+      for (let reach = port.lead; reach < marks.run; ) {
+        if (reach >= reachNeeded) turnRoom[b].add(c);
+        else (stem[c] ??= new Set()).add(b);
         const [i, j] = [c % nx, (c / nx) | 0];
         const [i2, j2] = [i + DX[port.dir], j + DY[port.dir]];
         if (i2 < 0 || j2 < 0 || i2 >= nx || j2 >= ny) break;
@@ -355,7 +364,9 @@ function gridOn(xs, ys, boxes, plates, marks, cores) {
   });
 
   const cellAt = (x, y) => [clamp(lowerBound(xs, x - half), 0, nx - 1), clamp(lowerBound(ys, y - half), 0, ny - 1)];
-  return { xs, ys, nx, ny, interior, inside, covered, band, bandAxis, band2, band2Axis, crowded, near: [nearOf(xs), nearOf(ys)], ports, lead, stem, cellAt };
+  const near = [xs, ys].map((tracks) => nearOf(tracks, END_SHARE * pitch));
+  const parallel = [xs, ys].map((tracks) => nearOf(tracks, pitch - EPS));
+  return { xs, ys, nx, ny, interior, inside, covered, band, bandAxis, band2, band2Axis, crowded, near, parallel, ports, lead, stem, turnRoom, cellAt };
 }
 
 /**

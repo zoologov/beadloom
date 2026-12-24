@@ -1,62 +1,79 @@
 # Config Check (AgentConfigAsCode)
 
-Drift detection for generated agent-config artifacts, in the onboarding domain.
+Drift detection for the project guide and the previous client installation.
 
 **Source:** `src/beadloom/onboarding/config_sync.py`
-
----
 
 ## Specification
 
 ### Purpose
 
-Treat the agent-config artifacts that Beadloom generates as code: detect drift
-between the generated output and the committed files, and re-render them on
-demand. This is the `config-check` step in `beadloom ci` and the seam behind
-`--fix`.
+`beadloom config-check` compares generated guidance with the project and reports
+configuration problems. The CLI exits 1 for blocking drift or refused site, activity
+or import settings. It also checks the mutation scope and warns about invalid targets.
+`beadloom ci` uses the drift check as part of its gate. Neither a passing check nor
+a successfully created guide establishes permission to write through the workflow.
 
-### Owned artifacts
+### Project guide and configuration
 
-`check_config_drift` regenerates each managed artifact in memory and diffs it
-against disk, returning one `ConfigDrift` per drifted artifact, sorted by path:
+`check_config_drift(project_root, conn)` returns findings sorted by file and reason.
+It compares an existing `.beadloom/AGENTS.md` against `build_agents_md_content()`,
+excluding user text between the `beadloom:custom-start` and `beadloom:custom-end`
+markers. A change outside the markers is an error. An absent guide produces no
+drift. Both paths below check the project's ignore patterns.
 
-- `.beadloom/AGENTS.md` — fully generated, with a preserved `custom` block
-  between the `beadloom:custom-start` / `custom-end` markers.
-- the auto-managed sections of every file carrying the composed core —
-  `.claude/CLAUDE.md` and the Cursor core rule `.cursor/rules/beadloom-flow.mdc` —
-  between the `beadloom:auto-start` / `auto-end` markers, one finding per file
-  (see *A release moves the rendered sections in both tools* below).
-- the thin IDE adapter files (`.cursorrules`, …).
-- the **body** of `.claude/CLAUDE.md`, the `.claude/commands/*` files and the
-  `.claude/agents/*` adapters — each against its **composition result**, not
-  against fixed bytes (BDL-061 S3).
-- for a flow declaring `cursor`, the `.cursor/agents/*` adapters and the
-  `.cursor/rules/beadloom-flow.mdc` and `beadloom-<cmd>.mdc` rules, the same way
-  (BDL-083 S2h).
-- the layers each declared tool reads, against every other declared tool — see
-  *A layer one tool reads and another does not* below.
-- `.beadloom/flow.yml` itself (unknown tool / architecture / stack / language,
-  a suppression missing its reason or exit condition).
-- the project's `.gitignore`, against the patterns `ignore_block` emits — see
-  *The ignore block* below. This is the one owned artifact whose bytes are not
-  Beadloom's, so what is compared is the patterns rather than the block.
+- With a workflow declaration, the reader reports a remaining
+  `.beadloom/flow-manifest.json` as `Incomplete workflow conversion.` and skips
+  the client comparisons. Preserve the manifest. The migration operator
+  must verify the conversion state and use the original vault for
+  [recovery](../../../../guides/workflow-upgrade.md#recover-an-interruption).
+  The Gate carries the same advice in the finding. The same guard, `declared_work()`, prevents old writers
+  from running on unreadable, oversized or linked configuration paths.
+- Without a declaration, the reader also checks the earlier installation. It
+  reports inventory findings with `fixable=False`. A project with no old client
+  installation does not need to create one.
 
-A repo that never adopted the flow is never reported for it. A repo that DID
-adopt it and is missing a canonical file is reported, because the gate is not
-satisfied by having less to check (see *Deletion is not a pass*).
-`apply_config_fixes` is the `--fix` seam: it runs every writer
-(`composed_core.refresh_core_regions`, `generate_agents_md`, `setup_rules_auto`,
-`refresh_agentic_flow_files`, `refresh_composed_adapters`) and reports what
-changed — see *`--fix` may only rewrite what Beadloom wrote*.
+### Repair
 
-### The composition result, not file bytes
+The command first [reads the flow declaration](../flow-config/SPEC.md#reading-the-shared-file)
+to check mutation targets. If the file cannot be read or parsed, both
+`config-check` and `config-check --fix` exit 1 before opening the index or
+creating guidance. The diagnostic names the path and includes the line
+and column when available. Repair the input and rerun `beadloom config-check`.
+The [malformed flow scenarios](../../../../../tests/acceptance/onboarding/config-check/malformed_flow.feature)
+check the original bytes and the refusal of legacy writes.
 
-Byte-guarding a generated file against a fixed template makes extension
-impossible: any project addition is drift and `--fix` deletes it, which is what
-BDL-UX #139 and #152 record. Comparing against the *composition* — CORE + the
-`flow.yml` overlays + the project layer in `.beadloom/flow/` — keeps both
-properties at once: a project extension is part of the expected output, while a
-change to a shipped fragment still differs from it and is reported.
+Parsing and schema validation are separate. The applicable flow schema
+must also pass before `beadloom config-check --fix` can write guidance.
+For example, an unsupported tool name or nested list of tool names must
+leave a missing guide absent. The command keeps its normal handling of
+workflow declarations and projects without a flow file. The protection
+guard can also fire on oversized or invalid input. That signal alone
+cannot authorise a repair. In particular, check the project binding
+before accepting a declaration that also selects legacy tools.
+
+Only a missing `.beadloom/AGENTS.md` can be created. A symlink at the file or
+its parent raises `ValueError("unverified_instruction_path")`. When the generated
+portion differs, the report lists the guide under `declined` and preserves its
+contents. Review any local decisions before explicit regeneration through
+[`prime --update`](../agent-prime/SPEC.md).
+
+Repair leaves all client files, hooks and the manifest alone. See
+[workflow upgrade and recovery](../../../../guides/workflow-upgrade.md) before
+changing those files or introducing a binding.
+
+## Pre-conversion diagnostics
+
+The following comparisons describe older installations and the fixtures that
+reproduce them. They cover the core regions and bodies, IDE pointers, slash commands,
+role adapters, tool coverage, flow configuration, suppressions and ownership evidence.
+
+### Comparing a file with its composition
+
+The earlier fixed-template check treated project additions as drift and repair
+could delete them (BDL-UX #139 and #152). The inventory compares the file with
+the core, selected overlays and project layer assembled together. A local
+fragment is part of the expected result.
 
 ### What was NOT checked before, measured
 
@@ -76,22 +93,10 @@ exists to remove:
 | state | severity | what happens |
 |-------|----------|--------------|
 | `clean` | — | no finding |
-| `stale` | `error` | recompose (`beadloom setup-agentic-flow`) |
-| `hand_edited` | `error` | reported, **never rewritten** — `--fix` declines it by name; the message names `.beadloom/flow/<kind>/<name>.md` |
-| `missing` | `error` | Beadloom composed it and it is gone — restore with `beadloom setup-agentic-flow` |
-| `unverified` | `warn` | nothing accounts for it (no manifest, no provenance stamp), so a hand edit cannot be told apart from an upgrade — reported, does not block, and `--fix` declines it |
-
-`unverified` is a warning so that no adopter's green project turns red on
-upgrade. `hand_edited` stays an error because the drift-guard's job did not
-change; only its remedy did — `--fix` moves nothing and deletes nothing, it
-tells you where the edit belongs.
-
-It is worth stating the other direction, which the original rationale did not:
-`unverified = warn` also turns some projects **green**. A repo that hand-edited a
-role file before this release has no manifest entry for it, so what used to block
-now warns. That is the trade `--fix`-no-longer-restores buys, and BDL-061 `.57`'s
-manifest-presence rule largely closes it — once a project has a manifest at all, a
-file missing from it is not "pre-manifest", it is unaccounted for.
+| `stale` | `error` | The old output matches a recorded or known body and differs from the composition. |
+| `hand_edited` | `error` | Review the difference and preserve additions during migration. |
+| `missing` | `error` | Investigate why a recorded file is absent. |
+| `unverified` | `warn` | Ownership evidence is insufficient. |
 
 ### A DOWNGRADE ACROSS AN UPGRADE IS ITSELF A FINDING
 
@@ -114,9 +119,11 @@ path as well as the blocking one:
   This pass is WEAKER than it would be: N finding(s) are `warn` only because
   Beadloom cannot prove what it wrote — each would be an `error` with the
   evidence. A verdict that got quieter across an upgrade is a finding, not a pass.
-    -> restore `.beadloom/flow-manifest.json` (re-run `beadloom setup-agentic-flow`)
-       to get the blocking verdict back.
+    -> restore `.beadloom/flow-manifest.json` from the verified original backup.
 ```
+
+This advice applies to the inventory of the original project. A converted installation
+must have no client manifest.
 
 Two properties of the mechanism are deliberate. **The exit code does not
 change** — a `warn` must not block, or fixing the silence would itself be the
@@ -131,66 +138,23 @@ Set on: an `unverified` composed body, an `unverified` artifact state, a missing
 file no manifest accounts for, and an absent or unreadable manifest. Not set on
 `stale`, `hand_edited` or `missing` — those are errors on their own evidence.
 
-### `--fix` may only rewrite what Beadloom wrote
+### Why repair no longer runs the client writers
 
-The table above says a hand-edited file "will NOT be rewritten", and the check
-prints that sentence. Until BDL-061 `.59` it was false for exactly the file it
-was printed about: `refresh_composed_adapters` called `generate_adapters`
-unconditionally, so `--fix` restored the composed body byte-for-byte and the
-re-check then printed `Agent-config in sync — no blocking drift` at exit 0,
-mentioning nothing. Measured on this repo and on `main`: `77dfc84f…` →
-`f40b584e…` (the edit) → `77dfc84f…` (gone).
-
-The destruction pre-dated the slice; the **promise** did not. Before S3, `--fix`
-overwrote silently and claimed nothing. A reader who trusts the sentence is
-exactly the reader who runs `--fix` feeling safe, so the sentence is now the
-behaviour:
-
-- `--fix` rewrites an adapter only when its state is `clean`, `stale` or
-  `missing` — bodies Beadloom can prove it wrote. `hand_edited` and `unverified`
-  are **declined**, named in the output with the reason, and left byte-identical.
-  A preserved path is not recorded in the flow manifest either: recording a
-  digest we did not write would make the next run believe the edit was ours.
-- `unverified` is declined for the stronger reason — there we cannot even tell
-  whose the body is. Its own remediation says *review it, then
-  `setup-agentic-flow --force`*: a deliberate act by somebody who has looked.
-  `--fix` has not looked. It matters because `unverified` is a `warn`, so
-  overwriting one would have destroyed content and then reported "no blocking
-  drift" at exit 0, with no red anywhere to catch it.
-- **Say what it did.** `apply_config_fixes` digests the artifact surface before
-  and after the writers run and reports the difference, so the run names every
-  file it created or rewrote (and the summary line carries the count) rather
-  than trusting each writer's account of itself — several over-report, and #186
-  is a case of the output being believed over the bytes. The surface is
-  enumerated from the artifact names, so a file the run *creates* is in frame;
-  `.beadloom/flow-manifest.json` is deliberately out of frame as Beadloom's own
-  record of its writes rather than authored content.
-- `ConfigDrift.fixable` stops the closing advice offering `config-check --fix`
-  for a finding it will decline — doing what the last line said used to undo what
-  the line above it promised.
-- **And the OTHER remedy the finding names is now safe too (BDL-068 `.67`,
-  BDL-UX #191).** A `hand_edited` adapter's remediation says *move the additions
-  to `.beadloom/flow/roles/<role>.md`, then re-run `beadloom
-  setup-agentic-flow`*, and until this bead that command recomposed the adapter
-  unconditionally: an adopter who ran the remediation without doing the move
-  first lost the edit the sentence above it had promised to keep. Closing #186
-  in `--fix` alone left the promise false through the sibling command it points
-  at. The declined set is now one function, `declined_adapter_rewrites()`, which
-  both `--fix` and `setup-agentic-flow` read, so the sentence printed about a
-  file and the decision taken about it cannot disagree whichever command took
-  it.
+Before BDL-061 `.59`, `refresh_composed_adapters` called `generate_adapters`
+unconditionally. In the BDL-UX #186 reproduction the adapter digest changed from
+`77dfc84f…` to `f40b584e…` after a local edit and back to `77dfc84f…` after
+repair. The check then exited 0. BDL-068 `.67` applied the same preservation
+rule to the former scaffold command (BDL-UX #191). The current implementation
+retains `declined_adapter_rewrites()` for reporting and calls no client writer.
 
 One consequence had to be fixed first, and it is measured rather than argued: on
 a repo scaffolded **before** it adopted a `flow.yml`, all four `.claude/agents/*`
 read `hand_edited`, because the scaffold's role path wrote those bytes and never
 recorded a digest (probe: `fsd`+`vuejs` → four hand-edits on files nobody
 touched; `ddd`+`python` read `clean` only by coincidence, since the snapshot's
-bytes *were* that one composition). Declining those would mean `--fix` refusing
-for ever to recompose files Beadloom itself wrote — the mirror of the defect. The
-shipped-only composition — `compose_all_roles(config)` with no `project_root` —
+bytes *were* that one composition). The shipped-only composition — `compose_all_roles(config)` with no `project_root` —
 is therefore offered as an `alternate`, so a body Beadloom wrote before the
-project declared a layer classifies `stale` and recomposes. **Unowned is not the
-same as somebody's only copy.**
+project declared a layer classifies `stale`. The current check only reports it.
 
 BDL-068 `beadloom-iur5` removed the coincidence and the second alternate beside
 it. A `templates/agentic_flow/agents/*.md.txt` snapshot of THIS repository's live
@@ -269,7 +233,11 @@ composer's input.
 ### Suppression liveness
 
 An `overlays.suppress` entry that names a rule appearing nowhere in the composed
-flow, or whose `until:` date has passed, is reported at `warn`. See the
+flow, or whose `until:` date has passed, is reported at `warn`. These decisions
+belong to the owner. For an unknown rule the warning suggests correcting the
+heading path or deleting the entry. For an expired rule it suggests renewing
+the exit condition or removing the entry. Both findings retain their guidance
+during migration and `--fix` leaves `flow.yml` unchanged (BDL-UX #553). See the
 flow-suppression SPEC; the deadline logic is `exit_condition_deadline`, shared
 with both exemption lists in `rules.yml` rather than restated. It is read from
 `beadloom.infrastructure.exit_condition` since BDL-070 B2 — below both domains
@@ -289,9 +257,7 @@ A duty finding needs a `roles=` declaration somebody wrote on purpose, and Beadl
 both sides of its own duties, so a mismatch introduced by a release is caught by this
 repository's own Gate before it reaches anyone.
 
-The findings are never `fixable`. The repair is the duty's **text** in a role core, and
-`--fix` writes compositions, not prose; offering it would be the BDL-UX #186 shape —
-recommending the command that will decline.
+A missing duty needs review of the role text. Repair leaves it unchanged.
 
 The command prints `duty_report`'s not-inspected population whenever a project declares
 at least one duty, on the clean path as well as the blocking one, because a check that
@@ -336,8 +302,7 @@ roster is a guess about punctuation in prose that may be an adopter's, so it can
 warn: turning a green project red on upgrade over ``we deploy to `dev`, `test``` is how a
 check gets switched off wholesale.
 
-Never `fixable`, for `_duty_drifts()`'s reason: the repair is a sentence in the map, and
-`--fix` writes compositions rather than prose.
+Changes to the map require a decision about the role or its description.
 
 The command prints two populations on every run of a project that has a `flow.yml`. The
 TOOLS: how many of the declared tools a map was read for, each beside its artifact and its
@@ -407,11 +372,8 @@ Its policy is the ignore block's, applied to a different file rather than invent
   finding. An orphan comes from exactly one act, an adopter editing `tools:` in their own
   `flow.yml`, and blocking would turn every project that has ever narrowed its tool set red
   on upgrade to the release that adds this check.
-- **Never `fixable`**, for a reason stronger than the ignore block's. The two repairs are
-  re-declaring the tool and deleting the file, and both are the adopter's decision: `--fix`
-  writes compositions and deletes nothing. Deleting would also be the far side of the
-  question BDL-068 `.67` settled toward preservation one bead earlier, so a `--fix` that
-  deleted here would make one command answer one hand edit two ways again (BDL-UX #191).
+- **Preservation.** The check leaves the files intact for review during migration.
+  The owner must decide what to carry forward (BDL-UX #191).
 
 What it does not claim is a file the manifest does not record. An adopter who drives Cursor
 by hand owns `.cursor/agents/dev.md` outright, and claiming it would be the false positive
@@ -436,9 +398,9 @@ project is no longer told about `.claude/agents/`.
 [tool-reach SPEC](../tool-reach/SPEC.md) states the comparison): a declared tool whose files
 on disk carry fewer layers than another declared tool's is an `error` on the tool's
 directory (`.cursor` or `.claude`), naming the tool, the tool it is compared with and the
-layers it lacks — the shipped ones by count, the project layer by path. It is `fixable`:
-`--fix` composes the missing files. A project 9.0.0 composed for both tools exits 1 here
-where 9.0.0 exited 0 — an exit-code move recorded in RFC D13's Public API entry. A project
+layers it lacks — the shipped ones by count, the project layer by path. A project with the 9.0.0 layout for both tools can exit
+1 here where 9.0.0 exited 0 (RFC D13). The missing layers remain visible after
+`--fix` because it leaves client files untouched. A project
 declaring one tool has nothing to compare.
 
 ### A release moves the rendered sections in both tools
@@ -453,13 +415,10 @@ then repaired `CLAUDE.md` and left the rule stale, so the two tools carried two 
 
 Both files now go through the [composed-core](../../components/composed-core/DOC.md)
 component. Each body is compared with every auto-region body blanked on every side, and each
-file whose regions moved is one `auto-managed section(s) stale: <names>` finding at `error`,
-`fixable`. The same release therefore reads as two findings with one reason, and
-`setup-rules --refresh` or `--fix` re-renders the sections in both, after which the rule's
-body is byte-identical to `CLAUDE.md` again. A section edited by hand reads the same way in
-either file and is re-rendered by the same refresh. An edit outside the sections is a hand
-edit of the body, as before. A version bump on a project composed for Claude alone is the
-one `CLAUDE.md` finding, as it was.
+file whose regions moved is one `auto-managed section(s) stale: <names>` finding
+at `error`. A version bump on a Claude-only project produces a single finding.
+An edit outside the regions is compared as part of the body. The inventory reads
+regions in dry-run mode. Configuration repair does not refresh them.
 
 ### Ownership boundary
 
@@ -497,9 +456,8 @@ The composition now takes the name
 [`composition_project_name`](../../components/project-name/DOC.md) reads, in this
 order: `project_name:` in `.beadloom/config.yml`, a root manifest, the name the
 project's last composition wrote into the heading, and the directory's name only
-for a first composition of a project that declares nothing. `setup-agentic-flow`
-composes with the same name, so a re-run in a worktree keeps the checkout's name
-instead of writing the worktree's.
+for a first composition of a project that declares nothing. The legacy fixture
+scaffolder uses the same lookup.
 
 What the comparison read is named on every run, not only on a finding.
 `claude_md_comparison()` returns a `ClaudeComparison`, and its `describe()` sentence
@@ -519,27 +477,13 @@ the named skip of BDL-UX #273; this section does not change it.
 
 ## Invariants
 
-- User-authored `custom` blocks and prose outside the managed markers are
-  preserved across regeneration.
-- An absent target is not drift **unless the project adopted the flow**: then it
-  is `missing`, because "the role protocol is gone" and "the role protocol is
-  intact" must not print the same word.
-- Nothing an editor can delete makes this check quieter. Ownership rests on two
-  independent signals (the manifest and the artifact's provenance stamp), and the
-  absence of either is itself reported.
-- `--fix` never destroys content while reporting success. It rewrites only bodies
-  Beadloom can prove it wrote, and every file a run changes is named in that
-  run's output. A destructive act that reports success is the same class as a
-  check that reports clean without checking (BDL-UX #172/#174/#175), and worse,
-  because those only misinformed.
-- The remedy a finding offers is a remedy that applies to it: `--fix` is never
-  named as the fix for a finding `--fix` declines.
-- Composition is a function of its inputs and of nothing else — no clock, no
-  ambient state. That is what licenses checking against a composition rather than
-  against stored bytes.
-- The generator derives everything from the on-disk graph (`rules.yml`) and
-  project metadata; the `conn` parameter exists only for signature symmetry with
-  the gate orchestrator.
+- Repair preserves all existing guide and client text. Every created guide is named.
+- Pre-conversion checks distinguish missing recorded files from evidence gaps.
+  Missing evidence can reduce an error to a warning, recorded in `weakened_from`.
+- Composition is deterministic for the supplied inputs. Dated suppressions affect
+  the findings without changing the composed bytes.
+- The generator uses the graph and project metadata on disk. The `conn` parameter
+  matches the gate interface.
 
 ## API
 
@@ -550,8 +494,8 @@ Module `src/beadloom/onboarding/config_sync.py`:
 - `ConfigDrift` — `file` (project-relative path), `reason` (agent-actionable
   explanation), `severity` (`error` blocks the Gate, `warn` does not),
   `remediation` (the concrete next move, or `None` for the caller's generic
-  advice) and `fixable` (whether `--fix` can repair it; `False` when repairing
-  would mean deleting the body on disk).
+  advice), `weakened_from` (the severity with stronger evidence) and `fixable`
+  (false for the inventory).
 - `_duty_drifts(project_root) -> list[ConfigDrift]` — every `role_duties` finding as
   a blocking, non-fixable drift; empty for a project with no `.beadloom/flow.yml`.
 - `_role_map_drifts(project_root) -> list[ConfigDrift]` — every `role_map` finding as a
@@ -569,25 +513,22 @@ Module `src/beadloom/onboarding/config_sync.py`:
   `beadloom.onboarding`.
 - `ClaudeComparison` — `compared`, `composed_from`, `layers`, `name` (a
   `ProjectName`) and `describe()`, the sentence both surfaces print.
-- `apply_config_fixes(project_root) -> FixReport` — run every `--fix` writer and
-  report, by measurement, what changed.
-- `FixReport` — `rewritten`, `created` (measured against the disk) and `declined`;
-  `.changed` is the union of the first two.
-- `DeclinedRewrite` — `file`, `reason`, `remediation` for one refusal.
-- `declined_adapter_rewrites(project_root) -> tuple[DeclinedRewrite, ...]` — the
-  role adapters no writer may recompose over (`hand_edited` or `unverified`),
-  each carrying the reason and remediation `check_config_drift` prints for the
-  same file. Read by `--fix` and by `setup-agentic-flow`; empty when the project
-  declares no valid `flow.yml`.
-- `refresh_composed_adapters(project_root) -> AdapterRefresh` — re-render the
-  composed role adapters, minus the ones it declines (`rewritten` + `declined`).
-- `refresh_agentic_flow_files(project_root) -> list[str]` — recompose the
-  scaffolded flow files through the scaffold's own non-forcing path, so a
-  hand-edited file survives `--fix`. Its list is the scaffold's self-report and
-  includes files it re-read and left identical; `apply_config_fixes` measures
-  instead of relying on it.
+- `apply_config_fixes(project_root) -> FixReport` — create a missing guide and
+  measure changes to that path.
+- `FixReport` — `rewritten`, `created` and `declined`. The `changed` property
+  combines rewritten and created paths.
+- `DeclinedRewrite` — `file`, `reason` and optional `remediation` for one refusal.
+- `declined_adapter_rewrites(project_root) -> tuple[DeclinedRewrite, ...]` —
+  adapters classified as `hand_edited` or `unverified` for a valid old configuration.
+- `refresh_composed_adapters(project_root) -> AdapterRefresh` — report only those
+  declines. Returns an empty report for a declared workflow. It never writes.
+- `refresh_agentic_flow_files(project_root) -> list[str]` — returns `[]` without
+  writing.
 
 ## Testing
+
+`tests/integration/services/commands/test_neutral_installation.py` checks the
+current repair boundary, including preservation of an edited guide.
 
 Tests: `tests/test_config_sync.py`, `tests/test_flow_composition.py`,
 `tests/test_cli_config_check.py`, `tests/test_s3_config_check_residual.py`
@@ -600,7 +541,7 @@ Tests: `tests/test_config_sync.py`, `tests/test_flow_composition.py`,
 and `tests/integration/onboarding/config_sync/test_the_verdict_names_what_it_compared.py`
 for one verdict in the checkout, a worktree and a clean room.
 
-## What is still not checked, measured
+## Limits of the pre-conversion inventory
 
 Stated here rather than only in a test file, because "new checks name what they
 did not verify" applies to this one too. All eight of the blind spots `.10`

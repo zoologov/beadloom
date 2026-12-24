@@ -1,0 +1,86 @@
+{
+  "example": "BDL-085 draft. BASE and A are fixture revision aliases. Resolve them to immutable Git object IDs in a run.",
+  "contract_version": 1,
+  "project": "shop",
+  "work_item": {
+    "key": "ORD-17",
+    "type": "task",
+    "goal": "Count every input row except orders with status cancelled.",
+    "documents": {
+      "brief": "development/docs/features/ORD-17/BRIEF.md",
+      "active": "development/docs/features/ORD-17/ACTIVE.md"
+    },
+    "roadmap": {"path": "development/ROADMAP.md", "outcome": "accurate-order-totals"},
+    "issues": {"index": "development/Issues.md", "directory": "development/Issues/", "linked": []},
+    "decisions": [
+      {
+        "id": "D1",
+        "rule": "Keep separate rows even if their IDs match.",
+        "reason": "Independent imports may reuse an ID.",
+        "approved_by": "shop-owner",
+        "source": "development/docs/features/ORD-17/BRIEF.md#d1"
+      }
+    ],
+    "examples": [
+      {"statuses": ["paid", "pending", "cancelled"], "ids": [7, 7, 9], "expected": 2},
+      {"statuses": [], "ids": [], "expected": 0}
+    ]
+  },
+  "scope": {
+    "refs": ["shop-order"],
+    "allowed_paths": ["src/shop/order/orders.py", "tests/test_orders.py"],
+    "constraints": ["Keep count_orders(orders) unchanged as a public signature.", "Do not change stored data."],
+    "policy_revision": "shop-policy-4",
+    "independent_review_required": true
+  },
+  "assignments": [
+    {"role": "dev", "id": "shop-93c", "depends_on": []},
+    {"role": "test", "id": "shop-7nl", "depends_on": ["shop-93c"]},
+    {"role": "review", "id": "shop-s3t", "depends_on": ["shop-7nl"]},
+    {"role": "tech-writer", "id": "shop-d0g", "depends_on": ["shop-s3t"]}
+  ],
+  "workspace": {
+    "base": "BASE",
+    "candidate": "A",
+    "changed_paths": ["tests/test_orders.py"],
+    "uncommitted_paths": [],
+    "unrelated_paths": []
+  },
+  "checkpoint": {
+    "number": 12,
+    "previous": 11,
+    "request_id": "ORD-17/dev/12",
+    "task": "shop-93c",
+    "tracker_status": "in_progress",
+    "claim_version": 4,
+    "author": "dev-A",
+    "owner": "dev-A",
+    "offered_to": "dev-B",
+    "transfer": "offered",
+    "writes": {"tracker": "recorded", "active_note": "recorded", "active_row": "recorded", "roadmap": "unchanged_verified", "issues": "unchanged_verified"},
+    "done": ["Recorded D1 and committed the regression test at A."],
+    "issues": [],
+    "open_questions": [],
+    "blockers": [],
+    "next_action": "Verify A, accept checkpoint 12 and reproduce the failing test before editing."
+  },
+  "evidence": [
+    {
+      "candidate": "A",
+      "actor": "dev-A",
+      "environment": "CPython 3.13",
+      "command": "python -m pytest -q tests/test_orders.py::test_cancelled_and_repeated_ids",
+      "outcome": "failed",
+      "expected": 2,
+      "actual": 3,
+      "source": "tests/test_orders.py::test_cancelled_and_repeated_ids"
+    }
+  ],
+  "pending": [
+    {"check": "full test suite", "reason": "The targeted test still fails."},
+    {"check": "independent review", "reason": "No implementation candidate yet."},
+    {"check": "documentation", "reason": "Review is pending."},
+    {"check": "required CI", "reason": "No submitted candidate yet."}
+  ],
+  "may_close": false
+}

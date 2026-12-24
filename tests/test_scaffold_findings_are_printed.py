@@ -17,6 +17,7 @@ from click.testing import CliRunner
 
 from beadloom.services.cli import main
 from tests.support.adopter_project import typescript_project
+from tests.support.previous_scaffold import previous_scaffold
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -33,7 +34,7 @@ def _init_and_scaffold(project_root: Path) -> CliRunner:
     )
     assert (
         runner.invoke(
-            main, ["setup-agentic-flow", "--project", str(project_root)]
+            previous_scaffold, ["--project", str(project_root)]
         ).exit_code
         == 0
     )
@@ -52,7 +53,7 @@ class TestTheScaffoldPrintsWhatItFound:
             (commands / f"{stale}.md").write_text("# old layout\n", encoding="utf-8")
 
         result = runner.invoke(
-            main, ["setup-agentic-flow", "--project", str(project.root)]
+            previous_scaffold, ["--project", str(project.root)]
         )
 
         assert result.exit_code == 0
@@ -71,7 +72,7 @@ class TestTheScaffoldPrintsWhatItFound:
         )
 
         result = runner.invoke(
-            main, ["setup-agentic-flow", "--project", str(project.root)]
+            previous_scaffold, ["--project", str(project.root)]
         )
 
         assert result.exit_code == 0

@@ -1,7 +1,7 @@
 nodes:
   - ref_id: config-check
     kind: feature
-    summary: "AgentConfigAsCode — drift detection (and --fix) for generated agent-config artifacts (AGENTS.md, CLAUDE.md auto-blocks, IDE adapters)"
+    summary: "Report configuration drift, preserve existing client files and create missing project guidance on request"
     source: src/beadloom/onboarding/config_sync.py
     docs:
       - docs/domains/onboarding/features/config-check/SPEC.md

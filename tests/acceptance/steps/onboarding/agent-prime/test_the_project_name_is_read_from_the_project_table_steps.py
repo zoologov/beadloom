@@ -16,6 +16,7 @@ from pytest_bdd import given, parsers, scenarios, then, when
 
 from beadloom.onboarding.project_name import PROJECT_HEADING_PREFIX
 from beadloom.services.cli import main
+from tests.support.previous_scaffold import previous_scaffold
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -77,7 +78,7 @@ def _project_table_without_a_name(
 @when("beadloom setup-agentic-flow composes CLAUDE.md for the first time")
 def _compose(world: dict[str, Any]) -> None:
     assert not (world["root"] / ".claude" / "CLAUDE.md").exists()
-    result = _cli(world["root"], "setup-agentic-flow")
+    result = CliRunner().invoke(previous_scaffold,["--project",str(world["root"])])
     assert result.exit_code == 0, result.output
 
 

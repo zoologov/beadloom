@@ -2,7 +2,7 @@
 nodes:
   - ref_id: agent-prime
     kind: feature
-    summary: "Cross-IDE context injection via prime CLI/MCP + AGENTS.md + IDE adapters"
+    summary: "Project context from beadloom prime or MCP prime and the shared .beadloom/AGENTS.md guide"
     source: src/beadloom/onboarding/scanner/
     docs:
       - docs/domains/onboarding/features/agent-prime/SPEC.md

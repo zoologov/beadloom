@@ -27,11 +27,14 @@ from beadloom.application.reindex.enrichment import (
     _store_git_activity,
 )
 from beadloom.application.reindex.indexing import (
+    _DOCS_DIR_KEY,
+    _TO_BE_SELECTION_KEY,
     _build_doc_ref_map,
     _index_code_files,
-    _resolve_docs_dir,
+    document_sources,
     index_to_be_space,
     record_declared_docs,
+    to_be_selection,
 )
 from beadloom.application.reindex.models import (
     _IMPORT_PROVENANCE_KEY,
@@ -94,6 +97,8 @@ def reindex(project_root: Path, *, docs_dir: Path | None = None) -> ReindexResul
         Summary with counts and diagnostics.
     """
     result = ReindexResult()
+    docs_dir, spaces = document_sources(project_root, docs_dir)
+    docs_dir_rel = docs_dir.relative_to(project_root)
 
     db_path = project_root / ".beadloom" / "beadloom.db"
     db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -141,22 +146,17 @@ def reindex(project_root: Path, *, docs_dir: Path | None = None) -> ReindexResul
         )
         conn.commit()
 
-    # 2. Index documents.
-    if docs_dir is None:
-        docs_dir = _resolve_docs_dir(project_root)
+    # 2. A missing directory must not hide a missing or refused declaration.
+    if graph_dir.is_dir():
+        ref_map, doc_ref_warnings = _build_doc_ref_map(graph_dir, project_root, docs_dir)
+        result.warnings.extend(doc_ref_warnings)
+        result.errors.extend(record_declared_docs(conn, graph_dir, project_root, docs_dir))
+    else:
+        ref_map = {}
+
     if docs_dir.is_dir():
         from beadloom.doc_sync.doc_indexer import index_docs
 
-        if graph_dir.is_dir():
-            ref_map, doc_ref_warnings = _build_doc_ref_map(
-                graph_dir,
-                project_root,
-                docs_dir,
-            )
-            result.warnings.extend(doc_ref_warnings)
-            result.errors.extend(record_declared_docs(conn, graph_dir, project_root, docs_dir))
-        else:
-            ref_map = {}
         doc_result = index_docs(docs_dir, conn, ref_id_map=ref_map)
         result.docs_indexed = doc_result.docs_indexed
         result.chunks_indexed = doc_result.chunks_indexed
@@ -165,7 +165,7 @@ def reindex(project_root: Path, *, docs_dir: Path | None = None) -> ReindexResul
     # docs directory exists: a project may record intent before it has written
     # a line of reference documentation, and skipping the planning tree because
     # `docs/` is absent would make the newest projects the least visible.
-    to_be = index_to_be_space(project_root, conn)
+    to_be = index_to_be_space(project_root, conn, spaces)
     result.docs_indexed += to_be.docs_indexed
     result.chunks_indexed += to_be.chunks_indexed
 
@@ -243,6 +243,8 @@ def reindex(project_root: Path, *, docs_dir: Path | None = None) -> ReindexResul
     set_meta(conn, "beadloom_version", _beadloom_version())
     set_meta(conn, "schema_version", SCHEMA_VERSION)
     set_meta(conn, _IMPORT_PROVENANCE_KEY, _IMPORT_PROVENANCE_VERSION)
+    set_meta(conn, _TO_BE_SELECTION_KEY, to_be_selection(spaces))
+    set_meta(conn, _DOCS_DIR_KEY, docs_dir_rel.as_posix())
 
     # 7. Take health snapshot for trend tracking.
     take_snapshot(conn)

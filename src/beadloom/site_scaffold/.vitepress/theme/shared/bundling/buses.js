@@ -111,7 +111,7 @@ function fanOf(drawing, node, border, direction) {
   return fan;
 }
 
-/** The bus channel: the nearest channel of the fan in the first gap that no other edge runs along. */
+/** The bus channel: a free turn in the first gap, before a facing bus's channel. */
 function busChannel(drawing, fan, { border, sign, gap, span, options }) {
   const own = new Set(fan.map(({ edge }) => edge.id));
   const channels = [...new Set(fan.filter((item) => item.inGap).map(({ route }) => route[1].y))].sort(
@@ -127,7 +127,20 @@ function busChannel(drawing, fan, { border, sign, gap, span, options }) {
     });
     return !taken;
   };
-  return channels.find(free) ?? channels[0];
+  // An edge claimed from the far side must take both buses, in order.
+  // When every free turn is beyond it, try a new channel in front of it.
+  const facing = Math.min(...fan.filter((item) => item.claimed).map(({ route }) => sign * (route[1].y - border)));
+  const limit = Math.min(gap, facing) - clearance;
+  const existing = channels.find(free);
+  // Keep the first channel's depth for a straight arrival. A shallower
+  // turn could leave too little room for a head even after lengthening.
+  if (Number.isFinite(facing) && (existing === undefined || sign * (existing - border) > limit)) {
+    for (let depth = Math.max(NEAR, options.shallowChannel); depth <= limit; depth += Math.max(NEAR, clearance)) {
+      const channel = border + sign * depth;
+      if (free(channel)) return channel;
+    }
+  }
+  return existing ?? channels[0];
 }
 
 /**

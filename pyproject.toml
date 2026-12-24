@@ -41,6 +41,7 @@ dependencies = [
     "tree-sitter>=0.25,<0.26",
     "tree-sitter-python>=0.25",
     "mcp>=2.0",
+    "jsonschema>=4.18",
     # The portal reads the Markdown of a project with the parser VitePress uses
     # (BDL-076, beadloom-ujzb.21). markdown-it-py 4.x is the port of markdown-it
     # 14.1, the version VitePress 1.6.4 bundles. rich already pulls markdown-it-py
@@ -125,6 +126,29 @@ beadloom-ai-techwriter = "beadloom.ai_agents.ai_techwriter.cli:main"
 
 [tool.hatch.version]
 path = "src/beadloom/__init__.py"
+
+[tool.hatch.build]
+# A workspace nested inside a package is still local state.
+exclude = [
+    ".beads/", ".beadloom/", ".claude/", ".cursor/", ".codex/",
+    ".env", ".env.*", "*.jsonl", "*.db", "*.db-wal", "*.db-shm",
+]
+
+[tool.hatch.build.targets.sdist]
+# Keep the offline kit in the versioned source only. Never copy a recipe,
+# preview, tracker or other local file just because it is next to the kit.
+only-include = [
+    "src/beadloom",
+    "migration/README.md",
+    "migration/__init__.py",
+    "migration/__main__.py",
+    "migration/assignments.py",
+    "migration/configuration.py",
+    "migration/inventory.py",
+    "migration/issues.py",
+    "migration/storage.py",
+    "migration/switch.py",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/beadloom"]

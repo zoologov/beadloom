@@ -1,7 +1,7 @@
 # Review Brief
 
-Hand a reviewer the change and the specification, and not the author's account of
-either.
+Give a reviewer the assignment, specification and change. Withhold the requested
+bead's comment text until the reviewer asks for it after a recorded verdict.
 
 **Source:** `src/beadloom/application/review_brief/`
 
@@ -31,30 +31,17 @@ is a handicap rather than a help.
 
 `beadloom review-brief <bead>` assembles what a reviewer sees.
 
-### The split: before and after, not summary against measurement
+### Before and after a verdict
 
-A bead's **description is the assignment** and is handed over. A bead's
-**comments are the author's report** and are withheld until a verdict is
-recorded.
+The brief includes the bead's title and description. It lists comment authors and
+dates so the reviewer can see what has been withheld. Measurements and opinions
+can share a sentence, so the command withholds each comment's entire text.
 
-The obvious alternative — hand over the measurements and withhold the claims —
-was rejected because it cannot be built. The six understated notes were each
-accurate about their stated aim while silent about the gap, so a measurement and
-a claim arrive in the same sentence; separating them needs a judgement no
-mechanism can make and an author could phrase around. Description-against-comment
-is structural, and the same string is read the same way by everyone.
-
-The account is **released, not destroyed**. The author's comments are where
-deliberate deferrals, sabotage tables and measured numbers live, and a reviewer
-denied them re-derives work and files findings against things the author deferred
-on purpose with a stated reason. A rule that makes review slower without making
-it more independent is not an improvement. Once the reviewer's own judgement is
-on the record it cannot be un-said, so reading the account afterwards can only
-add a finding or explain a deferral.
-
-A bead that already carries a verdict releases at once, deliberately. A second
-pass reviews the author's response to a judgement the reviewer already formed
-independently and recorded; the hidden-profile risk is in the first pass.
+After recording a verdict, use `beadloom review-brief BEAD --release` to read
+measurements and deliberate deferrals. Each invocation checks only the requested
+bead. A verdict already there allows another release. A verdict on a review bead
+cannot release comments on a developer's or tester's bead, or vice versa.
+The ordinary brief always omits comment text.
 
 ### What the brief carries
 
@@ -190,58 +177,96 @@ its change inventory lists `.claude/development/docs/features/BDL-068/ACTIVE.md`
 
 ### Exit codes
 
-| Code | Meaning |
-|---|---|
-| `0` | the brief rests on nothing unstated, or `--release` released the account |
-| `1` | the brief carries findings: undeclared scope, an ambiguous one, unknown ref, unmeasured change, a change outside the scope, no bound scenario. Under `--release`: the account was released on a verdict whose independence the tracker could not confirm |
-| `2` | no brief could be assembled: no index, no answer from the tracker, no such bead |
-| `3` | `--release` was refused because no verdict is recorded |
+| Code | Brief | `--release` |
+|---|---|---|
+| `0` | Assembled without findings | Comments released without identity or ordering findings |
+| `1` | Missing or ambiguous scope, unknown ref, unmeasured change, out-of-scope change or no bound scenario | Comments released with a finding about identity, assignments or verdict order |
+| `2` | Missing index or failed tracker read | Failed tracker read, invalid response shape or mismatched bead ID |
+| `3` | Unused | No recognised verdict on the requested bead. Comments stay withheld. |
 
-`3` is distinct from `2` on purpose. Nothing failed — the account is simply still
-withheld, and a caller that could not tell those apart would retry the wrong one.
-
-Both halves of the command speak one vocabulary and both name the bead: the
-refusal reads `WITHHELD — bead comments on <bead>: N item(s) stay withheld: …`.
-The RELEASED line does not name its population, deliberately — it prints the
-comments themselves, so the population is on the screen beneath it. The release
-half's `withheld_count` JSON key is unchanged: the `--json` break was declared for
-the before half only, and breaking an undeclared key would be a widening.
+**Exit 0 can accompany `REVIEW ISSUES`.** The report cannot authenticate the reviewer,
+verify the candidate SHA or approve integration. The managed workflow requires
+separate evidence for those decisions.
 
 ### How a verdict is recognised
 
-A comment whose **first non-blank line opens with** `REVIEW PASSED:`, `REVIEW
-ISSUES:` or `REVIEW FINDINGS:` — **the colon included**. These are the exact
-openings the review role is instructed to write, so recognising them here and
-emitting them there are one convention rather than two. A verdict written in
-other words is not recognised and the release says so by name, because a marker
-list that quietly accepted anything would make the gate unfalsifiable.
+The first non-blank line of a comment must open with `REVIEW PASSED:`,
+`REVIEW ISSUES:` or `REVIEW FINDINGS:`, including the colon. The parser ignores
+case and strips leading spaces, tabs and the characters `#*->` from each line
+before skipping empty lines. It ignores a marker below a checkpoint heading.
+`REVIEW ISSUES are still open` lacks the colon and keeps the text withheld.
 
-Both conditions were bought with a defect. The match used to be anchored to a
-line start and nothing more, and the docstring that described it named the case
-it did not catch: `REVIEW ISSUES are still open, will fix` released the account,
-measured. Requiring the colon closes that. Requiring the marker to open the
-comment closes the second: a checkpoint reading `COMPLETED: shipped it` with a
-verdict line beneath it opened the gate from the middle of the author's own
-progress note.
+The CLI checks the requested ID against the bead and each comment's `issue_id`.
+Each comment must contain a text string. A foreign or malformed comment aborts
+the read with exit `2`. With no recognised marker, the CLI reports the count and
+the known assignee in JSON, releases nothing and skips contributor lookups.
 
 ### Who recorded the verdict
 
-The author of the verdict comment is compared with the tracker's assignee for the
-bead — the party whose account is being withheld. The answer is **reported, not
-enforced**: a verdict recorded under the bead author's own identity still
-releases, and the release prints the reason it cannot be called independent,
-before the account, and exits `1`.
+The command checks **every** verdict author against the current tracker records.
+Names are compared after trimming surrounding whitespace and folding case.
+Missing authors or assignees produce a finding. A later pass cannot erase a
+finding from an earlier round.
 
-Refusing was rejected on a measurement. In this repository every comment on every
-bead carries the one tracker identity `v.zoologov`, which is also every bead's
-assignee: the dev agent, the review agent and the human all write under it. A
-gate that refused a self-recorded verdict would refuse every release here, and a
-gate nobody can pass is bypassed rather than obeyed — the reviewer would run `bd
-comments` directly, which this command has never been able to prevent. So the
-comparison is made and its answer costs the run its exit code, on the same rule
-that makes an unmeasured medium a finding rather than a silent pass. On a tracker
-where the roles hold separate accounts the same code reports an independent
-verdict with nothing to say.
+- **Ordinary work**, including older tasks without a role, treats the assignee
+  as the author. A verdict by the same account produces a finding.
+- **Dedicated review** treats the assignee as the expected reviewer. Each verdict
+  author must match that assignee and differ from every developer and tester
+  whose work the assignment covers.
+
+A standalone `role: review` line in the description or a `beadloom_role` value
+of `review` in the metadata object identifies a dedicated review. Description
+roles ignore case and surrounding whitespace. Structured roles use exact names.
+The title, notes, assignee and mentions in prose cannot select the review role.
+Conflicting, empty or unknown declarations and malformed metadata yield a finding
+instead of falling back to the ordinary comparison.
+
+### Which assignments count
+
+Starting at the review, `resolve_reviewed_work` follows all explicit `blocks`
+dependencies to developers, either directly or through one test assignment.
+It reads each distinct contributor once, stops at developers and checks their
+listed edges for cycles within the observed graph. It never searches for
+reviews that depend on the requested bead. It reads linked assignments
+without requesting their comments.
+
+The resolver checks expanded dependencies against fetched records. It rejects
+missing, repeated or unexpected rows, incomplete blocker counts, ambiguous links,
+cycles, missing contributors, conflicting roles or assignees and invalid paths.
+An unresolved set produces a finding and no partial contributor list. Failure
+to read the tracker or decode its response aborts the command instead.
+
+Older records can omit metadata. When present, the following bindings apply
+across the review and its contributors, including expanded assignment snapshots.
+
+| Binding | Rule |
+|---|---|
+| `beadloom_format` | The supported version is the string `"1"`. |
+| `beadloom_role` | Use a supported role name. It must agree with any description role on that assignment. |
+| `beadloom_project`, `beadloom_item`, `beadloom_operation` | Each supplied value must agree across the paths. Formal `epic:` and `feature:` lines in the title, description, design or notes must agree on the same item, even on older records. |
+| `beadloom_assignment` | Each task and assignment ID must identify one another consistently. Shared paths can reach the same task again. |
+
+Metadata identifiers start with an ASCII letter or digit. Remaining characters
+may also include underscores, hyphens and dots. Item keys exclude dots.
+
+### Which verdict ended withholding and which came last
+
+One recognised verdict fills both positions, even without a timestamp. For
+multiple verdicts the command compares timezone-aware ISO timestamps as instants.
+It never breaks a tie with the comment ID or the order returned by the tracker.
+
+| Times for three verdicts, in UTC | First | Latest | Ordering finding |
+|---|---|---|---|
+| 09:00, 10:00, 11:00 | 09:00 | 11:00 | No |
+| 09:00, 09:00, 11:00 | Unknown | 11:00 | Yes |
+| 09:00, 11:00, 11:00 | 09:00 | Unknown | Yes |
+| 09:00, 09:00, 09:00 | Unknown | Unknown | Yes |
+| 09:00, missing or invalid, 11:00 | Unknown | Unknown | Yes |
+
+A tie between intermediate verdicts leaves both unique endpoints visible and
+still produces a finding. A missing timezone also prevents ordering. An unknown
+endpoint appears as `UNKNOWN` in text, with a null marker and empty author, time
+and comment ID in JSON. Released comments retain the tracker's original order.
 
 ### Honest limits
 
@@ -317,26 +342,29 @@ able to re-derive.
 
 | Module | Responsibility |
 |---|---|
-| `models.py` | the vocabulary: `ReviewBrief`, `AuthorNote`, `WithheldNotes`, `ChangedFile`, `SpecDocument`, `BoundScenario`, `ReleaseOutcome`, `Channel`, `Reachability`, `Commit`, and the finding names |
-| `assembly.py` | build the brief from the graph, the change inventory and the scenario suite |
-| `release.py` | recognise a recorded verdict and decide whether the account may be read |
-| `reachability.py` | derive what can reach the reviewer per channel, and name a channel it could not inspect |
-
-`models.py` holds no logic and `assembly.py` holds no policy about the release,
-because the two decisions fail independently: a brief can be assembled correctly
-and released too early, or withheld correctly and assembled from the wrong scope.
+| `models.py` | Defines `ReviewBrief`, `AuthorNote`, `WithheldNotes`, `ChangedFile`, `SpecDocument`, `BoundScenario`, `ReviewedAssignment`, `ReviewedWork`, `ReleaseOutcome`, `Channel`, `Reachability`, `Commit` and the finding names. |
+| `assembly.py` | Builds the brief from the graph, change inventory and scenario suite. |
+| `assignments.py` | Resolves the developer and tester assignments for a dedicated review and checks their bindings. |
+| `release.py` | Recognises verdicts, checks authors and determines the first and latest verdicts. |
+| `reachability.py` | Describes each channel and names any it could not inspect. |
 
 ## Public API
 
-```python
-from beadloom.application.review_brief import (
-    assemble_brief,           # -> ReviewBrief: the change, the specification, the reachability
-    release_notes,            # -> ReleaseOutcome: the account, or the reason it is withheld
-    verdict_recorded,         # -> str | None: the marker of the first recorded verdict
-    reachability_of,          # -> Reachability: the four channels; `bead_id` names the count's population
-    prompts_naming_documents, # -> {document: (prompt, ...)}, or None when the project's flow.yml will not parse
-)
-```
+The `beadloom.application.review_brief` package exports the following functions.
+
+- `assemble_brief(...)` returns a `ReviewBrief` with a `Reachability` report.
+- `verdict_recorded(notes)` returns the first matching marker in **input order**
+  or `None`. Use it to decide whether to look up assignments.
+- `resolve_reviewed_work(bead, lookup)` returns `None` for ordinary work.
+  Otherwise it returns `ReviewedWork` with a tuple of `ReviewedAssignment`
+  records or a finding. The lookup takes a tuple of linked IDs.
+- `release_notes(notes, *, bead_author="", reviewed_work=None)` accepts
+  `AuthorNote(text, author, created, comment_id)` records. Pass the requested
+  bead's assignee as `bead_author` and the resolver's result as `reviewed_work`.
+  The `ReleaseOutcome` carries the released notes or a refusal, the assignee,
+  reviewed work, both verdicts and any `independence_note`.
+- `reachability_of(...)` reports four channels. `prompts_naming_documents(...)`
+  maps document names to prompts or returns `None` for an unreadable flow config.
 
 `assemble_brief` takes the author's notes, the change inventory, the scenario
 suite and the commit range as **data**, so the decision runs without `bd`,
@@ -350,7 +378,18 @@ into `declared_scope` to find the work item, the same join
 `onboarding`, the planning corpus is read in `application`, and neither domain
 may import the other.
 
+## Tests
+
+- `tests/unit/application/review_brief/test_reviewer_identity.py` checks the
+  assignment graph, legacy records, bindings, identity comparisons and ordering.
+- `tests/integration/application/review_brief/test_release.py` exercises linked
+  assignments and comment isolation on a temporary tracker.
+- `tests/test_cli_review_brief.py` checks terminal and JSON output and exit codes.
+- `tests/acceptance/application/review-brief/review_brief.feature` covers an
+  assigned reviewer recording issues before accepting a correction.
+
 ## Related
 
-- `wave-plan` — the same slice's other decision: which beads may run at once.
-- `cli-commands` — `beadloom review-brief`, the presentation and the seams.
+- [CLI examples and JSON fields](../../../../services/cli.md#beadloom-review-brief)
+- `wave-plan` — decides which beads may run at once.
+- `cli-commands` — reads tracker and Git data and renders the report.

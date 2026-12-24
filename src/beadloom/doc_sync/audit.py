@@ -213,19 +213,31 @@ class IgnoreRule:
         The ``fact_name`` of the mention (e.g. ``"language_count"``).
     value:
         The mentioned value, compared as a string (e.g. ``"12"``, ``"404"``).
+    contexts:
+        Optional literal excerpts from reviewed lines. Each includes the value
+        and enough surrounding text to distinguish it from a current claim.
     """
 
     path: str
     fact: str
     value: str
+    contexts: tuple[str, ...] | None = None
 
     def matches(self, mention: Mention) -> bool:
-        """True when *mention* is exactly the suppressed triple."""
+        """Check the triple and any restriction to reviewed wording."""
         if mention.fact_name != self.fact:
             return False
         if str(mention.value) != self.value:
             return False
-        return str(mention.file).replace("\\", "/").endswith(self.path)
+        if not str(mention.file).replace("\\", "/").endswith(self.path):
+            return False
+        if self.contexts is None:
+            return True
+        # A mention has a line but no column. With two occurrences we cannot
+        # tell which one the excerpt describes, so judge both.
+        return mention.context.count(self.value) == 1 and any(
+            excerpt in mention.context for excerpt in self.contexts
+        )
 
 
 #: ``stale``      — mentions that disagree with ground truth.
@@ -527,10 +539,19 @@ def _load_tolerances_from_config(project_root: Path) -> dict[str, float] | None:
     return result if result else None
 
 
+def _valid_excerpt(text: object, value: str) -> bool:
+    """A literal value alone would silently restore a file-wide exception."""
+    return (
+        isinstance(text, str)
+        and text.count(value) == 1
+        and any(c.isalnum() for c in text.replace(value, ""))
+    )
+
+
 def _load_ignore_from_config(project_root: Path) -> list[IgnoreRule]:
     """Load targeted false-positive suppressions from ``.beadloom/config.yml``.
 
-    Expected format (each entry is a ``{path, fact, value}`` triple)::
+    Expected format (a ``{path, fact, value}`` triple with optional contexts)::
 
         docs_audit:
           ignore:
@@ -576,7 +597,20 @@ def _load_ignore_from_config(project_root: Path) -> list[IgnoreRule]:
         if path is None or fact is None or value is None:
             logger.warning("Skipping incomplete docs_audit.ignore entry: %r", entry)
             continue
-        rules.append(IgnoreRule(path=str(path), fact=str(fact), value=str(value)))
+        contexts = None
+        if "contexts" in entry:
+            excerpts = entry["contexts"]
+            if (
+                not isinstance(excerpts, list)
+                or not excerpts
+                or not all(_valid_excerpt(text, str(value)) for text in excerpts)
+            ):
+                logger.warning("Skipping invalid docs_audit.ignore contexts for %s", path)
+                continue
+            contexts = tuple(excerpts)
+        rules.append(
+            IgnoreRule(path=str(path), fact=str(fact), value=str(value), contexts=contexts)
+        )
 
     return rules
 

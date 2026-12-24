@@ -261,6 +261,15 @@ class TestFileLevelShape:
         with pytest.raises(GuardConfigError, match="invalid YAML"):
             load_guards_config(tmp_path)
 
+    @pytest.mark.parametrize("data", [b"private: [PRIVATE_VALUE }", b"private: PRIVATE_VALUE\xff"])
+    def test_unreadable_flow_is_not_a_default_guard_policy(self, tmp_path, data) -> None:
+        folder = tmp_path / ".beadloom"
+        folder.mkdir(exist_ok=True)
+        (folder / "flow.yml").write_bytes(data)
+        with pytest.raises(GuardConfigError, match=r"flow\.yml") as raised:
+            load_guards_config(tmp_path)
+        assert "PRIVATE_VALUE" not in str(raised.value)
+
     def test_a_top_level_list_is_rejected(self, tmp_path, write_flow_yml) -> None:
         write_flow_yml("- guards\n- more\n")
 

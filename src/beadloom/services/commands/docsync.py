@@ -19,7 +19,6 @@ import click
 if TYPE_CHECKING:
     import sqlite3
     from collections.abc import Collection, Mapping, Sequence
-    from types import ModuleType
     from typing import Any
 
     from beadloom.application.active_table import ReconcileResult, StagingDecision
@@ -69,7 +68,6 @@ from beadloom.services.commands._root import announce_instrument, main
 # are public there since S1 fix 3 (`beadloom-7kas`): a name a second module imports is not
 # private, and the callers import the hook text from `hook_templates` itself.
 from beadloom.services.commands.hook_templates import (
-    HOOK_ENCODING,
     HOOK_TEMPLATE_PRE_PUSH,
     REATTEST_INSTRUCTION,
     pre_commit_hook_body,
@@ -277,9 +275,7 @@ def sync_check(
         # rendered about a run that never made it.
         if commit_scope is not None:
             summary["not_checked_outside_commit"] = commit_scope.not_checked
-            summary["commit_scope"] = (
-                "narrowed" if commit_scope.narrowed else "not_narrowed"
-            )
+            summary["commit_scope"] = "narrowed" if commit_scope.narrowed else "not_narrowed"
         data: dict[str, Any] = {
             "summary": summary,
             # The one key selection the MCP `sync_check` tool publishes its rows through
@@ -307,13 +303,9 @@ def sync_check(
             # NOT in that sum: it counts NODES that contribute no pair at all,
             # which is a different population from the pairs above it.
             summary["exempt"] = sum(1 for r in results if r["status"] == STATUS_EXEMPT)
-            summary["incomplete"] = sum(
-                1 for r in results if r["status"] == STATUS_INCOMPLETE
-            )
+            summary["incomplete"] = sum(1 for r in results if r["status"] == STATUS_INCOMPLETE)
             # A bucket of its own, not `ok` and not `stale` (BDL-UX #392).
-            summary["doc_changed"] = sum(
-                1 for r in results if r["status"] == STATUS_DOC_CHANGED
-            )
+            summary["doc_changed"] = sum(1 for r in results if r["status"] == STATUS_DOC_CHANGED)
             summary["unchecked"] = len(unchecked)
             if reach is not None:
                 summary["untracked_check"] = reach.payload()
@@ -602,9 +594,7 @@ _UNVERIFIED_WHY = {
     ),
 }
 
-_UNVERIFIED_WHY_SIBLING_UNNAMED = (
-    "this file's symbols did not move; another file of this node did"
-)
+_UNVERIFIED_WHY_SIBLING_UNNAMED = "this file's symbols did not move; another file of this node did"
 
 
 def _unverified_why(reason: str, details: str) -> str:
@@ -798,6 +788,7 @@ class ClosingSentence:
         if self.exempt:
             return _JUDGED_UP_TO_DATE.format(of_clause=of_clause, exempt=self.exempt)
         return _UP_TO_DATE.format(of_clause=of_clause)
+
 
 #: The shortest Markdown code fence: three backticks.
 _MIN_FENCE = 3
@@ -1056,70 +1047,48 @@ def install_hooks(
     """Install or remove beadloom git hooks.
 
     By default installs BOTH the pre-commit hook (lighter warn/block check) and
-    the pre-push hook (the authoritative blocking Beadloom Gate). Use
+    the pre-push hook (the blocking local Gate). Verify invocation through Git. Use
     ``--pre-commit`` / ``--pre-push`` to select one. ``--remove`` removes the
     selected hook(s).
     """
-    import stat
+    import subprocess
 
-    project_root = project or Path.cwd()
-    hooks_dir = project_root / ".git" / "hooks"
-
-    if not hooks_dir.exists():
-        click.echo("Error: .git/hooks not found. Is this a git repository?", err=True)
-        sys.exit(1)
-
-    # No selector -> operate on both hooks.
-    do_pre_commit = pre_commit or not (pre_commit or pre_push)
-    do_pre_push = pre_push or not (pre_commit or pre_push)
-
-    if remove:
-        _remove_hooks(hooks_dir, pre_commit=do_pre_commit, pre_push=do_pre_push)
-        return
-
-    if do_pre_commit:
-        template = pre_commit_hook_body(blocking=mode == "block")
-        _write_hook(hooks_dir / "pre-commit", template, stat)
-        click.echo(f"Installed pre-commit hook (mode: {mode}).")
-    if do_pre_push:
-        _write_hook(hooks_dir / "pre-push", HOOK_TEMPLATE_PRE_PUSH, stat)
-        click.echo("Installed pre-push hook (Beadloom Gate, blocking).")
-
-
-def _write_hook(hook_path: Path, template: str, stat_mod: ModuleType) -> None:
-    """Write an executable git hook (idempotent overwrite), always as UTF-8.
-
-    The encoding is stated rather than inherited: the templates above contain an
-    em dash, and ``write_text()`` without ``encoding=`` uses
-    ``locale.getpreferredencoding(False)``. Measured under the locale CI leg
-    (BDL-061.42): on an ASCII image the write RAISES and ``install-hooks`` aborts
-    having written nothing; on an ISO-8859-1 image nothing raises and the byte
-    lands mangled inside an executable script the adopter then keeps. A hook is a
-    file we generate for other programs to read, not prose in the operator's
-    locale, so UTF-8 is its contract.
-    """
-    hook_path.write_text(template, encoding=HOOK_ENCODING)
-    hook_path.chmod(
-        hook_path.stat().st_mode | stat_mod.S_IXUSR | stat_mod.S_IXGRP | stat_mod.S_IXOTH
+    from beadloom.services.commands.hook_installation import (
+        HookError,
+        check_ownership,
+        hook_directory,
+        install,
     )
 
-
-def _remove_hooks(hooks_dir: Path, *, pre_commit: bool, pre_push: bool) -> None:
-    """Remove the selected git hook(s); report what was removed."""
-    targets: list[str] = []
-    if pre_commit:
-        targets.append("pre-commit")
-    if pre_push:
-        targets.append("pre-push")
-    removed_any = False
-    for name in targets:
-        path = hooks_dir / name
-        if path.exists():
-            path.unlink()
-            click.echo(f"Removed {name} hook.")
-            removed_any = True
-    if not removed_any:
-        click.echo("No matching hook to remove.")
+    root = (project or Path.cwd()).resolve()
+    selected = {}
+    if pre_commit or not pre_push:
+        selected["pre-commit"] = pre_commit_hook_body(blocking=mode == "block")
+    if pre_push or not pre_commit:
+        selected["pre-push"] = HOOK_TEMPLATE_PRE_PUSH
+    try:
+        folder = hook_directory(root)
+        for name in selected:
+            check_ownership(folder / name)
+        removed = False
+        for name, template in selected.items():
+            path = folder / name
+            if remove:
+                if path.exists():
+                    check_ownership(path)
+                    path.unlink()
+                    click.echo(f"Removed {name} hook.")
+                    removed = True
+                continue
+            install(root, path, template)
+            click.echo(f"verified {path} (git hook run probe)")
+        if remove and not removed:
+            click.echo("No matching hook to remove.")
+    except HookError as exc:
+        raise click.ClickException(str(exc)) from exc
+    except (OSError, subprocess.SubprocessError) as exc:
+        message = f"unavailable — git hook installation failed at {root}"
+        raise click.ClickException(message) from exc
 
 
 # beadloom:component=active-table
@@ -1344,28 +1313,16 @@ def _repo_relative(project_root: Path, path: Path) -> str:
 
 # beadloom:component=active-table
 @main.command("active-sync")
-@click.option("--epic", "epic", default=None, help="Reconcile only this epic's ACTIVE.md.")
+@click.option("--epic", "epic", default=None, help="Inspect only this epic's ACTIVE.md.")
 @click.option(
     "--check",
     "check_only",
     is_flag=True,
-    help="Report drift without writing; exit 1 if any drift, 0 if clean.",
+    help="Required. Report drift without writing. Exit 1 on drift.",
 )
 @click.option("--json", "output_json", is_flag=True, help="Machine-readable JSON output.")
-@click.option(
-    "--no-export",
-    "no_export",
-    is_flag=True,
-    help="Skip the `bd export` jsonl sync (fix mode only).",
-)
-@click.option(
-    "--stage",
-    "stage",
-    is_flag=True,
-    help="Re-stage the reconciled ACTIVE.md(s) + the exported jsonl that this "
-    "commit ALREADY stages (fix mode only). Never adds a path to a commit; the "
-    "ones it corrected and withheld are named. Best-effort (no git → skip).",
-)
+@click.option("--no-export", "no_export", is_flag=True, hidden=True)
+@click.option("--stage", "stage", is_flag=True, hidden=True)
 @click.option(
     "--project",
     type=click.Path(exists=True, file_okay=False, path_type=Path),
@@ -1381,24 +1338,11 @@ def active_sync(
     stage: bool,
     project: Path | None,
 ) -> None:
-    """Reconcile ACTIVE.md bead-status tables from ``bd`` (the source of truth).
-
-    For each epic's ACTIVE.md, rewrites the bead-status table's Status cells to
-    match ``bd`` (rich coordinator notes are preserved when the state agrees).
-    Default = fix mode (writes + syncs the tracked ``.beads/issues.jsonl`` via
-    ``bd export``); ``--check`` reports drift without writing (exit 1 on drift).
-
-    No-op contract: if ``bd`` is unavailable OR there is no ACTIVE file with a
-    bead-status table, this exits 0 and writes nothing (a non-flow repo is never
-    affected).
-
-    ``--stage`` (fix mode) re-stages the corrected content of the paths this
-    commit ALREADY stages, and NAMES every path it corrected and did not stage.
-    It never adds a path to a commit: the index at commit time is the set of
-    paths the committer chose, and this command used to override that choice
-    (BDL-UX #207).
-    """
-    from beadloom.application.active_table import reconcile_active_tables
+    """Inspect ACTIVE tables. All updates require the trusted workflow writer."""
+    if not check_only or stage or no_export:
+        raise click.ClickException(
+            "Only --check is supported. Use the guarded workflow writer to update ACTIVE."
+        )
 
     project_root = project or Path.cwd()
 
@@ -1413,27 +1357,9 @@ def active_sync(
     bd_statuses = _bd_statuses_from_list(beads)
     prefixes = _bd_epic_prefixes(beads)
 
-    if check_only:
-        _active_sync_check(
-            project_root,
-            bd_statuses,
-            epic=epic,
-            output_json=output_json,
-            epic_prefixes=prefixes,
-        )
-        return
-
-    result = reconcile_active_tables(
-        project_root, bd_statuses, epic=epic, epic_prefixes=prefixes
+    _active_sync_check(
+        project_root, bd_statuses, epic=epic, output_json=output_json, epic_prefixes=prefixes
     )
-    decision: StagingDecision | None = None
-    if stage:
-        decision = _restage_within_this_commit(
-            project_root, result.changed_files, no_export=no_export
-        )
-    elif not no_export:
-        _export_jsonl(project_root)
-    _emit_active_sync(result, output_json=output_json, check=False, staging=decision)
 
 
 # beadloom:component=active-table
@@ -1469,15 +1395,22 @@ def _active_sync_check(
 
     with tempfile.TemporaryDirectory() as tmp:
         sandbox = Path(tmp) / "proj"
-        src = project_root / ".claude" / "development" / "docs" / "features"
+        from beadloom.infrastructure.doc_roots import work_features
+
+        planning = work_features(project_root)
+        folder = planning or ".claude/development/docs/features"
+        if planning:
+            (sandbox / ".beadloom").mkdir(parents=True)
+            (sandbox / ".beadloom/config.yml").write_text(
+                json.dumps({"work": {"version": 1, "root": planning}}), encoding="utf-8"
+            )
+        src = project_root / folder
         if src.is_dir():
-            shutil.copytree(src, sandbox / ".claude" / "development" / "docs" / "features")
+            shutil.copytree(src, sandbox / folder)
         from beadloom.application.active_table import reconcile_active_tables
 
         result = _rebased(
-            reconcile_active_tables(
-                sandbox, bd_statuses, epic=epic, epic_prefixes=epic_prefixes
-            ),
+            reconcile_active_tables(sandbox, bd_statuses, epic=epic, epic_prefixes=epic_prefixes),
             sandbox,
             project_root,
         )
@@ -1493,9 +1426,7 @@ def _active_sync_check(
 
 
 # beadloom:component=active-table
-def _rebased(
-    result: ReconcileResult, sandbox: Path, project_root: Path
-) -> ReconcileResult:
+def _rebased(result: ReconcileResult, sandbox: Path, project_root: Path) -> ReconcileResult:
     """Name the real files, not the throwaway copy `--check` reconciled.
 
     `--check` runs over a temporary tree so it can never write, and every path in
@@ -1565,8 +1496,7 @@ def _emit_active_sync(
             ],
             "unresolved_by_shape": result.unresolved_by_shape,
             "unlisted_beads": [
-                {"path": str(p), "bead_id": bead_id}
-                for (p, bead_id) in result.unlisted_beads
+                {"path": str(p), "bead_id": bead_id} for (p, bead_id) in result.unlisted_beads
             ],
             "beads_named_by_an_unresolved_row": [
                 {"path": str(p), "bead_id": bead_id, "cell": cell}
@@ -1623,10 +1553,7 @@ def _echo_unresolved(result: ReconcileResult) -> None:
         return
     by_shape = result.unresolved_by_shape
     named = ", ".join(f"{count} {shape}" for shape, count in sorted(by_shape.items()))
-    click.echo(
-        f"active-sync: {len(result.unresolved_rows)} row(s) resolved to no bead "
-        f"({named}):"
-    )
+    click.echo(f"active-sync: {len(result.unresolved_rows)} row(s) resolved to no bead ({named}):")
     for row in result.unresolved_rows[:_UNRESOLVED_SHOWN]:
         click.echo(f"  {row.path}: {row.cell!r} — {row.reason}")
     remainder = len(result.unresolved_rows) - _UNRESOLVED_SHOWN
@@ -1851,9 +1778,7 @@ def _attest_rows(
     """
     named_pairs: set[tuple[str, str]] | None = None
     if pair_docs or pair_codes:
-        named_pairs = _named_pairs(
-            conn, ref_id=ref_id, pair_docs=pair_docs, pair_codes=pair_codes
-        )
+        named_pairs = _named_pairs(conn, ref_id=ref_id, pair_docs=pair_docs, pair_codes=pair_codes)
     claim = attest_ref_rows(
         conn, project_root, run, ref_id, named_pairs=named_pairs, all_pairs=all_pairs
     )
@@ -2211,20 +2136,15 @@ def _named_pairs(
 
     owned = pairs_of_ref(conn, ref_id)
     _reject_unknown(ref_id, named=pair_docs, known={doc for doc, _ in owned}, side="doc")
-    _reject_unknown(
-        ref_id, named=pair_codes, known={code for _, code in owned}, side="code"
-    )
+    _reject_unknown(ref_id, named=pair_codes, known={code for _, code in owned}, side="code")
     return {
         (doc, code)
         for doc, code in owned
-        if (not pair_docs or doc in set(pair_docs))
-        and (not pair_codes or code in set(pair_codes))
+        if (not pair_docs or doc in set(pair_docs)) and (not pair_codes or code in set(pair_codes))
     }
 
 
-def _reject_unknown(
-    ref_id: str, *, named: tuple[str, ...], known: set[str], side: str
-) -> None:
+def _reject_unknown(ref_id: str, *, named: tuple[str, ...], known: set[str], side: str) -> None:
     """Refuse a path this ref does not pair, and say which ones it does.
 
     A typo that silently selected nothing would attest nothing and report
@@ -2365,8 +2285,7 @@ def sync_update(
         )
     if (pair_docs or pair_codes or all_pairs) and all_refs:
         raise click.UsageError(
-            "--pair/--code and --all-pairs scope ONE ref; --all crosses every "
-            "ref that is not ok."
+            "--pair/--code and --all-pairs scope ONE ref; --all crosses every ref that is not ok."
         )
     if (pair_docs or pair_codes or all_pairs) and not assume_yes:
         raise click.UsageError("--pair, --code and --all-pairs require --yes.")

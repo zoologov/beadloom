@@ -10,6 +10,7 @@ from pathlib import Path
 from click.testing import CliRunner
 
 from beadloom.services.cli import main
+from tests.support.committed_project import git as run_git
 
 
 def _path_with_git(*prefixes: str) -> str:
@@ -24,8 +25,7 @@ def _setup_git_project(tmp_path: Path) -> Path:
     """Create a project with .git/hooks directory."""
     project = tmp_path / "proj"
     project.mkdir()
-    hooks_dir = project / ".git" / "hooks"
-    hooks_dir.mkdir(parents=True)
+    run_git(project, "init", "-q")
     (project / ".beadloom").mkdir()
     return project
 
@@ -89,7 +89,8 @@ class TestInstallHooksCommand:
         content = (project / ".git" / "hooks" / "pre-commit").read_text(encoding="utf-8")
         assert "ACTIVE / tracker coherence" in content
         assert "command -v bd >/dev/null 2>&1" in content
-        assert "active-sync --stage" in content
+        assert "active-sync --check" in content
+        assert "active-sync --stage" not in content
         # --stage stages exactly the reconciled paths; the broad `git add -u`
         # over the features subtree (which over-staged unrelated docs) is gone.
         assert "git add -u .claude/development/docs/features" not in content
@@ -101,7 +102,8 @@ class TestInstallHooksCommand:
         content = (project / ".git" / "hooks" / "pre-commit").read_text(encoding="utf-8")
         assert "ACTIVE / tracker coherence" in content
         assert "command -v bd >/dev/null 2>&1" in content
-        assert "active-sync --stage" in content
+        assert "active-sync --check" in content
+        assert "active-sync --stage" not in content
         assert "git add -u .claude/development/docs/features" not in content
 
     def test_coherence_block_after_sync_check(self, tmp_path: Path) -> None:
@@ -684,3 +686,53 @@ class TestThePreCommitLegsSayWhenTheyDidNotRun:
             proc.stdout
         )
         assert "commit blocked" not in proc.stdout.split("Typed surface")[0]
+
+
+def test_a_user_edit_or_symlink_prevents_installation_and_removal(tmp_path: Path) -> None:
+    project = _setup_git_project(tmp_path)
+    command = ["install-hooks", "--project", str(project)]
+    runner = CliRunner()
+    assert runner.invoke(main, command).exit_code == 0
+    pre = project / ".git/hooks/pre-commit"
+    push = project / ".git/hooks/pre-push"
+    original = push.read_bytes()
+    modified = pre.read_bytes() + b"# project-specific duty\n"
+    pre.write_bytes(modified)
+    for extra in ([], ["--remove"]):
+        result = runner.invoke(main, [*command, *extra])
+        assert result.exit_code == 1 and "conflict" in result.output
+        assert pre.read_bytes() == modified and push.read_bytes() == original
+    destination = tmp_path / "outside"
+    pre.rename(destination)
+    pre.symlink_to(destination)
+    for extra in ([], ["--remove"]):
+        result = runner.invoke(main, [*command, *extra])
+        assert result.exit_code == 1 and "symbolic link" in result.output
+        assert pre.is_symlink() and destination.read_bytes() == modified
+
+
+def test_an_unacknowledged_probe_never_reports_a_verified_hook(tmp_path, monkeypatch):
+    from beadloom.services.commands import hook_installation
+
+    project = _setup_git_project(tmp_path)
+    run = hook_installation._git
+
+    def no_reply(root, *args):
+        if args[:2] == ("hook", "run"):
+            return ""
+        return run(root, *args)
+
+    monkeypatch.setattr(hook_installation, "_git", no_reply)
+    result = CliRunner().invoke(main, ["install-hooks", "--project", str(project)])
+    assert result.exit_code == 1 and "probe failed" in result.output
+    assert "verified " not in result.output
+
+
+def test_configured_hook_commands_are_never_run_as_installation_probes(tmp_path: Path) -> None:
+    project = _setup_git_project(tmp_path)
+    run_git(project, "config", "hook.example.event", "pre-commit")
+    run_git(project, "config", "hook.example.command", "touch surprise")
+    result = CliRunner().invoke(main, ["install-hooks", "--project", str(project)])
+    assert result.exit_code == 1 and "configured hook" in result.output
+    assert not (project / "surprise").exists()
+    assert not (project / ".git/hooks/pre-commit").exists()

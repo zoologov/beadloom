@@ -11,6 +11,18 @@ The Click command groups the CLI service is assembled from.
 
 ## Overview
 
+For [configuration repair](../../cli.md#beadloom-config-check), the
+setup command separates unreadable flow input from an invalid schema.
+Both can stop repair before creating a missing guide. A work declaration
+uses the workflow policy reader and stays protected from legacy writes.
+The [issue number allocator](../../cli.md#beadloom-issue-number) also
+checks the project binding. Ambiguous or unreadable declarations stop
+allocation before the command creates a ledger or reservation.
+
+The public command `link` is registered explicitly on `link_graph_url`.
+The distinct callback name keeps the source analysis from confusing graph
+writes with tracker links or filesystem hard links in the workflow host.
+
 `services/cli.py` used to be one module holding every command. BDL-059 S4 split
 it by responsibility: each module here owns one nameable group of commands and
 registers them onto the shared `main` Click group defined in `_root.py`.
@@ -21,7 +33,7 @@ always did.
 The node's `source` is the **directory**, not a file. A component whose source
 is a package `__init__.py` records that file as its whole surface, and every
 symbol reader then sees an empty façade (BDL-UX #157). Pointing at the directory
-keeps all seventeen modules inside the node for `module-coverage` and for the
+keeps all command modules inside the node for `module-coverage` and for the
 symbol counts.
 
 ## Presentation only
@@ -34,25 +46,34 @@ what `application.review_brief` assembled. A command that starts computing an
 answer belongs in the layer below, and `architecture-layers` (severity `error`)
 is what holds that line.
 
+A managed `flow` read renders project guidance, the authenticated role's duties,
+applicable commands and their origins. The terminal omits the signing ticket.
+The JSON form includes a receipt and request templates only when the host
+permits a transition. The terminal prints the available document paths,
+checkpoint author and current owner separately. It also shows the permitted
+issue facts and the coordinator's review and check results when available.
+
 ## The modules
 
 | Module | Commands |
 |---|---|
 | `_root.py` | the shared `main` group, the two missing-parser helpers and `announce_instrument` — no command of its own. `announce_instrument(project_root)` (BDL-UX #374) measures the beadloom the run is taken with, prints the `Instrument mismatch: …` line on stderr when the project's `.venv/bin/beadloom` imports another copy, and returns the `Instrument` the command names in its verdict line. `_warn_missing_parsers` prints `⚠ No parser available for <extensions> files.`; `_echo_unread_code` (BDL-082 S2a) prints the unread-code line described under `reindex` below and returns whether it printed one; both name `_INSTALL_LANGUAGES`, the install command, runnable as printed. The summary `beadloom --help` prints is `help=_HELP`, derived from the package docstring rather than written as the group's own docstring: it was a third hand-written copy of the product description and shipped the 1.x sentence through both 3.0 patch releases (BDL-UX #211) |
+| `flow.py` | `flow` discovery, scoped inspection, JSON requests and read-only template previews from `application.work`. |
 | `query.py` | `ctx`, `graph`, `why`, `search`, `prime` |
 | `index_ops.py` | `reindex`, `doctor`, `diff`, `link` |
 | `status.py` | `status` |
-| `docsync.py` | `sync-check`, `sync-update`, `install-hooks`, `active-sync` |
+| `docsync.py` | `sync-check`, `sync-update`, `install-hooks` and read-only `active-sync --check`. Hooks never export or stage an ACTIVE correction. |
 | `hook_templates.py` | no command: the text of the git hooks `install-hooks` writes |
-| `federation.py` | `export`, `federate`, `lint`, `ci` |
+| `hook_installation.py` | Resolves the worktree's Git path, protects foreign hooks and verifies invocation before reporting success. |
+| `federation.py` | `export`, `federate`, `lint`, `ci`. An embedding host can supply the trusted workflow Gate channel. |
 | `docs.py` | `docs generate`, `docs polish`, `docs site`, `docs audit`, `docs quality`, `docs spaces` |
-| `setup.py` | `setup-mcp`, `setup-rules`, `setup-ai-techwriter`, `setup-agentic-flow`, `setup-branch-protection`, `config-check`, `mcp-serve`, `init` |
+| `setup.py` | `setup-ai-techwriter`, `setup-branch-protection`, `config-check`, `mcp-serve` and `init`. Bootstrap never configures an editor. |
 | `dashboard.py` | `tui`, `ui`, `watch` |
 | `snapshot.py` | `snapshot save`, `snapshot list`, `snapshot compare` |
 | `guard.py` | `guard` |
 | `waves.py` | `waves` |
 | `clean_room.py` | `clean-room` |
-| `review_brief.py` | `review-brief` |
+| `review_brief.py` | `review-brief` assembles the brief. `--release` reports the first and latest verdicts and the reviewed assignments. |
 | `impact.py` | `impact`, `axes`, `scope-check` |
 | `mutation.py` | `mutation` |
 | `rooms.py` | `rooms` |
@@ -62,13 +83,42 @@ is what holds that line.
 | `issue_number.py` | `issue-number allocate`, `issue-number check` |
 | `landing_check.py` | `landing-check` |
 
+### Review brief and comment release
+
+`review_brief.py` reads the requested bead and its comments through `run_bd` using
+`--json --readonly --sandbox`. It checks the bead ID and each comment's `issue_id`
+and text before creating `AuthorNote` records with tracker authors, times and IDs.
+The ordinary brief uses `assemble_brief` and always omits comment text. The release
+path needs no graph index or Git measurement.
+
+`_run_release` calls `verdict_recorded` before looking up contributors. Without a
+recognised marker on that bead, it reports `WITHHELD` and exits `3`. For a dedicated
+review, `resolve_reviewed_work` requests the explicit blockers through
+`_linked_assignments`. Each batch uses `bd list --id IDS --all --limit 0` with the
+same JSON and read flags. This includes closed assignments without requesting
+their comments. A failed read or invalid tracker response shape exits `2`.
+
+`release_notes` checks all verdict authors and orders the verdicts by tracker time.
+`_render_release` and `_release_as_dict` distinguish the latest decision from the
+first verdict that allowed disclosure. Both use `_release_exit_code`. Released
+comments with an identity, assignment or ordering finding give exit `1`. Exit `0`
+means no such finding, even when the latest verdict reports issues. The report
+cannot verify real identities or the candidate revision. See the
+[CLI examples](../../cli.md#beadloom-review-brief) and
+[assignment rules](../../../domains/application/features/review-brief/SPEC.md#which-assignments-count).
+`tests/test_cli_review_brief.py` covers both output formats.
+
+### Other command details
+
 `docs site` renders what `application.site.generate_site` wrote (BDL-076 B1, B2, `beadloom-ujzb.13`, `beadloom-ujzb.20`): `Generated N files under <out>`, then the scaffold line `Scaffold (beadloom <version>): N written, N updated, N unchanged, N retired, N empty folders retired, N moved pages retired, N copied from .beadloom/site/` (the moved pages since BDL-081 R2: the node pages `application.site.moved_pages.retire_moved_pages` removed from a section the node's page has left, a section they leave empty counted with the empty folders), then on stderr every file it kept with the reason and the remedy. A `site:` block it cannot use exits 1 before anything is written, each refusal printed as `site.<key>: <why>` with its remedy. Its `--out` defaults to `onboarding.ignore_block.PORTAL_DIR`, the directory `init` ignores. On stderr it warns when `site.base` is `/` and `origin` is a `github.com` project repository, which Pages serves under `/<repo>/` (`application.site.pages_base.base_warning`), and since BDL-080 S4c when the portal was built from a commit no branch of `origin` holds (`_warn_about_an_unpublished_commit` over `application.site.source_ref.unpublished_warning`: `Warning: the portal was built from <short sha>, which is on no branch of origin, so its source links point at <branch> instead; ...`, or, with no stand-in, ``... and no branch of origin stands in for it, so its source links point at <short sha> and stay dead until it is pushed. Push it, or record origin's default branch with `git remote set-head origin --auto`, and run `beadloom docs site` again.``; only `origin`'s branches count since BDL-080 S4h); the exit code is the generation's. With `--pages-workflow` it then writes `.github/workflows/beadloom-portal.yml` through `application.site.pages_workflow.write_pages_workflow` and prints `Pages workflow: <path> <written|updated|unchanged|kept> (base <base>, Node <major>, portal <dir>/, branch <name>)`, or `no branch` with a stderr note naming `git remote set-head origin --auto` when git records no `origin/HEAD`. An `--out` outside the project exits 1 before anything is written.
 
 `init` prints, beside the working-set block, what became of the portal line (`Ignored: /site/ ...` or `Not ignored: /site/ - <reason>`, from `onboarding.ignore_block.ensure_portal_ignored`) and, when it saw Swift files outside every `Package.swift` target, `Not read: N .swift files outside any Package.swift target (Xcode: X.xcodeproj) - ...` (`onboarding.scanner.swift_layout.unread_swift`). Since BDL-076 `beadloom-ujzb.24` it also prints `Also scanned: <folders> - code in a module's folder outside its source roots; its files belong to that module's node` and `Not read: <file> - a code file lying directly in a folder that holds a module; ...` (`onboarding.scanner.project_scan.CodeBesideModules.sentences`), and ``Not scanned: site/ - holds the portal `beadloom docs site` wrote (its files carry the generated marker), which is output, not the project's code`` (`unscanned_portals_sentence`). Each of these lines is silent when there is nothing to say, and each is printed by `init --yes`, `init --bootstrap` and the wizard. Since BDL-080 S3 it also prints, each line silent when there is nothing to say, the aliases it read (`Import aliases: N read from <files> by a text scan, not by running it (<alias> -> <folder>, ...); written under imports.aliases: in .beadloom/config.yml - confirm them`, then `; not written: <alias> (<why>)` for each it named and did not write; `_echo_import_aliases` over `onboarding.scanner.alias_scan.AliasScan.sentence`) and, for a Feature-Sliced frontend, what it did about Steiger (`Steiger: wrote the script 'lint:fsd' ('steiger ./src') into package.json, ...`, or `already runs it (script '<name>'); kept as is`, or `package.json left alone (<why>)`; `_echo_steiger_script` over `onboarding.scanner.steiger_script.SteigerScript.sentence`). `--preset` accepts `fsd` beside `monolith`, `microservices` and `monorepo`. When `init`'s verdict on the graph it wrote finds only error findings that judge the code — `layers`, `slice_public_api` and `slice_shape` (`_kinds_that_judge_the_code`, `_only_the_code_fails`) — it prints `Error: your code does not pass the rules this command wrote alongside it.` (or `the rules already in .beadloom/_graph/rules.yml` when it did not write them), one line per finding naming the rule and its file and line or node (`_code_finding_line`), and that each is a finding about the project, not a defect in the scaffold (`_report_rules_the_code_fails`); the exit code stays 1, as the Gate's lint step says. `init` hands `_holds_generated_portal` to onboarding as the `is_portal` probe: the scaffold's own marker test (`application.site.scaffold.read_marker` over `shipped_files()`), so a top-level folder holding the portal `docs site` wrote is not scanned, and its untracked files do not keep the `/site/` line out.
 
 `link` reads `.beadloom/_graph/` through `onboarding.graph_files.each_graph_file`, which is where the skip policy is stated: BDL-069 measured that it reads the directory for NODES, so a graph file it cannot parse must leave the answer "that node is not in the graph" rather than a traceback at whoever ran the command.
 
-`reindex` ends its output with a `Tests:` line (BDL-074 C1): `_echo_tests_line` opens the index read-only and prints `application.reindex.test_index.describe_placements` over `placement_counts` and, since BDL-074 F1, `kind_counts`, so the bound and unplaced counts come from the `test_files` table — the bound count naming the files bound beside the code in parentheses when there are any (BDL-074 G2) — and each kind of the `other_kind` files is named with its own count (`72 acceptance step, 103 self-check`) instead of "bound by other means". Both reads answer an index without that table with empty counts, and a locked index raises rather than printing a count of zero (S4R Minor 6, `beadloom-vc0c`). Tested in `tests/integration/services/commands/index_ops/test_the_tests_line_names_each_kind.py`. Since BDL-078 the bound count also names the flat Python tests bound by the module named or imported (`beadloom-76mk`), and `_echo_activity_line` prints `Activity: <note>` after `Tests:` when a full reindex measured activity on a shallow clone, the note from `infrastructure.git_activity.activity_history_note` over `ReindexResult.activity_history` (`beadloom-btkd.9`); a full history prints nothing. Since BDL-080 S1a `reindex` prints `ReindexResult.infos` as an `[info]` block after the `[warn]` block: one line per graph node read through a kind alias, such as `[info] Node 'X' declares kind 'site', read as 'service' (an accepted alias)`. Nothing in it is to fix, and it does not change the exit code.
+Both modes of `reindex` turn `ReindexConfigError` into a Click error before printing counts. The command exits 1 and names `.beadloom/config.yml` on stderr without printing its contents. The existing index stays intact.
+
+After a successful run, `reindex` prints a `Tests:` line (BDL-074 C1): `_echo_tests_line` opens the index read-only and prints `application.reindex.test_index.describe_placements` over `placement_counts` and, since BDL-074 F1, `kind_counts`, so the bound and unplaced counts come from the `test_files` table — the bound count naming the files bound beside the code in parentheses when there are any (BDL-074 G2) — and each kind of the `other_kind` files is named with its own count (`72 acceptance step, 103 self-check`) instead of "bound by other means". Both reads answer an index without that table with empty counts, and a locked index raises rather than printing a count of zero (S4R Minor 6, `beadloom-vc0c`). Tested in `tests/integration/services/commands/index_ops/test_the_tests_line_names_each_kind.py`. Since BDL-078 the bound count also names the flat Python tests bound by the module named or imported (`beadloom-76mk`), and `_echo_activity_line` prints `Activity: <note>` after `Tests:` when a full reindex measured activity on a shallow clone, the note from `infrastructure.git_activity.activity_history_note` over `ReindexResult.activity_history` (`beadloom-btkd.9`); a full history prints nothing. Since BDL-080 S1a `reindex` prints `ReindexResult.infos` as an `[info]` block after the `[warn]` block: one line per graph node read through a kind alias, such as `[info] Node 'X' declares kind 'site', read as 'service' (an accepted alias)`. Nothing in it is to fix, and it does not change the exit code.
 
 Since BDL-082 S2a `reindex` prints, before its `Tests:` line and whether or not anything
 changed, one line per language whose code files the index holds and no installed parser reads,
@@ -100,11 +150,16 @@ through `git rev-parse --show-prefix`. Tested in
 
 `ctx` prints the node's `Tests:` line from the bundle's `tests` key and, when any test file is unplaced, one line under it (BDL-074 C2): `_format_markdown` prints the bundle's `test_unplaced` sentence, which the builder stated against the test layout the index recorded (BDL-074 G2), and appends ", so the count above can be short". A bundle built before that key existed — the context cache keeps bundles — falls back to `context_oracle.test_binding.describe_unplaced` over its `test_placements`, which names the default layout's folders. A bundle with no unplaced file, or with neither key, prints no such line. Since `beadloom-2mj3.15` `_format_markdown` also prints the bundle's `test_recognition` clause under `Tests:`, capitalised, after the unplaced line when there is one, whether or not any file is unplaced: which paths a test file is read under, because a count of bound files is a count of the files those patterns matched. A bundle without that key (built before it, or over an index with no recorded test layout) prints no such line. Tested in `tests/unit/services/commands/test_the_ctx_markdown_states_the_tests_line.py` (moved there by BDL-074 F2), `tests/unit/services/commands/test_the_ctx_markdown_prints_the_bundles_unplaced_sentence.py` and `tests/unit/services/commands/test_the_ctx_markdown_says_which_files_count_as_tests.py`.
 
-`sync-check`'s closing line (`_population_line`, imported into `docsync.py` from `application/ref_attestation.py`) ends, outside `--since`, with what the untracked-file check read, `untracked check read: F file(s) under S source(s), K extension(s), depth unlimited`, from `SyncRun.reach`, the reads the verdict was taken from, so one `sync-check` walks the scan paths once (`beadloom-j93v`), and `--json` carries the same population as `summary.untracked_check` (BDL-UX #375). `--since` runs no such check and states no such clause. The human output prints what the check read for one node once, after the node's last `untracked_files` pair (`_read_lines`), and the pair lines carry only the files after `untracked:`. `--json` pairs and the MCP `sync_check` rows go through one key selection, `doc_sync.sync_rows.public_row`. The human lines of the rows go through one formatter, `_row_lines` over `_row_line` (BDL-UX #394): `sync-update <ref> --check` prints the ref's rows through it, from a `run_sync_check` given the same section requirements, and closes with `_population_line` led by `Sync check of <ref>` with `narrowed=True`, so its reach clause reads `untracked check read across the project: …` (BDL-UX #410), and a row of one command is the row of the other. `sync-check` takes its lead and its reach label from one `CheckPopulation` (`application/ref_attestation.py`), built from `--ref` and a `--staged` narrowing that happened: a narrowed line is led `Sync check of <ref>`, `Sync check of the staged pairs` or `Sync check of the staged pairs of <ref>` and labels the reach as the project's, the whole-project line keeps `Sync check:` and `untracked check read: …`, and the stored-baseline `--json` summary carries the same population as `scope` (`project`, `ref:<ref>`, `staged`, `ref:<ref>+staged`; BDL-UX #412). `sync-update <ref> --check` takes its lead from the same object, so the two commands share the words. A narrowed run that matched no pair prints that lead over zero rows, and `--check` over a ref no pair names and no reference document answers to prints the same line, so `No sync pairs found` is printed only when `CheckPopulation.narrowed` is false (BDL-UX #420). A status no marker is written for prints its own token in brackets, not `[ok]`. Every declared entry `declared_docs` counts and no row shows is printed by one function, `_declared_without_row_line`, after the unchecked nodes in the human output and under `### Declared documents no row shows` in `--report`, and `--json` carries the same entries as `declared_without_row` beside `summary.refused_docs` (BDL-UX #455).
+`sync-check`'s closing line (`_population_line`, imported into `docsync.py` from `application/ref_attestation.py`) ends, outside `--since`, with what the untracked-file check read, `untracked check read: F file(s) under S source(s), K extension(s), depth unlimited`, from `SyncRun.reach`, the reads the verdict was taken from, so one `sync-check` walks the scan paths once (`beadloom-j93v`), and `--json` carries the same population as `summary.untracked_check` (BDL-UX #375). `--since` runs no such check and states no such clause. The human output prints what the check read for one node once, after the node's last `untracked_files` pair (`_read_lines`), and the pair lines carry only the files after `untracked:`. `--json` pairs and the MCP `sync_check` rows go through one key selection, `doc_sync.sync_rows.public_row`. The human lines of the rows go through one formatter, `_row_lines` over `_row_line` (BDL-UX #394): `sync-update <ref> --check` prints the ref's rows through it, from a `run_sync_check` given the same section requirements, and closes with `_population_line` led by `Sync check of <ref>` with `narrowed=True`, so its reach clause reads `untracked check read across the project: …` (BDL-UX #410), and a row of one command is the row of the other. `sync-check` takes its lead and its reach label from one `CheckPopulation` (`application/ref_attestation.py`), built from `--ref` and a `--staged` narrowing that happened: a narrowed line is led `Sync check of <ref>`, `Sync check of the staged pairs` or `Sync check of the staged pairs of <ref>` and labels the reach as the project's, the whole-project line keeps `Sync check:` and `untracked check read: …`, and the stored-baseline `--json` summary carries the same population in `scope` (BDL-UX #412, #439). Its `ref` field holds the selected ID or null. Its `staged` field records whether Git supplied a staged selection, including an empty one. `sync-update <ref> --check` takes its lead from the same object, so the two commands share the words. A narrowed run that matched no pair prints that lead over zero rows, and `--check` over a ref no pair names and no reference document answers to prints the same line, so `No sync pairs found` is printed only when `CheckPopulation.narrowed` is false (BDL-UX #420). A status no marker is written for prints its own token in brackets, not `[ok]`. Every declared entry `declared_docs` counts and no row shows is printed by one function, `_declared_without_row_line`, after the unchecked nodes in the human output and under `### Declared documents no row shows` in `--report`, and `--json` carries the same entries as `declared_without_row` beside `summary.refused_docs` (BDL-UX #455).
 
 `ctx` lists an edge whose bundle entry carries `from_tests: true` (BDL-UX #338) under `### Test edges`, after `### Edges`, and leaves it out of `### Edges`; the heading is printed only when such an edge exists, because the markdown has no population line (`beadloom-ba9w.31`). `graph`'s Mermaid (`_format_mermaid`) draws the same edge dotted, `src -.->|depends_on, from tests| dst`.
 
 `status --debt-report --category` narrows the Rich report with `dataclasses.replace(report, categories=...)`. The hand-built `DebtReport` it replaced named five fields and dropped every later one, `layer_populations` included; `replace` keeps `layer_populations` and `test_population`.
+
+`config-check` reads the mutation scope before attempting `--fix`. A
+failed flow read returns exit 1 with the safe diagnostic. The same
+failure makes a mutation report or change plan unanswerable, so
+`mutation` exits 2 and writes the reason to stderr.
 
 `config-check` prints a `CLAUDE.md:` line on every run in which the body of
 `.claude/CLAUDE.md` is compared (`_echo_claude_comparison`, BDL-083 S2c, BDL-UX #334): the
@@ -153,12 +208,10 @@ are the `claude` map's for the same declaration (BDL-UX #356).
 the self-hosted writer must pass the complete set through repeated `--check` options.
 The [CLI reference](../../cli.md#beadloom-setup-branch-protection) lists the defaults.
 
-`setup.py` holds the writers whose output an adopter commits, and since BDL-083 S2h two of
-them changed what they write. `setup-agentic-flow` writes the composed core and the four
-commands as `.cursor/rules/*.mdc` rules for a flow declaring `cursor`, and prints each
-(`Wrote <rule> (cursor)`). `setup-mcp` writes the server command as `beadloom` instead of
-`shutil.which("beadloom")`'s absolute path, and says so on stderr when `beadloom` is not on
-PATH where it runs.
+`setup.py` keeps project setup independent of client configuration.
+The duty and role-map diagnostics above describe projects awaiting
+conversion. A repair can create missing `.beadloom/AGENTS.md` guidance.
+It preserves user instructions, editor rules and MCP settings.
 
 `guard.py` prints one line no other verdict has: for an `unresolved` outcome — the guard could
 not evaluate itself — it states, between the `not checked:` lines and the `fix:` line, that the
@@ -336,14 +389,14 @@ that writes them. Since S1 fix 3 (`beadloom-7kas`) every name another module imp
 is public — `HOOK_ENCODING`, `HOOK_SCOPE_MARKER`, `HOOK_COMMIT_SCOPE`, `REATTEST_INSTRUCTION`,
 `HOOK_TEMPLATE_WARN`, `HOOK_TEMPLATE_BLOCK`, `HOOK_TEMPLATE_PRE_PUSH` and `hook_type_check` —
 and the callers import them from `hook_templates.py`, not through a re-export in `docsync.py`:
-a private name imported by a second module is no longer private. Since BDL-068
-S5 the coherence block in them takes no staging decision for the committer. `active-sync --stage` re-stages the corrected
-content of the paths a commit already carries and prints the ones it withheld; the block runs no
-`git add` of its own and selects those lines with `grep`, deliberately not with the
-`sed -n 's/^# //p'` shape the verdict legs beside it use — that shape is the verdict/payload
-split and giving it a second meaning is how two protocols stop being checkable together. The
-hook body is reachable as `pre_commit_hook_body(blocking=...)` so a test asserts the promise over
-the text that is actually installed rather than over a copy of it (BDL-UX #207).
+a private name imported by a second module is no longer private.
+The coherence check uses `active-sync --check`. It reports drift without
+editing, exporting or staging anything. In a managed project it creates
+the temporary project before writing the root binding. It compares only
+the configured feature tree and reports drift at the original paths.
+The CLI hides the retired write
+flags and refuses them when supplied. Tests exercise the installed body
+through `pre_commit_hook_body(blocking=...)`.
 
 Since BDL-083 S1a no leg of the composed hooks passes without running (BDL-UX #326, #327).
 The pre-push hook without a beadloom — no `.venv/bin/beadloom` beside the repository and none

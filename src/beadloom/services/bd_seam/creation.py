@@ -92,7 +92,17 @@ EDGE_BLOCKS = "blocks"
 #: node key spelled ``parent`` rather than ``parent_id`` is SILENTLY IGNORED —
 #: exit 0, no parent set — which is why this module writes the document rather
 #: than leaving each caller to spell it.
-PLAN_SCHEMA_KEYS = ("key", "title", "type", "priority", "parent_id", "from_key", "to_key")
+PLAN_SCHEMA_KEYS = (
+    "key",
+    "title",
+    "type",
+    "priority",
+    "parent_id",
+    "description",
+    "metadata",
+    "from_key",
+    "to_key",
+)
 
 #: The number of beads above which a creation goes through a plan. One, because
 #: two beads imply an edge between them, an edge wired by hand implies an id
@@ -128,6 +138,8 @@ class PlannedBead:
     priority: int | None = None
     parent_id: str = ""
     depends_on: tuple[str, ...] = field(default_factory=tuple)
+    description: str = ""
+    metadata: tuple[tuple[str, str], ...] = ()
 
 
 def plan_is_required(bead_count: int) -> bool:
@@ -137,11 +149,7 @@ def plan_is_required(bead_count: int) -> bool:
 
 def _refuse_authored_numbers(beads: Sequence[PlannedBead]) -> None:
     """Raise when any planned title states a bead number, naming every one."""
-    found = [
-        (bead.key, reference)
-        for bead in beads
-        for reference in title_references(bead.title)
-    ]
+    found = [(bead.key, reference) for bead in beads for reference in title_references(bead.title)]
     if not found:
         return
     named = "; ".join(f"`{key}` is titled {reference}" for key, reference in found)
@@ -173,6 +181,10 @@ def graph_plan(beads: Sequence[PlannedBead]) -> dict[str, Any]:
             node["priority"] = bead.priority
         if bead.parent_id:
             node["parent_id"] = bead.parent_id
+        if bead.description:
+            node["description"] = bead.description
+        if bead.metadata:
+            node["metadata"] = dict(bead.metadata)
         nodes.append(node)
         edges.extend(
             {"from_key": bead.key, "to_key": blocker, "type": EDGE_BLOCKS}

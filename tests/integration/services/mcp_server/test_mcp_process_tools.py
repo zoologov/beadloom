@@ -392,7 +392,8 @@ def test_new_tools_registered() -> None:
     from beadloom.services.mcp_server import _TOOLS
 
     names = {t.name for t in _TOOLS}
-    assert {"task_init", "bead_context", "complete_bead", "checkpoint"} <= names
+    assert names.isdisjoint({"task_init","bead_context","complete_bead","checkpoint"})
+    assert {"work_inspect","work_apply"} <= names
 
 
 #: Steps of the Gate a copied step list has named; any two joined by an arrow is a copy.
@@ -408,11 +409,11 @@ def test_no_tool_description_copies_the_gate_s_step_list() -> None:
     arrow = re.compile(rf"\b{_GATE_STEPS}\s*(?:->|→)\s*{_GATE_STEPS}\b")
     copies = {t.name for t in _TOOLS if arrow.search(t.description or "")}
     assert copies == set()
-    (complete_bead,) = (t for t in _TOOLS if t.name == "complete_bead")
-    assert "the verdict names every step" in " ".join((complete_bead.description or "").split())
+    (apply,) = (t for t in _TOOLS if t.name == "work_apply")
+    assert "trusted" in (apply.description or "")
 
 
-def test_dispatch_routes_checkpoint(project: Path) -> None:
+def test_dispatch_refuses_legacy_checkpoint(project: Path) -> None:
     from beadloom.infrastructure.db import open_db
     from beadloom.services.mcp_server import _dispatch_tool
 
@@ -427,7 +428,8 @@ def test_dispatch_routes_checkpoint(project: Path) -> None:
                 {"bead": "bd-1", "text": "hi"},
                 project_root=project,
             )
-        assert result["status"] == "OK"
+        assert result["outcome"]=="refused"
+        run_bd.assert_not_called()
     finally:
         conn.close()
 
@@ -1155,58 +1157,16 @@ def _conn(project: Path):  # type: ignore[no-untyped-def]
 
 
 class TestDispatchProcessTools:
-    def test_dispatch_routes_task_init(self, project: Path) -> None:
+    @pytest.mark.parametrize("name",["task_init","bead_context","complete_bead","checkpoint"])
+    def test_retired_names_cannot_dispatch(self,project:Path,name:str)->None:
         from beadloom.services.mcp_server import _dispatch_tool
-
-        conn = _conn(project)
+        conn=_conn(project)
         try:
-            with patch("beadloom.services.mcp_server.run_bd") as run_bd:
-                run_bd.side_effect = _fake_bd_create_factory(["a", "b", "c", "d"])
-                result = _dispatch_tool(
-                    conn,
-                    "task_init",
-                    {"type": "feature", "key": "DSP-1"},
-                    project_root=project,
-                )
-            assert result["status"] == "OK"
-        finally:
-            conn.close()
-
-    def test_dispatch_routes_bead_context(self, project: Path) -> None:
-        from beadloom.services.mcp_server import _dispatch_tool
-
-        conn = _conn(project)
-        try:
-            with patch("beadloom.services.mcp_server.run_bd") as run_bd:
-                run_bd.return_value = BdResult(0, _bd_show_json("bd-1"), "")
-                result = _dispatch_tool(
-                    conn,
-                    "bead_context",
-                    {"bead": "bd-1"},
-                    project_root=project,
-                )
-            assert result["status"] == "OK"
-        finally:
-            conn.close()
-
-    def test_dispatch_routes_complete_bead(self, project: Path) -> None:
-        from beadloom.application.gate import GateResult, GateStep
-        from beadloom.services.mcp_server import _dispatch_tool
-
-        conn = _conn(project)
-        try:
-            green = GateResult(steps=[GateStep("lint", passed=True)])
-            with patch(
-                "beadloom.services.mcp_server.run_ci_gate", return_value=green
-            ), patch("beadloom.services.mcp_server.run_bd") as run_bd:
-                run_bd.return_value = BdResult(0, "next", "")
-                result = _dispatch_tool(
-                    conn,
-                    "complete_bead",
-                    {"bead": "bd-1", "run_tests": False},
-                    project_root=project,
-                )
-            assert result["status"] == "PASS"
+            with patch("beadloom.services.mcp_server.run_bd") as run:
+                result=_dispatch_tool(conn,name,{"type":"feature","key":"DSP-1","bead":"bd-1"},project_root=project)
+            assert result["outcome"]=="refused" and result["reason"]=="outside_workflow"
+            run.assert_not_called()
+            assert not (project/".claude").exists()
         finally:
             conn.close()
 
@@ -1227,8 +1187,8 @@ class TestDispatchProcessTools:
 
         conn = _conn(project)
         try:
-            with pytest.raises(ValueError, match="project_root"):
-                _dispatch_tool(conn, name, args, project_root=None)
+            result=_dispatch_tool(conn,name,args,project_root=None)
+            assert result["outcome"]=="refused"
         finally:
             conn.close()
 
@@ -1550,102 +1510,33 @@ class TestCompleteBeadActiveTableEndToEnd:
         )
         return active
 
-    def test_pass_flips_row_and_closes(self, project: Path) -> None:
-        import json
-
+    @pytest.mark.parametrize("passed", [True, False])
+    @pytest.mark.parametrize("present", [True, False])
+    def test_retired_close_cannot_reach_the_gate_tracker_or_active(
+        self, project: Path, passed: bool, present: bool
+    ) -> None:
         from beadloom.application.gate import GateResult, GateStep
         from beadloom.services.mcp_server import _dispatch_tool
 
-        active = self._epic_active(project, "bd-1")
-        before = active.read_text(encoding="utf-8")
-        green = GateResult(steps=[GateStep("lint", passed=True, summary="clean")])
-        show = json.dumps([{"id": "bd-1", "design": "epic: EPIC-1"}])
+        active = self._epic_active(project, "bd-1") if present else None
+        before = active.read_bytes() if active else None
+        gate = GateResult(steps=[GateStep("lint", passed=passed)])
         conn = _conn(project)
         try:
-            with patch(
-                "beadloom.services.mcp_server.run_ci_gate", return_value=green
-            ), patch("beadloom.services.mcp_server.run_bd") as run_bd:
-                run_bd.side_effect = [
-                    BdResult(0, show, ""),  # bd show — locate ACTIVE
-                    BdResult(0, "next: bd-2\n", ""),  # bd close
-                    BdResult(0, "[]", ""),  # bd ready — the confirmation
-                ]
+            with (
+                patch("beadloom.services.mcp_server.run_ci_gate", return_value=gate) as run_gate,
+                patch("beadloom.services.mcp_server.run_bd") as run_bd,
+            ):
                 result = _dispatch_tool(
                     conn,
                     "complete_bead",
                     {"bead": "bd-1", "run_tests": False},
                     project_root=project,
                 )
-                # bd close WAS invoked (PASS implies the close happened).
-                close_calls = [
-                    c for c in run_bd.call_args_list if c.args[0][0] == "close"
-                ]
+            assert result["outcome"] == "refused"
+            run_bd.assert_not_called()
+            run_gate.assert_not_called()
+            if active:
+                assert active.read_bytes() == before
         finally:
             conn.close()
-
-        assert result["status"] == "PASS"
-        assert result["active_updated"] is True
-        assert len(close_calls) == 1
-        after = active.read_text(encoding="utf-8")
-        assert "| bd-1 | dev | ✓ done |" in after
-        assert "| sibling-bead | test | in progress |" in after
-        # Everything outside the flipped row is byte-identical.
-        assert after == before.replace(
-            "| bd-1 | dev | in progress |", "| bd-1 | dev | ✓ done |"
-        )
-
-    def test_fail_does_not_flip_and_does_not_close(self, project: Path) -> None:
-        from beadloom.application.gate import GateResult, GateStep
-        from beadloom.services.mcp_server import _dispatch_tool
-
-        active = self._epic_active(project, "bd-1")
-        before = active.read_text(encoding="utf-8")
-        red = GateResult(
-            steps=[GateStep("lint", passed=False, findings=[{"why": "x"}], summary="1")]
-        )
-        conn = _conn(project)
-        try:
-            with patch(
-                "beadloom.services.mcp_server.run_ci_gate", return_value=red
-            ), patch("beadloom.services.mcp_server.run_bd") as run_bd:
-                result = _dispatch_tool(
-                    conn,
-                    "complete_bead",
-                    {"bead": "bd-1", "run_tests": False},
-                    project_root=project,
-                )
-                # bd was never called on a red gate (no show, no close).
-                assert run_bd.call_count == 0
-        finally:
-            conn.close()
-
-        assert result["status"] == "FAIL"
-        assert active.read_text(encoding="utf-8") == before
-
-    def test_pass_with_no_active_still_passes_and_closes(self, project: Path) -> None:
-        """No epic ACTIVE at all → still PASS + close (active_updated False)."""
-        from beadloom.application.gate import GateResult, GateStep
-        from beadloom.services.mcp_server import _dispatch_tool
-
-        green = GateResult(steps=[GateStep("lint", passed=True)])
-        conn = _conn(project)
-        try:
-            with patch(
-                "beadloom.services.mcp_server.run_ci_gate", return_value=green
-            ), patch("beadloom.services.mcp_server.run_bd") as run_bd:
-                run_bd.side_effect = [
-                    BdResult(0, "[]", ""),  # bd show — no epic resolvable
-                    BdResult(0, "next", ""),  # bd close
-                    BdResult(0, "[]", ""),  # bd ready — the confirmation
-                ]
-                result = _dispatch_tool(
-                    conn,
-                    "complete_bead",
-                    {"bead": "bd-1", "run_tests": False},
-                    project_root=project,
-                )
-        finally:
-            conn.close()
-
-        assert result["status"] == "PASS"
-        assert result["active_updated"] is False

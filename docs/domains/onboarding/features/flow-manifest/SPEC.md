@@ -1,7 +1,10 @@
 # Flow Manifest
 
-What the composer last wrote, so a later run can tell its own output from a hand
-edit.
+Digests for the previous client installation.
+
+Preserve the manifest for the [offline inventory](../../../../guides/workflow-upgrade.md).
+Its presence alongside a declared workflow is a blocking sign of incomplete conversion.
+The comparisons below apply before conversion.
 
 **Source:** `src/beadloom/onboarding/flow_manifest.py`
 
@@ -11,32 +14,24 @@ edit.
 
 ### Purpose
 
-A composed artifact on disk can differ from its expected composition for two
-opposite reasons that need opposite treatments:
-
-- **the composition moved** — the shipped core was upgraded, or the project
-  layer changed. Recompose it.
-- **a human edited the file** — that edit is the only copy of somebody's
-  intent. Report it with somewhere to put it, and never rewrite it.
-
-Nothing in the file distinguishes the two. So every write records the SHA-256 of
-exactly what was written, in `.beadloom/flow-manifest.json`.
+The old writers recorded SHA-256 digests in `.beadloom/flow-manifest.json`.
+A file matching a recorded digest can be distinguished from an unrecorded local
+change even when both differ from the current composition. For core files the
+digest excludes [rendered regions](../../components/composed-core/DOC.md).
+The inventory leaves the files intact.
 
 ### States
 
 | state | meaning | severity in `config-check` |
 |-------|---------|---------------------------|
 | `clean` | byte-identical to the expected composition | — |
-| `stale` | matches what Beadloom last wrote (or a shipped body) — the composition moved | `error` (recompose) |
+| `stale` | matches what Beadloom last wrote (or a shipped body) — the composition moved | `error` |
 | `hand_edited` | differs from both — a human changed a file Beadloom wrote | `error`, and **never** rewritten |
 | `missing` | recorded, or in a project that accounts for its writes, and gone from disk | `error` |
 | `unverified` | nothing accounts for it — no manifest, no provenance stamp | `warn` |
 
-`unverified` is an answer, not a guess. Reporting it as `warn` is what keeps
-the CONTEXT constraint that no adopter's green project turns red on upgrade;
-`hand_edited` stays an `error` because the drift-guard's job did not change —
-only its remedy did. `--fix` now names `.beadloom/flow/<kind>/<name>.md` instead
-of deleting the edit (BDL-UX #139, #152).
+`unverified` warns when evidence is missing. A verified hand edit still blocks
+the check. In either case, preserve additions during migration (BDL-UX #139, #152).
 
 The word is `sync-check`'s (BDL-061 `.46`/`.47`), on purpose: *unverifiable is
 not clean*, and two surfaces that mean the same thing must not spell it two
@@ -65,9 +60,8 @@ A corrupt manifest counts as *not* accounted for, deliberately: a file we cannot
 read tells us nothing about what we wrote, and treating it otherwise would make
 an unreadable manifest stricter than a missing one.
 
-`.beadloom/flow-manifest.json` is generated, and it belongs in git. It is the
-record of what Beadloom wrote; a clone without it can only report `unverified`,
-which `config-check` says in those words rather than passing silently.
+Earlier releases tracked the manifest in Git so another clone could distinguish
+recorded files from unverified ones. Keep that evidence with the original backup.
 
 ### Ownership boundary
 

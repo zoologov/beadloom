@@ -103,7 +103,7 @@ class TestFullBootstrapPipeline:
     """Tests the complete ``beadloom init --bootstrap`` flow."""
 
     def test_full_init_creates_all_artifacts(self, tmp_path: Path) -> None:
-        """Bootstrap must produce graph, rules, config, AGENTS.md, DB, MCP, and docs."""
+        """Bootstrap creates shared artifacts without registering a client."""
         _create_sample_project(tmp_path)
         _bootstrap(tmp_path)
 
@@ -112,7 +112,7 @@ class TestFullBootstrapPipeline:
         assert (tmp_path / ".beadloom" / "config.yml").exists()
         assert (tmp_path / ".beadloom" / "AGENTS.md").exists()
         assert (tmp_path / ".beadloom" / "beadloom.db").exists()
-        assert (tmp_path / ".mcp.json").exists()
+        assert not (tmp_path / ".mcp.json").exists()
         assert (tmp_path / "docs" / "architecture.md").exists()
 
     def test_graph_has_root_node(self, tmp_path: Path) -> None:
@@ -189,16 +189,17 @@ class TestFullBootstrapPipeline:
         assert len(result.output.strip()) > 0
 
     def test_mcp_config_valid_json(self, tmp_path: Path) -> None:
-        """.mcp.json must contain a valid beadloom server entry."""
+        """Bootstrap leaves even a valid existing server configuration byte-identical."""
         _create_sample_project(tmp_path)
+        path = tmp_path / ".mcp.json"
+        config = {"mcpServers": {"local": {"command": "custom", "args": ["serve"]}}}
+        original = json.dumps(config, indent=4).encode("utf-8") + b"\n"
+        path.write_bytes(original)
+
         _bootstrap(tmp_path)
 
-        mcp_path = tmp_path / ".mcp.json"
-        data = json.loads(mcp_path.read_text(encoding="utf-8"))
-
-        server = data["mcpServers"]["beadloom"]
-        assert isinstance(server["command"], str)
-        assert "mcp-serve" in server["args"]
+        assert path.read_bytes() == original
+        assert json.loads(path.read_bytes()) == config
 
 
 # ---------------------------------------------------------------------------

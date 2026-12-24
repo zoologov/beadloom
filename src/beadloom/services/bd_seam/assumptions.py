@@ -344,6 +344,7 @@ _MEASURED: dict[str, tuple[_Rule, ...]] = {
     "import": (_LEGACY_ALIAS,),
     "graph": (),
     "version": (),
+    "where": (),  # Bound database discovery, checked by test_managed_handoff.
 }
 
 

@@ -60,9 +60,21 @@ Detects documents in the `docs` table that have no `ref_id` linking them to a gr
 
 #### 3. `_check_nodes_without_docs`
 
-Detects graph nodes that have no associated documentation via a `LEFT JOIN` on the `docs` table.
+The check joins each node to its indexed documents and reads `docs_absent`
+from `nodes.extra`. Keeping documented nodes in the result lets it warn
+when a node still declares a reason for having no docs despite having one.
 
-- **Query**: `SELECT n.ref_id FROM nodes n LEFT JOIN docs d ON d.ref_id = n.ref_id WHERE d.id IS NULL`
+```sql
+SELECT n.ref_id, n.extra, d.path FROM nodes n
+LEFT JOIN docs d ON d.ref_id = n.ref_id
+ORDER BY n.ref_id, d.path
+```
+
+An external URL added with [`beadloom link`](../../../../services/cli.md#beadloom-link)
+does not satisfy this check or assign a `ref_id` to an unlinked document.
+To document the node, list the local file under its `docs:` field, run
+`beadloom reindex` and check the result with `beadloom doctor`.
+
 - **Declarations**: a node's `docs:` entries are read from `declared_docs` (the documents inside the docs directory) and `refused_docs` (the entries refused), which the reindex writes.
 - **On no issues**: Returns `[Check("nodes_without_docs", Severity.OK, "All nodes have documentation.")]`
 - **On issues**: Returns one `Check` per affected node with `Severity.WARNING`. A node that
@@ -189,9 +201,14 @@ emit `Severity.ERROR`. An `ERROR` row fails the Gate's
 
 #### 12. `_check_agent_instructions`
 
-Validates agent instruction files (`.claude/CLAUDE.md` and `.beadloom/AGENTS.md`) for factual
-drift. Accepts a `pathlib.Path` project root (not a database connection). Reads both
-instruction files and extracts factual claims via regex. Four of the claims describe the
+Validates existing `.claude/CLAUDE.md` and `.beadloom/AGENTS.md` files for factual
+drift. Doctor reads the files it finds and never creates or refreshes them.
+References below to `setup-rules --refresh` describe historical measurements.
+That command was retired. For a project with an earlier workflow, preserve
+the files for the [conversion inventory](../../../../guides/workflow-upgrade.md#preview-an-isolated-copy).
+
+The check accepts a `pathlib.Path` project root and extracts factual claims
+via regex. Four of the claims describe the
 project, and each is compared with what the project declares about itself, read through
 `beadloom.onboarding.scanner.project_facts` and the project's `.beadloom/flow.yml`: its
 version, its packages under `src/`, its stack and its test framework. The other two read
@@ -400,8 +417,8 @@ six sub-checks, each returning one row or none:
    `1.0.0`, and a claim of `1.0.0`, the row read
    `[info] CLAUDE.md claims version 1.0.0; Beadloom could not read Cargo.toml (version is not a string) — not verified.`
    over a file Beadloom had read, and the CLAUDE.md renderer wrote no version line. With the
-   change applied on `195706d6` it reads `[ok] Version claim matches: 1.0.0`, and
-   `setup-rules --refresh` writes `- **Current version:** 1.0.0`. Doctor exits 0 over every
+   change applied on `195706d6` it read `[ok] Version claim matches: 1.0.0`, and
+   `setup-rules --refresh` wrote `- **Current version:** 1.0.0`. Doctor exited 0 over every
    shape below, before and after.
 
    | Shape (`[package]` inherits; claim `1.0.0`) | Row before | Row after |
@@ -681,9 +698,8 @@ six sub-checks, each returning one row or none:
    excluded module is one the project refuses, and a replaced one is a redirection of a
    module a `require` declares or does not (the agent-prime SPEC states the reader).
 
-   The `**Tests:**` line `setup-rules --refresh` writes into the project-info region is read
-   from the same names since BDL-UX #476 (`beadloom-cjwe`), so a line the renderer wrote is
-   a claim this sub-check finds declared. Until then the renderer wrote `- **Tests:** pytest`
+   The project-info renderer and this check have used the same declared names
+   since BDL-UX #476 (`beadloom-cjwe`). Until then the renderer wrote `- **Tests:** pytest`
    whenever `pytest` occurred in the manifests' text. Measured on 2026-10-27 at `91843ae1`
    over the monorepo fixture with a root `go.mod` that requires `example.com/real` and
    excludes `example.com/pytest-shim` in an `exclude (` block, with `stack: [typescript]` in
@@ -1134,7 +1150,7 @@ Tests should cover the following scenarios:
   BDL-UX #502).
 - **A Cargo version inherited from the workspace is followed, or named as not followed**:
   `[workspace.package]` declaring the claimed version in the same file reads `OK` and another
-  version `WARNING`, and `setup-rules --refresh` writes that version's line; no
+  version `WARNING`. The project-info renderer includes the resolved version. No
   `[workspace.package]` table, a workspace root above the project root, a table declaring no
   version and a version that is not a string each read `INFO` naming the inheritance, with no
   version line; a `[package]` version that is a number keeps `version is not a string`
@@ -1167,9 +1183,10 @@ Tests should cover the following scenarios:
   reaches the project-info line with its dependencies and version
   (`tests/acceptance/onboarding/agent-prime/an_indented_table_header_in_a_manifest_is_read.feature`,
   `tests/unit/onboarding/scanner/test_an_indented_table_header_is_read.py`, BDL-UX #480).
-- **A tool line names what the project declares**: `setup-rules --refresh` over a `go.mod`
-  excluding `example.com/pytest-shim` and over a `pyproject.toml` naming `pytest` only in a
-  comment writes no `**Tests:**` line and doctor returns no test-framework row, while a
+- **A tool line names what the project declares.** The project-info renderer
+  omits the `**Tests:**` line for a `go.mod` excluding `example.com/pytest-shim`
+  and for a `pyproject.toml` naming `pytest` only in a comment.
+  Doctor returns no test-framework row in either case, while a
   `pyproject.toml` declaring `pytest` keeps its line and its `OK` row
   (`tests/acceptance/onboarding/agent-prime/a_tool_line_names_only_what_the_manifest_declares.feature`,
   `tests/unit/onboarding/scanner/test_a_tool_line_names_what_the_project_declares.py`,

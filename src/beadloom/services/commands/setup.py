@@ -1,7 +1,6 @@
 """Setup / onboarding / init commands.
 
-Owns the ``setup-*`` family (``setup-mcp``, ``setup-rules``,
-``setup-ai-techwriter``, ``setup-agentic-flow``, ``setup-branch-protection``),
+Owns CI writer and branch protection setup,
 plus ``config-check``, ``mcp-serve``, and ``init``.
 """
 # beadloom:component=cli-commands
@@ -42,212 +41,6 @@ if TYPE_CHECKING:
     from beadloom.onboarding.scanner.steiger_script import SteigerScript
     from beadloom.onboarding.scanner.swift_layout import UnreadSwift
 
-# beadloom:service=mcp-server
-_MCP_TOOL_CONFIGS: dict[str, dict[str, str]] = {
-    "claude-code": {"path_template": "{project}/.mcp.json", "scope": "project"},
-    "cursor": {"path_template": "{project}/.cursor/mcp.json", "scope": "project"},
-    "windsurf": {
-        "path_template": "{home}/.codeium/windsurf/mcp_config.json",
-        "scope": "global",
-    },
-}
-
-
-def _mcp_path_for_editor(editor: str, project_root: Path) -> str:
-    """Return the MCP config file path for display."""
-    paths = {
-        "claude-code": ".mcp.json",
-        "cursor": ".cursor/mcp.json",
-        "windsurf": "~/.codeium/windsurf/mcp_config.json",
-    }
-    return paths.get(editor, ".mcp.json")
-
-
-@main.command("setup-mcp")
-@click.option("--remove", is_flag=True, help="Remove beadloom from MCP config.")
-@click.option(
-    "--tool",
-    "tool_name",
-    type=click.Choice(["claude-code", "cursor", "windsurf"]),
-    default="claude-code",
-    help="Editor/tool to configure (default: claude-code).",
-)
-@click.option(
-    "--project",
-    type=click.Path(exists=True, file_okay=False, path_type=Path),
-    default=None,
-    help="Project root (default: current directory).",
-)
-def setup_mcp(*, remove: bool, tool_name: str, project: Path | None) -> None:
-    """Create or update MCP config for beadloom MCP server.
-
-    Supports Claude Code (.mcp.json), Cursor (.cursor/mcp.json),
-    and Windsurf (~/.codeium/windsurf/mcp_config.json).
-    """
-    import shutil
-
-    from beadloom.onboarding.scanner import MCP_SERVER_COMMAND
-
-    project_root = project or Path.cwd()
-    tool_cfg = _MCP_TOOL_CONFIGS[tool_name]
-
-    mcp_json_path = Path(
-        tool_cfg["path_template"].format(
-            project=project_root,
-            home=Path.home(),
-        )
-    )
-
-    # Ensure parent directory exists.
-    mcp_json_path.parent.mkdir(parents=True, exist_ok=True)
-
-    # Load existing or create new.
-    if mcp_json_path.exists():
-        data = json.loads(mcp_json_path.read_text(encoding="utf-8"))
-    else:
-        data = {"mcpServers": {}}
-
-    if "mcpServers" not in data:
-        data["mcpServers"] = {}
-
-    if remove:
-        data["mcpServers"].pop("beadloom", None)
-        mcp_json_path.write_text(
-            json.dumps(data, indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
-        click.echo(f"Removed beadloom from {mcp_json_path}")
-        return
-
-    args: list[str] = ["mcp-serve"]
-    # Global configs need explicit --project path.
-    if tool_cfg["scope"] == "global":
-        args.extend(["--project", str(project_root.resolve())])
-
-    # The command by name, never `shutil.which`'s absolute path: the file is
-    # committed, and one machine's path is a server no other clone can start
-    # (BDL-UX #356 e). Whether THIS machine can start it is a separate fact,
-    # stated rather than written into the file.
-    data["mcpServers"]["beadloom"] = {
-        "command": MCP_SERVER_COMMAND,
-        "args": args,
-    }
-
-    mcp_json_path.write_text(
-        json.dumps(data, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
-    click.echo(f"Updated {mcp_json_path}")
-    if shutil.which(MCP_SERVER_COMMAND) is None:
-        click.echo(
-            f"Note: `{MCP_SERVER_COMMAND}` is not on PATH here, so the MCP server "
-            "does not start from this config on this machine until it is. The "
-            "file names the command rather than a path, so every clone resolves "
-            "its own.",
-            err=True,
-        )
-
-
-@main.command("setup-rules")
-@click.option(
-    "--tool",
-    "tool_name",
-    type=click.Choice(["cursor", "windsurf", "cline"]),
-    default=None,
-    help="Target IDE (default: auto-detect all).",
-)
-@click.option(
-    "--project",
-    type=click.Path(exists=True, file_okay=False, path_type=Path),
-    default=None,
-    help="Project root (default: current directory).",
-)
-@click.option(
-    "--refresh",
-    is_flag=True,
-    default=False,
-    help="Refresh auto-managed sections in .claude/CLAUDE.md and regenerate AGENTS.md.",
-)
-@click.option(
-    "--dry-run",
-    is_flag=True,
-    default=False,
-    help="Show what --refresh would change without modifying files.",
-)
-def setup_rules(
-    *,
-    tool_name: str | None,
-    project: Path | None,
-    refresh: bool,
-    dry_run: bool,
-) -> None:
-    """Create IDE rules files that reference .beadloom/AGENTS.md.
-
-    Auto-detects installed IDEs (Cursor, Windsurf, Cline) by marker
-    files and creates thin adapter files. Does not overwrite existing files.
-
-    With --refresh, also refreshes auto-managed sections in .claude/CLAUDE.md
-    and in the Cursor core rule .cursor/rules/beadloom-flow.mdc when present,
-    and regenerates .beadloom/AGENTS.md.  Use --dry-run with --refresh to
-    preview changes without writing.
-    """
-    from beadloom.onboarding.composed_core import (
-        CLAUDE_MD_RELPATH,
-        core_carriers,
-        refresh_core_regions,
-    )
-    from beadloom.onboarding.scanner import (
-        _RULES_ADAPTER_TEMPLATE,
-        _RULES_CONFIGS,
-        generate_agents_md,
-        setup_rules_auto,
-    )
-
-    project_root = project or Path.cwd()
-
-    if dry_run and not refresh:
-        click.echo("Error: --dry-run requires --refresh.", err=True)
-        raise SystemExit(1)
-
-    if refresh:
-        # Refresh the auto-managed sections of every file carrying the composed
-        # core, so one release re-renders one section in both tools' files.
-        refreshed = refresh_core_regions(project_root, dry_run=dry_run)
-        verb = "Would update" if dry_run else "Updated"
-        for relpath in core_carriers():
-            changed = refreshed.get(relpath)
-            if changed:
-                click.echo(f"{verb} {relpath} sections: {', '.join(changed)}")
-            elif relpath == CLAUDE_MD_RELPATH or (project_root / relpath).is_file():
-                click.echo(f"{relpath}: no changes needed.")
-
-        # Regenerate AGENTS.md (unless dry-run).
-        if not dry_run:
-            agents_path = generate_agents_md(project_root)
-            click.echo(f"Regenerated {agents_path.relative_to(project_root)}")
-        else:
-            click.echo("Would regenerate .beadloom/AGENTS.md")
-        return
-
-    if tool_name:
-        # Explicit IDE specified — create without marker detection.
-        cfg = _RULES_CONFIGS[tool_name]
-        rules_path = project_root / cfg["path"]
-        if rules_path.exists():
-            click.echo(f"Skipped: {cfg['path']} already exists.")
-            return
-        rules_path.write_text(_RULES_ADAPTER_TEMPLATE, encoding="utf-8")
-        click.echo(f"Created {cfg['path']}")
-    else:
-        # Auto-detect.
-        created = setup_rules_auto(project_root)
-        if created:
-            for f in created:
-                click.echo(f"Created {f}")
-        else:
-            click.echo("No IDE markers detected. Use --tool to specify.")
-
-
 # beadloom:domain=onboarding
 @main.command("setup-ai-techwriter")
 @click.option(
@@ -265,7 +58,7 @@ def setup_rules(
 def setup_ai_techwriter(*, platform: str, project: Path | None) -> None:
     """Scaffold the AI tech-writer into this repo (BDL-047 / F4.1, G8).
 
-    In the setup-* family (alongside setup-mcp / setup-rules). The harness ships
+    This separate CI integration ships
     inside the installed ``beadloom`` package (BDL-051 / S2), so this no longer
     vendors any Python: it idempotently drops the chosen platform's CI wrapper
     (which invokes ``python -m beadloom.ai_agents.ai_techwriter``), the operator
@@ -286,181 +79,6 @@ def setup_ai_techwriter(*, platform: str, project: Path | None) -> None:
         "./tools/ai_techwriter/provision-runner.sh --platform <github|gitlab> "
         "--repo <url> --token <tok>, then commit + enable the pipeline. "
         "See docs/guides/ai-techwriter.md."
-    )
-
-
-# beadloom:domain=onboarding
-@main.command("setup-agentic-flow")
-@click.option(
-    "--project",
-    type=click.Path(exists=True, file_okay=False, path_type=Path),
-    default=None,
-    help="Project root (default: current directory).",
-)
-@click.option(
-    "--force",
-    is_flag=True,
-    default=False,
-    help=(
-        "Overwrite hand-edited scaffolded flow files (default: preserve them). "
-        "Applies to every artifact this command writes: the role adapters, the "
-        "slash commands and CLAUDE.md."
-    ),
-)
-@click.option(
-    "--tool",
-    "tools",
-    multiple=True,
-    type=click.Choice(["claude", "cursor"]),
-    help="Tool adapter set(s) to generate (repeatable). Default: flow.yml or claude.",
-)
-@click.option(
-    "--architecture",
-    "architecture",
-    type=click.Choice(["ddd", "fsd"]),
-    default=None,
-    help="Architecture methodology overlay. Default: flow.yml or ddd.",
-)
-@click.option(
-    "--stack",
-    "stack",
-    default=None,
-    help=(
-        "Comma-separated stack overlays "
-        "(python,fastapi,javascript,typescript,vuejs). Default: flow.yml or "
-        "auto-detected."
-    ),
-)
-def setup_agentic_flow(
-    *,
-    project: Path | None,
-    force: bool,
-    tools: tuple[str, ...],
-    architecture: str | None,
-    stack: str | None,
-) -> None:
-    """Scaffold Beadloom's proven multi-agent dev flow into this repo (BDL-048/052).
-
-    In the setup-* family (alongside setup-rules / setup-mcp). Composes the role
-    subagents from CORE + the selected architecture overlay (``ddd``/``fsd``) +
-    the selected stack overlays, then writes the per-tool adapter set(s) — for
-    ``claude`` to ``.claude/agents/*`` (+ ``.claude/commands/*`` + a per-project
-    ``.claude/CLAUDE.md``), for ``cursor`` to ``.cursor/agents/*`` plus the same
-    core and the four commands as ``alwaysApply`` rules under ``.cursor/rules/``
-    (BDL-UX #356). Selection comes from ``.beadloom/flow.yml`` (or the
-    ``--tool``/``--architecture``/``--stack`` flags, which override it; defaults
-    are ``claude`` / ``ddd`` / auto-detected stack). A drift-guard test keeps
-    every generated adapter byte-identical to its composition.
-
-    ONE POLICY FOR EVERY ARTIFACT IT WRITES. A body the flow manifest cannot
-    prove Beadloom wrote — a role adapter, a slash command or ``CLAUDE.md`` —
-    is left exactly as it is and reported with the project-layer file the edit
-    belongs in. Everything Beadloom did write is recomposed, so an upgrade
-    lands. ``--force`` is the one door that adopts the composed body over a hand
-    edit. Until BDL-068 `.67` the role adapters were the exception and were
-    recomposed over silently (BDL-UX #191).
-    """
-    from beadloom.application.guards.checks import GUARD_NAMES
-    from beadloom.onboarding.agentic_flow_setup import scaffold
-    from beadloom.onboarding.config_sync import declined_adapter_rewrites
-    from beadloom.onboarding.flow_config import FlowConfigError, resolve_flow_config
-    from beadloom.onboarding.guard_hooks import scaffold_guard_hooks
-    from beadloom.onboarding.ignore_block import ensure_ignore_block
-    from beadloom.onboarding.role_adapters import generate_adapters
-
-    project_root = project or Path.cwd()
-    stack_tuple = (
-        tuple(s.strip() for s in stack.split(",") if s.strip()) if stack is not None else ()
-    )
-    try:
-        config = resolve_flow_config(
-            project_root,
-            tools=tools,
-            architecture=architecture,
-            stack=stack_tuple,
-        )
-    except FlowConfigError as exc:
-        raise click.ClickException(str(exc)) from exc
-
-    click.echo(
-        f"Composing roles: architecture={config.architecture}, "
-        f"stack={','.join(config.stack)}, tools={','.join(config.tools)}"
-    )
-    # ONE POLICY FOR ALL THREE ARTIFACT KINDS (BDL-UX #191). A body Beadloom
-    # cannot prove it wrote is left alone and reported, exactly as the commands
-    # and CLAUDE.md already were; `--force` is the one explicit door, which is
-    # what its own help has promised since it shipped. The declined set is the
-    # one `config-check --fix` reads, so the sentence the check prints about a
-    # file and the decision this command takes about it cannot disagree.
-    declined = () if force else declined_adapter_rewrites(project_root)
-    adapters = generate_adapters(
-        config, project_root, preserve=frozenset(entry.file for entry in declined)
-    )
-    for tool, files in adapters.agents.items():
-        for rel in files:
-            click.echo(f"Wrote {rel} ({tool})")
-    for rel in adapters.extra:
-        click.echo(f"Wrote {rel}")
-    for rel in adapters.preserved:
-        click.echo(f"Skipped {rel} (hand-edited)")
-
-    result = scaffold(
-        project_root, force=force, include_agents=False, config=config
-    )
-
-    if result.flow_config_written is not None:
-        click.echo(
-            f"Wrote {result.flow_config_written.relative_to(project_root)} "
-            "(the selection above, recorded; yours to edit, never rewritten)"
-        )
-    for name in result.commands_written:
-        click.echo(f"Wrote .claude/commands/{name}.md")
-    for name in result.commands_skipped:
-        click.echo(f"Skipped .claude/commands/{name}.md (hand-edited)")
-    if result.claude_md is not None:
-        relpath = result.claude_md.relative_to(project_root)
-        verb = "Skipped" if result.claude_md_skipped else "Wrote"
-        suffix = " (hand-edited)" if result.claude_md_skipped else ""
-        click.echo(f"{verb} {relpath}{suffix}")
-    for rel in result.cursor_rules_written:
-        click.echo(f"Wrote {rel} (cursor)")
-    for rel in result.cursor_rules_skipped:
-        click.echo(f"Skipped {rel} (hand-edited)")
-    _echo_scaffold_findings(result, declined)
-
-    # The guard hook adapter: the harness binding for the tool-agnostic
-    # `beadloom guard` primitive. The names come from the registry, so a guard
-    # shipped by a later release is wired by re-running this command.
-    # Same whole-working-set call `init` makes, repeated here for a project that was
-    # initialised by a Beadloom older than the block: the guards' firing record is one
-    # entry in that set, not a special case owned by the guard scaffolder.
-    ignore = ensure_ignore_block(project_root)
-    if ignore.added:
-        click.echo(
-            f"Wrote .gitignore ({len(ignore.added)} generated path(s); "
-            "yours to edit, never rewritten)"
-        )
-
-    hooks = scaffold_guard_hooks(project_root, guard_names=GUARD_NAMES)
-    if hooks.script is not None:
-        click.echo(f"Wrote {hooks.script.relative_to(project_root)} (guard hook adapter)")
-    for name in hooks.guards_registered:
-        click.echo(f"Registered guard hook: {name}")
-    if hooks.settings_skipped_reason:
-        click.echo(f"Skipped guard-hook registration: {hooks.settings_skipped_reason}")
-
-    click.echo(
-        "\nHonest boundary: the coordinator + Agent-spawn are Claude-Code-native "
-        "(orchestration stays in the harness). The Beadloom MCP process-tools are "
-        "the deterministic, tool-agnostic substrate the flow calls — MCP serves "
-        "tools, not orchestration. The single source of TRUE enforcement remains "
-        "`beadloom ci` in CI (lint/sync-check/config-check/doctor); the in-flow "
-        "gates are advisory-strong, not a substitute for CI."
-    )
-    click.echo(
-        "Next: 1) `beadloom config-check` keeps the scaffolded flow + CLAUDE.md "
-        "auto-regions honest, 2) `beadloom setup-mcp` wires the process-tools for "
-        "your IDE, 3) start work with `/task-init` then `/coordinator`."
     )
 
 
@@ -569,7 +187,7 @@ def setup_branch_protection(
     "--fix",
     is_flag=True,
     default=False,
-    help="Regenerate drifted agent-config artifacts, then re-check.",
+    help="Create missing project guidance and re-check without rewriting client files.",
 )
 @click.option(
     "--project",
@@ -580,19 +198,50 @@ def setup_branch_protection(
 def config_check(*, fix: bool, project: Path | None) -> None:
     """Check that generated agent-config is in sync with the graph.
 
-    Regenerates AGENTS.md + the auto-managed sections of CLAUDE.md + IDE
-    adapters in memory and diffs them against disk.  Exits 1 on drift,
-    0 when clean.  With --fix, regenerates what Beadloom itself wrote, names
-    every file it changed, declines to overwrite any body it cannot prove is
-    its own, and re-checks.
+    Compare the project guide with the graph. Report older client files
+    for migration. With --fix, create missing guidance and preserve existing
+    files whose contents cannot be verified. Exit 1 for blocking drift.
     """
     from beadloom.application.mutation_scope import check_mutation_scope
+    from beadloom.application.work.policy import InvalidPolicyError, read_policy
     from beadloom.infrastructure.db import connection
+    from beadloom.infrastructure.mcp_tools import declared_work
     from beadloom.onboarding import check_config_drift
     from beadloom.onboarding.config_sync import FixReport, apply_config_fixes
+    from beadloom.onboarding.flow_config import (
+        FLOW_CONFIG_RELPATH,
+        FlowConfigError,
+        FlowReadError,
+        load_flow_config,
+    )
 
     project_root = project or Path.cwd()
     instrument = announce_instrument(project_root)
+
+    # Read the declaration before --fix can create guidance or open the index.
+    try:
+        scope_findings = check_mutation_scope(project_root)
+    except FlowReadError as exc:
+        raise click.ClickException(str(exc)) from None
+
+    # The old writer also refuses unreadable input. Only a validated declaration
+    # can opt out of the legacy composition checks.
+    if declared_work(project_root):
+        try:
+            policy = read_policy(project_root)
+        except (InvalidPolicyError, OSError, UnicodeError):
+            raise click.ClickException(
+                "Cannot verify the workflow in .beadloom/config.yml or .beadloom/flow.yml."
+            ) from None
+        if policy.project is None:
+            raise click.ClickException("Cannot verify the workflow binding.")
+    elif fix and (project_root / FLOW_CONFIG_RELPATH).is_file():
+        try:
+            load_flow_config(project_root)
+        except FlowConfigError as exc:
+            raise click.ClickException(
+                f"Correct {FLOW_CONFIG_RELPATH.as_posix()} before repair. {exc}"
+            ) from None
 
     report = FixReport()
     if fix:
@@ -614,13 +263,16 @@ def config_check(*, fix: bool, project: Path | None) -> None:
     # The declared mutation scope, checked against the project it describes.
     # Warn-only and printed here rather than in a step of its own: Beadloom owns
     # no mutation runner to hang one on (CONTEXT Q5).
-    for scope in check_mutation_scope(project_root):
+    for scope in scope_findings:
         click.echo(f"  ! {scope.target}: {scope.why}", err=True)
         click.echo(f"    -> {scope.remediation}", err=True)
 
-    _echo_claude_comparison(project_root)
-    _echo_duty_limits(project_root)
-    _echo_role_map_limits(project_root)
+    if not declared_work(project_root):
+        # Read-only diagnostics for migration inventory. Never run repair
+        # on client files, even when a previous scaffold is still present.
+        _echo_claude_comparison(project_root)
+        _echo_duty_limits(project_root)
+        _echo_role_map_limits(project_root)
 
     site_refused = _echo_site_config_refusals(project_root)
     activity_refused = _echo_activity_setting_refusals(project_root)
@@ -851,8 +503,7 @@ def _role_file_state(role_files: tuple[str, ...]) -> str:
     if not role_files:
         return (
             "NOTHING TO CHECK — no role adapter is written here, so the "
-            "composition above reaches no reader yet; `beadloom "
-            "setup-agentic-flow` writes them"
+            "composition above reaches no reader yet. Inspect `beadloom flow`."
         )
     return (
         f"{len(role_files)} role file(s), compared against their compositions by "
@@ -926,8 +577,7 @@ def _echo_weakened_verdicts(warnings: list[ConfigDrift]) -> None:
         err=True,
     )
     click.echo(
-        "    -> restore `.beadloom/flow-manifest.json` (re-run "
-        "`beadloom setup-agentic-flow`) to get the blocking verdict back.",
+        "    -> restore `.beadloom/flow-manifest.json` from the verified original backup.",
         err=True,
     )
 
@@ -971,21 +621,11 @@ def _echo_closing_advice(blocking: list[ConfigDrift]) -> None:
     said undid what the line above promised (BDL-UX #186). ``--fix`` now honours
     the sentence, so the advice must stop naming it for the findings it declines.
     """
-    declines = [d for d in blocking if not d.fixable]
-    if declines:
+    if blocking:
         click.echo(
-            f"  {len(declines)} of these will NOT be rewritten: the body on disk "
-            "is not Beadloom's output, so repairing it would mean deleting it. "
-            "Follow the `->` line under each.",
+            "  These files will NOT be rewritten. Review each finding and preserve local edits.",
             err=True,
         )
-    if len(declines) == len(blocking):
-        return
-    rest = " for the rest" if declines else " to fix"
-    click.echo(
-        f"  Run `beadloom setup-rules --refresh` (or `config-check --fix`){rest}.",
-        err=True,
-    )
 
 
 # beadloom:service=mcp-server
@@ -1003,12 +643,6 @@ def mcp_serve(*, project: Path | None) -> None:
     from beadloom.services.mcp_server import create_server
 
     project_root = project or Path.cwd()
-    db_path = project_root / ".beadloom" / "beadloom.db"
-
-    if not db_path.exists():
-        click.echo("Error: database not found. Run `beadloom reindex` first.", err=True)
-        sys.exit(1)
-
     server = create_server(project_root)
 
     async def _run() -> None:
@@ -1781,6 +1415,12 @@ def init(
 
     project_root = project or Path.cwd()
     _refuse_a_project_root_below_the_git_root(project_root)
+    from beadloom.infrastructure.mcp_tools import declared_work
+
+    if declared_work(project_root):
+        raise click.ClickException(
+            "A bound workflow cannot be replaced by init. Inspect it with beadloom flow."
+        )
     # Sampled before any writer runs, in ONE place, so every branch below is
     # judged by the same instrument: the difference against the same directory
     # at verdict time is what this run wrote. Both grains at once — the files,
@@ -1895,14 +1535,6 @@ def init(
             )
         else:
             click.echo(f"\u2713 Docs: {docs_result['files_created']} skeletons created")
-        if result.get("mcp_editor"):
-            click.echo(
-                f"\u2713 MCP: configured for {result['mcp_editor']} "
-                f"({_mcp_path_for_editor(result['mcp_editor'], project_root)})"
-            )
-        if result.get("rules_files"):
-            for rf in result["rules_files"]:
-                click.echo(f"\u2713 IDE rules: {rf}")
         if result.get("ignore_added"):
             click.echo(
                 f"\u2713 Ignored: {len(result['ignore_added'])} generated path(s) "

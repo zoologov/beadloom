@@ -1,7 +1,8 @@
 # Beadloom roadmap
 
-> **Current version: 9.0.0** in `src/beadloom/__init__.py`. The changes on
-> `main` since that tag are unreleased. S4 did not publish a package.
+> **Development candidate 10.0.0** in `src/beadloom/__init__.py`.
+> The last published version is 9.0.0. The candidate must pass the
+> project switch and live acceptance before publication.
 
 The owner set the order below on 2026-12-15. It supersedes the October order.
 The [earlier roadmap](archive/ROADMAP-until-2026-12-15.md) preserves the adoption
@@ -11,7 +12,11 @@ The [UX log](BDL-UX-Issues.md) holds measurements. The tracker holds assignments
 
 ## Where work stands
 
-- **CI** requires eight hosted checks. On 2026-12-16 the owner retired the writer
+- **CI** requires nine checks on `main`. Eight come from GitHub Actions
+  (15368) and `beadloom/workflow` comes from Beadloom (6274449).
+  Only Beadloom Merge (6275306) may update main through a pull request.
+  Leave PR 112 open for its owner. The separate portal browser job
+  reported four failures. On 2026-12-16 the owner retired the writer
   VPS. Both repository pipelines disable the writer. Projects with their own
   runner can still [configure the integration](../../docs/guides/ai-techwriter.md).
 - **BDL-083 · Debt to zero** (`beadloom-ba9w`). S1–S3 merged in PRs #106–#108.
@@ -22,9 +27,38 @@ The [UX log](BDL-UX-Issues.md) holds measurements. The tracker holds assignments
   is approved. The S4 merge clears the first two dependencies. The ledger can be
   designed independently. Apply the role and coordinator duties to the shared
   workflow once its contract is defined.
-- **Next · BDL-085** is the proposed key for the agent-independent workflow.
-  Stage 0 covered preservation, S4 and planning. Stage 1 starts with the contract
-  and a failing hand-off scenario. No client migration has shipped in Stage 0.
+- **BDL-085 · Agent-independent workflow** (`beadloom-sa7s`) is in delivery preparation.
+  The owner approved the [contract](docs/features/BDL-085/PRD.md) on 2026-12-16.
+  The [approved RFC](docs/features/BDL-085/RFC.md) covers the
+  [hand-off scenario](docs/features/BDL-085/hand-off.feature) and defines a
+  [common development workflow](docs/features/BDL-085/agent-flow.md).
+  On 2026-12-16 the owner required all three controls together and one full
+  migration. Recovery uses a verified backup. No parallel workflow ships. The
+  [migration map](docs/features/BDL-085/claude-migration.md) tracks the current
+  CLAUDE.md by source and line range. Every project using the proposed SDD
+  workflow must maintain [ROADMAP and Issues](docs/features/BDL-085/agent-flow.md#roadmap-and-issues).
+  [Discovery and task inspection](docs/features/BDL-085/ACTIVE.md) are
+  implemented on the development branch. A host can supply a confirmed,
+  role-filtered read. The third [assignment](docs/features/BDL-085/PLAN.md)
+  includes isolated execution and a read-only protected-target provider.
+  The [ORD-17 checks](docs/features/BDL-085/acceptance-evidence.md) cover
+  both client orders with a synthetic project. The [review](docs/features/BDL-085/REVIEW.md)
+  covers the earlier implementation. Review the selected release separately.
+  Keep [issues 540, 545 and 556](BDL-UX-Issues.md) open until live verification.
+  Require a trusted journal, isolated execution and an independent Gate
+  on the protected target. Follow the [transition plan](docs/features/BDL-085/TRANSITION-PLAN.md)
+  and [integration procedure](../../ops/github_app_vps/INTEGRATION.md).
+  On 22 December the [two-file scope check](docs/features/BDL-085/TRANSITION-PLAN.md#exact-scope-for-the-private-1000-delivery)
+  verified the precise version and signature corrections on a local Git
+  projection. The [Linux WorkHost profile](../../ops/workhost_vps/README.md)
+  remains offline pending independent service and installation inputs.
+  The review command now checks the assigned reviewer against the linked
+  work and distinguishes the latest recorded verdict from the first.
+  The source selection separates unrelated changes and private operator
+  material. Recheck it against the authorised release head.
+  Require a fresh read after completion and 24 hours without context loss,
+  manual repair or bypass before a release decision.
+  Merge, the single switch and publication each need a separate decision.
 
 ## P0 · One task across agent environments
 
@@ -35,6 +69,13 @@ A new client with only CLI or MCP access must have a usable sequential path.
 
 ### 1. Specify the common workflow
 
+Start at `beadloom flow`. Resolve the four commands and five role duties from
+one client-independent definition. Treat the first instruction as guidance.
+Require verified transitions, protected integration and isolation of the
+executor from authoritative writes, even when the client ignores the instruction.
+The [process scenarios](docs/features/BDL-085/agent-flow.feature)
+include callers with no editor configuration, hooks or subagents.
+
 Document the task key, graph references, tracker IDs, working documents, checkpoint,
 required evidence and completion verdict. A fresh clone should expose the project's
 rules to a new agent. Keep one source for these rules, with a short entry point in
@@ -44,19 +85,27 @@ The acceptance fixture starts a work item, stops the first session and continues
 ID in another session. Exercise missing tracker access, retry after partial creation
 and a rejected close. A retry must create no duplicate task or duplicate role DAG.
 
-### 2. Install only selected integrations
+Ship project-wide ROADMAP and Issues templates and reconciliation checks with
+the common Spec-Driven Development workflow. Link each item to an approved
+outcome. Capture defects, missing requirements, UX friction, improvements and
+process problems in individual Issues records. Review both records at checkpoints
+and completion, including the BRIEF route. Preserve priorities decided by the
+owner. A verified no-change result suffices when nothing changed.
+
+### 2. Start a project without client-specific setup
 
 Start with `beadloom-nxiy` (#278). On 2026-12-15, at `a2f7a5ec`, a Cursor-only
 installation wrote seven files under `.claude/` and passed `config-check`. In a
 copy without that directory the check failed and `--fix` recreated five files.
-The same selection must govern setup, checks, refresh, repairs and orphan detection.
-Preserve existing user edits. Require explicit selection for client-specific writes
-in a new neutral mode. Preserve the upgrade path for old configurations.
+The new release has one workflow. Setup, checks, refresh and repair never
+create or maintain client integrations. Existing installations use a one-time
+conversion. A project awaiting migration can inspect its data. It cannot run
+the old workflow in the new release.
 
 Reuse `beadloom-94ow` (#277), `beadloom-ba9w.26` and `beadloom-wrst` (#515)
 for file ownership, retired integrations and manifest drift.
 
-### 3. Carry state through CLI and MCP
+### 3. Carry state through the CLI and an optional MCP bridge
 
 On a three-node fixture `prime` returned identical JSON through both interfaces.
 The four tasks created by MCP `task_init` lacked the metadata needed to resume
@@ -73,29 +122,61 @@ lookup is fixed, keep the full key in its own path segment.
 
 ### 4. Separate role duties from execution
 
-Keep Explore, Dev, Test, Review and Tech Writer as responsibilities. Express the
-workflow once. Generate client-specific commands, launch mechanisms, model choices
-and event bindings in adapters. If an independent reviewer is mandatory, wait for
-a different executor. Parallel execution depends on the client and the decision
-from `beadloom waves`.
+Keep Explore, Dev, Test, Review and Tech Writer as responsibilities. Run
+mandatory guards and hooks within Beadloom. Any authorised caller can perform
+eligible work sequentially. If independent review is mandatory, wait for a
+different executor. Use `beadloom waves` before parallel work.
 
 Use `beadloom-ba9w.8` (#156) for concise instructions, `beadloom-ba9w.12`,
 `beadloom-ba9w.14` and `beadloom-ba9w.15` for context coverage and limits.
 Read project checks from project configuration (`beadloom-uec1`, #525,
-and `beadloom-rkiu`). Keep optional event hooks distinct from Git hooks
-(`beadloom-ba9w.23`, #357). CI remains the final enforcement point.
+and `beadloom-rkiu`). Verify optional Git hooks at the effective path
+(`beadloom-ba9w.23`, #357). CI checks the actual candidate and trusted evidence.
+Before the first managed write verify the policy engine, enforced integration
+checks and an isolated execution environment with a separate trusted writer.
+Without any one, keep inspection and diagnostics available and refuse progress.
+Test revocation on hand-off and loss of protection during work.
 
-### 5. Verify the migration before moving documents
+### 5. Migrate the whole project once
+
+Use the [cutover plan](docs/features/BDL-085/claude-migration.md#cutover-and-rollback).
+Preserve the shared project rules from BDL-083 D13 and resolve manual additions.
+Move the complete `.claude/development/` tree to `development/` in this repository
+in the same switch as the rules, roles, hooks, task bindings and workflow API.
+Convert the current issue log, number claims and archive to `Issues/<number>.md`
+and a generated `Issues.md` index. Preserve numbers, history and references.
+Reuse the closure work in `beadloom-9yny` and the allocation model from
+`beadloom-l9ee`.
+Retire managed client registrations and the old writers. Preserve user-owned
+files. Neither duplicate roots nor a fallback mode are allowed.
+
+Rehearse on a copy. Verify a consistent backup of local work, Git, the live
+tracker, configuration and evidence before switching. Test interruption and
+restoration, including preservation of newer changes. Use a major release for
+the [public API](../../docs/guides/public-api.md) changes and check the installed
+wheel for retired entry points.
 
 Test CLI alone, MCP alone, Claude Code, Codex and Cursor, each separately and in
-combination. Verify a switch in both directions. Check the same failure cases on
-Beadloom and a small non-Python project. Report skipped checks and their reasons.
+combination. Verify a hand-off in both directions. Check the same failure cases
+on Beadloom and a small non-Python project. Report skipped checks and reasons.
 
-Support existing `.claude/development/` paths before moving any content. Preserve
-BDL-083 D13, where the Claude project fragment also supplies shared rules to Cursor.
-Prove equivalence of work-item links, rules and gate results on a copy. Detect
-conflicting roots, keep one write location and test rollback. Check the installed
-wheel and the [public API](../../docs/guides/public-api.md) before release.
+## After the verified 10.0.0 release
+
+**BDL-087 · Agent interoperability through A2A and Agent Card**
+(`beadloom-394g`, deferred). The owner reserved this epic on 2026-12-18.
+Keep it outside the 10.0.0 release scope. Before starting, verify actual
+publication and the downloaded release artifacts, then explicitly lift
+the deferral. A version bump, local switch or merged candidate is insufficient.
+
+Explore an optional A2A adapter over the existing flow and trusted host.
+Use Agent Cards to discover advertised capabilities. The host authenticates
+each caller, grants a bounded role and checks each transition. Preserve
+the CLI and MCP paths, journal, review and integration controls.
+
+Start with a client capability survey and an owner-reviewed specification.
+Demonstrate delegation, progress, cancellation and resumption with two
+independent clients. Require consistent IDs, refusal of stale or revoked
+requests and one effect per replayed request.
 
 ## P1 · Safeguards and adoption
 
@@ -121,8 +202,8 @@ wheel and the [public API](../../docs/guides/public-api.md) before release.
 ## P2 · Debt, team adoption and federation
 
 Resume the remaining BDL-083 batches with explicit boundaries. Keep the S5 placement
-of `beadloom-uoyf` after `beadloom-ze7s`. Address `beadloom-hux5` before releasing
-the new scope format. Preserve the sequence of test binding, scenario coverage,
+of `beadloom-uoyf` after `beadloom-ze7s`. Include the locally verified
+`beadloom-hux5` change in the release PR. Preserve the sequence of test binding, scenario coverage,
 document linkage and complexity measurements in the approved plan.
 
 Measure simultaneous tracker updates across two clones before the hub pilot.

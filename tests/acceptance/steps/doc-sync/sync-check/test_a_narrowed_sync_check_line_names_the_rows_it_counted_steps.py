@@ -149,10 +149,10 @@ def _labelled(world: dict[str, Any]) -> None:
     assert _reach(line, LABELLED) == _reach(world["whole_line"], UNLABELLED), line
 
 
-@then(parsers.parse('the summary\'s scope is "{scope}" and its total is {rows:d}'))
+@then(parsers.parse("the summary's scope is {scope} and its total is {rows:d}"))
 def _scoped_summary(world: dict[str, Any], scope: str, rows: int) -> None:
     summary = world["summary"]
-    assert summary.get("scope") == scope, summary
+    assert summary["scope"] == json.loads(scope), summary
     assert summary["total"] == rows, summary
 
 
@@ -169,8 +169,8 @@ def _byte_identical(world: dict[str, Any]) -> None:
     assert _without_instrument(world["line"]) == WHOLE_PROJECT_LINE, world["line"]
 
 
-@then(parsers.parse('the JSON summary\'s scope is "{scope}"'))
+@then(parsers.parse("the JSON summary's scope is {scope}"))
 def _json_scope(world: dict[str, Any], scope: str) -> None:
     summary = _summary(world["root"], *world["arguments"])
-    assert summary.get("scope") == scope, summary
+    assert summary["scope"] == json.loads(scope), summary
     assert summary["total"] == world["whole_summary"]["total"], summary

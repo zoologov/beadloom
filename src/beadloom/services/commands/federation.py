@@ -550,12 +550,16 @@ def ci(
     # the flow guards at the CLI boundary.
     from beadloom.services.guard_probes import BdWorkTracker
 
+    ctx = click.get_current_context(silent=True)
+    host = ctx.find_root().obj if ctx else None
+    workflow = host.get("work_gate") if isinstance(host, dict) else None
     result = run_ci_gate(
         project_root,
         fail_on=fail_set,
         hub_exports=list(hub),
         no_reindex=no_reindex,
         tracker=BdWorkTracker(project_root),
+        **({"workflow": workflow} if workflow is not None else {}),
     )
 
     # Before the report, so the line naming another copy precedes the verdict it

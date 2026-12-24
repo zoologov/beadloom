@@ -8,6 +8,9 @@ Internal building block of the onboarding domain.
 
 ## Overview
 
+This lookup belongs to client fixtures and pre-conversion diagnostics. The workflow
+identifies the project by `work.project_id`.
+
 The shipped core of `CLAUDE.md` carries the neutral token `__BEADLOOM_PROJECT_NAME__` in its
 `## 0.1 Project:` heading, and the composer fills in the project's name. This component
 decides that name and records where it was read.

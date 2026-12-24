@@ -72,7 +72,13 @@ The edge kinds the viewer draws, how each one looks, and which edges a walk foll
   `heads.js` decides where a drawn line carries an arrowhead: the ends its edges arrive at
   (`headEndsOf`), one head where lines share their last run (`droppedHeadsOf`), a head giving way
   to one too close beside it (`crowdedHeadsOf`, `departuresBeside`) and the room a head stands in
-  (`headRoomsOf`, `HEAD_ROOM`). `edgePalette.js` gives each look's colours at rest, followed,
+  (`headRoomsOf`, `HEAD_ROOM`). When heads approach the same border in the same direction
+  and compete for space, `crowdedHeadsOf` gives priority to violations and broken or drifting
+  contracts. Within each priority group, the head with more arriving lines wins. The count
+  includes all arrivals on the shared run and excludes headless ends. Ties favour a file edge
+  over an aggregated line, then the first by ID. A head that gives way cannot displace another
+  neighbour.
+  `edgePalette.js` gives each look's colours at rest, followed,
   behind (`BEHIND_SHARE` 0.4) and dimmed (`DIMMED_SHARE` 0.14), from resolved theme tokens
   (`edgePaletteOf`). How the viewer uses them is described under "Lines and arrowheads" in
   [the viewer's page](graph-viewer.md).

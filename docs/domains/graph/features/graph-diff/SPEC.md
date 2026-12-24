@@ -103,6 +103,16 @@ graph, and this command's exit code says whether the graph CHANGED (BDL-069).
    - `prev_edges - current_edges` = removed edges.
 6. **Assemble result.** Node changes sorted by `ref_id`, edge changes sorted by `(src, dst, kind)`.
 
+### Tracker links and structural changes
+
+Adding or removing a URL with [`beadloom link`](../../../../services/cli.md#beadloom-link)
+changes the node's YAML. The Git comparison projects each node through
+`_node_view`, which omits `links`. If that URL is the only change,
+`beadloom diff --since HEAD --json` returns `has_changes: false`, empty
+node and edge lists, and exit 0. Changing the node's summary instead gives
+a `changed` node and exit 1. Use `beadloom link REF_ID` to inspect the
+current URLs, or `git diff HEAD -- .beadloom/_graph` to review the YAML.
+
 ### Internal Helpers
 
 | Function                   | Git Command                                     | Purpose                                         |

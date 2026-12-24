@@ -7,6 +7,11 @@ reader opens, in both directions (BDL-068 S6, `beadloom-0mdo.59` and `.84`, BDL-
 
 ---
 
+The following client role maps belong to the previous client installation.
+`config-check` uses this module for pre-conversion diagnostics. After conversion,
+inspect shared role duties with `beadloom flow --json`. See
+[project overlays](../../../../guides/project-overlays.md).
+
 ## Specification
 
 ### Purpose
@@ -162,11 +167,9 @@ release makes it reachable.
 ### Where the findings surface
 
 `config_sync._role_map_drifts()` maps every finding to a `ConfigDrift`, so they ride the
-same channel as the rest of the agent-config drift. They are never `fixable`: the repair is
-a sentence in the map, and `--fix` writes compositions rather than prose. Offering it would
-be the BDL-UX #186 shape — recommending the command that will decline.
+same channel as other migration findings. Repair leaves the map intact.
 
-`beadloom config-check` prints, on every run of a project that has a `flow.yml`: how many
+On a project with an earlier `flow.yml`, `beadloom config-check` prints how many
 of the declared tools a map was read for, each tool beside its artifact and the designation
 count in it, the unreached count with its reasons, and the not-judged lines with the
 artifact each belongs to.

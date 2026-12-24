@@ -1,7 +1,7 @@
 nodes:
   - ref_id: composed-core
     kind: component
-    summary: "The files that carry the composed core (.claude/CLAUDE.md, the Cursor core rule): one comparison with the rendered regions blanked, one region refresh over both"
+    summary: "Compare previously generated client instructions with the composed core before conversion"
     source: src/beadloom/onboarding/composed_core.py
     docs:
       - docs/domains/onboarding/components/composed-core/DOC.md

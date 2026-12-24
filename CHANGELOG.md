@@ -7,6 +7,65 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Target 10.0.0.** The new workflow removes public CLI commands and MCP
+tools. Existing projects need a verified conversion before managed writes.
+This major version is a development candidate. Publication follows live
+acceptance on Beadloom.
+
+**Independent GitHub check (#545).** A trusted host can verify a detached
+workflow certificate against a pull request before the other checks finish.
+Final acceptance separately requires current successful results from the
+approved GitHub Apps. Deployment and branch protection remain operator
+decisions.
+
+**Breaking workflow change (BDL-085).** The commands `setup-agentic-flow`,
+`setup-rules` and `setup-mcp` have left the command registry. Bootstrap and
+repair no longer install clients. The MCP registry uses `work_inspect` and
+`work_apply` in place of the four old process handlers. `active-sync` accepts
+inspection only. A declared workflow reserves issue numbers through the
+trusted writer. Projects using the old layout require one verified conversion
+before managed writes.
+
+**Documentation checks.** An optional `contexts` list on a
+[`docs_audit.ignore` entry](docs/domains/doc-sync/features/docs-audit/SPEC.md#restrict-an-exception-to-reviewed-text)
+limits the exception to reviewed wording. A historical measurement
+can now sit beside a current claim in the same file without hiding the
+claim from the audit. Older clients ignore this additional restriction.
+`config-check` also retains manual repair advice for missing or expired
+flow suppressions during migration (#553). When no specific advice is
+available, the Gate recommends correcting the setting manually and running
+`beadloom config-check`. An interrupted conversion requires the operator
+and the original vault (#554).
+
+**Offline conversion (#550, #551).** The kit checks tracker coverage at preview
+and binding. Reviewed inactive rows keep their history without acquiring
+work authority. Historical examples and fixtures can be pinned by file.
+The kit preserves individually reviewed holds, checks native project identity
+and binds imported work to the restored database. A replaced inner database
+invalidates the original binding.
+
+**Invalid workflow YAML (#555).** `config-check` now reports the path
+and available coordinates without printing the affected line. It exits
+1 before any repair. The Gate reports a blocking configuration finding
+and continues with the remaining checks. An unreadable scope makes
+`mutation` exit 2 without a score.
+
+**Release contents (BDL-085, #552).** The source distribution supplies the
+package sources and assets, build metadata, README, license and the matching
+[offline migration kit](migration/README.md). Local workflow state, client
+settings and tracker exports stay outside both distributions. The wheel
+contains only the runtime package and its distribution metadata.
+
+Use [the CLI workflow](docs/guides/agentic-flow.md) to start or resume
+work. The [API change list](docs/guides/public-api.md) describes the
+removed entry points and the two MCP operations. Read [upgrade and
+recovery](docs/guides/workflow-upgrade.md) before replacing the previous
+installation. Operators must issue fresh evidence for the approved role,
+test and review-resolution requirements. A journal imported during conversion
+accepts ordinary access only after verified publication and activation.
+A fresh journal has no conversion prerequisite. Git hook installation
+probes invocation and refuses conflicting or unsupported paths.
+
 **Branch protection change (2026-12-16, `beadloom-7p1f`).** The default
 `setup-branch-protection` payload now requires eight hosted checks. The optional
 `ai-techwriter` check was removed from the default when this repository retired
@@ -528,6 +587,34 @@ probes measured below (the owner's ruling of 2026-10-11).
 
 ### Added
 
+- **Shared workflow operations** (BDL-085). `beadloom flow` lists entry
+  points and project duties. `beadloom flow templates` previews planning
+  documents, ROADMAP and Issues without installing editor files. In a project
+  with explicit bindings, `beadloom flow --task ID` looks up the assignment
+  and checks its document, reference and blocker information. An exported
+  snapshot is marked offline. Inspection cannot transfer a claim or certify
+  approval, review or completion. An embedding host may supply a read channel
+  for role-filtered decisions, checkpoint details and candidate-bound evidence.
+  Host preflight checks current transition, protected integration and isolation
+  evidence together. The caller receives no write permissions. The host can
+  now run a constrained job with a local pinned Docker image and inspect
+  classic branch protection through read-only GitHub requests. Only explicit
+  Git inputs enter the workspace. The result stays separate from the checkout.
+  A private host journal tracks plan decisions and external write recovery
+  across sessions. The internal host can bind an approved graph, recover lost
+  acknowledgements and transfer a confirmed checkpoint using embedded Beads.
+  It also reconciles ROADMAP and numbered Issues under the same project
+  lock. An interrupted index write keeps the original issue number and
+  the next confirmed read includes unresolved issue IDs.
+  The internal coordinator verifies role evidence, review rounds and
+  rework on the same assignments. For managed projects, `beadloom ci`
+  now requires detached workflow evidence from a trusted host. A separate
+  final decision verifies protected checks on the current candidate.
+  With a trusted launcher the CLI accepts versioned JSON transitions on
+  stdin. The managed MCP bridge exposes `work_inspect` and `work_apply`.
+  Both use the same signed context, approval checks, pending operations
+  and receipts. Without the host, standalone flow commands remain read-only.
+
 - **`beadloom landing-check [--stdin] [--project DIR]` (`beadloom-89gm`, BDL-083 S2g).** It reads
   the export at the pushed commit (`git show <commit>:.beads/issues.jsonl`, never the working
   file) and the `Bead:` trailers of the commits the push carries. The first line is the verdict,
@@ -680,12 +767,14 @@ probes measured below (the owner's ruling of 2026-10-11).
   fact is the edge's `extra`: `{"derived": "imports", "via": "@x"}`, or `{"derived": "imports",
   "partly_via": "@x", "not_via": "<file>:<line>"}` when only some imports go through `@x`. The
   second form is not exported.
-- **`summary.scope` in `sync-check --json` (`beadloom-vb4b`, BDL-UX #412).** It names the rows
-  `total` counts: `project`, `ref:<ref>` under `--ref`, `staged` under a `--staged` run that
-  narrowed, and `ref:<ref>+staged` under both. The summary put `total` 1 beside the project's
-  `untracked_check.files` 6 and `declared_docs` 7 under `--ref gone`, with no key saying the
-  rows were narrowed. The key is in every stored-baseline run, and the `--since` shape is
-  unchanged.
+- **`summary.scope` in `sync-check --json`** (BDL-UX #412 and #439,
+  `beadloom-vb4b` and `beadloom-hux5`). Every stored-baseline run identifies
+  the rows counted by `summary.total` with an object such as
+  `{"ref": "moved", "staged": true}`. The ref ID is null for all refs.
+  `staged` is true when the commit filter applied, even to an empty
+  selection. It stays false if Git could not report the staged paths.
+  `untracked_check` and `declared_docs` still cover the whole project.
+  `--since` omits `scope`. The `--porcelain` record is unchanged.
 
 ### Changed
 

@@ -817,13 +817,21 @@ class TestTheVocabularyEdges:
         assert spaces.roots[SPACE_TO_BE] == ("plans/*.md",)
         assert len(spaces.documents_in(tmp_path, SPACE_TO_BE)) == 1
 
-    def test_a_config_that_is_not_a_mapping_is_the_shipped_default(self, tmp_path: Path) -> None:
+    def test_non_mapping_config_excludes_implicit_planning_roots(self, tmp_path: Path) -> None:
+        legacy = f"{EPICS}/LEG-1/CONTEXT.md"
+        _write(tmp_path, legacy, "# LEG-1\n")
         _write(tmp_path, ".beadloom/config.yml", "- one\n- two\n")
 
         spaces = resolve_doc_spaces(tmp_path)
 
-        assert spaces.roots == dict(DEFAULT_ROOTS)
+        assert spaces.roots == {**DEFAULT_ROOTS, SPACE_TO_BE: ()}
         assert spaces.config_errors == ()
+        assert tmp_path / legacy not in spaces.documents_in(tmp_path, SPACE_TO_BE)
+
+        _write(tmp_path, ".beadloom/config.yml", "{}\n")
+        repaired = resolve_doc_spaces(tmp_path)
+        assert repaired.roots == dict(DEFAULT_ROOTS)
+        assert tmp_path / legacy in repaired.documents_in(tmp_path, SPACE_TO_BE)
 
     def test_an_unreadable_config_is_a_named_error_and_not_a_crash(self, tmp_path: Path) -> None:
         _write(tmp_path, ".beadloom/config.yml", "doc_roots: [unclosed\n")

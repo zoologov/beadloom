@@ -1,0 +1,700 @@
+"""Read the retired release's files only in the offline kit."""
+
+from __future__ import annotations
+
+import json
+import posixpath
+import re
+from dataclasses import asdict, dataclass, field
+from typing import TYPE_CHECKING, Any
+from uuid import UUID
+
+import yaml
+
+from beadloom.application.work.catalog import DUTIES, ENTRIES
+from beadloom.application.work.project_documents import render
+from beadloom.application.work.project_model import Book, Milestone, Outcome, identifier
+from beadloom.application.work.projection import active
+from beadloom.application.work.tracker import TrackerError
+from beadloom.onboarding.composed_core import core_carriers, core_digest
+from beadloom.onboarding.guard_hooks import _HOOK_SCRIPT, EDIT_MATCHER, HOOK_EVENT, hook_command
+
+from .assignments import Hold, bind, read_rows, revalidate
+from .configuration import guide, retire_client, update_yaml
+from .issues import import_history
+from .storage import MigrationError, fingerprint, folded, relative, sha, tree, unique_fields
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from beadloom.application.work.item import Item
+
+FLOW = ".beadloom/flow.yml"
+CONFIG = ".beadloom/config.yml"
+MANIFEST = ".beadloom/flow-manifest.json"
+GUIDANCE = ".beadloom/flow/project.md"
+SHARED = ".beadloom/flow/claude/CLAUDE.md"
+SCRIPT = ".claude/hooks/beadloom-guard.sh"
+SETTINGS = ".claude/settings.json"
+
+
+@dataclass(frozen=True)
+class Rule:
+    path: str
+    start: int
+    end: int
+    group: str
+    destination: str
+    verification: str
+    owner: str = ""
+
+
+@dataclass(frozen=True)
+class Recipe:
+    project: str
+    old_epoch: str
+    outcomes: tuple[Outcome, ...]
+    rules: tuple[Rule, ...] = ()
+    old_home: str = ".claude/development"
+    home: str = "development"
+    items: tuple[Item, ...] = ()
+    replacements: tuple[tuple[str, str], ...] = ()
+    rewrite: tuple[str, ...] = ()
+    supplements: tuple[tuple[int, int, int, str], ...] = ()
+    active_preimages: tuple[tuple[str, str], ...] = ()
+    backlog: tuple[tuple[str, str], ...] = ()
+    retain: tuple[tuple[str, str, str], ...] = ()
+    holds: tuple[Hold, ...] = ()
+    tracker_project_id: str = ""
+
+
+@dataclass(frozen=True)
+class Gap:
+    path: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class Preview:
+    project: str
+    digest: str
+    blockers: tuple[Gap, ...]
+    destinations: dict[str, str]
+    fingerprints: dict[str, str]
+    issues: tuple[int, ...]
+    gaps: tuple[int, ...]
+    rules: tuple[Rule, ...]
+    inventory: dict[str, str] = field(repr=False)
+    images: dict[str, bytes] = field(repr=False)
+    book: Book = field(repr=False)
+    backlog: int = 0
+    holds: int = 0
+
+    def report(self) -> dict[str, Any]:
+        return {
+            "project": self.project,
+            "digest": self.digest,
+            "files": len(self.inventory),
+            "raw": {k: self.inventory[k] for k in self.destinations if k in self.inventory},
+            "preserved": sorted(
+                k
+                for k in self.inventory
+                if k.startswith(
+                    (".cursor/", ".claude/", ".windsurf/", ".git/hooks/", ".github/workflows/")
+                )
+                and k not in self.destinations
+                and self.inventory[k].startswith("f:")
+            ),
+            "blockers": [asdict(v) for v in self.blockers],
+            "destinations": self.destinations,
+            "managed": self.fingerprints,
+            "records": self.issues,
+            "gaps": self.gaps,
+            "backlog": self.backlog,
+            "holds": self.holds,
+            "tracker_export": ".beads/issues.jsonl" in self.inventory,
+            "rules": [asdict(v) for v in self.rules],
+            "outputs": {path: sha(data) for path, data in self.images.items()},
+        }
+
+
+def verify_native(repo: Path, expected: str) -> None:
+    """Pin the logical UUID separately from a host's physical database binding."""
+    home = repo / ".beads"
+    metadata = home / "metadata.json"
+    database = home / "embeddeddolt"
+    if (home / "redirect").exists() or (home / "redirect").is_symlink():
+        raise MigrationError("tracker_identity")
+    if not expected and not metadata.exists() and not database.exists():
+        return
+    try:
+        if (
+            not isinstance(expected, str)
+            or not expected
+            or str(UUID(expected)) != expected
+            or not UUID(expected).int
+            or home.is_symlink()
+            or metadata.is_symlink()
+            or not metadata.is_file()
+            or database.is_symlink()
+        ):
+            raise MigrationError("tracker_identity")
+        settings = json.loads(metadata.read_bytes(), object_pairs_hook=unique_fields)
+        if (
+            not isinstance(settings, dict)
+            or settings.get("backend") != "dolt"
+            or settings.get("dolt_mode") != "embedded"
+            or settings.get("project_id") != expected
+        ):
+            raise MigrationError("tracker_identity")
+        name = settings.get("dolt_database")
+        if not isinstance(name, str) or not name or not database.is_dir():
+            raise MigrationError("missing_live_snapshot")
+        # Beads 1.0.4 leaves an empty lock marker beside the single database.
+        entries = {entry.name for entry in database.iterdir()}
+        if ".lock" in entries:
+            marker = database / ".lock"
+            if marker.is_symlink() or not marker.is_file() or marker.stat().st_size:
+                raise MigrationError("missing_live_snapshot")
+            entries.remove(".lock")
+        if entries != {name}:
+            raise MigrationError("missing_live_snapshot")
+        store = database / name
+        state = store / ".dolt/repo_state.json"
+        if any(p.is_symlink() for p in (store, state.parent, state)) or not state.is_file():
+            raise MigrationError("missing_live_snapshot")
+        targets = json.loads(state.read_bytes(), object_pairs_hook=unique_fields)
+        if not isinstance(targets, dict) or any(
+            targets.get(k, {}) != {} for k in ("remotes", "backups")
+        ):
+            raise MigrationError("external_tracker_target")
+    except (OSError, ValueError, TypeError) as exc:
+        raise MigrationError("tracker_identity") from exc
+
+
+def _settings(data: bytes) -> bytes | None:
+    try:
+        values = json.loads(data, object_pairs_hook=unique_fields)
+        if not isinstance(values, dict):
+            raise MigrationError("invalid_settings")
+        hooks = values.get("hooks", {})
+        entries = hooks.get(HOOK_EVENT, [])
+        if not isinstance(entries, list):
+            raise MigrationError("invalid_settings")
+    except (ValueError, AttributeError) as exc:
+        raise MigrationError("invalid_settings") from exc
+    own = [
+        {"matcher": EDIT_MATCHER, "hooks": [{"type": "command", "command": hook_command(n)}]}
+        for n in ("working-branch", "bead-claimed")
+    ]
+    kept = [entry for entry in entries if entry not in own]
+    if len(kept) != len(entries):
+        if kept:
+            hooks[HOOK_EVENT] = kept
+        else:
+            del hooks[HOOK_EVENT]
+        if not hooks:
+            values.pop("hooks")
+    if "beadloom-guard.sh" in json.dumps(hooks):
+        raise MigrationError("ambiguous_hook")
+    if len(kept) == len(entries):
+        return data
+    return (json.dumps(values, indent=2, ensure_ascii=False) + "\n").encode() if values else None
+
+
+def _yaml(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        return {}
+    raw = path.read_text(encoding="utf-8")
+    node = yaml.compose(raw, Loader=yaml.SafeLoader)
+
+    def unique(value: yaml.Node | None, depth: int) -> None:
+        if depth > 64:
+            raise MigrationError("nested_configuration")
+        if isinstance(value, yaml.MappingNode):
+            keys = set()
+            for key, sub in value.value:
+                if key.value in keys or key.tag != "tag:yaml.org,2002:str":
+                    raise MigrationError("duplicate_field")
+                keys.add(key.value)
+                unique(sub, depth + 1)
+        elif isinstance(value, yaml.SequenceNode):
+            for sub in value.value:
+                unique(sub, depth + 1)
+
+    unique(node, 0)
+    data = yaml.safe_load(raw)
+    if not isinstance(data, dict):
+        raise MigrationError("invalid_configuration")
+    return data
+
+
+def _known(path: str) -> bool:
+    parent, _, name = path.rpartition("/")
+    if path in core_carriers():
+        return True
+    if parent in {".claude/agents", ".cursor/agents"}:
+        return name in {role + ".md" for role in DUTIES}
+    if parent == ".claude/commands":
+        return name in {command + ".md" for command in ENTRIES}
+    return parent == ".cursor/rules" and name in {f"beadloom-{c}.mdc" for c in ENTRIES}
+
+
+def _url_end(content: bytes, start: int) -> int:
+    """Stop at this destination's end, regardless of what separates adjacent links."""
+    angled = content[start - 1 : start] == b"<"
+    depth = 0
+    i = start
+    while i < len(content):
+        char = content[i]
+        if char in b"\r\n>":
+            break
+        if char == ord("\\"):
+            i += 2
+            continue
+        if not angled:
+            if char == ord("("):
+                depth += 1
+            elif char == ord(")"):
+                if not depth:
+                    break
+                depth -= 1
+            elif not depth and char in b' \t<"`':
+                break
+        i += 1
+    return i
+
+
+class _Inventory:
+    def __init__(self, source: Path, recipe: Recipe):
+        self.source = source
+        self.recipe = recipe
+        self.files = tree(source)
+        self.blockers: list[Gap] = []
+        self.moves: dict[str, str] = {}
+        self.hashes: dict[str, str] = {}
+        self.images: dict[str, bytes] = {}
+        self.book = Book("", "", list(recipe.outcomes))
+
+    def gap(self, path: str, reason: str) -> None:
+        self.blockers.append(Gap(path, reason))
+
+    def image(self, name: str, data: bytes, *, replace: bool = False) -> None:
+        name = relative(name)
+        if (not replace and name in self.files) or name in self.images:
+            self.gap(name, "destination_collision")
+        self.images[name] = data
+
+    def sources(self) -> None:
+        if ".git/config" in self.files:
+            local = (self.source / ".git/config").read_text(encoding="utf-8")
+            if re.search(
+                r"^\s*(?:(?:hookspath|worktree)\s*=|\[include(?:if)?[ \]])", local, re.M | re.I
+            ):
+                self.gap(".git/config", "external_git_configuration")
+        for path in (".git/hooks/pre-commit", ".git/hooks/pre-push", ".git/hooks/post-merge"):
+            if path in self.files and b"active-sync --stage" in (self.source / path).read_bytes():
+                self.gap(path, "retired_hook_needs_review")
+        instructions = ".beadloom/AGENTS.md"
+        if instructions in self.files:
+            try:
+                guidance = guide(self.source)
+                if (self.source / instructions).read_bytes() != guidance:
+                    self.moves[instructions] = instructions
+                    self.image(instructions, guidance, replace=True)
+            except MigrationError as exc:
+                self.gap(instructions, str(exc))
+        written = {}
+        if MANIFEST in self.files:
+            doc = json.loads(
+                (self.source / MANIFEST).read_bytes(), object_pairs_hook=unique_fields
+            )
+            if (
+                not isinstance(doc, dict)
+                or doc.get("version") != 1
+                or not isinstance(doc.get("written"), dict)
+            ):
+                raise MigrationError("invalid_manifest")
+            written = doc["written"]
+            self.moves[MANIFEST] = ""
+        for name in self.files:
+            if _known(name) and name not in written:
+                self.gap(name, "unowned_artifact")
+        for rule in self.recipe.rules:
+            if rule.path not in written:
+                self.gap(rule.path, "unknown_rule_source")
+        for path, expected in written.items():
+            if not _known(path):
+                self.gap(path, "unrecognised_manifest_entry")
+                continue
+            if path not in self.files:
+                self.gap(path, "missing_managed_file")
+                continue
+            body = (self.source / path).read_bytes()
+            text = body.decode()
+            measured = core_digest(text) if path in core_carriers() else sha(body)
+            self.hashes[path] = measured
+            if measured != expected:
+                self.gap(path, "modified_managed_file")
+            covered = 0
+            for r in sorted(
+                (r for r in self.recipe.rules if r.path == path), key=lambda r: r.start
+            ):
+                if (
+                    r.start != covered + 1
+                    or r.end < r.start
+                    or not all(v.strip() for v in (r.group, r.destination, r.verification))
+                ):
+                    self.gap(path, "missing_disposition")
+                if not r.owner.strip():
+                    self.gap(path, "unassigned_rule:" + r.group)
+                covered = r.end
+            if covered != len(text.splitlines()) or not covered:
+                self.gap(path, "missing_disposition")
+            self.moves[path] = ""
+        for client in (
+            ".mcp.json",
+            ".cursor/mcp.json",
+            ".cursorrules",
+            ".windsurfrules",
+            ".clinerules",
+        ):
+            if client not in self.files:
+                continue
+            try:
+                content = retire_client(self.source / client)
+            except (MigrationError, ValueError) as exc:
+                self.gap(
+                    client, str(exc) if isinstance(exc, MigrationError) else "invalid_client_file"
+                )
+                continue
+            if content is None:
+                self.moves[client] = ""
+            elif content != (self.source / client).read_bytes():
+                self.moves[client] = client
+                self.image(client, content, replace=True)
+        if SCRIPT in self.files:
+            if (self.source / SCRIPT).read_bytes() != _HOOK_SCRIPT.encode():
+                self.gap(SCRIPT, "modified_guard")
+            else:
+                self.moves[SCRIPT] = ""
+        if SETTINGS in self.files:
+            data = (self.source / SETTINGS).read_bytes()
+            try:
+                new = _settings(data)
+            except MigrationError as exc:
+                self.gap(SETTINGS, str(exc))
+            else:
+                if new != data:
+                    if SCRIPT not in self.moves:
+                        self.gap(SCRIPT, "missing_guard")
+                    self.moves[SETTINGS] = SETTINGS if new else ""
+                    if new:
+                        self.image(SETTINGS, new, replace=True)
+
+    def layers(self) -> dict[str, Any]:
+        recipe = self.recipe
+        config = _yaml(self.source / CONFIG)
+        layers = _yaml(self.source / FLOW)
+        for key in ("work",):
+            if key in config or key in layers:
+                raise MigrationError("existing_binding")
+        if not identifier(recipe.project) or not recipe.old_epoch.strip():
+            raise MigrationError("invalid_project")
+        if (
+            not recipe.outcomes
+            or len({o.id for o in recipe.outcomes}) != len(recipe.outcomes)
+            or any(
+                not identifier(o.id)
+                or not all(t.strip() for t in (o.title, o.priority, o.decision))
+                for o in recipe.outcomes
+            )
+        ):
+            raise MigrationError("missing_outcome")
+        layers.pop("tools", None)
+        if SHARED in self.files:
+            raw = (self.source / SHARED).read_bytes()
+            if GUIDANCE in self.files and (self.source / GUIDANCE).read_bytes() != raw:
+                self.gap(GUIDANCE, "conflicting_rules")
+            self.moves[SHARED] = GUIDANCE
+            self.image(GUIDANCE, raw, replace=True)
+        for name in self.files:
+            if (
+                (
+                    name.startswith(".beadloom/flow/")
+                    and self.files[name].startswith("f:")
+                    and name != SHARED
+                )
+                and name != GUIDANCE
+                and not name.startswith(
+                    (
+                        ".beadloom/flow/roles/",
+                        ".beadloom/flow/commands/",
+                        ".beadloom/flow/templates/",
+                    )
+                )
+            ):
+                self.gap(name, "unclassified_overlay")
+        for path, text in recipe.replacements:
+            if (
+                path != GUIDANCE
+                and path not in {f".beadloom/flow/roles/{r}.md" for r in DUTIES}
+                and path not in {f".beadloom/flow/commands/{c}.md" for c in ENTRIES}
+            ):
+                raise MigrationError("invalid_overlay")
+            old = self.images.get(
+                path, (self.source / path).read_bytes() if path in self.files else b""
+            )
+            if old and old not in text.encode():
+                self.gap(path, "discarded_addition")
+            self.images[path] = text.encode()
+        if any(rule.destination == "federation.export" for rule in recipe.rules):
+            from beadloom.graph.federation import EXPORT_SCHEMA_VERSION
+
+            guidance = self.images.get(
+                GUIDANCE, (self.source / GUIDANCE).read_bytes() if GUIDANCE in self.files else b""
+            )
+            reference = (
+                f"`beadloom export` writes federation schema v{EXPORT_SCHEMA_VERSION}. "
+                "Source `beadloom.graph.federation.export.EXPORT_SCHEMA_VERSION`.\n"
+            ).encode()
+            if reference not in guidance:
+                self.images[GUIDANCE] = guidance + (b"\n" if guidance else b"") + reference
+        if any(k in layers for k in ("skip_review", "disable_guards", "waive_checks", "bypass")):
+            self.gap(FLOW, "unsafe_override")
+        overlays = layers.get("overlays", {})
+        if not isinstance(overlays, dict) or overlays.get("suppress"):
+            self.gap(FLOW, "unresolved_suppression")
+        self.image(
+            FLOW,
+            update_yaml(self.source / FLOW, layers),
+            replace=True,
+        )
+        return config
+
+    def documents(self, config: dict[str, Any]) -> None:
+        recipe = self.recipe
+        old, home = relative(recipe.old_home), relative(recipe.home)
+        if old.partition("/")[0].lower() in (".git", ".beads", ".beadloom"):
+            raise MigrationError("unsafe_source_root")
+        if any(p.startswith(".") for p in home.split("/")) or "/" in home:
+            raise MigrationError("invalid_development_root")
+        if old != home and any(folded(path) == folded(home) for path in self.files):
+            self.gap(home, "root_collision")
+        if old not in self.files or not self.files[old].startswith("d:"):
+            raise MigrationError("missing_development_root")
+        history, special = import_history(self.source, self.files, old, config, recipe.supplements)
+        self.book.restore(tuple(history))
+        for path, tail in special.items():
+            self.moves[path] = f"{home}/{tail}" if tail else ""
+            # Reservations are part of the numbered records rendered below.
+            if tail.startswith("archive/"):
+                self.image(self.moves[path], (self.source / path).read_bytes())
+        for path, stamp in self.files.items():
+            if not path.startswith(old + "/") or not stamp.startswith("f:") or path in special:
+                continue
+            suffix = path[len(old) + 1 :]
+            dest = f"{home}/{suffix}"
+            self.moves[path] = dest
+            content = (self.source / path).read_bytes()
+            if path in recipe.rewrite:
+                content = self.relink(content, path, special)
+            if suffix == "ROADMAP.md":
+                self.book.strategy = content.decode()
+                continue
+            self.image(dest, content, replace=old == home)
+        if not self.book.strategy.strip():
+            self.gap(old + "/ROADMAP.md", "missing_roadmap")
+        for name in recipe.rewrite:
+            if name in self.moves:
+                continue
+            if not name.startswith(
+                (".github/workflows/", ".beadloom/_graph/", "docs/", "tests/")
+            ) and name not in ("AGENTS.md", "README.md", ".gitlab-ci.yml"):
+                raise MigrationError("unowned_rewrite")
+            content = (self.source / relative(name)).read_bytes()
+            self.image(name, self.relink(content, name, special), replace=True)
+            self.moves[name] = name
+        for item in recipe.items:
+            key = item.created.key
+            if (
+                not identifier(key)
+                or key in self.book.work
+                or item.approval.outcome not in {v.id for v in recipe.outcomes}
+            ):
+                raise MigrationError("invalid_item_binding")
+            if any(c.offered_to or c.retirement is not None for c in item.claims.values()):
+                raise MigrationError("pending_transfer")
+            status = "complete" if item.completion else "in progress"
+            self.book.work[key] = Milestone(item.approval.outcome, sorted(item.claims), status)
+            for number in item.approval.issues:
+                self.book.get(number).link(key)
+            folder = f"{home}/docs/features/{key}/"
+            for kind, value in item.approval.documents:
+                if "sha256:" + sha(self.images.get(folder + kind + ".md", b"")) != value:
+                    raise MigrationError("approval_changed")
+            path = folder + "ACTIVE.md"
+            original = self.images.get(path)
+            if original != active(item):
+                if original is None or dict(recipe.active_preimages).get(key) != sha(original):
+                    raise MigrationError("active_mismatch")
+                self.image(f"{home}/archive/work/{key}/ACTIVE.md", original)
+            self.images[path] = active(revalidate(item))
+        for path, content in render(self.book, "docs/features").items():
+            self.image(f"{home}/{path}", content, replace=old == home and path == "ROADMAP.md")
+        config["work"] = {
+            "version": 1,
+            "project_id": recipe.project,
+            "root": home + "/docs/features",
+        }
+        config["issue_log"] = {"path": home + "/Issues.md", "ledger": home + "/Issues"}
+        quality = config.setdefault("doc_quality", {})
+        if not isinstance(quality, dict):
+            raise MigrationError("invalid_doc_quality")
+        quality.setdefault("paths", [home + "/docs/features/*/*.md"])
+        text = update_yaml(self.source / CONFIG, config)
+        self.image(CONFIG, self.relink(text, CONFIG, special), replace=True)
+
+    def relink(self, content: bytes, name: str, special: dict[str, str]) -> bytes:
+        """Rewrite a complete project path once, never a suffix of a URL or another path."""
+        old, home = self.recipe.old_home, self.recipe.home
+        replacements = {p: f"{home}/{s}" for p, s in special.items() if s}
+        # A local link can also point from the roadmap (or a nested document)
+        # straight into the old ledger, without naming the planning root.
+        for source, tail in special.items():
+            if tail.startswith("Issues/"):
+                local = posixpath.relpath(source, posixpath.dirname(name))
+                dest = self.moves.get(name, name)
+                replacements[local] = posixpath.relpath(f"{home}/{tail}", posixpath.dirname(dest))
+        prefix = old + "/"
+        replacements[prefix] = home + "/"
+        # A file with a similar name (Feedback.md.bak) moves under the new
+        # root but is not the archived Feedback.md itself.
+        choices = [
+            re.escape(path) + r"""(?=$|[\s?#)\]}>"'`,;])"""
+            for path in replacements
+            if path != prefix
+        ]
+        choices.append(re.escape(prefix))
+        boundary = r"""(?<![^\s(<\[{="'`,:])"""
+        pattern = boundary + r"((?:\.\.?/)*)(" + "|".join(choices) + ")"
+        # An absolute URI need not have an authority (for example, mailto:).
+        # Keep its query and fragment opaque, including assignments after "=".
+        external = boundary + r"(?:[A-Za-z][A-Za-z0-9+.-]*:|/|[?#])(?=\S)"
+        protected_until = 0
+
+        def mapped(match: re.Match[bytes]) -> bytes:
+            nonlocal protected_until
+            if match.start() < protected_until:
+                return match[0]
+            relative, target = match.groups()
+            if target is None:
+                protected_until = _url_end(content, match.start())
+                return match[0]
+            if b"../" in relative:
+                # A relative prefix must reach the project root from this file.
+                if relative.count(b"../") != name.count("/") or (
+                    target != prefix.encode() and target.decode() not in special
+                ):
+                    return match[0]
+                relative = b"../" * self.moves.get(name, name).count("/")
+            return relative + replacements[target.decode()].encode()
+
+        return re.sub((external + "|" + pattern).encode(), mapped, content)
+
+    def plan(self) -> Preview:
+        for action in (self.sources, self._convert, self._native, self._tracker):
+            try:
+                action()
+            except (MigrationError, TrackerError) as exc:
+                self.gap("", str(exc))
+            except (ValueError, TypeError, yaml.YAMLError, RecursionError, OSError) as exc:
+                self.gap("", type(exc).__name__)
+        retained = {folded(n): n for n in self.files if n not in self.moves}
+        for name in self.images:
+            key = folded(name)
+            if key in retained and retained[key] != name:
+                self.gap(name, "case_collision")
+            retained[key] = name
+        numbers = tuple(sorted(self.book.entries))
+        gaps = tuple(i for i in range(1, max(numbers, default=0)) if i not in self.book.entries)
+        digest = fingerprint(
+            (
+                asdict(self.recipe),
+                self.files,
+                self.moves,
+                {p: sha(v) for p, v in self.images.items()},
+            )
+        )
+        return Preview(
+            self.recipe.project,
+            digest,
+            tuple(self.blockers),
+            self.moves,
+            self.hashes,
+            numbers,
+            gaps,
+            self.recipe.rules,
+            self.files,
+            self.images,
+            self.book,
+            len(self.recipe.backlog),
+            len(self.recipe.holds),
+        )
+
+    def _native(self) -> None:
+        verify_native(self.source, self.recipe.tracker_project_id)
+
+    def _tracker(self) -> None:
+        path = ".beads/issues.jsonl"
+        if path in self.files:
+            bind(read_rows((self.source / path).read_bytes()), self.recipe)
+        elif (
+            self.recipe.backlog
+            or self.recipe.items
+            or self.recipe.holds
+            or self.recipe.tracker_project_id
+        ):
+            self.gap(path, "missing_export")
+
+    def _convert(self) -> None:
+        self.documents(self.layers())
+        retained = set()
+        for name, digest, reason in self.recipe.retain:
+            if (
+                not isinstance(name, str)
+                or not name.startswith(("tests/", "docs/"))
+                or name in self.moves
+                or name in retained
+                or not isinstance(reason, str)
+                or not reason.strip()
+                or not self.files.get(name, "").startswith("f:")
+                or self.files[name].split(":")[-1] != digest
+                or (self.recipe.old_home + "/").encode() not in (self.source / name).read_bytes()
+            ):
+                self.gap(name if isinstance(name, str) else "", "invalid_retention")
+                continue
+            retained.add(name)
+        # Only known active consumers may be rewritten. An unreviewed
+        # reference is a blocker, even when the file itself is unowned.
+        for name, stamp in self.files.items():
+            if not stamp.startswith("f:") or name in self.moves or name in retained:
+                continue
+            consumer = name in {"AGENTS.md", "README.md", ".gitlab-ci.yml"} or name.startswith(
+                (".github/workflows/", ".beadloom/_graph/", "docs/", "tests/")
+            )
+            if (
+                consumer
+                and self.recipe.old_home != self.recipe.home
+                and (self.recipe.old_home + "/").encode() in (self.source / name).read_bytes()
+            ):
+                self.gap(name, "unreviewed_reference")
+        for name, body in self.images.items():
+            if name.startswith(".beadloom/flow/") and re.search(
+                rb"setup-agentic-flow|shared writable (?:tree|checkout)|/task-init\b", body, re.I
+            ):
+                self.gap(name, "unsafe_instruction")
+
+
+def preview(source: Path, recipe: Recipe) -> Preview:
+    return _Inventory(source, recipe).plan()

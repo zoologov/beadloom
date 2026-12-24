@@ -33,9 +33,9 @@ _HATCH_PATH = (
     '[project]\nname = "app"\ndynamic = ["version"]\ndependencies = ["click"]\n\n'
     '[tool.hatch.version]\npath = "src/app/__init__.py"\n'
 )
-_PYTHON_FLOW = "tools:\n- claude\narchitecture:\n- ddd\nstack:\n- python\n"
-#: A flow.yml listing a stack that the loader refuses, because it names no tool.
-_REFUSED_FLOW = "architecture:\n- ddd\nstack:\n- python\n"
+_PYTHON_FLOW = "architecture:\n- ddd\nstack:\n- python\n"
+#: Tool selection is optional. An unknown architecture still invalidates the file.
+_REFUSED_FLOW = "architecture:\n- unknown\nstack:\n- python\n"
 
 _NO_FLOW = "The project has no `.beadloom/flow.yml` file to declare a stack."
 _FLOW_REFUSED = (

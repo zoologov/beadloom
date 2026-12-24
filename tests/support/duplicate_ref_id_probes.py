@@ -130,7 +130,7 @@ PROBES: dict[str, Callable[[Path], Answer]] = {
     "load_graph": _ask_load_graph,
     "compute_diff": _ask_compute_diff,
     "update_node_in_yaml": _ask_update_node_in_yaml,
-    "link": _ask_link,
+    "link_graph_url": _ask_link,
     "read_declared_docs": _ask_read_declared_docs,
     "_scan_project_files": _ask_scan_project_files,
     "_graph_files_now": _ask_graph_files_now,

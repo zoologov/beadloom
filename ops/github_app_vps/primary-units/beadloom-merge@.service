@@ -1,0 +1,37 @@
+[Unit]
+Description=Beadloom single-writer integration (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+User=bdlm-integration
+Environment=BEADLOOM_APP_PROFILE=primary
+SupplementaryGroups=bdlm-ipc
+InaccessiblePaths=-/run/beadloom-main-issuer -/run/beadloom-main-publisher -/run/beadloom-main-receiver
+StateDirectory=beadloom-merge
+StateDirectoryMode=0700
+WorkingDirectory=/opt/beadloom-merge/current
+LoadCredential=merge.pem:/etc/beadloom-merge/private/merge.pem
+LoadCredential=policy.json:/etc/beadloom-merge/private/%i.json
+LoadCredential=approval.json:/etc/beadloom-merge/private/%i.request
+ExecStart=/usr/bin/python3 -IBu -c 'import sys; sys.path[:0]=["/opt/beadloom-merge/current","/opt/beadloom-merge/lib/site"]; from ops.github_app_vps.merge_host import main; main()'
+UMask=0077
+TimeoutStartSec=90
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+LimitCORE=0
+MemoryMax=128M
+TasksMax=8
+CPUQuota=50%

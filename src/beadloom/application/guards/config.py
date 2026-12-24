@@ -55,11 +55,9 @@ from datetime import date
 from functools import lru_cache
 from typing import TYPE_CHECKING
 
-import yaml
-
 from beadloom.application.guards.checks import BUILTIN_GUARDS
 from beadloom.graph.rules import exit_condition_deadline
-from beadloom.onboarding.flow_config import FLOW_CONFIG_RELPATH
+from beadloom.onboarding.flow_config import FlowReadError, read_flow_yaml
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -432,12 +430,10 @@ def load_guards_config(project_root: Path) -> GuardsConfig:
     An absent file yields the shipped defaults (every guard ``warn``); a present
     but malformed one raises :class:`GuardConfigError`.
     """
-    path = project_root / FLOW_CONFIG_RELPATH
-    if not path.is_file():
-        return GuardsConfig()
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except yaml.YAMLError as exc:
-        msg = f"flow.yml: invalid YAML — {exc}"
-        raise GuardConfigError(msg) from exc
+        data = read_flow_yaml(project_root)
+    except FileNotFoundError:
+        return GuardsConfig()
+    except FlowReadError as exc:
+        raise GuardConfigError(str(exc)) from None
     return build_guards_config(data)

@@ -50,7 +50,6 @@ from beadloom.onboarding.flow_config import (
 from beadloom.onboarding.flow_manifest import (
     FLOW_MANIFEST_RELPATH,
     ArtifactState,
-    load_manifest,
     read_manifest,
     state_of,
 )
@@ -70,7 +69,6 @@ from beadloom.onboarding.project_name import (
 )
 from beadloom.onboarding.role_adapters import (
     TOOL_AGENT_DIRS,
-    generate_adapters,
     orphaned_adapters,
 )
 from beadloom.onboarding.role_composer import ROLE_NAMES, compose_all_roles
@@ -82,7 +80,6 @@ from beadloom.onboarding.scanner import (
     _is_beadloom_adapter,
     build_agents_md_content,
     generate_agents_md,
-    setup_rules_auto,
 )
 from beadloom.onboarding.tool_reach import (
     cursor_command_rule_relpath,
@@ -238,6 +235,8 @@ def _agents_md_drift(project_root: Path) -> ConfigDrift | None:
             "AGENTS.md auto-managed content is stale vs the graph "
             "(architecture rules / MCP tools changed)"
         ),
+        fixable=False,
+        remediation="Review the generated guide and preserve manual additions.",
     )
 
 
@@ -522,9 +521,7 @@ def _state_finding(
             # the project layer, not to have `--fix` delete it (#139, #152).
             severity="error",
             remediation=(
-                f"move the additions to {overlay} (the project layer composes "
-                "after the shipped core, survives upgrades and does not trip "
-                "this check), then re-run `beadloom setup-agentic-flow`"
+                f"Compare with {overlay} and preserve these additions during workflow migration."
             ),
             # `--fix` DECLINES this one, which is what makes the sentence above
             # true. Beadloom wrote this file, a human changed it, and the change
@@ -1020,6 +1017,7 @@ def _suppression_drifts(project_root: Path) -> list[ConfigDrift]:
                         "name the rule by its heading path (e.g. 'Anti-patterns / "
                         "Shell'), or delete the entry from `overlays.suppress`"
                     ),
+                    fixable=False,
                 )
             )
     for suppression in expired_suppressions(config.suppressions):
@@ -1036,6 +1034,7 @@ def _suppression_drifts(project_root: Path) -> list[ConfigDrift]:
                     "renew the `until:` with a new exit condition, or remove the "
                     "entry from `overlays.suppress` in .beadloom/flow.yml"
                 ),
+                fixable=False,
             )
         )
     return drifts
@@ -1347,87 +1346,22 @@ def declined_adapter_rewrites(project_root: Path) -> tuple[DeclinedRewrite, ...]
 
 
 def refresh_composed_adapters(project_root: Path) -> AdapterRefresh:
-    """Recompose the per-tool role adapters for this flow.yml — except the unowned ones.
+    """There are no client adapters in the new installation."""
+    from beadloom.infrastructure.mcp_tools import declared_work
 
-    The ``config-check --fix`` companion to :func:`_composed_adapter_drifts`:
-    when a valid ``.beadloom/flow.yml`` is present, regenerates every configured
-    tool's adapter set from CORE + overlays. An empty
-    :class:`AdapterRefresh` when ``flow.yml`` is absent or invalid.
-
-    **What changed in BDL-061 `.59`.** It used to call ``generate_adapters``
-    unconditionally, so a file the check had just described as hand-edited and
-    promised "It will NOT be rewritten" was restored byte-for-byte one line
-    later, and the re-check then printed "no blocking drift" at exit 0 over the
-    deletion. The promise is now the behaviour: an adapter whose body Beadloom
-    cannot prove it wrote is left alone and returned in ``declined``, the rest
-    are recomposed, and the standing finding keeps the exit code honest.
-
-    Since BDL-068 `.67` the set it declines is :func:`declined_adapter_rewrites`,
-    which ``setup-agentic-flow`` reads too — so the repair and the scaffold
-    cannot disagree about whose file a body is (BDL-UX #191).
-    """
-    if not (project_root / FLOW_CONFIG_RELPATH).is_file():
+    if declared_work(project_root):
         return AdapterRefresh()
-    try:
-        config = load_flow_config(project_root)
-    except FlowConfigError:
-        return AdapterRefresh()
-
-    declined = declined_adapter_rewrites(project_root)
-    result = generate_adapters(
-        config, project_root, preserve=frozenset(d.file for d in declined)
-    )
-    written: list[str] = []
-    for files in result.agents.values():
-        written.extend(files)
-    written.extend(result.extra)
-    return AdapterRefresh(rewritten=tuple(sorted(written)), declined=declined)
+    return AdapterRefresh(declined=declined_adapter_rewrites(project_root))
 
 
 def refresh_agentic_flow_files(project_root: Path) -> list[str]:
-    """Recompose the scaffolded flow files in a repo that already adopted it.
-
-    The ``config-check --fix`` companion to :func:`_agentic_flow_drifts`: runs
-    the scaffold's own non-forcing path, so every file Beadloom wrote and nobody
-    touched is recomposed from CORE + overlays + the project layer, while a
-    hand-edited file is left exactly as it is and reported with somewhere to put
-    the edit. ``--fix`` deleting somebody's only copy of an engineering standard
-    is the failure BDL-UX #139 and #152 were filed for; it does not do that any
-    more. Returns the file names rewritten.
-    """
-    if not _flow_scaffold(project_root, load_manifest(project_root)).adopted:
-        return []
-    from beadloom.onboarding.agentic_flow_setup import scaffold
-
-    has_flow = (project_root / FLOW_CONFIG_RELPATH).is_file()
-    result = scaffold(project_root, include_agents=not has_flow)
-    written = [f"agents/{name}.md" for name in result.agents_written]
-    written.extend(f"commands/{name}.md" for name in result.commands_written)
-    if result.claude_md is not None:
-        written.append("CLAUDE.md")
-    written.extend(result.cursor_rules_written)
-    return written
+    """The workflow is packaged. Repair never writes client files."""
+    return []
 
 
 def _fix_surface(project_root: Path) -> tuple[str, ...]:
-    """Every project-relative path a ``--fix`` writer can touch.
-
-    Enumerated from the artifact names rather than from what exists, so a file
-    the run CREATES is in frame too. ``.beadloom/flow-manifest.json`` is
-    deliberately out of frame: it is Beadloom's own record of its writes rather
-    than authored content, and naming it in every run would bury the lines that
-    matter. That is a stated limit of the report, not an oversight.
-    """
-    paths = {"/".join((".beadloom", "AGENTS.md")), ".claude/CLAUDE.md"}
-    paths |= {f".claude/agents/{name}.md" for name in AGENT_FILES}
-    paths |= {f".claude/commands/{name}.md" for name in COMMAND_FILES}
-    for agent_dir in TOOL_AGENT_DIRS.values():
-        paths |= {str(agent_dir / f"{role}.md") for role in ROLE_NAMES}
-    paths.add(str(cursor_core_rule_relpath()))
-    paths |= {str(cursor_command_rule_relpath(name)) for name in COMMAND_FILES}
-    paths |= {config["path"] for config in _RULES_CONFIGS.values()}
-    paths |= set(load_manifest(project_root))
-    return tuple(sorted(paths))
+    """Only Beadloom's own instruction file is eligible for repair."""
+    return (".beadloom/AGENTS.md",)
 
 
 def _surface_digests(project_root: Path) -> dict[str, str]:
@@ -1435,45 +1369,36 @@ def _surface_digests(project_root: Path) -> dict[str, str]:
     digests: dict[str, str] = {}
     for relpath in _fix_surface(project_root):
         try:
-            digests[relpath] = hashlib.sha256(
-                (project_root / relpath).read_bytes()
-            ).hexdigest()
+            digests[relpath] = hashlib.sha256((project_root / relpath).read_bytes()).hexdigest()
         except OSError:
             continue
     return digests
 
 
 def apply_config_fixes(project_root: Path) -> FixReport:
-    """Run every ``config-check --fix`` writer and report what actually changed.
-
-    One responsibility: apply the repairs and MEASURE them. The artifact surface
-    is digested before and after, so the report describes the disk instead of
-    trusting each writer's account of itself — several of them over-report (the
-    scaffold counts a file it re-read and left byte-identical as "written"), and
-    BDL-UX #186 is precisely a case of the output being believed over the bytes.
-
-    Everything here writes only what Beadloom itself produced: the ``CLAUDE.md``
-    auto-regions (user prose outside them is preserved), ``AGENTS.md`` (the
-    ``custom`` block is preserved), IDE pointers that are ours, the scaffold's
-    non-forcing path, and the composed adapters minus the ones
-    :func:`refresh_composed_adapters` declines. So a rewritten file in this
-    report never means somebody's text was lost.
-    """
+    """Create missing guidance and refuse unverified changes to existing instructions."""
+    name = ".beadloom/AGENTS.md"
+    path = project_root / name
+    if path.is_symlink() or path.parent.is_symlink():
+        raise ValueError("unverified_instruction_path")
     before = _surface_digests(project_root)
-    refresh_core_regions(project_root)
-    generate_agents_md(project_root)
-    setup_rules_auto(project_root)
-    # Never force the flow onto a repo that did not adopt it; no-op if absent.
-    refresh_agentic_flow_files(project_root)
-    adapters = refresh_composed_adapters(project_root)
+    declined = refresh_composed_adapters(project_root).declined
+    if not path.exists():
+        generate_agents_md(project_root)
+    elif _agents_md_drift(project_root) is not None:
+        declined = (
+            *declined,
+            DeclinedRewrite(
+                name,
+                "Unverified change in the generated guide.",
+                "Compare with the generated guide and retain the owner's additions.",
+            ),
+        )
     after = _surface_digests(project_root)
-
     return FixReport(
-        rewritten=tuple(
-            sorted(p for p, sha in after.items() if p in before and before[p] != sha)
-        ),
+        rewritten=tuple(sorted(p for p, sha in after.items() if p in before and before[p] != sha)),
         created=tuple(sorted(p for p in after if p not in before)),
-        declined=adapters.declined,
+        declined=declined,
     )
 
 
@@ -1501,6 +1426,24 @@ def check_config_drift(
     if agents is not None:
         drifts.append(agents)
 
+    from beadloom.infrastructure.mcp_tools import declared_work
+
+    if declared_work(project_root):
+        if (project_root / ".beadloom/flow-manifest.json").exists():
+            drifts.append(
+                ConfigDrift(
+                    file=".beadloom/flow-manifest.json",
+                    reason="Incomplete workflow conversion.",
+                    remediation=(
+                        "Preserve the manifest. Ask the migration operator to verify "
+                        "the conversion state and recover it using the original vault."
+                    ),
+                    fixable=False,
+                )
+            )
+        drifts.extend(_ignore_block_drifts(project_root))
+        return sorted(drifts, key=lambda d: (d.file, d.reason))
+
     drifts.extend(_core_region_drifts(project_root))
 
     body = _claude_md_body_drift(project_root)
@@ -1524,4 +1467,13 @@ def check_config_drift(
     drifts.extend(_orphaned_adapter_drifts(project_root))
     drifts.extend(_layer_gap_drifts(project_root))
 
-    return sorted(drifts, key=lambda d: (d.file, d.reason))
+    # Old compositions are migration inventory. No remaining command can
+    # safely regenerate them. Retain specific manual advice where applicable.
+    return sorted((_inventory(d) for d in drifts), key=lambda d: (d.file, d.reason))
+
+
+def _inventory(drift: ConfigDrift) -> ConfigDrift:
+    advice = drift.remediation
+    if drift.fixable or (advice and "setup-agentic-flow" in advice):
+        advice = "Preserve local edits and reconcile this file during workflow migration."
+    return replace(drift, fixable=False, remediation=advice)

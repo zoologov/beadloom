@@ -34,7 +34,7 @@ from functools import lru_cache
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterator, Mapping
     from pathlib import Path
 
 #: Intent: what the system is to become.
@@ -271,6 +271,20 @@ class DocSpaces:
         prefix = self.docs_dir.strip("/")
         return f"{prefix}/{posix}" if prefix else posix
 
+    def _placements(self, project_root: Path) -> Iterator[tuple[Path, str, str]]:
+        """Yield each discovered document, its relative name and its space, in file order."""
+        found: dict[Path, str] = {}
+        for space in _ROOT_PRECEDENCE:
+            for pattern in self.roots.get(space, ()):
+                for path in project_root.glob(pattern):
+                    if path.is_file():
+                        found.setdefault(path, space)
+        for path, by_root in sorted(found.items()):
+            rel = _relative(path, project_root)
+            # A glob can find a file even if the normalised name does not
+            # match its spelling, for example a pattern beginning with "./".
+            yield path, rel, self.space_of(rel) or by_root
+
     def classify(self, project_root: Path) -> Classification:
         """Place every document the declared roots found, in one scan.
 
@@ -288,20 +302,9 @@ class DocSpaces:
         Deterministically ordered and de-duplicated: two globs may name one file
         and a report that counts it twice is wrong about its own population.
         """
-        found: dict[Path, str] = {}
-        for space in _ROOT_PRECEDENCE:
-            for pattern in self.roots.get(space, ()):
-                for path in project_root.glob(pattern):
-                    if path.is_file():
-                        found.setdefault(path, space)
         buckets: dict[str, list[Path]] = {space: [] for space in SPACES}
         outside: list[Path] = []
-        for path, by_root in sorted(found.items()):
-            rel = _relative(path, project_root)
-            # `space_of` cannot answer None for a path a root matched — it falls
-            # back to the roots itself — and the found-by space is carried anyway
-            # so the loop has no branch that can drop a document.
-            space = self.space_of(rel) or by_root
+        for path, rel, space in self._placements(project_root):
             buckets.setdefault(space, []).append(path)
             declared = self.roots.get(space, ())
             if declared and not any(path_matches(rel, p) for p in declared):
@@ -313,7 +316,7 @@ class DocSpaces:
 
     def documents_in(self, project_root: Path, space: str) -> list[Path]:
         """*space*'s population — every document the classifier placed there."""
-        return list(self.classify(project_root).by_space.get(space, ()))
+        return [path for path, _, placed in self._placements(project_root) if placed == space]
 
     def working_documents(self, project_root: Path) -> list[Path]:
         """Every document in the WORKING space, wherever its root found it.
@@ -389,22 +392,18 @@ def default_doc_spaces(docs_dir: str = DEFAULT_DOCS_DIR) -> DocSpaces:
 
 
 def _read_config(project_root: Path) -> tuple[dict[str, object] | None, str | None]:
-    """``.beadloom/config.yml`` as a mapping, and what was wrong with reading it.
+    """Share one bounded read between documentation and workflow resolution.
 
-    One parse for both facts this module answers — where the spaces are, and
-    where the documentation directory is. Two parses are two chances to
-    disagree, which is the defect class this module was just repaired for.
+    Absence gives an empty mapping. None means the binding is unknown.
+    A non-mapping file supplies no doc_roots block to diagnose. The workflow
+    checker reports the invalid declaration separately.
     """
-    import yaml
-
-    config_path = project_root / ".beadloom" / "config.yml"
-    if not config_path.is_file():
-        return None, None
     try:
-        data = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
-    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
-        return None, f"config.yml is unreadable: {exc}"
-    return (data if isinstance(data, dict) else {}), None
+        return _read_work_file(project_root / ".beadloom/config.yml"), None
+    except _InvalidWorkMappingError:
+        return None, None
+    except _UnreadableWorkFileError:
+        return None, "config.yml is unreadable"
 
 
 def _docs_dir_from(data: Mapping[str, object] | None) -> str:
@@ -427,6 +426,127 @@ def resolve_docs_dir(project_root: Path) -> str:
     return _docs_dir_from(data)
 
 
+class _UnreadableWorkFileError(ValueError):
+    """A failed read cannot establish that the project has no workflow binding."""
+
+
+class _InvalidWorkMappingError(_UnreadableWorkFileError):
+    """YAML parsed but cannot supply workflow or documentation settings."""
+
+
+def _read_work_file(path: Path) -> dict[str, object]:
+    """Require the policy reader's bounded, text-keyed mapping before legacy writes."""
+    import stat
+
+    import yaml
+
+    message = f"Cannot read .beadloom/{path.name}."
+    try:
+        if path.parent.is_symlink():
+            raise _UnreadableWorkFileError("ambiguous_root")
+        info = path.lstat()
+    except FileNotFoundError:
+        return {}
+    except OSError:
+        raise _UnreadableWorkFileError(message) from None
+    if stat.S_ISLNK(info.st_mode):
+        raise _UnreadableWorkFileError("ambiguous_root")
+    if not stat.S_ISREG(info.st_mode):
+        raise _UnreadableWorkFileError(message)
+    if info.st_size > 1_048_576:
+        raise _UnreadableWorkFileError(f"Expected at most 1 MiB at .beadloom/{path.name}.")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        raise _UnreadableWorkFileError(message) from None
+    try:
+        data = yaml.safe_load(text) if text.strip() else {}
+    except (
+        yaml.YAMLError,
+        ValueError,
+        RecursionError,
+        LookupError,
+        AttributeError,
+        TypeError,
+        OverflowError,
+    ):
+        # Scalar constructors can raise ordinary Python exceptions containing input.
+        raise _UnreadableWorkFileError(message) from None
+    if not isinstance(data, dict) or not all(isinstance(key, str) for key in data):
+        raise _InvalidWorkMappingError(
+            f"Expected a mapping with text keys at .beadloom/{path.name}."
+        )
+    return data
+
+
+def work_features(project_root: Path) -> str | None:
+    """Locate ACTIVE for diagnostics. A declared root always bars legacy allocation."""
+    config = _read_work_file(project_root / ".beadloom/config.yml")
+    return _planning_root(project_root, config, for_documents=False)
+
+
+def _check_planning_path(project_root: Path, planning: str) -> None:
+    """Check each existing component without following links, including dangling ones."""
+    import stat
+
+    path = project_root
+    for part in planning.split("/"):
+        path /= part
+        try:
+            mode = path.lstat().st_mode
+        except FileNotFoundError:
+            # A project may declare its planning tree before creating it.
+            return
+        except OSError:
+            raise ValueError("invalid_root") from None
+        if stat.S_ISLNK(mode):
+            raise ValueError("invalid_root")
+
+
+def _planning_root(
+    project_root: Path, config: dict[str, object], *, for_documents: bool
+) -> str | None:
+    """Check the config binding before consulting the second declaration site."""
+    work: object = None
+    flow_tools = False
+    for name in ("config", "flow"):
+        data = config if name == "config" else _read_work_file(project_root / ".beadloom/flow.yml")
+        if name == "flow":
+            flow_tools = "tools" in data
+        if "work" in data:
+            if work is not None:
+                raise ValueError("ambiguous_root")
+            work = data["work"]
+            if (
+                not isinstance(work, dict)
+                or type(work.get("version")) is not int
+                or work["version"] != 1
+            ):
+                raise ValueError("invalid_binding")
+    if not isinstance(work, dict):
+        return None
+    planning = work.get("root", "development/docs/features")
+    if (
+        not isinstance(planning, str)
+        or not re.fullmatch(r"[a-zA-Z0-9_./-]+", planning)
+        or any(p in {"", ".", ".."} for p in planning.split("/"))
+    ):
+        raise ValueError("invalid_root")
+    if for_documents:
+        _check_planning_path(project_root, planning)
+        # A diagnostic copy for active-sync can carry only version and root.
+        # For an explicit identity use the project_id rules from work.policy.
+        project_id = work.get("project_id")
+        if "project_id" in work and (
+            not isinstance(project_id, str)
+            or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*", project_id)
+        ):
+            raise ValueError("invalid_binding")
+        if flow_tools:
+            raise ValueError("migration_required")
+    return planning
+
+
 def resolve_doc_spaces(project_root: Path) -> DocSpaces:
     """Read ``doc_roots`` from ``.beadloom/config.yml``, falling back to defaults.
 
@@ -436,41 +556,62 @@ def resolve_doc_spaces(project_root: Path) -> DocSpaces:
     """
     data, error = _read_config(project_root)
     docs_dir = _docs_dir_from(data)
-    if error is not None:
-        return _with_errors(docs_dir, f"{CONFIG_KEY}: {error}")
-    if data is None:
-        return default_doc_spaces(docs_dir)
-    block = data.get(CONFIG_KEY)
-    if block is None:
-        return default_doc_spaces(docs_dir)
-    if not isinstance(block, dict):
-        return _with_errors(
-            docs_dir,
-            f"{CONFIG_KEY}: expected a mapping of space -> settings, "
-            f"got {type(block).__name__}",
+    errors = [f"{CONFIG_KEY}: {error}"] if error else []
+    roots = _planning_defaults(project_root, data, errors)
+    block = data.get(CONFIG_KEY) if data is not None else None
+    if block is not None and not isinstance(block, dict):
+        errors.append(
+            f"{CONFIG_KEY}: expected a mapping of space -> settings, got {type(block).__name__}"
         )
-    return _from_block(block, docs_dir)
+        block = None
+    return _from_block(block or {}, docs_dir, roots, errors)
 
 
-def _with_errors(docs_dir: str, *errors: str) -> DocSpaces:
-    """The shipped spaces, carrying the configuration errors that were found."""
-    base = default_doc_spaces(docs_dir)
-    return DocSpaces(
-        roots=base.roots,
-        kinds=base.kinds,
-        working=base.working,
-        config_errors=tuple(errors),
-        docs_dir=docs_dir,
-        intent_documents=base.intent_documents,
+def _planning_defaults(
+    project_root: Path, config: dict[str, object] | None, errors: list[str]
+) -> tuple[str, ...]:
+    """Only a successful check of both files can establish a standalone project."""
+    if config is None:
+        return ()
+    try:
+        planning = _planning_root(project_root, config, for_documents=True)
+    except _UnreadableWorkFileError:
+        # config-check reports the flow failure. Preserve explicit doc_roots.
+        return ()
+    except ValueError as exc:
+        errors.append(f"{CONFIG_KEY}: {exc}")
+        return ()
+    if planning is None:
+        return DEFAULT_ROOTS[SPACE_TO_BE]
+    home = planning.partition("/")[0]
+    return (planning + "/*/*.md", home + "/*.md", home + "/Issues/*.md")
+
+
+def _valid_root(pattern: str) -> bool:
+    """Require a non-empty project-relative glob usable on supported Python versions."""
+    from pathlib import PureWindowsPath
+
+    # Discovery and classification both consume project-relative POSIX globs.
+    if "\\" in pattern:
+        return False
+    path = PureWindowsPath(pattern)
+    return (
+        bool(pattern.strip() and path.parts)
+        and not path.anchor
+        and "\x00" not in pattern
+        and ".." not in path.parts
+        and all("**" not in part or part == "**" for part in path.parts)
     )
 
 
-def _from_block(block: dict[str, object], docs_dir: str = DEFAULT_DOCS_DIR) -> DocSpaces:
-    """Build the spaces from a ``doc_roots`` mapping, collecting every error."""
+def _from_block(
+    block: dict[str, object], docs_dir: str, planning_roots: tuple[str, ...], errors: list[str]
+) -> DocSpaces:
+    """Collect errors and apply explicit overrides to the resolved defaults."""
     roots: dict[str, tuple[str, ...]] = dict(DEFAULT_ROOTS)
+    roots[SPACE_TO_BE] = planning_roots
     kinds: dict[str, tuple[str, ...]] = dict(DEFAULT_KINDS)
     intent_documents: tuple[str, ...] = DEFAULT_INTENT_DOCUMENTS
-    errors: list[str] = []
     working_kinds_declared = False
     working_roots_declared = False
     for space in SPACES:
@@ -484,7 +625,12 @@ def _from_block(block: dict[str, object], docs_dir: str = DEFAULT_DOCS_DIR) -> D
             )
             continue
         declared_roots = _string_list(settings.get("roots"))
-        if declared_roots is not None:
+        if "roots" in settings and (
+            declared_roots is None or not all(_valid_root(root) for root in declared_roots)
+        ):
+            errors.append(f"{CONFIG_KEY}.{space}.roots: expected project-relative glob patterns")
+            roots[space] = ()
+        elif declared_roots is not None:
             roots[space] = declared_roots
         declared_kinds = _string_list(settings.get("kinds"))
         if declared_kinds is not None:
@@ -496,10 +642,11 @@ def _from_block(block: dict[str, object], docs_dir: str = DEFAULT_DOCS_DIR) -> D
             declared_documents = _string_list(settings.get("intent_documents"))
             if declared_documents is not None:
                 intent_documents = declared_documents
-    unknown = sorted(set(block) - set(SPACES))
+    if any(not isinstance(key, str) for key in block):
+        errors.append(f"{CONFIG_KEY}: expected text keys for documentation spaces")
+    unknown = sorted(key for key in block if isinstance(key, str) and key not in SPACES)
     errors.extend(
-        f"{CONFIG_KEY}.{name}: not a documentation space — "
-        f"expected one of {', '.join(SPACES)}"
+        f"{CONFIG_KEY}.{name}: not a documentation space — expected one of {', '.join(SPACES)}"
         for name in unknown
     )
     working, working_errors = _working_from(

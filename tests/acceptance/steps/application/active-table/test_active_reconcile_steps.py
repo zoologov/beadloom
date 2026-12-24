@@ -240,9 +240,10 @@ def _no_git_add(world: dict[str, Any]) -> None:
     assert "git add" not in world["hook"]
 
 
-@then("it reports the paths the reconcile withheld")
+@then("the hook checks ACTIVE without writing or staging")
 def _reports_withheld(world: dict[str, Any]) -> None:
-    assert "withheld" in world["hook"]
+    assert "active-sync --check" in world["hook"]
+    assert "active-sync --stage" not in world["hook"]
 
 
 @then(parsers.parse("the bead {number} is reported as named by a row this run could not read"))

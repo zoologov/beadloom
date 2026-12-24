@@ -1,5 +1,18 @@
 # Active Table (component)
 
+## Workflow conversion
+
+The CLI now exposes inspection only. A declared work root determines the
+ACTIVE paths for that inspection. The host writer owns every real update.
+The old table repair algorithm runs on a private copy during a check.
+A managed check creates its temporary project and copies the declared
+feature root into it. If an older planning tree still exists, its tables
+cannot affect the report. JSON drift paths point to the source files.
+A hook cannot stage a correction or update the tracker export.
+The installer verifies that Git can invoke the hook at its effective path.
+That probe neither runs the ACTIVE check nor certifies the table contents.
+
+
 Internal building block of the application layer.
 
 **Source:** `src/beadloom/application/active_table/`
@@ -8,11 +21,9 @@ Internal building block of the application layer.
 
 ## Overview
 
-Single source of truth for the **ACTIVE.md bead-status table** format used by the
-packaged agentic flow. Extracted from the MCP S4 helpers (BDL-051) so the MCP
-process-tools (`checkpoint` / `complete_bead`, in `services/mcp_server.py`) and
-the `active-sync` command (BDL-053, in `services/commands/docsync.py`) share one
-tolerant, fail-safe parser/updater rather than each carrying its own copy.
+The component parses ACTIVE.md status tables. The CLI runs reconciliation
+on private copies. The managed workflow verifies its projection after each
+guarded update. CLI and MCP both route writes through the same authority.
 
 The reconcile core is deliberately **pure with respect to `bd`**: it never shells
 out to the beads CLI. Callers query `bd` and inject the resulting status map; this
@@ -205,6 +216,9 @@ there restates that one fact once per bead — and `--json` carries both always.
 
 ## Staging is the committer's decision
 
+The following history explains the retained staging helpers. The current CLI
+and hooks never invoke them to update an ACTIVE file or a tracker export.
+
 `active-sync --stage` used to `git add` every path the reconcile had written. In
 BDL-062 an agent unstaged `.beads/issues.jsonl` on purpose, because it was another
 agent's tracker export, and the pre-commit hook put it back and said so. This
@@ -245,17 +259,10 @@ headings, the Progress Log, and non-Status columns are always left untouched.
 
 ## Collaborators
 
-- **`services/commands/docsync.py` — `active-sync` command (and helpers).** The
-  pre-commit and pre-push hook TEMPLATES sit beside it in `hook_templates.py` since
-  BDL-083 S1a; their subject is `guard-hooks` rather than this component, and the one
-  line of them that belongs here is the
-  coherence block, which runs `active-sync --stage` and prints the paths it withheld.
-  The block runs no `git add` of its own, and it selects the withheld lines with
-  `grep` rather than with the `sed -n 's/^# //p'` shape the two porcelain legs beside
-  it use: that shape is this project's verdict/payload split and means something, and
-  borrowing its spelling for an unrelated extraction gives one protocol a second
-  meaning.
-  Queries `bd list --all --json -n 0` (via the mockable
+- **`services/commands/docsync.py`** exposes the read-only `active-sync --check`.
+  The pre-commit template in `hook_templates.py` invokes that command when
+  Beadloom and Beads are available and warns about drift in both modes.
+  It queries `bd list --all --json -n 0` (via the mockable
   `services/bd_seam.run_bd` seam) — `--all` and the lifted row cap are load-
   bearing: `bd list` defaults to open beads capped at 50 rows, which on this
   repository is 41 of 709 beads with every closed one missing, so the reconcile
@@ -265,9 +272,8 @@ headings, the Progress Log, and non-Status columns are always left untouched.
   non-closed target) and to an epic-prefix map (`_bd_epic_prefixes`, reading the
   `[KEY]` of each `epic`-typed bead's title), then calls
   `reconcile_active_tables`. Every output form states how many rows it resolved
-  out of how many it read. After a fix it
-  best-effort runs `bd export -o .beads/issues.jsonl` (only when that file is
-  git-tracked) so the tracker artifact stays honest across branch/squash-merge.
+  out of how many it read. The check uses `_active_sync_check` to isolate the
+  temporary tables and `_rebased` to name the original paths in its findings.
   The module also hosts the `sync-check` command, which since BDL-061 S4b
   resolves the project's required document sections and passes them into
   `check_sync` — so does `sync-update <ref> --check` since BDL-UX #394, and
@@ -298,25 +304,9 @@ headings, the Progress Log, and non-Status columns are always left untouched.
   human line that names a pair goes through
   `_pair_label`, so two code files of one document print two different lines
   (BDL-069).
-  The `--stage` flag (via `_restage_within_this_commit`) re-stages the corrected
-  content of the paths the commit already carries and names the rest under a
-  fixed `  withheld: ` line. It adds no path to a commit. Under `--stage`,
-  `bd export` runs only when the commit already carries `.beads/issues.jsonl`:
-  the export exists to keep the TRACKED artifact honest across a branch or
-  squash-merge and achieves that only when the refresh is committed, so once the
-  refresh can no longer be staged into somebody else's commit, running it anyway
-  would dirty a shared working tree for nothing. That gate is measured rather
-  than assumed — over the sixteen commits of `features/BDL-068`, `bd export`
-  moved the file in sixteen, so without it the hook would print one line on every
-  commit, and four of those sixteen are `chore: tracker export` and nothing else.
-  The by-hand path (no `--stage`) exports exactly as before. The `--check` mode
-  runs reconcile on a throwaway sandbox copy (`_active_sync_check`) so it never
-  writes to the real tree, and `_rebased` maps the result's paths back to the real
-  files — a finding that names a file the reader cannot open is a finding nobody
-  acts on. It exits 1 on drift, 0 when clean.
-- **`services/mcp_server.py` — S4 process-tools.** `checkpoint` and
-  `complete_bead` flip a single bead's row via the re-exported
-  `set_active_table_status`.
+- **`services/mcp_server.py`** exposes `work_inspect` and `work_apply`.
+  Managed checkpoints update ACTIVE through the same workflow host as
+  [the CLI](../../../../services/cli.md#managed-transitions).
 
 See the [`active-sync` CLI reference](../../../../services/cli.md#beadloom-active-sync)
 and the [Agentic Dev Flow guide](../../../../guides/agentic-flow.md) for the
@@ -334,6 +324,6 @@ an id, and `tests/unit/application/active_table/test_active_reconcile.py` plus
 wraps an id in, the five unresolved shapes, the unlisted beads and the staging decision;
 `tests/integration/application/active_table/test_active_row_named_beads.py` covers the split between
 a bead no row names and a bead a row names and this run could not read. The `active-sync` command's
-check / fix / no-op paths are covered by `tests/test_cli_active_sync.py` and
+checks, refused writes and skips are covered by `tests/test_cli_active_sync.py` and
 `tests/test_cli_active_sync_hardening.py`, the pre-commit hook wiring by `tests/test_cli_hooks.py`,
-and the re-exported S4 updater by `tests/integration/services/mcp_server/test_mcp_process_tools.py`.
+and the refusal of retired MCP calls by `tests/integration/services/mcp_server/test_mcp_process_tools.py`.

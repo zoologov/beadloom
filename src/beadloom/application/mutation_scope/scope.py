@@ -35,7 +35,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from beadloom.infrastructure.scan_paths import resolve_scan_paths
-from beadloom.onboarding.flow_config import FLOW_CONFIG_RELPATH
+from beadloom.onboarding.flow_config import read_flow_yaml
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -75,12 +75,10 @@ def load_mutation_targets(project_root: Path) -> tuple[str, ...]:
     An absent file, an absent block and an empty list are all "no targets": a
     project that never opted in is not failing a check it never declared.
     """
-    import yaml
-
-    path = project_root / FLOW_CONFIG_RELPATH
-    if not path.is_file():
+    try:
+        data = read_flow_yaml(project_root)
+    except FileNotFoundError:
         return ()
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     if not isinstance(data, dict):
         return ()
     block = data.get(MUTATION_KEY)

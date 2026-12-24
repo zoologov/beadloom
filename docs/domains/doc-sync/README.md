@@ -1,6 +1,20 @@
 # Doc Sync Engine
 
-Mechanism for tracking synchronization between documentation and code.
+## Workflow conversion
+
+The installed `active-sync --check` command compares ACTIVE and the tracker
+on a private copy. For a declared planning root it creates the scratch
+project and its `.beadloom` directory before writing the temporary root
+configuration. This works for both the default and custom locations.
+The workflow service alone updates the authoritative ACTIVE record.
+A hook reports drift and never adds or exports files.
+
+A document that watches `flow.yml` uses its normalized YAML signature.
+An inaccessible file or a failure constructing or serializing the value
+produces an empty signature. A subsequent successful read restores the
+normal digest.
+The [configuration check](../onboarding/features/config-check/SPEC.md#repair)
+reports invalid input independently of reference drift.
 
 ## Specification
 
@@ -99,11 +113,16 @@ instruction for a stale pair chooses it from that flag — see
 - **commit_scope.py** -- Which sync pairs a commit is about, and how many it therefore left unjudged (BDL-061 S6, BDL-UX #118). The commit gate judges the commit; the push gate judges the tree. `scope_to_commit(pairs, staged, docs_dir)` keeps the pairs either side of which this commit stages -- either side, because the commit that FIXES a stale pair stages the doc -- and carries the number it left out so the caller can print it. A `staged` of `None` means git did not answer: nothing is narrowed and the reason says so, since narrowing on an absent answer would be inventing the scope
 - **surface_ledger.py** -- The committed record (`.beadloom/sync-surface.json`) of how much there was to check last time, so a shrinking surface is reported rather than silently smaller
 - **surface.py** -- Layer 2 reference surface-drift: parses the in-doc `<!-- beadloom:watches=cli,graph,flow.yml -->` annotation and computes coarse, deterministic per-surface signatures (`cli` command+flag tree, `graph` node+edge identity set, normalized `flow.yml`) plus the order-sensitive aggregate hash
+  for the declared surfaces. An unreadable flow file has an empty signature.
+  The Gate reports the read failure in `config-check` so a document watching
+  this file can still complete its [reference comparison](features/sync-check/SPEC.md#reference-surface-drift).
 - **doc_indexer.py** -- Markdown scanning, chunking by H2 headings, section classification, and SQLite population
 - **doc_shape.py** -- Whether a document still carries the sections its kind requires; peer-relative by majority, so a convention is reported once and an outlier per document. Re-exports `table_cells` from `tables.py`, where the row grammar moved ([SPEC](features/doc-shape/SPEC.md))
 - **axes_section.py** -- The `## Axes` section's grammar, read in both directions: the seed it names, the scope decision it records, and the bead `refs:` generated from it. A slice appends its rows under its own `Derived by` line, so a real section holds one table per slice and each is judged against its own header. Every column is read by name, so the `Owns unread` column (BDL-UX #284) is read into `Axis.unread_count` where a table carries it, and a table written before it reads exactly as it did. Since BDL-UX #316 the section is its heading and every heading nested under it: each `###` subsection is one `DerivationBlock` with its own `Derived by` / `Seed` / `Unresolved` fields, a subsection's table is read when its header names `Node` and `Axis` or `In scope`, and the section's own body reads as it did. Every row carries `Axis.table`, the table it was read from, numbered over the whole section (BDL-UX #369). Two checks -- `axes-without-a-seed` and `axis-without-a-scope-decision` -- and a section read as zero rows is an `empty-section` finding ([SPEC](features/axes-section/SPEC.md))
 - **doc_quality.py** -- The five writing-standard checks over planning documents: a measurable goal, a decision with a reason, a risk with a mitigation, no `Pending` question in an `Approved` document, no unfilled template placeholder ([SPEC](features/doc-quality/SPEC.md))
-- **audit.py** -- Documentation audit: fact registry, comparator, and audit facade for detecting stale numeric facts. `FactRegistry.collect_set()` returns a `FactSet` -- the facts computed for the project AND, for each fact no value was declared for, the reason -- so a collector that cannot answer no longer drops the fact and shrinks the denominator in silence
+- **audit.py** — Collects ground truth and compares it with statements in documentation.
+  A [context restriction](features/docs-audit/SPEC.md#restrict-an-exception-to-reviewed-text)
+  on an ignore rule can isolate a measured example from a current claim in the same file. `FactRegistry.collect_set()` returns a `FactSet` -- the facts computed for the project AND, for each fact no value was declared for, the reason -- so a collector that cannot answer no longer drops the fact and shrinks the denominator in silence
 - **work_item_type.py** -- The route a work item took, checked against the axes it was decided from (BDL-068 S1.5). Two checks over the work-item FOLDER: `routed-without-axes`, for an item on the route that passes no scope approval and carries no `## Axes` section, and `route-not-supported-by-the-axes`, for one whose kept axes name more graph nodes than that route holds. Measured at `2a5c0d1`, `## Axes` was required by the template and reported by nothing: `missing-section` is peer-relative and the corpus carried it in 0 of 12 BRIEFs, so the absence produced one kind-level statement and no document-level finding. This check is absolute, and the simplified route's `Axes` requirement is withdrawn from the peer-relative half alone, so a present-and-empty section is still `empty-section`'s finding ([SPEC](features/work-item-type/SPEC.md))
 - **scope_check.py** -- the paths a commit stages, judged against the axes its work item declared (BDL-068 S1.6). One check, `outside-the-declared-axes`, over the WORK ITEM's axes and never the claimed bead's: the work item's axes are what a human approved and a bead may narrow freely inside them, so a commit that LEAVES them means the approval no longer covers the change. The rule was measured before it was chosen, because an always-red check is an ignored check: judging a path's owning NODE against the nodes the kept rows name is red on all three of BDL-068's own code commits, and judging at the bounded context those axes reach is silent on all three and outside for 115 of the 155 commits before the branch that touch an owned path. A node an axis rules OUT of scope is reported by that axis's name, each axis once in the order first met and beside the number of tables that ruled it out (BDL-UX #369); a path no node owns is counted and stated, never reported. Every verdict states what it was judged against -- `axes read: N table(s), M row(s), K approved node(s)`, zero included -- and a section read as zero rows is `reads_no_axes`'s reason, `0 axes read:`, rather than a finding on every path (BDL-UX #316) ([SPEC](features/scope-check/SPEC.md))
 - **audit_self_surface.py** -- Whether Beadloom's own surfaces describe the project under audit. `mcp_tool_count` and `cli_command_count` are read out of the RUNNING package, so they are declared only when the audited project IS that distribution, decided from the name the project declares for itself with no directory-name fallback. Both used to be collected unconditionally, so every adopter was told Beadloom's numbers about their own documentation (measured on `invoice-svc`: it was told the MCP-tool and CLI-command counts of the Beadloom release under test as though they were its own — and those counts move with every release, which is exactly why an adopter must never be told them, and why they are not restated here). The release that changed it is named in the CHANGELOG, which is where a version belongs -- a domain README stating a version that does not exist yet is a claim nothing can hold it to
@@ -111,7 +130,7 @@ instruction for a stale pair chooses it from that flag — see
 - **scanner.py** -- Document scanner: which markdown files are in scope (and which are skipped, with the reason), and keyword-proximity extraction of numeric fact mentions from them
 - **version_subjects.py** -- Which named products a version token in this project's prose may belong to, derived from what the project already declares (every distribution in `pyproject.toml` / `package.json` / `Cargo.toml`, the interpreter families implied by `requires-python` / `engines.node` / `rust-version`, `git` when the project is a git repository) and configured per NAME in `docs_audit.subjects` for what no manifest carries. It replaced a suppression per document: ten `docs_audit.ignore` triples stood on this repository for one sentence shape -- "measured on bd 1.0.4" -- and eight went inert when a version stopped being read as a claim about this project whatever it was actually about (BDL-UX #253). A subject the environment confirms rather than the project declares is UNRESOLVED where its marker is absent, never denied: a `git archive HEAD` room carries no `.git`, so reading that absence as "this project has nothing to do with git" compared `git 2.49.0` against this project's version and made every clean-room Gate run on this repository rc 1 for one line of one document (BDL-UX #266). An unresolved name still wins the attribution walk, and `audit.py` reports the token under `unjudged` with the reason rather than judging it
 - **audit_coverage.py** -- Per-fact coverage of an audit run: whether anything was checked for each declared fact (`verified` / `not_covered` / `unreadable`), so a count of findings can no longer read as a verdict on facts nobody stated
-- **docsync.py** (in `services/commands/`) -- CLI commands: `beadloom sync-check`, `beadloom sync-update`, `beadloom install-hooks`, and `beadloom active-sync` (the ACTIVE-table reconcile command; annotated as `component=active-table` but housed in this module after the BDL-059 split of `services/cli.py` into `services/commands/`). The text of the hooks `install-hooks` writes is in `hook_templates.py` beside it since BDL-083 S1a, and since S1 fix 3 the names `docsync.py` imports from it (`HOOK_ENCODING`, `HOOK_TEMPLATE_PRE_PUSH`, `REATTEST_INSTRUCTION`, `pre_commit_hook_body`) are public there and nothing is re-exported
+- **docsync.py** in `services/commands/` exposes `sync-check`, `sync-update`, `install-hooks` and `active-sync --check`. The hook text lives in `hook_templates.py`. The installer uses `hook_installation.py` to resolve the effective Git path and verify invocation.
 - **declarations.py** -- What a project declared under one `.beadloom/config.yml` key, and what about that declaration was unusable. One module because two opt-in Gate legs were answering the question separately and both reached the same wrong answer: `issue-log` and `readme-pair` refused anything they could not use to `logging`, which the Gate does not render, so a project that had written the block and mistyped one key was told it had written no block at all and the leg it switched on never ran (BDL-UX #270; measured at HEAD on a foreign two-package project, four ways of misdeclaring `document_pairs:` produced a verdict byte-identical to the opt-out's and `beadloom ci` exited 0 on all four). A declaration is in one of four states -- absent, empty, present, unreadable -- and a refusal names the ENTRY (`document_pairs[1]`) with the keys it does carry, which is what makes a one-letter typo visible. Nothing here decides a verdict: the refusals travel to the caller's report and the caller's Gate step renders them ([DOC](components/config-declarations/DOC.md))
 - **document_pairs.py** -- A declared pair of documents compared by SHAPE and never by text: the sequence of blocks each file is built from (heading, paragraph, code, list, table), the heading levels, and the row counts of the lists and the tables. This repository ships two READMEs and nothing held them against each other; on 2026-09-10 the English one was missing a paragraph the Russian one had, and the only number that differed between the files was a line count -- 362 against 360 -- which nothing reads and which a translator wrapping differently moves by the same amount. The files are in two languages, so a TEXT comparison would be a check somebody has to switch off, which is the defect class BDL-069 is about. The pair is declared in `.beadloom/config.yml` under `document_pairs:`, modelled on `issue_log:`, and a project that declares none is not judged. The table reading is `tables.py`'s, so this is a caller of the one table reader rather than a fifth reader of markdown ([SPEC](features/document-pairs/SPEC.md))
 
@@ -130,13 +149,13 @@ instruction for a stale pair chooses it from that flag — see
 
 ### Git Hook Integration
 
-Beadloom installs **two** git hooks by default: a pre-commit hook (lighter check) and a pre-push hook (the authoritative blocking Beadloom Gate). Use `--pre-commit` or `--pre-push` to select one.
+Beadloom installs two Git hooks by default. Pre-commit checks staged files. Pre-push runs the blocking local Gate. Use `--pre-commit` or `--pre-push` to select one.
 
 ```bash
-# Install both hooks in warning mode (default)
+# Install both hooks with pre-commit warnings (default)
 beadloom install-hooks --mode warn
 
-# Install both hooks in blocking mode
+# Block commits as well as pushes
 beadloom install-hooks --mode block
 
 # Install only the pre-commit hook
@@ -156,9 +175,11 @@ beadloom install-hooks --remove
 - `beadloom lint --staged --strict` (the architecture rules, narrowed to the nodes that own a
   staged path; BDL-083 S1a, BDL-UX #326 — until then no architecture lint ran at commit time)
 - `beadloom sync-check --staged --porcelain` (stale doc detection, narrowed to the pairs this commit stages)
-- `beadloom active-sync --stage` (ACTIVE/table coherence; guarded no-op when `bd` is unavailable)
+- `beadloom scope-check --porcelain` reports how much of the commit it compared against the declared axes, unowned paths and any reason for skipping the comparison.
+- `beadloom active-sync --check` compares ACTIVE with the tracker when both tools are available. Drift produces a warning. The hook leaves the index and tracker export untouched.
 
-It also states four things about its own scope: how much of the tree it did NOT judge (read from `git status --porcelain`, so an untracked neighbour module is counted too), how much of the COMMIT it compared against the work item's declared axes and how much of it no node owns (`beadloom scope-check --porcelain`, whose verdict the hook prints whatever it says — including `NOT CHECKED` and the reason, which used to reach only stderr and be discarded), which paths `active-sync --stage` corrected and did NOT add to the commit, and a `# beadloom-hook-scope: commit` marker that `beadloom waves` reads to tell whether an installed hook is the commit-scoped one. An installed hook keeps its old behaviour until `install-hooks` is re-run, and the old one is the silent one.
+The hook reports the unstaged population from `git status --porcelain`.
+Its `# beadloom-hook-scope: commit` marker lets `beadloom waves` identify a commit-scoped installation.
 
 What it cannot do: a neighbour's hunk swept into a commit, inside a file the committer legitimately touches, is not caught and cannot be caught here — the swept hunk is inside the commit, which is the region the gate judges.
 
@@ -320,7 +341,7 @@ CLI commands for doc-sync operations. This module was split from `services/cli.p
 
 - `sync_check(*, porcelain: bool, output_json: bool, output_report: bool, ref_filter: str | None, since_ref: str | None, record_surface: bool, project: Path | None) -> None` -- Check doc-code synchronization status. Exit codes: 0 = all ok, 1 = error, 2 = a pair is stale **or missing**; a `doc_changed` pair does not move it. `--record-surface` writes the committed declared-surface ledger from the live run.
 - `install_hooks(*, mode: str, remove: bool, pre_commit: bool, pre_push: bool, project: Path | None) -> None` -- Install or remove beadloom git hooks. By default installs BOTH pre-commit and pre-push hooks. Use `--pre-commit` / `--pre-push` to select one.
-- `active_sync(*, epic: str | None, check_only: bool, output_json: bool, no_export: bool, stage: bool, project: Path | None) -> None` -- Reconcile ACTIVE.md bead-status tables from `bd` (the source of truth). No-op when `bd` is unavailable or no ACTIVE table exists.
+- `active_sync(*, epic: str | None, check_only: bool, output_json: bool, no_export: bool, stage: bool, project: Path | None) -> None` compares ACTIVE against the tracker on a private copy. It refuses direct updates and both retired flags.
 - `sync_update(ref_id: str | None, *, check_only: bool, assume_yes: bool, all_refs: bool, project: Path | None) -> None` -- Show sync status and update docs for a ref_id. Supports interactive editor mode, non-interactive re-baseline (`--yes`), and batch re-baseline (`--all`).
 
 ### CLI (`beadloom sync-check`)
@@ -333,7 +354,7 @@ beadloom sync-check [--porcelain] [--json] [--report] [--ref REF_ID] [--since GI
 | Flag | Description |
 |------|----------|
 | `--porcelain` | TAB-separated machine-readable output |
-| `--json` | Structured JSON output: `summary` (incl. `missing`, `unverified`, `exempt`, `incomplete`, `doc_changed` since BDL-UX #392, `unchecked`, `declared_docs`, since BDL-UX #455 `refused_docs`, the advisory `surface_drift` count, since BDL-UX #375 `untracked_check`, what the untracked-file check read, and since BDL-UX #412 `scope`, the rows `total` counts: `project`, `ref:<ref>`, `staged` or `ref:<ref>+staged`), the symbol-pair `pairs` array (each with its `baseline`), since BDL-UX #455 the `declared_without_row` list of every declared entry no row shows (`{ref_id, entry, reason, why}`), an additive `references` array for reference-doc surface drift, and `declared_surface` (the ledger verdict). `ok + stale + missing + unverified + exempt + incomplete + doc_changed` sums to `total`; `unchecked` counts nodes, not pairs, and is outside the sum. The `--since` shape is a fixed contract and is left untouched. |
+| `--json` | Structured JSON output: `summary` (incl. `missing`, `unverified`, `exempt`, `incomplete`, `doc_changed` since BDL-UX #392, `unchecked`, `declared_docs`, since BDL-UX #455 `refused_docs`, the advisory `surface_drift` count, since BDL-UX #375 `untracked_check`, what the untracked-file check read, and the `scope` object describing the rows `total` counts (`ref` is an ID or null, `staged` records whether the commit filter applied, BDL-UX #412 and #439)), the symbol-pair `pairs` array (each with its `baseline`), since BDL-UX #455 the `declared_without_row` list of every declared entry no row shows (`{ref_id, entry, reason, why}`), an additive `references` array for reference-doc surface drift, and `declared_surface` (the ledger verdict). `ok + stale + missing + unverified + exempt + incomplete + doc_changed` sums to `total`; `unchecked` counts nodes, not pairs, and is outside the sum. The `--since` shape is a fixed contract and is left untouched. |
 | `--report` | Markdown report for CI posting |
 | `--ref` | Filter results by ref_id. The closing line is led `Sync check of <ref>` and names the untracked check's reach as the project's, `untracked check read across the project: …`, as a `--staged` run that narrowed is led `Sync check of the staged pairs` (BDL-UX #412). A ref no pair names counts zero rows under the same lead (BDL-UX #420) |
 | `--since` | Baseline = code state at this git ref (e.g. the push's parent) instead of the stored `sync_state`; reports pairs whose code drifted since the ref while the doc was not correspondingly updated. Delegates to `check_sync_since`; invalid/zero refs are rejected via `_validate_git_ref`. Below the git root it is refused with exit 1 and both roots named (BDL-083 S2e, BDL-UX #325): there it read `git show <ref>:<path>` (`git cat-file --filters <ref>:<path>` since BDL-UX #370) by the project's path, both sides came back empty, and every pair read `ok`. |
@@ -387,12 +408,16 @@ Sync update of gone: 0 pair(s) attested, 1 row(s) named and left, 0 attestable p
 beadloom install-hooks [--mode {warn,block}] [--remove] [--pre-commit] [--pre-push] [--project DIR]
 ```
 
-Installs or removes beadloom git hooks. By default installs **both** the pre-commit hook (lighter warn/block check) and the pre-push hook (the authoritative blocking Beadloom Gate). Use `--pre-commit` or `--pre-push` to select one. The `--remove` flag deletes the selected hook(s).
+Git resolves the effective directory for the current worktree. Custom
+`core.hooksPath` values, configured commands and unrecognised hooks are left
+untouched. A verified
+installation requires a successful Git invocation probe. The probe cannot
+replace the protected workflow decision.
 
 | Flag | Description |
 |------|----------|
-| `--mode` | Hook mode: `warn` (default) or `block`. In warn mode, violations print warnings but do not block. In block mode, violations exit non-zero and prevent the commit/push. |
-| `--remove` | Remove the selected hook(s). |
+| `--mode` | Use `warn` (default) or `block` for pre-commit. Pre-push always blocks on Gate failure. |
+| `--remove` | Remove the selected hooks only if recognised as generated. |
 | `--pre-commit` | Operate on the pre-commit hook only. |
 | `--pre-push` | Operate on the pre-push Gate hook only. |
 | `--project` | Project root (default: current directory). |
@@ -400,25 +425,26 @@ Installs or removes beadloom git hooks. By default installs **both** the pre-com
 ### CLI (`beadloom active-sync`)
 
 ```
-beadloom active-sync [--epic EPIC] [--check] [--json] [--no-export] [--stage] [--project DIR]
+beadloom active-sync --check [--epic EPIC] [--json] [--project DIR]
 ```
 
-Reconcile ACTIVE.md bead-status tables from `bd` (the source of truth). For each epic's ACTIVE.md, rewrites the bead-status table's Status cells to match `bd` (rich coordinator notes are preserved when the state agrees). Default = fix mode (writes + syncs the tracked `.beads/issues.jsonl` via `bd export`); `--check` reports drift without writing (exit 1 on drift).
+The check compares each ACTIVE status cell with the current Beads status
+on a temporary copy. Reports name the original files. The check returns
+1 for drift or for a table where it resolved none of the rows. It returns
+0 for a clean comparison. When `bd` is unavailable or no table exists,
+it reports a skip and returns 0.
 
-No-op contract: if `bd` is unavailable OR there is no ACTIVE file with a bead-status table, this exits 0 and writes nothing (a non-flow repo is never affected).
-
-Every run states what it did NOT reconcile, in three lists rather than one. Rows it could not map onto a bead are reported by CELL with the shape that made each unresolvable. Beads the tracker holds under a table's epic are reported by BEAD, split in two: those a row NAMES and this run could not read (the cell is quoted; fix it), and those no row names at all (add a row). The split is BDL-068 S5's review Major 1 — the two were one list, so 38 of the 79 beads reported as carried by no row had a row the same run had already printed as `bead-and-text` or `more-than-one-bead`, and a reader acting on the message would add a row that was already there. No list is ever written into a table.
-
-`--stage` (fix mode) re-stages the corrected content of the paths this commit ALREADY stages and names every path it corrected and did not stage, under a fixed `  withheld: ` line. It never adds a path to a commit: the index at commit time is the set of paths the committer chose, and this command used to override that choice (BDL-UX #207). Under `--stage`, `bd export` runs only when the commit already carries `.beads/issues.jsonl` — a refresh that cannot be committed keeps no tracked artifact honest and dirties a shared working tree instead. The by-hand path (no `--stage`) exports as before.
+The report separates unresolved cells, tracker IDs named in unreadable
+rows, and tracker IDs missing from the table. Inspect these groups before
+requesting a correction through the trusted workflow writer. The command
+refuses direct fixes, export and staging.
 
 | Flag | Description |
 |------|----------|
-| `--epic` | Reconcile only this epic's ACTIVE.md. |
-| `--check` | Report drift without writing; exit 1 if any drift, 0 if clean. |
-| `--json` | Machine-readable JSON output. |
-| `--no-export` | Skip the `bd export` jsonl sync (fix mode only). |
-| `--stage` | Re-stage the reconciled ACTIVE.md(s) + the exported jsonl that this commit ALREADY stages (fix mode only). Never adds a path to a commit; the ones it corrected and withheld are named. Best-effort (no git → skip). |
-| `--project` | Project root (default: current directory). |
+| `--check` | Required. Inspect the tables without writing. |
+| `--epic` | Inspect only this epic's ACTIVE.md. |
+| `--json` | Emit the comparison as JSON. |
+| `--project` | Select the project root. Defaults to the current directory. |
 
 ## Testing
 

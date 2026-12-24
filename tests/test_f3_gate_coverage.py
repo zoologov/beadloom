@@ -209,6 +209,15 @@ class TestFindingProjections:
         finding = _config_finding("", "drifted")
         assert finding["locations"] == []
         assert set(finding) >= self._SHAPE
+        assert "beadloom config-check" in str(finding["remediation"])
+        assert "setup-rules" not in str(finding["remediation"])
+        assert "--fix" not in str(finding["remediation"])
+
+    def test_config_finding_keeps_the_specific_advice_and_severity(self) -> None:
+        advice = "Renew the exit condition or remove the suppression."
+        finding = _config_finding(".beadloom/flow.yml", "expired", "warn", advice)
+        assert finding["severity"] == "warn"
+        assert finding["remediation"] == advice
 
     def test_gate_failure_finding_with_missing_names(self) -> None:
         # Arrange: a BREAKING contract failure carrying missing names.

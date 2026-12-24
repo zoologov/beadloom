@@ -18,6 +18,7 @@ from __future__ import annotations
 import sqlite3
 from typing import TYPE_CHECKING
 
+import click
 import pytest
 from click.testing import CliRunner
 
@@ -58,6 +59,7 @@ EXPECTED_COMMANDS = {
     "clean-room",
     "config-check",
     "ctx",
+    "flow",
     # BDL-083 S2g, `beadloom-89gm` (BDL-UX #354): the pre-push hook's check that a push
     # does not land an export holding the slot for a bead it carries.
     "landing-check",
@@ -90,11 +92,8 @@ EXPECTED_COMMANDS = {
     # spelling a list that goes stale the first time a leg changes.
     "rooms",
     "search",
-    "setup-agentic-flow",
     "setup-ai-techwriter",
     "setup-branch-protection",
-    "setup-mcp",
-    "setup-rules",
     "snapshot",
     "status",
     "sync-check",
@@ -141,6 +140,11 @@ class TestCliSurfaceStability:
 
         module = importlib.import_module("beadloom.services.cli")
         assert module.main is main
+
+    def test_workflow_subgroup_commands(self) -> None:
+        group = main.commands["flow"]
+        assert isinstance(group, click.Group)
+        assert set(group.commands) == set(_SUBGROUPS["flow"])
 
     def test_docs_subgroup_commands(self) -> None:
         assert set(main.commands["docs"].commands) == {  # type: ignore[attr-defined]
@@ -211,6 +215,7 @@ class TestGoldenHelp:
 # fails its --help render here even if it still appears in ``main.commands``.
 _SUBGROUPS = {
     "docs": ("generate", "polish", "site", "audit", "quality"),
+    "flow": ("task-init", "coordinator", "checkpoint", "templates"),
     "snapshot": ("save", "list", "compare"),
 }
 _ALL_HELP_INVOCATIONS = sorted(

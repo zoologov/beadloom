@@ -1,0 +1,11 @@
+[Unit]
+Description=Resource boundary for the Beadloom workflow verification
+
+[Slice]
+CPUWeight=10
+CPUQuota=50%
+IOWeight=10
+MemoryHigh=240M
+MemoryMax=320M
+MemorySwapMax=64M
+TasksMax=96

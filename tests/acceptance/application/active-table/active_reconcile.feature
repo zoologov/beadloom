@@ -120,7 +120,7 @@ Feature: the reconcile reads the id a row names and stages nothing the commit di
     Scenario: The installed pre-commit hook stages nothing of its own
       Given the pre-commit hook this project installs
       Then it runs no git add of its own
-      And it reports the paths the reconcile withheld
+      And the hook checks ACTIVE without writing or staging
 
   # BDL-068 S5 fix wave, from the S5 review's Major 1. The report above named a bead as
   # having no row while the SAME run reported the row that names it, under

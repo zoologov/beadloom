@@ -15,18 +15,70 @@ makes it.
 
 ---
 
+## Workflow changes
+
+The 10.0.0 candidate removes commands, MCP tools and generated files. It also
+changes exit codes on existing inputs. These changes are **unreleased**. Follow the
+[upgrade and recovery guide](workflow-upgrade.md) for a single project-wide conversion.
+Older development notes about regenerating adapters or calling `complete_bead`
+describe intermediate builds.
+
+### Commands and exit codes
+
+| Surface | Change |
+|---|---|
+| `setup-agentic-flow`, `setup-rules`, `setup-mcp` | Removed with all their options. Each is an unknown command, exit 2. |
+| `init` | Bootstrap leaves client settings alone. All modes refuse a declared workflow, including `--force`, with exit 1. |
+| `config-check --fix` | Can create missing project guidance. Leaves existing unverified edits and client files intact. Blocking drift after repair still exits 1. |
+| `prime --update` | Regenerates `.beadloom/AGENTS.md` with the current catalog. It does not refresh client adapters. |
+| `active-sync` | Requires `--check`. Direct repair, `--stage` and `--no-export` exit 1. A check exits 1 for drift, 0 for agreement or a reported skip. |
+| `issue-number allocate` | Exits 2 for a declared workflow. The writer reserves numbers from checkpoint observations. Standalone allocation for other issue logs remains available. |
+| `install-hooks` | Resolves Git's effective path, verifies invocation on install and exits 1 on conflicts or unavailable verification. Pre-commit only inspects ACTIVE. |
+| `ci` | A declared workflow requires trusted evidence. Missing evidence or a failed verification exits 1. A legacy `tools` declaration alone produces a local diagnostic skip. |
+| `setup-branch-protection` | The default required list drops `ai-techwriter`. Reapplying replaces the set. Pass the full list with repeated `--check` to keep it. |
+| `mcp-serve` | Starts without an index. Architecture calls then return an in-band error until indexed. |
+
+[`beadloom flow`](../services/cli.md#workflow-discovery) adds discovery and read-only
+`templates`. The `task-init`, `coordinator` and `checkpoint` subcommands also accept
+`--request -`, a versioned JSON object on stdin. Exit 0 means `ok`, 1 means `refused`,
+`conflict` or `partial` and 2 means `invalid` or `unavailable`. A partial write names the
+verified and pending effects. See [managed transitions](../services/cli.md#managed-transitions).
+
+### MCP and generated files
+
+The [MCP catalog](../services/mcp.md#managed-workflow) replaces `task_init`,
+`bead_context`, `complete_bead` and `checkpoint` with `work_inspect` and `work_apply`.
+Old calls return `outcome=refused` and `reason=outside_workflow` even before conversion.
+The general server retains the architecture tools. A scoped executor sees only the
+workflow pair. A client must inspect the assignment and obtain an authorised request
+template. The former one-call creation and completion contracts have no aliases.
+
+The `work` mapping accepts integer `version: 1`, a stable `project_id` and an optional
+project-relative `root` (default `development/docs/features`). Declare it once in
+`.beadloom/config.yml` or `.beadloom/flow.yml`. Combining `work` with `flow.yml`'s
+old `tools` selection is invalid. The declaration alone grants no access.
+
+Bootstrap generates `.beadloom/AGENTS.md` with the new tool list. Setup and repair
+no longer generate client instructions, role adapters, command files, hook registrations,
+MCP settings or a client manifest. The converted project has one planning tree,
+`ROADMAP.md`, authoritative `Issues/<number>.md` records and a generated `Issues.md`.
+The writer maintains ACTIVE and the tracker projection. Local Git hooks, MCP transport,
+`setup-ai-techwriter` and `setup-branch-protection` remain optional. None supplies the
+trusted host. The offline source kit and the private journal are operator internals.
+
 ## What is public
 
 1. **The commands, their options and their exit codes.** Every `beadloom` command and subcommand,
    every option it accepts, and the exit code it returns for a given input. The reference is
    [`docs/services/cli.md`](../services/cli.md) and `beadloom <command> --help`.
+   The [workflow changes](#workflow-changes) supersede earlier unreleased setup behaviour.
    Added in 9.0.0 (BDL-080 S3c): the value `fsd` of `init --preset`, beside
    `monolith`, `microservices` and `monorepo`.
-   Changed after 9.0.0, in the next major release (BDL-083 S1, unreleased), each under
+   Changed in the 10.0.0 candidate (BDL-083 S1), each under
    *Breaking* in the change log: the pre-push hook without `beadloom` on its `PATH` (0 → 1),
    `issue-number check` over a declared log the tree does not hold (0 → 1), and
    `lint --fail-on-warn` over an import rule with nothing to ban (1 → 0).
-   Changed after 9.0.0, in the next major release (BDL-083 S2, unreleased), each under
+   Changed in the 10.0.0 candidate (BDL-083 S2), each under
    *Breaking* in the change log with its measurement:
    - the pre-push hook exits 1 on a push whose exported `.beads/issues.jsonl` holds the merge
      slot for a bead the push carries (0 → 1, RFC D12);
@@ -40,13 +92,12 @@ makes it.
      root (0 → 1), and `ci` and the pre-push hook through the doctor step;
    - `doctor` exits 1 on any `ERROR` row, not only the git-root one, the rule the Gate's
      doctor step already applied;
-   - `config-check` on a project whose `flow.yml` declares two tools and whose files carry
-     fewer composed layers for one of them (0 → 1, RFC D13), and on role files and a
-     `CLAUDE.md` composed before this release (0 → 1, until `setup-agentic-flow` recomposes).
+   - before conversion, `config-check` can detect missing composed layers in an older
+     installation (0 → 1, RFC D13). Review the files as migration inputs.
    Command added (BDL-083 S2g, unreleased): `landing-check [--stdin] [--project DIR]`, exit 0
    when no ref of the push lands its own hold, 1 when one does, 2 when the push could not be
    judged.
-   Changed after 9.0.0, in the next major release (BDL-083 S4, unreleased), each under
+   Changed in the 10.0.0 candidate (BDL-083 S4), each under
    *Breaking* in the change log with its measurement:
    - `sync-check` exits 0 where the pair that moved is a test, a helper or a runner
      configuration under a recorded test root or a test beside the code (2 → 0, BDL-UX #349,
@@ -83,6 +134,9 @@ makes it.
    accepts. A key is documented in the reference of the node whose code reads it: `tests:` in the
    [test-mapping SPEC](../domains/context-oracle/features/test-mapping/SPEC.md), `site:` in the
    [site-generation SPEC](../domains/application/features/site-generation/SPEC.md).
+   The 10.0.0 candidate adds [`docs_audit.ignore[].contexts`](../domains/doc-sync/features/docs-audit/SPEC.md#restrict-an-exception-to-reviewed-text).
+   This optional list of literal excerpts narrows an exception to reviewed
+   wording. Existing three-key rules keep their original scope.
    Keys added in 9.0.0 (BDL-080 S4d): `site.logo`, the path of the project's SVG or
    PNG logo relative to its root, shown in the portal's nav; `site.powered_by`, `true` or
    `false`, the "Powered by Beadloom" footer; and `site.repo_icon`, the icon beside the
@@ -109,9 +163,9 @@ makes it.
    read it or refuse it. 9.0.0 does so for four places, each under *Breaking*: the `imports:`
    block, `scope:` and `title:` on a `layers` rule, and `tag_prefix` beside `kind` in a node
    matcher.
-   Keys added after 9.0.0, in the next major release (BDL-083 S2, unreleased):
-   `project_name`, the name the composed `CLAUDE.md` heading takes and `config-check` compares,
-   read before a root manifest (S2c, the
+   Keys added in the 10.0.0 candidate (BDL-083 S2):
+   `project_name`, read before a root manifest for the legacy project-name comparison
+   (S2c, the
    [project-name DOC](../domains/onboarding/components/project-name/DOC.md)); and
    `rooms.pipelines`, a list with the vocabulary `github`, `gitlab`, naming the pipeline files
    the room census and the Gate's coverage statement read, every file present when unset (S2F1,
@@ -125,22 +179,22 @@ makes it.
    vocabulary as much as on the key that carries it. The portal's other JSON files,
    `dashboard.data.json` and `landscape.data.json`, are not outputs on this list: their keys
    carry no promise (item 5).
-   Key added after 9.0.0, in the next minor release (BDL-082 S1a, unreleased): an edge of
+   Key added in the 10.0.0 candidate (BDL-082 S1a): an edge of
    `export` carries `via` with the
    vocabulary `@x` when every import behind the edge goes through the target slice's `@x`
    cross-import API, and no `via` key otherwise. The export stays `schema_version` 2.
-   Changed after 9.0.0, in the next major release (BDL-083 S4, unreleased), under *Breaking*
+   Changed in the 10.0.0 candidate (BDL-083 S4), under *Breaking*
    in the change log: `status --json` `stale_count` counts the pairs the index records as
    `stale`, where it counted stale and missing pairs together (a value that keeps its name and
    changes its meaning), and the key `missing_count` counts the missing ones (BDL-UX #362). The
    debt report counts stale PAIRS under `doc_gaps.stale`, where it counted nodes, so its score
    and a `--fail-if score>N` verdict can move on a project nobody edited.
-   Changed after 9.0.0, in the next major release (BDL-083 S4, unreleased), under *Breaking*:
+   Changed in the 10.0.0 candidate (BDL-083 S4), under *Breaking*:
    after a `sync-check` over a document edited since the index beside code that did not move,
    `status --json` `stale_count` and the debt report's `doc_gaps.stale` no longer count that
    document's pairs, because the check records them `ok` (BDL-UX #392). A `--fail-if score>N`
    verdict can move on such a tree.
-   Key added after 9.0.0, in the next major release (BDL-083 S4, unreleased): an edge of
+   Key added in the 10.0.0 candidate (BDL-083 S4): an edge of
    `export` and of `ctx --json` carries `from_tests: true` when every importer behind it is a
    recorded test file, and no `from_tests` key otherwise (BDL-UX #338). The export stays
    `schema_version` 2. A test whose mirror several test roots resolve leaves the `test_files`
@@ -149,30 +203,20 @@ makes it.
    `instrument`, the beadloom that measured a run, in `ci`, `sync-check`, `lint`,
    `scope-check`, `docs quality` and `waves` (BDL-UX #374); `axes_read` in `scope-check --json`
    (#316); `axes.blocks[]` in `waves --json` (#368); `summary.untracked_check`,
-   `summary.scope` and the unchecked reason `only_test_files` in `sync-check --json` (#375,
-   #412, #366); and
-   `layer_populations[].from_tests` and `excluded_tests` in `lint --format json` (#338).
+   `summary.scope` and the unchecked reason `only_test_files` in `sync-check --json`
+   (#375, #412, #439, #366), and `layer_populations[].from_tests` and
+   `excluded_tests` in `lint --format json` (#338).
+
+   For stored baselines, [`sync-check --json`](../services/cli.md#beadloom-sync-check)
+   includes `summary.scope` even when no pair matches. The object has two fields.
+   `ref` is the selected ref ID or null. `staged` is a boolean indicating whether
+   Git supplied the staged paths and the filter was applied. A whole-project
+   run returns `{"ref": null, "staged": false}`. Read the fields directly.
+   `--since` omits this object.
 4. **The MCP tools** the server lists, with their arguments and the keys of what they return. The
-   reference is [`docs/services/mcp.md`](../services/mcp.md).
-   Changed after 9.0.0, in the next major release (BDL-083 S1, unreleased), all in what
-   `complete_bead` returns. Keys added: `not_run_reason` on both verdicts, `null` when the
-   coverage report was derived and the sentence `the coverage report raised <class>: <message>`
-   when it raised. `room` is `{"reason": ...}` when the room census raised. On `FAIL`, `owners`
-   gains `rule`, `base` and `claims`, and each entry of `owners.findings` gains `where`, `files`
-   and `uncommitted`. Each `claims` entry is `{bead, commits, unread_bead_lines}`, and each row of
-   `unread_bead_lines` is `{placement, stated, count, commits}`. `placement` takes the vocabulary
-   `outside_final`, `unread_final`. A value removed and a value whose meaning changed, both under
-   *Breaking* in the change log: `owners.findings[].verdict` no longer takes `unowned`, and
-   `owned` now means that a claimed bead's commits, bound by the `Bead: <bead-id>` trailer,
-   changed a file the finding is about, where 9.0.0 meant that the bead's `refs:` named a node
-   covering it.
-   Changed after 9.0.0, in the next major release (BDL-083 S4, unreleased), under *Breaking*:
-   `owners.findings[].verdict` also takes `present_before` and `not_compared`, and `owned` no
-   longer covers a finding that holds at the commit `<base>..HEAD` begins at, which is
-   `present_before` (BDL-UX #400, `beadloom-5hp4`). `owners` gains `comparison`,
-   `{revision, compared, reason}` or `null`, and each `claims` entry gains `introduced`,
-   `present_before` and `not_compared`.
-   Changed after 9.0.0, in the next major release (BDL-083 S4, unreleased). A row of
+   reference is [`docs/services/mcp.md`](../services/mcp.md). The [new workflow pair](#mcp-and-generated-files)
+   supersedes the unreleased BDL-083 changes to the retired `complete_bead` result.
+   Changed in the 10.0.0 candidate (BDL-083 S4). A row of
    `sync_check` carries exactly `status`, `ref_id`, `doc_path`, `code_path`, `reason` and
    `baseline`, then `details` on a row that has any, the keys `sync-check --json` gives its
    pair (`beadloom-j93v`). An `incomplete` row carries `baseline` with the value `index`, a key
@@ -186,7 +230,7 @@ makes it.
    tests import through carries `edge_from_tests: true`, and `impact_summary` gains
    `test_edges`, zero included (BDL-UX #338). `get_status` keeps its keys, and its `stale_count` is the number `status --json` now
    gives under the same name.
-   Value added after 9.0.0, in the next major release (BDL-083 S4, unreleased): a row of
+   Value added in the 10.0.0 candidate (BDL-083 S4): a row of
    `sync_check` takes `doc_changed` as its `status` and its `reason`, with `details` naming
    `beadloom reindex`, for a pair whose document changed after the index beside code that did
    not move, where the 9.0.0 tool returned `stale` and `hash_changed` (BDL-UX #392).
@@ -209,7 +253,7 @@ makes it.
    `warn`; it is omitted when lint did not run. And a node's `debt.inside`, the debt of the
    nodes inside a box without the box's own, `{nodes, score, by_reason}`, where `by_reason`
    is keyed by the debt report's reasons; it is present on a node another node is `part_of`.
-   Value added after 9.0.0, in the next major release (BDL-083 S1b, unreleased): `severity`
+   Value added in the 10.0.0 candidate (BDL-083 S1b): `severity`
    also takes `info`, carried by a `nothing_to_ban` statement, a `forbid_import` or
    `test_import_boundary` rule that can match an import path and matches none today. A
    statement at `info` counts in neither `lint.errors` nor `lint.warnings`.
@@ -222,17 +266,17 @@ makes it.
    The doctor figures BDL-083 S4 added to `dashboard.data.json`, `doctor.not_run` and
    `doctor.not_run_checks` (BDL-UX #384), and `doctor.partly_run` and
    `doctor.partly_run_checks` (BDL-UX #387), are described there on the same terms.
-   Key added after 9.0.0, in the next minor release (BDL-082 S1a, unreleased): a `depends_on`
+   Key added in the 10.0.0 candidate (BDL-082 S1a): a `depends_on`
    edge carries `via` with the
    vocabulary `@x`, on the same edges and with the same meaning as in `export` (item 3), beside
    `violation`. The file stays schema 2.
-   Key added after 9.0.0, in the next major release (BDL-083 S4, unreleased): a `depends_on`
+   Key added in the 10.0.0 candidate (BDL-083 S4): a `depends_on`
    edge carries `from_tests: true` on the same edges and with the same meaning as in `export`
    (item 3, BDL-UX #338). The file stays schema 2.
-6. **The files generated for an adopter**: what `init`, `docs site`, `docs generate`,
-   `setup-agentic-flow`, `setup-rules`, `setup-mcp` and `install-hooks` write into a project,
-   their paths and what they mean to the project that receives them. That covers every file
-   `init` writes, the role files `setup-agentic-flow` composes, and the portal's entry files
+6. **The files generated for an adopter** include what `init`, `docs site`, `docs generate`,
+   `install-hooks` and the managed workflow write into a project, their paths and what
+   they mean to the project that receives them. That covers every file
+   `init` writes, the [workflow documents](#mcp-and-generated-files) and the portal's entry files
    that `docs site` writes: `package.json`, the data files under `public/` and the pages. It
    does not cover the internal paths of the scaffold's theme under `.vitepress/theme/`, which
    follow the viewer's own slices and move when a slice is cut. A promise about them would make
@@ -247,13 +291,13 @@ makes it.
    `lint:fsd` script in `package.json`; and, for any project whose `babel.config.*`,
    `.babelrc` or `vite.config.*` declares aliases, the `imports.aliases` block of
    `.beadloom/config.yml`.
-   Changed after 9.0.0, in the next minor release (BDL-082 S2a, unreleased): for a
+   Changed in the 10.0.0 candidate (BDL-082 S2a): for a
    Feature-Sliced frontend `init` writes eight rules where 9.0.0 wrote nine. The cohesion
    check for `pages` is no longer written, `fsd-public-api` also carries `fsd-shared` and
    `fsd-app`, and `fsd-slice-shape` is written with `discouraged:`. A slice inside a slice
    group is a node of its own, `<layer>-<group>-<slice>`. `init` writes `rules.yml` only where
    none exists, so a project initialised by 9.0.0 keeps the file it has.
-   Key added after 9.0.0, in the next minor release (BDL-082 S1b, unreleased): `discouraged:`
+   Key added in the 10.0.0 candidate (BDL-082 S1b): `discouraged:`
    of a `slice_shape` rule, a
    list of folder names a slice's top is discouraged from holding. Omitted, it is the 69 names
    of the `segments-by-purpose` rule of `@feature-sliced/steiger-plugin`, in the release the
@@ -264,21 +308,10 @@ makes it.
    no finding. The
    [rule-engine SPEC](../domains/graph/features/rule-engine/SPEC.md#where-beadloom-and-steiger-differ)
    lists the differences as measured.
-   Changed after 9.0.0, in the next major release (BDL-083 S2, unreleased):
-   `setup-agentic-flow` on a flow declaring `cursor` writes the composed core and the four
-   commands as `alwaysApply` rules, `.cursor/rules/beadloom-flow.mdc` and
-   `.cursor/rules/beadloom-{coordinator,task-init,checkpoint,templates}.mdc`, each body
-   byte-identical to the file Claude reads, and no longer writes the pointer
-   `.cursor/rules/beadloom-flow.md` (a file-set move, S2h). A project layer
-   `.beadloom/flow/cursor/CLAUDE.md` reaches Cursor's core alone, and
-   `.beadloom/flow/claude/CLAUDE.md` now reaches the core of both tools. `setup-mcp` and
-   `init --bootstrap` write the server command `beadloom` instead of the absolute path of the
-   machine that ran them (S2h). The pre-push hook `install-hooks` writes runs
-   `beadloom landing-check --stdin` before the Gate (S2g). The composed `CLAUDE.md` gains the
-   paragraph "The project root is the git root" (S2e), the landing sequence acquire → commit →
-   release → export → the export landed → push (S2g), and the composed `task-init` command
-   writes its plan file under `$(mktemp -d)` (S2h).
-   Changed after 9.0.0, in the next major release (BDL-083 S4, unreleased): both hooks
+   Changed in the 10.0.0 candidate (BDL-083 S2):
+   the pre-push hook `install-hooks` writes runs `beadloom landing-check --stdin` before
+   the Gate (S2g). Client-specific files composed in S2 are now migration inputs.
+   Changed in the 10.0.0 candidate (BDL-083 S4): both hooks
    `install-hooks` writes run the project's own `.venv/bin/beadloom` (or
    `.venv/Scripts/beadloom.exe`) beside the repository's top level when it is there, and the
    `beadloom` on the `PATH` only otherwise, chosen each time the hook runs. The pre-commit hook
@@ -287,7 +320,7 @@ makes it.
    by the extensions the index reads, Swift aside, so a folder holding only `.mjs`, `.cjs`,
    `.kts` or C, C++ or Objective-C files is written as a scan path with its extension under
    `languages:`, and a folder holding only `.rb` files is not (BDL-UX #376).
-   Key added after 9.0.0, in the next major release (BDL-083 S4, unreleased): `test_edges:` of
+   Key added in the 10.0.0 candidate (BDL-083 S4): `test_edges:` of
    a `layers` rule in `rules.yml`, the vocabulary `include` (the default) and `exclude`
    (BDL-UX #338, the
    [rule-engine SPEC](../domains/graph/features/rule-engine/SPEC.md)).

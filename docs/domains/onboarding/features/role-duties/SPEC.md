@@ -7,6 +7,11 @@ in both directions (BDL-068 S4, `beadloom-0mdo.27`).
 
 ---
 
+The following duty markers belong to the previous client installation.
+`config-check` uses this module for pre-conversion diagnostics. After conversion,
+inspect shared role duties with `beadloom flow --json`. See
+[project overlays](../../../../guides/project-overlays.md).
+
 ## Specification
 
 ### Purpose
@@ -80,9 +85,9 @@ anyone editing a list.
 ### Which of the two questions this answers
 
 A duty reaching a role has two halves: does the **composition** carry it, and did that
-composition reach a **file** the role reads? This check answers the first, deliberately —
-`--fix` writes compositions, and `config_sync`'s vendored byte-compare is the claim about
-disk. The choice was nowhere stated, so on a project that has never run
+composition reach a **file** the role reads? This check answers the first.
+`config_sync` compares the files on disk. In the BDL-UX #241 reproduction,
+on a project that had never run the former command
 `setup-agentic-flow` the run printed `Duties: 1 declared, checked over 10 composed
 artifact(s)` and `no blocking drift`: a duty reported delivered to five roles over a corpus
 no role could receive (BDL-UX #241). `beadloom-0mdo.31`'s binding surface landed in the same
@@ -124,9 +129,7 @@ turn their green project red, while a duty finding needs a `roles=` declaration 
 wrote on purpose. Beadloom ships both sides of its own duties, so a mismatch introduced by
 a release is caught by this repository's own Gate before it reaches anyone.
 
-They are never `fixable`: the repair is the duty's **text** in a role core, and `--fix`
-writes compositions, not prose. Offering it would be the BDL-UX #186 shape — recommending
-the command that will decline.
+These findings require review of the duty text. Repair does not edit role files.
 
 `beadloom config-check` prints the corpus it read, the role files on disk and the
 not-inspected population whenever a project declares at least one duty, and stays silent for

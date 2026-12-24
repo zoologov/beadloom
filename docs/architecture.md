@@ -14,7 +14,7 @@ The system is organized into six DDD domain packages, an application (use-case o
 1. **Context Oracle** (`context_oracle/`) — BFS graph traversal, context bundle assembly, code indexing, two-tier caching, FTS5 search, `why` impact analysis
 2. **Doc Sync** (`doc_sync/`) — doc↔code synchronization tracking, stale detection, symbol-level hashing, docs audit, document shape and writing-standard quality checks
 3. **Graph** (`graph/`) — YAML graph loader, diff engine, rule engine, import resolver (eleven languages, `_EXTENSION_LOADERS`), architecture linter, C4 diagram emitter, federation
-4. **Onboarding** (`onboarding/`) — project bootstrap, doc generation/polishing, architecture-aware presets, AGENTS.md / IDE-rules generation, config sync, one skip policy every reader of `.beadloom/_graph/` applies before it looks at a graph file (`graph_files.py`), and the **agentic-flow composer** (`flow_config.py`, `composer.py`, `role_composer.py`, `role_adapters.py`, `flow_manifest.py`, `flow_suppression.py`), which assembles every flow artifact from CORE + architecture + stack + the project layer in `.beadloom/flow/`
+4. **Onboarding** (`onboarding/`) bootstraps the graph, generates project guidance and documentation, and reports configuration drift. It preserves user-owned client settings. The previous composition and manifest readers support inventory of installations awaiting conversion.
 5. **Infrastructure** (`infrastructure/`) — domain-agnostic SQLite database layer, health metrics, git-activity tracking, the configuration readers for where source (`scan_paths`) and documentation (`docs_dir`, `doc_roots`) live, the Python projects a monorepo holds (`python_projects.py`), where the git root stands against the project root (`git_root.py`, BDL-083 S2e), which node owns a file (`file_owner.py`, BDL-UX #342), the digest a file's freshness is judged by (`content_digest.py`, BDL-UX #370) and the path patterns a test is recognised by (`path_patterns.py`, BDL-UX #375)
 6. **AI Agents** (`ai_agents/`) — governed AI-agent harnesses that ship inside the wheel; hosts the deterministic, seam-isolated **AI tech-writer** (`ai_agents/ai_techwriter/`, run via `python -m beadloom.ai_agents.ai_techwriter`). A **leaf consumer**: it may read `application`/`context_oracle`/`graph`/`doc_sync` APIs but must never be imported by the core domains or services (enforced by the `core-no-import-ai-agents` / `application-no-import-ai-agents` `forbid_import` rules).
 
@@ -28,13 +28,14 @@ The system is organized into six DDD domain packages, an application (use-case o
 - `scope_base.py` — the base a branch is judged against: `--base` when named, else the merge-base with the branch this one was cut from, else the trunk. It is shared by `scope-check`, the Gate's ownership report and `review-brief` (BDL-083 S1d)
 - `landing_slot.py` — the reading of the landing lock's slot from the export a push lands, behind `beadloom landing-check` and the `landing-order` precondition of `beadloom waves` (BDL-083 S2g, RFC D12)
 - `pipeline_sources.py` and `gitlab_pipeline.py` — which pipeline files the room census reads (`config.yml` `rooms.pipelines`) and the jobs of a `.gitlab-ci.yml` (BDL-083 S2a, S2F1)
-- `guards/` — the flow-guard primitive behind `beadloom guard` (BDL-061 S1): a verdict per named guard, the `guards:` block of `.beadloom/flow.yml`, one invocation boundary, and the firing record `--liveness` reads
+- [`work/`](domains/application/components/work-flow/DOC.md) owns the shared workflow policy, planning and approval records, transfers, role checks and evidence for the Gate. The [work host](domains/infrastructure/components/work-host/DOC.md) supplies the journal, isolation and protected-target interfaces.
+- `guards/` evaluates named guards for `beadloom guard` and records results for `--liveness`. A reported guard result cannot by itself authorise a managed transition.
 - `waves/` — the wave decision behind `beadloom waves` (BDL-061 S6): resolve each bead's declared node scope, decide from the graph which beads may run at once with one named reason per serialised pair, and check the plan-time precondition of each of the seven media every wave shares whatever its width, and hold each bead's declaration against the `## Axes` section its work item recorded, and build the clean room each bead measures in — derived from that bead and created rather than entered — a cohesion-split package
 - `review_brief/` — the reviewer's input behind `beadloom review-brief` (BDL-061 S6): assemble the assignment, the declared scope, the specification documents, the bound scenarios and the changed files, and withhold the bead's own comments until a verdict is recorded
 - `site/` — the portal package behind `beadloom docs site`, owned by the `site-generation` feature since BDL-076 K1 moved it out of `application/`'s own modules: `generate.py` (orchestrator), `architecture_view.py` and `architecture_card.py` (`architecture.data.json`), `landscape_view.py`, `landscape_map.py`, `node_pages.py`, `nav.py`, `about.py`, `published_docs.py`, `node_coverage.py` (the badge's coverage figure, BDL-UX #413), `mermaid_guard.py`, `metrics_history.py`, `dashboard/` (a cohesion-split package), and since BDL-076 slice 2 `site_config.py` (the `site:` block), `forge_routes.py`, `repository_link.py`, `scaffold.py` (writes the scaffold shipped under `src/beadloom/site_scaffold/`), `pages_workflow.py`, `pages_base.py`, and the project-text path `markdown_links.py`, `project_text.py`, `vitepress_markdown.py`, `markdown_positions.py`, `markdown_source.py`, `markdown_attrs.py`, `raw_html.py`; since BDL-080 `layer_rules_view.py` (every layer rule in the data file), `lint_reach.py`, `page_map.py`, `site_logo.py`, `repository_icon.py`, `favicon.py` and `source_ref.py`; and since BDL-081 R2 `moved_pages.py` (a node page removed from a section the node's page has left)
 
 **Interface layers:**
-- **Services** (`services/`) — **CLI** (`services/cli.py` is a thin Click registration shell; the command implementations live in the `services/commands/` package, one cohesive module per command group) and **MCP Server** (`services/mcp_server.py`, stdio server with 18 tools for AI agents — 14 graph read/write tools + four BDL-048 process-tools). Both call into the application layer and Context Oracle; the CLI never reaches past those layers.
+- **Services** (`services/`) expose Click commands and a stdio MCP server. The full catalog contains 16 tools. Fourteen operate on the graph. The isolated worker catalog is limited to `work_inspect` and `work_apply`. Both transports call the workflow service in the application layer.
 - **TUI** (`tui/`) — interactive terminal architecture workstation (Textual): dashboard, explorer, doc-status screens.
 
 A `layers` rule in `.beadloom/_graph/rules.yml` enforces the direction `services / tui → application → domains` (the interface layers depend inward; domains never depend on the application or service layers).
@@ -323,17 +324,13 @@ Snapshots are stored in SQLite and enable architecture drift detection across re
 
 ### CI Gate
 
-`application/gate.py` powers `beadloom ci` — the unified gate that composes the
-existing checkers into one verdict with a single exit code: **reindex → `lint
---strict` → sync-check → docs audit → docs-quality → issue-log → readme-pair →
-doc-spaces → scope-check → config-check → doctor → (optional) federate landscape gate**. Every step's honest result is printed (PASS / WARN / FAIL / SKIP / ERROR) —
-never a green that silently skipped a step. `--format rich|json|github` applies
-uniformly; `--hub <export>` arms the cross-service landscape gate. The same gate
-runs as the **pre-push Beadloom Gate** hook (`install-hooks --pre-push`) and in
-CI (`.github/workflows/ci.yml`). The hook refuses a push it cannot judge: without
-`beadloom` on its `PATH`, or with a run that printed no verdict line, it exits 1 with a
-sentence, and it reads the verdict from the copy `beadloom ci --tee` writes (BDL-083 S1a,
-S1e2).
+`application/gate.py` combines project checks in `beadloom ci`. The report lists
+the checks that ran and the reason for each skip. It covers the index,
+architecture, document freshness, facts, quality, project records, scope,
+configuration, graph health and any requested federation checks. Output
+formats are `rich`, `json` and `github`. The same command runs in the local
+pre-push hook and CI. The pre-push hook refuses a push if it cannot invoke
+Beadloom or obtain a verdict from the saved report.
 
 `ERROR` is a step that raised (BDL-083 S1e). Each step runs through
 `application/gate_boundary.run_bounded`, so an exception becomes that step's `ERROR`
@@ -374,60 +371,52 @@ tree against `HEAD`, so it cannot judge whether a long-committed document still 
 code. `--since <ref>` answers that, and an incremental reindex keeps the stronger accumulated
 index baseline where one exists.
 
-### Agentic Flow Composer
+### Managed workflow
 
-The `onboarding` domain composes the packaged multi-agent dev flow from a
-declaration in `.beadloom/flow.yml` plus the adopting repository's own fragments
-under `.beadloom/flow/`:
+The 10.0.0 candidate exposes the same workflow definition through the
+CLI and MCP. The installed package contains the runtime. Operators run
+the [offline conversion kit](guides/workflow-upgrade.md#preview-an-isolated-copy)
+from the matching source archive. A first read of
+`beadloom flow` lists the commands and the state of each control. A scoped
+read such as `beadloom flow --task shop-93c --json` resolves what the current
+role may see. The worker does not need the previous session's conversation.
 
-```
-.beadloom/flow.yml  ──load──▶  flow_config.py
-                                 (FlowConfig: tools, architecture, stack,
-                                  quality, language, suppressions)
-                                      │
-                                      ▼
-                              composer.py  compose(kind, name, config=, project_root=)
-                                      │   1. CORE fragment (stack-neutral)
-                                      │   2. SHARED core fragments (core:_writing,
-                                      │      core:_rooms, core:_landing, core:_tracker)
-                                      │   3. ONE architecture overlay (ddd|fsd)
-                                      │   4. sorted stack overlays
-                                      │   5. .beadloom/flow/<kind>/<name>.md   ← the project
-                                      │   + the overlays.suppress notice
-                                      ▼
-              ┌───────────────────────┼────────────────────────┐
-              ▼                       ▼                        ▼
-    role_composer.py +      agentic_flow_setup.py    agentic_flow_setup.py
-    role_adapters.py        composed_command()       composed_claude_md()
-              │                       │                        │
-              ▼                       ▼                        ▼
-   .claude/agents/*         .claude/commands/*        .claude/CLAUDE.md
-   .cursor/agents/*         .cursor/rules/            .cursor/rules/
-                            beadloom-<cmd>.mdc        beadloom-flow.mdc
-                            (for `cursor`)            (kind `cursor`)
-              └───────── every write recorded in ─────────────┘
-                          .beadloom/flow-manifest.json
+```text
+CLI flow commands                         MCP work_inspect / work_apply
+         \                                      /
+          +-------- verified host session -----+
+                             |
+                WorkHost and effective policy
+                             |
+           planning -> activation -> role transitions
+                             |
+          private journal, tracker, project documents
+                             |
+          detached proof -> workflow Gate -> protected checks
 ```
 
-- **`flow_config.py`** — `FlowConfig` (frozen) + `resolve_flow_config` (flag → `flow.yml` → default) + `detect_stack`; strict validation. Supported: tools `claude`/`cursor`; architecture `ddd`/`fsd` (exactly one); stack `python`/`fastapi`/`javascript`/`typescript`/`vuejs`. `language` is validated for shape, not against a closed list; `overlays.suppress` is validated through `flow_suppression`.
-- **`composer.py`** — `compose(kind, name, *, config, project_root)` for the five kinds `roles` / `commands` / `claude` / `cursor` / `docs` (`cursor` since BDL-083 S2h: the composed core as Cursor's `alwaysApply` rule, reading the project layer `.beadloom/flow/claude/CLAUDE.md` first and `.beadloom/flow/cursor/CLAUDE.md` second; BDL-061 S4b moved the document skeletons out of `doc_generator.py`'s string literals into `templates/docs/`; `docs` is the one kind composed with `carries_suppressions=False`, because a suppression stands down a rule addressed to an agent and a generated README has none). Deterministic: the same inputs always yield the same bytes, with no dependence on the clock or on ambient state. That property is what licenses `config-check` to compare against a composition rather than against stored bytes. The CORE fragments live at `onboarding/templates/roles/core/<role>.md.txt`, `onboarding/templates/agentic_flow/commands/<cmd>.md.txt` and `onboarding/templates/agentic_flow/CLAUDE.md.txt`; the overlays live under `onboarding/templates/{roles,commands,claude}/{architecture/<arch>,stack/<stack>}/`. The commands and `CLAUDE.md` kept their vendored location as the CORE and gained an overlay root beside it, because moving them would have churned the whole scaffold for no signal.
-- **`role_composer.py`** — `compose_role(role, *, architecture, stack, language, suppressions, project_root)`, the roles-shaped door onto `compose`; FSD at parity with DDD. `SHARED_ROLE_FRAGMENTS = ("_writing", "_rooms", "_landing", "_tracker")` composes four shared texts into all five roles as labelled `core:<name>` layers, so a rule addressed to several roles has one text rather than five copies that drift the moment one is edited, and each is language-selectable like every other layer. `_writing` is the writing standard (BDL-061 S4), carried by every role because the roles that produce intent documents had none; `_rooms` is the statement that a measurement is true of the room it was taken in (BDL-068 S3.2); `_landing` is what the merge slot grants and what it does not, for every role that lands a commit in a shared tree; `_tracker` is which population each of `bd`'s answers covers, for every role that reads one (both BDL-068 S5).
-- **`role_adapters.py`** — `generate_adapters(config, project_root)` writes the per-tool adapter set(s). `beadloom setup-agentic-flow --tool/--architecture/--stack` is the CLI entrypoint.
-- **`flow_manifest.py`** — the sha256 of every composed write, which is what lets a later run tell `stale` (recomposable) from `hand_edited` (reported, never rewritten) from `missing` from `unverified`. `.beadloom/flow-manifest.json` is generated state and belongs in git.
-- **`flow_suppression.py`** — a declared stand-down of a core rule (`rule` + `reason` + `until`, all mandatory), rendered as a visible notice into every composed artifact. Expiry is a `config-check` finding rather than a byte, so the composition stays a function of its inputs.
-- **`config_sync.py`** — compares each artifact against its composition, maps the manifest state onto a severity, names the project layer in effect and reports suppression liveness.
-- **`tool_reach.py`** — which composed layers each declared tool reads, and `layer_gaps()`, the layers one declared tool lacks against another, which `config-check` reports as an error (BDL-083 S2h, BDL-UX #356).
-- **`composed_core.py`** — the files that carry the composed core, `.claude/CLAUDE.md` and the Cursor core rule, compared with their rendered sections blanked and refreshed as one text (BDL-083 S2F2).
-- **`project_name.py`** — the project name a composition takes: `config.yml` `project_name:`, then a root manifest, then the name the last composition wrote, never the directory except for a first composition (BDL-083 S2c, RFC D7).
+| Boundary | Responsibility |
+|---|---|
+| Project | Keep guidance in `.beadloom/flow/project.md` and additions in `roles/`, `commands/` and `templates/` beside it. The policy digest covers applicable content and mandatory duties. |
+| Host | Authenticate the principal, bind the project and revision, check transition authority, protected integration and isolation together. A checkout file cannot issue credentials. |
+| Read | Return role-specific instructions, scope, known blockers, evidence and allowed actions. An eligible scoped read can issue a short-lived context receipt. A reviewer does not receive the author's conclusions before the verdict. |
+| Write | Validate the request and its receipt against current state. Journal effects and verify their destinations. The writer reconciles the tracker, ACTIVE, ROADMAP and Issues. |
+| Transfer | Retire the old workspace before accepting another writer. Preserve the checkpoint author and the original task ID. Recovery verifies the recorded operation before completing missing effects. |
+| Acceptance | Verify the candidate against the independently pinned assignment, measurement and review obligations. Final completion also needs the protected results for that exact head. It neither merges nor releases a branch. |
 
-The core `CLAUDE.md` measures **380 lines** (down from 440), with each removed line
-mapped to a replacement in a stack overlay or in `§0 CRITICAL RULES`. The project
-layer is what makes that shrinkage possible: a project's own rules have a home that
-survives an upgrade instead of being appended to a drift-guarded shipped file.
+The ordinary CLI can inspect a local preview without a host. Managed
+actions require a trusted launcher. A legacy project awaiting conversion
+reports `workflow SKIP` with `migration_required` in the local Gate. This
+is a diagnostic result only. When the workflow is required, unavailable
+verification is an error. The operator must supply the trusted policy and
+evidence channel outside the submitted tree.
 
-The AI tech-writer harness (`ai_agents/ai_techwriter/`) is the runtime half of
-the flow: a PR-triggered, symbol-scoped, bounded-parallel doc-refresh harness —
-see the `ai_agents` domain README + the `ai-techwriter` feature SPEC.
+The [operator guide](guides/workflow-upgrade.md) describes the single
+conversion, backup and recovery. The offline conversion kit is distributed
+with the release source, outside the installed wheel. The [user guide](guides/agentic-flow.md)
+describes the four entry points and mandatory records. The optional
+[AI tech-writer](guides/ai-techwriter.md) can propose documentation updates
+in CI. A project can fulfil its documentation role without that service.
 
 ---
 

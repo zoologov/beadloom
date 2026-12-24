@@ -3,7 +3,7 @@
 Usage::
 
     python3 tests/release/verify_the_release.py <wheel path | beadloom==X.Y.Z>
-        [--release 9.0.0] [--node-bin DIR] [--python 3.12] [--keep] [--record-json PATH]
+        [--release 10.0.0] [--node-bin DIR] [--python 3.12] [--keep] [--record-json PATH]
 
 The artifact is either a built wheel or an exact PyPI pin. It is installed with its
 ``languages`` extra, so TypeScript and Vue are parsed, into a FRESH virtual environment made
@@ -95,7 +95,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 #: The release this script verifies when ``--release`` is not given.
-DEFAULT_RELEASE = "9.0.0"
+DEFAULT_RELEASE = "10.0.0"
 
 #: The five activity levels a node can carry.
 ACTIVITY_LEVELS = frozenset({"hot", "warm", "cool", "quiet", "dormant"})

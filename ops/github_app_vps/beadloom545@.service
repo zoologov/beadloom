@@ -1,0 +1,41 @@
+[Unit]
+Description=ORD-17 isolated webhook trial (%i)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=10
+
+[Service]
+Type=simple
+DynamicUser=yes
+User=bdl545-%i
+Group=bdl545-ipc
+Slice=beadloom545.slice
+StateDirectory=beadloom545-%i
+StateDirectoryMode=0700
+RuntimeDirectory=beadloom545-%i
+RuntimeDirectoryMode=0750
+WorkingDirectory=/opt/beadloom545/current
+LoadCredential=config.json:/etc/beadloom545/private/%i.json
+ExecStart=/usr/bin/python3 -IBu -c 'import sys; sys.path[:0]=["/opt/beadloom545/current","/opt/beadloom545/lib/site"]; from ops.github_app_vps.server import main; main()'
+Restart=always
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+TasksMax=32
+MemoryMax=512M
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target
