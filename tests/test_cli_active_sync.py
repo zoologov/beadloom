@@ -375,3 +375,28 @@ def test_managed_parent_projection_survives_completion(tmp_path, monkeypatch, ki
     assert result == service.apply(view, Complete(B), "complete")
     assert path.read_bytes() == sealed
     check("closed")
+
+
+@pytest.mark.parametrize("kind", ["feature", "epic"])
+@pytest.mark.parametrize("child_first", [False, True])
+def test_parent_tracking_cannot_change_dependency_readiness(kind, child_first):
+    parent = {
+        "id": "p",
+        "status": "closed",
+        "issue_type": kind,
+        "metadata": {
+            "beadloom_format": "1",
+            "beadloom_assignment": "parent",
+            "beadloom_role": "coordinator",
+        },
+    }
+    child = {
+        "id": "c",
+        "status": "open",
+        "issue_type": "task",
+        "dependencies": [{"type": "blocks", "depends_on_id": "p"}],
+    }
+    rows = [child, parent] if child_first else [parent, child]
+    assert _bd_statuses_from_list(rows) == {"p": "tracking", "c": "open"}
+    parent["status"] = "open"
+    assert _bd_statuses_from_list(rows) == {"p": "tracking", "c": "blocked"}

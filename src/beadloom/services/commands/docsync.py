@@ -1126,15 +1126,18 @@ def _bd_statuses_from_list(beads: list[dict[str, object]]) -> dict[str, str]:
                     targets.append(target)
         blockers[bead_id] = targets
 
-    for bead_id, status in list(statuses.items()):
+    # Resolve blockers from live tracker states. A projected tracking cell
+    # does not say whether its parent is still open.
+    projected = statuses.copy()
+    for bead_id, status in statuses.items():
         if status == "open" and any(
             statuses.get(t) not in (None, "closed") for t in blockers.get(bead_id, [])
         ):
-            statuses[bead_id] = "blocked"
+            projected[bead_id] = "blocked"
         elif status in ("open", "closed") and bead_id in tracking:
             # Completion closes the tracker without rewriting the certified tree.
-            statuses[bead_id] = "tracking"
-    return statuses
+            projected[bead_id] = "tracking"
+    return projected
 
 
 #: The tracker view the reconcile needs, stated as ``bd``'s own flags. ``bd list``
