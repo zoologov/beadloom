@@ -556,8 +556,8 @@ def live_trial(tmp_path: Path, complete: Profile, monkeypatch: pytest.MonkeyPatc
     def request(*args):
         return replace(original_request(*args), authority_epoch=epoch)
 
-    def plan(root, kind):
-        rig = plan_authority.planning_rig(root, kind)
+    def plan(root, kind, *, issue_log=False):
+        rig = plan_authority.planning_rig(root, kind, issue_log=issue_log)
         rig.controls.binding = replace(rig.controls.binding, epoch=epoch)
         rig.journal = Journal.initialise(root.resolve() / "epoch", "shop", epoch)
         return rig

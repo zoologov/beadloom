@@ -378,15 +378,47 @@ def _still_stale(tmp_path: Path) -> None:
         )
 
 
+def _path_cli(root: Path, directory: str, *args: str) -> str:
+    """Keep the caller's locale. Only a filesystem that can name the path can walk it."""
+    import subprocess
+    import sys
+
+    from tests.support.filesystem_names import filesystem_can_name
+
+    if filesystem_can_name(directory):
+        return _cli(root, *args)
+    # The fixture writes the original UTF-8 bytes even on ASCII/Latin-1 hosts.
+    # Run the actual filesystem operations in a process that can address those
+    # bytes. The parent still reads and compares both bindings in its own locale.
+    return subprocess.run(  # noqa: S603 - fixed CLI entry point and scenario options
+        [
+            sys.executable,
+            "-X",
+            "utf8",
+            "-c",
+            "from beadloom.services.cli import main; main()",
+            *args,
+            "--project",
+            str(root),
+        ],
+        capture_output=True,
+        encoding="utf-8",
+        check=True,
+        timeout=60,
+    ).stdout
+
+
 @when(parsers.parse('I move the plan and its binding to "{directory}"'))
 def _move_plan(tmp_path: Path, directory: str) -> None:
-    target = tmp_path / directory
+    from tests.support.filesystem_names import as_the_process_receives
+
+    target = tmp_path / as_the_process_receives(directory)
     target.parent.mkdir()
     (tmp_path / "sprint/work").rename(target)
     (tmp_path / ".beadloom/flow.yml").write_text(
         f'work: {{version: 1, project_id: tea, root: "{directory}"}}\n', encoding="utf-8"
     )
-    _cli(tmp_path, "reindex")
+    _path_cli(tmp_path, directory, "reindex")
 
 
 @then(parsers.parse('the plan is searchable at "{directory}" and ACTIVE uses the same folder'))
@@ -394,7 +426,10 @@ def _same_path(tmp_path: Path, directory: str) -> None:
     from beadloom.application.work.policy import read_policy
     from beadloom.infrastructure.doc_roots import work_features
 
-    assert _plans(tmp_path) == [directory + "/TEA-1/notes.md"]
+    hits = json.loads(
+        _path_cli(tmp_path, directory, "search", "teashop", "--json", "--kind", "to_be")
+    )
+    assert [hit["ref_id"] for hit in hits] == [directory + "/TEA-1/notes.md"]
     assert work_features(tmp_path) == read_policy(tmp_path).root == directory
 
 
