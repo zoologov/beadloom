@@ -108,7 +108,17 @@ def test_unexpected_runtime_configuration_is_refused(tmp_path: Path, case: str) 
         )
 
 
-def test_operator_must_pin_a_local_engine_and_immutable_image(tmp_path: Path) -> None:
+def test_operator_must_pin_a_local_engine_and_immutable_image(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sys
+
+    binary = Path(sys.executable).resolve()
+    socket = tmp_path / "engine.sock"
+    monkeypatch.setattr(Path, "is_socket", lambda path: path == socket)
+    Docker(executable=binary, socket=socket, image=_IMAGE)
+    with pytest.raises(ContainerError, match="unavailable_local_engine"):
+        Docker(executable=binary, socket=socket, image="latest")
     with pytest.raises(ContainerError):
         Docker(executable=Path("docker"), socket=tmp_path / "missing", image="latest")
     with pytest.raises(ContainerError):

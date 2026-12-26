@@ -258,7 +258,7 @@ def test_a_second_version_zero_request_loses_after_the_first_commit(tmp_path: Pa
 
 
 @pytest.mark.parametrize(
-    "change", ["cycle", "wrong_ref", "duplicate", "unknown_role", "no_outcome"]
+    "change", ["cycle", "wrong_ref", "duplicate_ref", "duplicate", "unknown_role", "no_outcome"]
 )
 def test_an_invalid_assignment_graph_cannot_receive_a_digest(tmp_path: Path, change: str) -> None:
     fixture = planning_rig(tmp_path)
@@ -271,6 +271,8 @@ def test_an_invalid_assignment_graph_cannot_receive_a_digest(tmp_path: Path, cha
         first = replace(first, depends_on=("test",))
     elif change == "wrong_ref":
         first = replace(first, refs=("other",))
+    elif change == "duplicate_ref":
+        first = replace(first, refs=first.refs * 2)
     elif change == "duplicate":
         first = replace(first, key="review")
     elif change == "unknown_role":
@@ -292,3 +294,14 @@ def test_controlled_replay_cannot_use_the_same_id_as_another_principal(tmp_path:
     rig.controls.binding = replace(rig.controls.binding, principal="other")
     with pytest.raises(JournalError, match="intent_mismatch"):
         rig.service().apply(request)
+
+
+def test_review_cannot_be_the_first_brief_assignment(tmp_path: Path) -> None:
+    rig = planning_rig(tmp_path)
+    service = rig.service()
+    service.apply(rig.draft(service, "scope", "start"))
+    service.apply(rig.approve(service, "scope", "ok"))
+    brief = rig.artifacts["brief"]
+    rig.artifacts["brief"] = replace(brief, graph=(PlanNode("r", "review", ("orders",), ()),))
+    with pytest.raises(PlanningError, match="invalid_graph"):
+        service.digest("brief")

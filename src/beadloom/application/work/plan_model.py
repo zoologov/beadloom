@@ -172,6 +172,7 @@ def _validate_graph(artifact: Artifact) -> None:
             not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", node.key)
             or node.role not in {"dev", "test", "review", "tech-writer"}
             or not node.refs
+            or len(set(node.refs)) != len(node.refs)
             or not set(node.refs) <= set(artifact.refs)
             or len(set(node.depends_on)) != len(node.depends_on)
             or not set(node.depends_on) <= nodes.keys()
@@ -187,6 +188,9 @@ def _validate_graph(artifact: Artifact) -> None:
         earlier: set[str] = set()
         for role in ("dev", "test", "review", "tech-writer"):
             group = [n for n in graph if n.role == role]
+            if role == "review" and group and not earlier:
+                # Review is read-only and requires an independent author.
+                raise PlanningError("invalid_graph")
             if group and not all(earlier <= set(n.depends_on) for n in group):
                 raise PlanningError("invalid_graph")
             if group:

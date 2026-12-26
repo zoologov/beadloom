@@ -1099,16 +1099,27 @@ def _bd_statuses_from_list(beads: list[dict[str, object]]) -> dict[str, str]:
     with at least one *open blocker* is reported as ``"blocked"`` so the ACTIVE
     table reflects readiness. A blocker is a ``dependencies`` entry of type
     ``blocks`` whose target bead is not ``closed`` (parent-child links never
-    block). Malformed entries are skipped defensively (best-effort, never raises).
+    block). The open coordinator parent of a managed epic or feature
+    projects as "tracking" unless blocked. Malformed entries are skipped.
     """
     statuses: dict[str, str] = {}
     blockers: dict[str, list[str]] = {}
+    tracking: set[str] = set()
     for bead in beads:
         bead_id = bead.get("id")
         status = bead.get("status")
         if not isinstance(bead_id, str) or not isinstance(status, str):
             continue
         statuses[bead_id] = status
+        metadata = bead.get("metadata")
+        if (
+            bead.get("issue_type") in ("epic", "feature")
+            and isinstance(metadata, dict)
+            and metadata.get("beadloom_format") == "1"
+            and metadata.get("beadloom_assignment") == "parent"
+            and metadata.get("beadloom_role") == "coordinator"
+        ):
+            tracking.add(bead_id)
         deps = bead.get("dependencies")
         targets: list[str] = []
         if isinstance(deps, list):
@@ -1125,6 +1136,9 @@ def _bd_statuses_from_list(beads: list[dict[str, object]]) -> dict[str, str]:
             continue
         if any(statuses.get(t) not in (None, "closed") for t in blockers.get(bead_id, [])):
             statuses[bead_id] = "blocked"
+        elif bead_id in tracking:
+            # The writer reserves this open parent for coordination, never for a claim.
+            statuses[bead_id] = "tracking"
     return statuses
 
 

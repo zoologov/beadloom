@@ -478,3 +478,20 @@ def test_refuse_competing_live_roots_before_read_or_write_but_ignore_archive(fre
             assert response["reason"] == "ambiguous_root" and response["outcome"] == "conflict"
             assert "context_receipt" not in response and "document_paths" not in response
     assert s.project.tracker.events == ["allocate"]
+
+
+def test_project_id_must_fit_the_wire_contract(tmp_path):
+    from beadloom.application.work.policy import InvalidPolicyError, read_policy
+    from beadloom.infrastructure.doc_roots import resolve_doc_spaces
+
+    path = tmp_path / ".beadloom/config.yml"
+    path.parent.mkdir()
+    longest = "a" * schema("apply")["$defs"]["id"]["maxLength"]
+    prefix = "work:\n  version: 1\n  project_id: "
+    path.write_text(prefix + longest, encoding="utf-8")
+    assert read_policy(tmp_path).project == longest
+    assert not resolve_doc_spaces(tmp_path).config_errors
+    path.write_text(prefix + longest + "a", encoding="utf-8")
+    with pytest.raises(InvalidPolicyError, match="project_id"):
+        read_policy(tmp_path)
+    assert "invalid_binding" in resolve_doc_spaces(tmp_path).config_errors[0]

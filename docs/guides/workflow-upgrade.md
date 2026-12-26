@@ -118,6 +118,9 @@ identifies the pull request and Actions run. Never accept these values
 from a worker or a checked-in manifest.
 
 ```python
+from dataclasses import replace
+
+from beadloom.application.work.acceptance import GateSource
 from beadloom.application.work.publication import external_gate
 from beadloom.application.work.target import GitHubTarget
 from beadloom.application.work.verifier import CheckPolicy, GitHubVerifier
@@ -132,11 +135,21 @@ policy = CheckPolicy(
     workflow_id=approved.workflow_id, workflow_path=approved.workflow_path,
     definitions=approved.definition_digests,
 )
-source = external_gate(binding.root, approved.receipt_directory)
-verifier = GitHubVerifier(
-    target=target, binding=binding, policy=policy,
-    number=event.number, gate=source,
+# Before dispatch, no publication is required or accepted.
+probe = GitHubVerifier(
+    target=target, binding=binding, policy=policy, number=event.number,
+    gate=GateSource(current=lambda _: None, load=lambda _: None, verified=lambda _: False),
 )
+observation = probe.observe()
+```
+
+Only after the independent writer publishes its certificate, construct the
+publication reader on a fresh checkout bound to the current event. The
+admission probe alone cannot authorize a check.
+
+```python
+source = external_gate(binding.root, approved.receipt_directory)
+verifier = replace(probe, gate=source)
 payload = verifier.verify()
 ```
 

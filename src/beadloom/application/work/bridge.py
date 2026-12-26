@@ -188,6 +188,9 @@ class WorkHost:
         if "create" in plan.actions:
             approved = plan.approvals[-1].digest
             source = planner.authorise_creation(plan, approved)
+            if source.delivery is None:
+                view.data.update(missing=["delivery"], next_stage=source.stage)
+                return tuple(action for action in plan.actions if action != "create")
             view.data["approved_input"] = creation_body(
                 source, self.controls.binding.base, approved
             )

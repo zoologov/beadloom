@@ -34,3 +34,9 @@ Feature: Recover an order assignment after a lost response or transfer
     When they attempt to accept the offer concurrently
     Then one acceptance succeeds and the other returns the current owner and a conflict
     And a later write with the old claim changes neither the task nor the documents
+
+  @bead:beadloom-04av
+  Scenario: Confirm a lost closure after the checkpoint deadline
+    Given the tracker closed Dev and lost its reply before the checkpoint deadline
+    When the same Dev resumes the reserved closure with fresh controls after thirty minutes
+    Then Test is ready and the tracker has closed Dev only once

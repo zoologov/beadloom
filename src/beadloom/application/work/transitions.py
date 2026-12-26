@@ -44,8 +44,6 @@ def actions(
         ):
             raise TrackerError("stale_claim")
         return ("claim",)
-    if any(v.subject.task == task for v in item.current("approve")):
-        return ()
     if state.retirement and actor.generation == state.retirement.lease:
         raise TrackerError("stale_claim")
     if state.offered_to:
@@ -60,6 +58,8 @@ def actions(
         raise TrackerError("stale_claim")
     if actor.principal != state.owner or actor.generation != state.lease:
         raise TrackerError("stale_claim")
+    if any(v.subject.task == task for v in item.current("approve")):
+        return ("checkpoint",)
     if state.checkpoint and state.revision == item.candidate and not state.blockers:
         return ("checkpoint", "offer", "record_check")
     return ("checkpoint", "record_check")
@@ -182,6 +182,10 @@ def advance(item: Item, actor: HostBinding, task: str, change: Change, token: st
             state, offered_to=change.recipient, freeze=state.freeze if state.retirement else token
         )
     else:
+        if change.offer_to is not None and any(
+            v.subject.task == task for v in item.current("approve")
+        ):
+            raise TrackerError("action_not_allowed")
         new = _saved(item, state, change, token)
         # The indented JSON is one literal note. Markdown in the payload cannot
         # create another status table, heading or marker.

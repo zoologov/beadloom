@@ -80,3 +80,21 @@ Feature: Planning search follows the configured root after an incremental reinde
     And a declared guide in a missing docs directory
     When I bind the project to the second tree and run reindex
     Then sync-check reports the missing guide after refresh, repeat and full rebuild
+
+  @bead:beadloom-2am1
+  Scenario: A plan temporarily hides a manual whose pairing was attested
+    Given a plan and a linked manual sharing one index key
+    And the manual was attested before the plan took precedence
+    When I change the code while the manual is hidden and remove the plan
+    Then the restored manual is stale against its attested baseline
+
+  @bead:beadloom-2am1 @node:doc-roots
+  Scenario Outline: Discovery reads the same planning path as the workflow
+    Given a configured plan with an unchanged source file
+    When I move the plan and its binding to "<directory>"
+    Then the plan is searchable at "<directory>" and ACTIVE uses the same folder
+
+    Examples:
+      | directory              |
+      | Project Plans/features |
+      | Планы/задачи           |

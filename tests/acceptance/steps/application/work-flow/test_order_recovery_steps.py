@@ -349,3 +349,43 @@ def _stale(race):
     late = cli(case.rig.controls.root, dict(req, request_id="late"), old, write=True)
     assert late["outcome"] == "conflict" and late["reason"] == "stale_claim"
     assert _snapshot(case.project) == before
+
+
+@given(
+    "the tracker closed Dev and lost its reply before the checkpoint deadline",
+    target_fixture="closing",
+)
+def _lost_close(tmp_path):
+    case = Scenario(tmp_path)
+    case.take("dev")
+    case.project.tracker.lose_after = "close"
+    root = case.rig.controls.root
+    host = role_host(case, "dev")
+    view = cli(root, {"task": case.ids["dev"]}, host)
+    command = dict(view["requests"]["finish_role"], request_id="close")
+    assert cli(root, command, host, write=True)["outcome"] == "partial"
+    assert case.project.tracker.events.count("close") == 1
+    return case
+
+
+@when("the same Dev resumes the reserved closure with fresh controls after thirty minutes")
+def _resume_close(closing):
+    controls = closing.rig.controls
+    controls.now += 1800
+    for name in ("transitions", "integration", "isolation"):
+        provider = getattr(controls, name)
+        sample = replace(
+            provider.observation, observed_at=controls.now, expires_at=controls.now + 10
+        )
+        setattr(controls, name, replace(provider, observation=sample))
+    host = role_host(closing, "dev")
+    view = mcp(controls.root, {"task": closing.ids["dev"]}, host)
+    command = view["requests"]["finish_role"]
+    assert command["request_id"] == "close"
+    assert mcp(controls.root, command, host, write=True)["outcome"] == "ok"
+
+
+@then("Test is ready and the tracker has closed Dev only once")
+def _closed_once(closing):
+    assert closing.coordinator().inspect().ready == (closing.ids["test"],)
+    assert closing.project.tracker.events.count("close") == 1

@@ -513,3 +513,22 @@ def test_missing_resolution_proof_blocks_even_when_the_approval_keeps_its_refs(r
     broken = _replace_approvals(cert, (first, changed))
     result = _step(root, publication(broken))
     assert result.status == "ERROR" and "incomplete_role_duties" in result.summary
+
+
+@pytest.mark.parametrize("name", ["config", "flow"])
+def test_a_uniformly_indented_work_declaration_cannot_disappear(tmp_path, name):
+    from beadloom.application.gate import run_ci_gate
+    from beadloom.application.work.policy import read_policy, workflow_state
+    from beadloom.infrastructure.mcp_tools import declared_work
+
+    config = tmp_path / ".beadloom"
+    config.mkdir()
+    path = config / f"{name}.yml"
+    path.write_text("  language: en\n  work: {version: 1, project_id: shop}\n", encoding="utf-8")
+    assert declared_work(tmp_path)
+    assert workflow_state(tmp_path) == "required"
+    assert read_policy(tmp_path).project == "shop"
+    gate = run_ci_gate(tmp_path, fail_on=None, no_reindex=True, hub_exports=[])
+    (step,) = (s for s in gate.steps if s.name == "workflow")
+    assert step.status == "ERROR" and not gate.ok
+    assert "workflow_provider_unavailable" in str(step.error)

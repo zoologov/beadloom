@@ -175,7 +175,9 @@ class Ledger:
                     (number,),
                 )
             else:
-                db.execute("UPDATE watches SET due=0")
+                # Global deliveries invalidate active decisions, not every historical PR.
+                # A targeted event or periodic discovery still wakes a reopened PR.
+                db.execute("UPDATE watches SET due=0 WHERE last_state IS NOT 'closed'")
 
     def next_pr(self) -> int | None:
         with closing(self.connect()) as db:

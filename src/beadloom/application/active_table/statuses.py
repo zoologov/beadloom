@@ -12,6 +12,7 @@ _BD_STATUS_CELL: dict[str, str] = {
     "blocked": "blocked",
     "open": "ready",
     "ready": "ready",
+    "tracking": "tracking",
 }
 
 
@@ -21,6 +22,7 @@ def bd_status_to_cell(bd_status: str) -> str | None:
     Returns ``None`` for an unrecognised status so the caller leaves the row
     untouched (never corrupt). ``closed -> "✓ done"``, ``in_progress ->
     "in progress"``, ``blocked -> "blocked"``, ``open``/``ready -> "ready"``.
+    The CLI supplies "tracking" for an open managed coordinator parent.
     """
     return _BD_STATUS_CELL.get(bd_status)
 

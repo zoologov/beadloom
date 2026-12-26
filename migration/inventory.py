@@ -11,7 +11,7 @@ from uuid import UUID
 
 import yaml
 
-from beadloom.application.work.catalog import DUTIES, ENTRIES
+from beadloom.application.work.catalog import DUTIES, ENTRIES, templates
 from beadloom.application.work.project_documents import render
 from beadloom.application.work.project_model import Book, Milestone, Outcome, identifier
 from beadloom.application.work.projection import active
@@ -33,6 +33,11 @@ FLOW = ".beadloom/flow.yml"
 CONFIG = ".beadloom/config.yml"
 MANIFEST = ".beadloom/flow-manifest.json"
 GUIDANCE = ".beadloom/flow/project.md"
+OVERLAYS = (
+    GUIDANCE,
+    *(f".beadloom/flow/roles/{r}.md" for r in DUTIES),
+    *(f".beadloom/flow/commands/{c}.md" for c in ENTRIES),
+)
 SHARED = ".beadloom/flow/claude/CLAUDE.md"
 SCRIPT = ".claude/hooks/beadloom-guard.sh"
 SETTINGS = ".claude/settings.json"
@@ -436,11 +441,7 @@ class _Inventory:
             ):
                 self.gap(name, "unclassified_overlay")
         for path, text in recipe.replacements:
-            if (
-                path != GUIDANCE
-                and path not in {f".beadloom/flow/roles/{r}.md" for r in DUTIES}
-                and path not in {f".beadloom/flow/commands/{c}.md" for c in ENTRIES}
-            ):
+            if path not in OVERLAYS:
                 raise MigrationError("invalid_overlay")
             old = self.images.get(
                 path, (self.source / path).read_bytes() if path in self.files else b""
@@ -541,7 +542,12 @@ class _Inventory:
                 self.image(f"{home}/archive/work/{key}/ACTIVE.md", original)
             self.images[path] = active(revalidate(item))
         for path, content in render(self.book, "docs/features").items():
-            self.image(f"{home}/{path}", content, replace=old == home and path == "ROADMAP.md")
+            dest = f"{home}/{path}"
+            # In place, only a consumed source may yield to its generated view.
+            consumed = path == "ROADMAP.md" or (
+                dest in special and self.files[dest].startswith("f:")
+            )
+            self.image(dest, content, replace=old == home and consumed)
         config["work"] = {
             "version": 1,
             "project_id": recipe.project,
@@ -577,7 +583,13 @@ class _Inventory:
         ]
         choices.append(re.escape(prefix))
         boundary = r"""(?<![^\s(<\[{="'`,:])"""
-        pattern = boundary + r"((?:\.\.?/)*)(" + "|".join(choices) + ")"
+        pattern = boundary + r"(?P<relative>(?:\.\.?/)*)(?P<target>" + "|".join(choices) + ")"
+        depth = name.count("/")
+        new_depth = self.moves.get(name, name).count("/")
+        if depth != new_depth:
+            # Rebase other project files before a suffix can match a local ledger alias.
+            root = rf"(?P<root>(?:\./)*(?:\.\./){{{depth}}})(?!\.\./|{re.escape(prefix)})"
+            pattern = boundary + root + "|" + pattern
         # An absolute URI need not have an authority (for example, mailto:).
         # Keep its query and fragment opaque, including assignments after "=".
         external = boundary + r"(?:[A-Za-z][A-Za-z0-9+.-]*:|/|[?#])(?=\S)"
@@ -587,17 +599,19 @@ class _Inventory:
             nonlocal protected_until
             if match.start() < protected_until:
                 return match[0]
-            relative, target = match.groups()
+            if match.lastgroup == "root":
+                return b"../" * new_depth
+            relative, target = match["relative"], match["target"]
             if target is None:
                 protected_until = _url_end(content, match.start())
                 return match[0]
             if b"../" in relative:
                 # A relative prefix must reach the project root from this file.
-                if relative.count(b"../") != name.count("/") or (
+                if relative.count(b"../") != depth or (
                     target != prefix.encode() and target.decode() not in special
                 ):
                     return match[0]
-                relative = b"../" * self.moves.get(name, name).count("/")
+                relative = b"../" * new_depth
             return relative + replacements[target.decode()].encode()
 
         return re.sub((external + "|" + pattern).encode(), mapped, content)
@@ -689,8 +703,12 @@ class _Inventory:
                 and (self.recipe.old_home + "/").encode() in (self.source / name).read_bytes()
             ):
                 self.gap(name, "unreviewed_reference")
-        for name, body in self.images.items():
-            if name.startswith(".beadloom/flow/") and re.search(
+        # Check the effective policy, including additions read in place by read_policy.
+        for name in (*OVERLAYS, *(f".beadloom/flow/templates/{t}.md" for t in templates())):
+            body = self.images.get(name)
+            if body is None and name in self.files:
+                body = (self.source / name).read_bytes()
+            if body and re.search(
                 rb"setup-agentic-flow|shared writable (?:tree|checkout)|/task-init\b", body, re.I
             ):
                 self.gap(name, "unsafe_instruction")

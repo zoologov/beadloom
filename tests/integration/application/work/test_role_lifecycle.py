@@ -133,3 +133,31 @@ def test_repair_budget_does_not_reset_with_the_client(tmp_path):
     s.failure = "drift-3"
     with pytest.raises(TrackerError, match="repair_exhausted"):
         c.apply(c.inspect(), Repair(B, s.failure), "overflow")
+
+
+def test_overdue_approved_reviewer_can_refresh_and_repeat_the_verdict(tmp_path):
+    from tests.support.transfer_authority import checkpoint
+
+    from beadloom.application.work.transfer import Transfers
+
+    s = Scenario(tmp_path)
+    s.through_test()
+    session = s.take("review")
+    s.verdict = "approve"
+    verdict = Review(B, "approve", (), ("proof-review.verdict",))
+    session.apply(session.inspect(), verdict, "approve")
+    s.steps = 5
+    with pytest.raises(TrackerError, match="checkpoint_due"):
+        session.apply(session.inspect(), Finish(B), "late")
+    reviewer = Transfers(s.rig.journal, s.controls("review"), s.ports(), s.rooms)
+    assert reviewer.inspect().actions == ("checkpoint",)
+    with pytest.raises(TrackerError):
+        reviewer.apply(reviewer.inspect(), checkpoint(B, "other", previous=1), "offer")
+    reviewer.apply(reviewer.inspect(), checkpoint(B, previous=1), "refresh")
+    s.steps = 0
+    assert session.inspect().actions == ("review",)
+    session.apply(session.inspect(), verdict, "reapprove")
+    session.apply(session.inspect(), Finish(B), "finish")
+    assert [r.subject.checkpoint for r in s.coordinator().inspect().reviews] == [1, 2]
+    s.finish("tech-writer")
+    assert [r.subject.checkpoint for r in s.coordinator().certificate().reviews] == [2]

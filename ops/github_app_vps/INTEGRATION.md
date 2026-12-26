@@ -76,7 +76,11 @@ order or manual per-PR signature is an input to `managed.integrate`.
   repository, branch, merge and verifier identities, ruleset and all
   required sources. Missing, disabled or different policy blocks the operation.
 - The writer lock spans final verification and submission. A separate lock
-  serialises the external operation. Keep the merge intent ledger durable
+  serialises the external operation. After committing a managed reservation,
+  recheck the active policy, live journal, certificate and time window before
+  dispatch. If this check fails, archive the unsent intent and its evidence
+  together before permitting a fresh attempt. Once transport begins, only
+  reconcile the outcome by reading. Keep the merge intent ledger durable
   across restarts. A returned `Landing` describes the submission result.
   The coordinator needs a current read of the confirmed result before
   it can complete a task.

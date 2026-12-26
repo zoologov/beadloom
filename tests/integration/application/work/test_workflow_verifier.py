@@ -20,6 +20,26 @@ def trial(tmp_path, published):
     return Trial(tmp_path, published)
 
 
+def test_admission_before_first_publication_cannot_issue_a_result(trial):
+    from beadloom.application.work.acceptance import GateSource
+
+    receipt = trial.vault / "current.json"
+    payload = receipt.read_bytes()
+    probe = replace(
+        trial.verifier(),
+        gate=GateSource(current=lambda _: None, load=lambda _: None, verified=lambda _: False),
+    )
+    receipt.unlink()
+    assert len(probe.observe().required) == 9
+    with pytest.raises(TrackerError):
+        probe.verify()
+    with pytest.raises(TrackerError):
+        trial.verifier()
+    receipt.write_bytes(payload)
+    receipt.chmod(0o600)
+    assert trial.verifier().verify()["conclusion"] == "success"
+
+
 def test_controlled_positive(trial):
     app = trial.verifier()
     assert len(app.observe().required) == 9

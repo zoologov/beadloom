@@ -153,11 +153,12 @@ def prepared(
     kind: str = "task",
     *,
     versioned: bool = False,
+    issue_log: bool = False,
     issues: tuple[int, ...] = (42,),
     extra_dev: bool = False,
     approve: bool = True,
 ) -> Fixture:
-    rig = planning_rig(tmp_path, kind)
+    rig = planning_rig(tmp_path, kind, issue_log=issue_log)
     if versioned:
         from tests.support.committed_project import commit_project
 

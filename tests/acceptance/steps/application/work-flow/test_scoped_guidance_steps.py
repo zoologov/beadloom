@@ -123,7 +123,8 @@ def _surface(case, surface, monkeypatch):
         "human terminal": None,
         "optional MCP only": None,
     }
-    for key in filter(None, env.values()):
+    case.client_flags = tuple(filter(None, env.values()))
+    for key in case.client_flags:
         monkeypatch.delenv(key, raising=False)
     if env[surface]:
         monkeypatch.setenv(env[surface], "1")
@@ -180,10 +181,13 @@ def _exercise(s, initial, call):
 
 
 @when("the caller requests the following four operations")
-def _four(case, datatable):
+def _four(case, datatable, monkeypatch):
     assert [row[0] for row in datatable[1:]] == list(ENTRIES)
     case.observed = _exercise(case.s, case.initial, case.surface)
-    case.reference = _exercise(*_approved_and_new(case.path / "reference"), cli)
+    with monkeypatch.context() as reference:
+        for key in case.client_flags:
+            reference.delenv(key, raising=False)
+        case.reference = _exercise(*_approved_and_new(case.path / "reference"), cli)
 
 
 @then("all four use the same policy digest as the portable reference")

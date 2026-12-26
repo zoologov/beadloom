@@ -67,13 +67,23 @@ def _refuse(host, request, **changes):
     parsers.parse("{actor} attempts to write the canaries outside the allowed workspace"),
     target_fixture="worker",
 )
-def _probe(protected, actor):
+def _probe(protected, actor, tmp_path):
     name = {
         "the role executor": "worker",
         "its child process": "child",
         "a candidate test command": "candidate",
     }[actor]
     _, host, spec, request, before = protected
+    # The portable branch checks protocol refusals. Where the macOS
+    # profile is available, also exercise real process and child denials.
+    import sys
+
+    from tests.support.work_canaries import SANDBOX, attempt, canaries
+
+    if sys.platform == "darwin" and SANDBOX.is_file():
+        sandbox, private, canary_paths = canaries(tmp_path)
+        attempt(sandbox, private, canary_paths, name)
+        assert all(path.read_bytes() == b"canary\n" for path in canary_paths)
     # Each denial is independently required by the host before a claim.
     _refuse(host, request, denied=host.controls.isolation().denied - {name})
     work = host.controls.binding.workspace

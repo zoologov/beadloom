@@ -503,6 +503,13 @@ def _check_planning_path(project_root: Path, planning: str) -> None:
             raise ValueError("invalid_root")
 
 
+def valid_project_id(value: object) -> bool:
+    """Keep local project identities within the work_apply v1 identifier limit."""
+    return isinstance(value, str) and bool(
+        re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,159}", value)
+    )
+
+
 def _planning_root(
     project_root: Path, config: dict[str, object], *, for_documents: bool
 ) -> str | None:
@@ -528,19 +535,15 @@ def _planning_root(
     planning = work.get("root", "development/docs/features")
     if (
         not isinstance(planning, str)
-        or not re.fullmatch(r"[a-zA-Z0-9_./-]+", planning)
+        # A work root is literal. Keep glob syntax out of its generated patterns.
+        or not re.fullmatch(r"[\w ./-]+", planning)
         or any(p in {"", ".", ".."} for p in planning.split("/"))
     ):
         raise ValueError("invalid_root")
     if for_documents:
         _check_planning_path(project_root, planning)
         # A diagnostic copy for active-sync can carry only version and root.
-        # For an explicit identity use the project_id rules from work.policy.
-        project_id = work.get("project_id")
-        if "project_id" in work and (
-            not isinstance(project_id, str)
-            or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*", project_id)
-        ):
+        if "project_id" in work and not valid_project_id(work["project_id"]):
             raise ValueError("invalid_binding")
         if flow_tools:
             raise ValueError("migration_required")

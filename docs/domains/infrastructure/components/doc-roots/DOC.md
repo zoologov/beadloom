@@ -7,12 +7,17 @@ for a single workflow binding. A project may declare it in either file,
 even when the other file is absent. Only a successful check that finds no
 binding permits the original planning defaults.
 
+Both implicit planning discovery and ACTIVE diagnostics accept a literal
+`work.root` with spaces and Unicode letters, including `Project Plans/features`
+and `Планы/задачи`. Keep glob patterns in explicit `doc_roots` declarations.
+
 The read-only `active-sync --check` command uses `work_features` to locate
 ACTIVE.md. Its temporary copy can contain just `work.version` and `work.root`.
 This lookup checks the path and version. It cannot certify project identity
 or authorise a write. Any declared binding blocks local issue allocation.
 The [workflow policy](../../../application/components/work-flow/DOC.md#public-surface)
-requires a valid project ID for a full declaration.
+requires a valid project ID for a full declaration. Both readers use the
+same identifier check, including the 160-character limit.
 
 `resolve_doc_spaces` checks each component of the declared feature root
 before deriving paths for the intent reader and indexer. A symbolic link

@@ -863,3 +863,28 @@ def test_protected_check_display_refuses_blank_names_and_issuers(tmp_path):
     s.remote = green(cert)
     current = cli(root, {"key": "ORD-17"}, host)
     assert [c["outcome"] for c in current["protected_checks"]] == ["success", "success"]
+
+
+def test_missing_delivery_still_allows_a_corrected_submission(tmp_path):
+    project = prepared(tmp_path, issues=(), approve=False)
+    rig = project.rig
+    complete = rig.artifacts["brief"]
+    rig.artifacts["brief"] = replace(complete, delivery=None)
+    service = rig.service()
+    for stage in ("scope", "brief"):
+        service.apply(rig.draft(service, stage, "submit-" + stage))
+        service.apply(rig.approve(service, stage, "approve-" + stage))
+    host = WorkHost(
+        rig.journal, rig.controls.channel(), project.ports(), b"k" * 32, planner=service
+    )
+    key = {"key": "ORD-17"}
+    view = cli(rig.controls.root, key, host)
+    assert view == mcp(rig.controls.root, key, host)
+    assert view["allowed_actions"] == ["submit_plan"]
+    assert view["missing"] == ["delivery"]
+    assert "create" not in view["requests"]
+    rig.artifacts["fixed"] = complete
+    corrected = dict(**key, stage="brief", artifact_id="fixed", digest=service.digest("fixed"))
+    _roundtrip(host, key, "submit_plan", "resubmit", corrected)
+    assert service.inspect().draft.artifact_id == "fixed"
+    assert not project.tracker.events

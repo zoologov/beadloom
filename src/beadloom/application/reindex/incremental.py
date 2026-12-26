@@ -47,6 +47,7 @@ from beadloom.application.reindex.models import (
 )
 from beadloom.application.reindex.sync_state import (
     _build_initial_sync_state,
+    _keep_displaced,
     _snapshot_sync_baselines,
 )
 from beadloom.application.reindex.test_index import (
@@ -220,7 +221,7 @@ def incremental_reindex(
     # fabricated one is not promoted by the copy (BDL-UX #175). This is the same
     # snapshot the full path takes — re-deriving it here once let the two paths
     # disagree about what survives a rebuild.
-    old_symbols, old_pairs = _snapshot_sync_baselines(conn)
+    old_symbols, old_pairs = _snapshot_sync_baselines(conn, docs_dir=docs_dir_rel)
 
     # Process deleted files.
     for path in deleted:
@@ -340,6 +341,7 @@ def incremental_reindex(
 
     # Rebuild sync_state (cheap full rebuild) using preserved baselines.
     conn.execute("DELETE FROM sync_state")
+    _keep_displaced(conn, docs_dir_rel, current_files, old_pairs, plans)
     _build_initial_sync_state(
         conn,
         preserved_symbols=old_symbols or None,

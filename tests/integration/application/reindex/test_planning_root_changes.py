@@ -410,3 +410,43 @@ def test_an_unusable_directory_does_not_replace_the_index(
         run(project)
     assert "PRIVATE" not in str(error.value)
     assert index_path(project).read_bytes() == snapshot
+
+
+@pytest.mark.parametrize("change", ["none", "delete_manual", "delete_code", "rebind"])
+def test_hidden_baseline_only_follows_the_surviving_pair(project: Path, change: str) -> None:
+    from beadloom.doc_sync.engine import mark_synced
+
+    _linked_manual(project)
+    reindex(project)
+    code = "src/tea.py"
+    query = (
+        "SELECT baseline_source, code_hash_at_sync, doc_hash_at_sync, doc_hash_at_last_edit, "
+        "symbols_hash, file_symbols_hash, file_symbols FROM sync_state WHERE doc_path=?"
+    )
+    with closing(open_db(index_path(project))) as conn:
+        mark_synced(conn, _NEW, code, project)
+        original = tuple(conn.execute(query, (_NEW,)).fetchone())
+        assert original[0] == "attested"
+    (project / _FLOW).write_text(_WORK, encoding="utf-8")
+    reindex(project)
+    with readonly_connection(index_path(project)) as conn:
+        assert conn.execute(query, (_NEW,)).fetchone() is None
+    assert incremental_reindex(project).nothing_changed
+    if change in {"delete_manual", "delete_code"}:
+        path = project / (code if change == "delete_code" else f"docs/{_NEW}")
+        contents = path.read_bytes()
+        path.unlink()
+        incremental_reindex(project)
+        path.write_bytes(contents)
+    elif change == "rebind":
+        graph = project / ".beadloom/_graph/tea.yml"
+        text = graph.read_text(encoding="utf-8").replace("ref_id: tea", "ref_id: coffee")
+        graph.write_text(text, encoding="utf-8")
+    (project / _FLOW).unlink()
+    incremental_reindex(project)
+    with readonly_connection(index_path(project)) as conn:
+        restored = tuple(conn.execute(query, (_NEW,)).fetchone())
+        if change == "none":
+            assert restored == original
+        else:
+            assert restored[0] == "index_build"

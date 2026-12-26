@@ -498,3 +498,16 @@ def test_a_sealed_checkpoint_still_needs_protection_before_projecting_active(
     assert b"transfer pending" in (s.project.folder / "ACTIVE.md").read_bytes()
     assert len(s.rooms.frozen) == len(s.project.tracker.comments(s.ids["dev"])) == 1
     assert registry.current(grant) is None
+
+
+def test_confirmed_checkpoint_survives_more_than_one_mib_of_notes(work) -> None:
+    fixture, task, _, actor, base = work
+    actor.apply(actor.inspect(), Take(base), "take")
+    for previous in range(2):
+        save = replace(checkpoint(base, previous=previous), done=("a" * 530_000,))
+        actor.apply(actor.inspect(), save, f"save-{previous}")
+    assert (fixture.folder / "ACTIVE.md").stat().st_size > 1_048_576
+    actor.apply(actor.inspect(), checkpoint(base, previous=2), "last")
+    view = inspect_work(fixture.rig.controls.root, Selection(task=task), reader=actor.reader())
+    assert view["trust"] == "confirmed_read"
+    assert view["checkpoint"]["number"] == 3

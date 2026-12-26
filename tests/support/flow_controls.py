@@ -40,11 +40,14 @@ class ControlRig:
         )
 
 
-def control_rig(tmp_path: Path) -> ControlRig:
+def control_rig(tmp_path: Path, *, issue_log: bool = False) -> ControlRig:
     root = tmp_path / "project"
     config = root / ".beadloom"
     config.mkdir(parents=True)
-    (config / "config.yml").write_text("work: {version: 1, project_id: shop}\n", encoding="utf-8")
+    text = "work: {version: 1, project_id: shop}\n"
+    if issue_log:
+        text += "issue_log: {path: development/Issues.md, ledger: development/Issues}\n"
+    (config / "config.yml").write_text(text, encoding="utf-8")
     workspace = tmp_path / "worker"
     workspace.mkdir()
     binding = HostBinding(

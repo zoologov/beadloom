@@ -482,3 +482,13 @@ class TestTheDegradedPathIsNamedNotSilent:
         assert [d.severity for d in named] == ["error"]
         assert "hand-edited" in named[0].reason
         assert _cli_exit(project) == 1
+
+
+def test_tool_neutral_flow_still_reports_unknown_suppressions(tmp_path: Path) -> None:
+    future = (date.today() + timedelta(days=90)).isoformat()
+    raw = _suppressing("Unknown Heading That Never Existed", future)
+    config = tmp_path / ".beadloom/flow.yml"
+    config.parent.mkdir()
+    config.write_text(raw.removeprefix("tools: [claude]\n"), encoding="utf-8")
+    assert not load_flow_config(tmp_path).tools
+    assert any("stands nothing down" in d.reason for d in _drifts(tmp_path))

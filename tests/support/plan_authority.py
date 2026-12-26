@@ -72,8 +72,8 @@ class PlanningRig:
         return self.request(service, Ruling(stage, digest, decision, token), token)
 
 
-def planning_rig(root: Path, kind: str = "task") -> PlanningRig:
-    controls = control_rig(root)
+def planning_rig(root: Path, kind: str = "task", *, issue_log: bool = False) -> PlanningRig:
+    controls = control_rig(root, issue_log=issue_log)
     journal = Journal.initialise(root.resolve() / "private", "shop", "epoch-1")
     stages = {
         "scope": ("SCOPE",),

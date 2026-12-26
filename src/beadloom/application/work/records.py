@@ -18,6 +18,7 @@ from beadloom.application.work.policy import InvalidPolicyError, competing_root,
 from beadloom.doc_sync.axes_section import read_axes_section
 from beadloom.infrastructure.db import readonly_connection
 from beadloom.infrastructure.repository import get_node
+from beadloom.infrastructure.work_host.channel import MAX_BODY
 
 if TYPE_CHECKING:
     from beadloom.application.work.policy import Policy
@@ -100,30 +101,35 @@ def _active_row(root: Path, planning: str, assignment: Assignment, *, blocked: b
     path = project_file(root, f"{planning}/{assignment.key}/ACTIVE.md")
     if not path.is_file():
         return "missing"
-    if path.stat().st_size > 1_048_576:
-        return "unavailable"
+    # Each note fits one request, but the history has no aggregate size limit.
+    previous = ""
+    index = None
+    status = None
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        with path.open(encoding="utf-8") as stream:
+            while line := stream.readline(MAX_BODY + 1):
+                if len(line) > MAX_BODY:
+                    return "unavailable"
+                if index is None:
+                    column = find_status_column([previous, line])
+                    previous = line
+                    if column is not None:
+                        _, index = column
+                    continue
+                cells = split_table_row(line)
+                if not cells:
+                    break
+                if names_bead(cells[0], assignment.task):
+                    if status is not None:
+                        return "ambiguous"
+                    status = cells[index] if len(cells) > index else ""
     except UnicodeError:
         return "unavailable"
-    column = find_status_column(lines)
-    if column is None:
+    if status is None:
         return "missing"
-    header, index = column
-    statuses = []
-    for line in lines[header + 2 :]:
-        cells = split_table_row(line)
-        if not cells:
-            break
-        if names_bead(cells[0], assignment.task):
-            statuses.append(cells[index] if len(cells) > index else "")
-    if not statuses:
-        return "missing"
-    if len(statuses) != 1:
-        return "ambiguous"
     state = "blocked" if blocked and assignment.status == "open" else assignment.status
     wanted = bd_status_to_cell(state)
-    return "matches" if wanted and states_agree(statuses[0], wanted) else "stale"
+    return "matches" if wanted and states_agree(status, wanted) else "stale"
 
 
 def check_records(

@@ -316,3 +316,26 @@ def test_check_mode_does_not_export(tmp_path: Path) -> None:
     with patch("beadloom.services.bd_seam.run_bd", side_effect=fake_run_bd):
         CliRunner().invoke(main, ["active-sync", "--check", "--project", str(tmp_path)])
     assert not any(c[:1] == ["export"] for c in calls), calls
+
+
+def test_only_open_coordinator_parents_are_tracking() -> None:
+    metadata = {
+        "beadloom_format": "1",
+        "beadloom_assignment": "parent",
+        "beadloom_role": "coordinator",
+    }
+    parent = {"status": "open", "issue_type": "epic", "metadata": metadata}
+    rows = [
+        dict(parent, id="a"),
+        dict(parent, id="b", dependencies=[{"type": "blocks", "depends_on_id": "a"}]),
+        dict(parent, id="c", issue_type="task"),
+        dict(parent, id="d", status="closed"),
+        dict(parent, id="e", metadata={}),
+    ]
+    assert _bd_statuses_from_list(rows) == {
+        "a": "tracking",
+        "b": "blocked",
+        "c": "open",
+        "d": "closed",
+        "e": "open",
+    }

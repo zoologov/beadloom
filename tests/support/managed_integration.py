@@ -21,7 +21,14 @@ def _journal(ready, trial):
         issued=100,
         expires=200,
     )
-    state = {"current": packet, "now": 110, "public": public}
+
+    def reissue(claims):
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+        signer = Ed25519PrivateKey.from_private_bytes(bytes.fromhex(secret))
+        return signer.sign(managed.DOMAIN + managed.canonical(claims)).hex()
+
+    state = {"current": packet, "now": 110, "public": public, "reissue": reissue}
 
     def opened():
         return managed.attach(
@@ -141,6 +148,8 @@ def _managed_path(ready, independent, tmp_path):
     target.pr["head"]["sha"] = target.head
     checkout = trial.root
     target.tree = git(checkout, "rev-parse", "HEAD^{tree}")
+    # The disposable forge moves main independently of the verification checkout.
+    git(checkout, "checkout", "-q", "--detach", target.head)
     git(checkout, "update-ref", "refs/heads/main", target.base)
     observations = trial.api
     observations.run["status"] = "completed"

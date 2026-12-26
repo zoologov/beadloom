@@ -15,7 +15,7 @@ import yaml
 from beadloom.application.work import protection, role_model
 from beadloom.application.work.catalog import DUTIES, ENTRIES, VERSION, templates
 from beadloom.application.work.plan_model import route
-from beadloom.infrastructure.doc_roots import DEFAULT_ROOTS, SPACE_TO_BE
+from beadloom.infrastructure.doc_roots import DEFAULT_ROOTS, SPACE_TO_BE, valid_project_id
 from beadloom.infrastructure.mcp_tools import MAX_WORK_FILE_BYTES, YAML_INPUT_ERRORS
 
 
@@ -69,7 +69,7 @@ def _text(root: Path, relative: str) -> str:
         return ""
     if not path.is_file() or info.st_size > MAX_WORK_FILE_BYTES:
         raise InvalidPolicyError(f"Expected a regular file of at most 1 MiB at {relative}.")
-    return path.read_text(encoding="utf-8").strip()
+    return path.read_text(encoding="utf-8")
 
 
 def _mapping(data: object) -> dict[str, object]:
@@ -81,7 +81,7 @@ def _mapping(data: object) -> dict[str, object]:
 def _configuration(root: Path, name: str) -> dict[str, object]:
     text = _text(root, f".beadloom/{name}.yml")
     try:
-        data = yaml.safe_load(text) if text else {}
+        data = yaml.safe_load(text) if text.strip() else {}
     except YAML_INPUT_ERRORS:
         raise InvalidPolicyError(f"Cannot read .beadloom/{name}.yml.") from None
     return _mapping(data)
@@ -104,7 +104,7 @@ class Policy:
 def _extend(root: Path, kind: str, defaults: dict[str, str]) -> dict[str, str]:
     result = {}
     for name, body in defaults.items():
-        addition = _text(root, f".beadloom/flow/{kind}/{name}.md")
+        addition = _text(root, f".beadloom/flow/{kind}/{name}.md").strip()
         result[name] = body if not addition else f"{body.rstrip()}\n\n{addition}\n"
     return result
 
@@ -141,10 +141,7 @@ def read_policy(root: Path) -> Policy:
     planning = work.get("root", "development/docs/features")
     version = work.get("version")
     if declared and (
-        type(version) is not int
-        or version != VERSION
-        or not isinstance(project, str)
-        or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*", project)
+        type(version) is not int or version != VERSION or not valid_project_id(project)
     ):
         raise InvalidPolicyError("Expected work.version 1 and a project_id.")
     if not isinstance(planning, str):
@@ -153,7 +150,7 @@ def read_policy(root: Path) -> Policy:
     language = layers.get("language", "en")
     if not isinstance(language, str) or not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9-]*", language):
         raise InvalidPolicyError("Expected a language tag.")
-    guidance = _text(root, ".beadloom/flow/project.md")
+    guidance = _text(root, ".beadloom/flow/project.md").strip()
     roles = _extend(root, "roles", DUTIES)
     commands = _extend(root, "commands", {k: v.purpose for k, v in ENTRIES.items()})
     documents = _extend(root, "templates", templates())
@@ -177,6 +174,10 @@ def read_policy(root: Path) -> Policy:
             "acceptance": role_model.FINAL,
         },
     }
+    # A configured collection is part of the authority binding, even when
+    # both the previous index and all numbered issues still exist.
+    if declared and "issue_log" in config:
+        policy["issue_log"] = config["issue_log"]
     try:
         canonical = json.dumps(policy, sort_keys=True, separators=(",", ":"), allow_nan=False)
     except (ValueError, TypeError, RecursionError) as exc:

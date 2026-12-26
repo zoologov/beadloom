@@ -387,7 +387,8 @@ def _completion(s):
 
 @given(parsers.parse("all required code checks pass and {problem}"), target_fixture="invalid")
 def _invalid(tmp_path, problem):
-    s = Scenario(tmp_path, "feature")
+    fixture = prepared(tmp_path, "feature", issues=(), issue_log=True)
+    s = Scenario(tmp_path, "feature", project=fixture)
     s.through_docs()
     home = _home(s)
     missing = "the roadmap is missing"
@@ -398,7 +399,7 @@ def _invalid(tmp_path, problem):
     fix = "a claimed fix has no current evidence"
     omitted = "a required finding was omitted by an empty checkpoint list"
     deferred = "an acceptance blocker was deferred without an authorised decision"
-    if problem in (index, fix, deferred):
+    if problem in (index, fix, deferred, collection):
         s.records.intake("found", _intake())
         change = Resolution(1, "fixed", "Correct", "independent", "verified-now", B)
         if problem == deferred:
@@ -420,8 +421,12 @@ def _invalid(tmp_path, problem):
             path.read_text(encoding="utf-8").replace("in progress", "released"), encoding="utf-8"
         )
     elif problem == collection:
-        (home / "Issues").rename(home / "Unbound")
-        reason = "missing_collection"
+        assert (home / "Issues.md").is_file() and (home / "Issues/0001.md").is_file()
+        config = s.rig.controls.root / ".beadloom/config.yml"
+        before = config.read_text(encoding="utf-8")
+        assert "issue_log:" in before
+        config.write_text(before.split("issue_log:")[0], encoding="utf-8")
+        reason = "policy_changed"
     elif problem == index:
         (home / "Issues.md").write_text("# Project issues\n", encoding="utf-8")
         assert (home / "Issues/0001.md").exists()

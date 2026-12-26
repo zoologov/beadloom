@@ -992,7 +992,7 @@ def _suppression_drifts(project_root: Path) -> list[ConfigDrift]:
     if not (project_root / FLOW_CONFIG_RELPATH).is_file():
         return []
     try:
-        config = resolve_flow_config(project_root)
+        config = load_flow_config(project_root)
     except FlowConfigError:
         # Reported by :func:`_flow_config_drift`; don't double-report.
         return []

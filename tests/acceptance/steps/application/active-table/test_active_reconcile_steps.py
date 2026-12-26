@@ -275,3 +275,37 @@ def _in_neither_population(world: dict[str, Any], number: str) -> None:
     bead_id = f"proj-e{number}"
     assert bead_id not in {b for _, b in result.unlisted_beads}
     assert bead_id not in {b for _, b, _ in result.beads_named_by_an_unresolved_row}
+
+
+@given(parsers.parse("the managed writer has activated a new {kind}"), target_fixture="managed")
+def _activated(tmp_path: Path, kind: str) -> Any:
+    from tests.support.transfer_authority import prepared
+
+    fixture = prepared(tmp_path, kind, issues=())
+    fixture.activate()
+    return fixture
+
+
+@when("I check the writer's ACTIVE table against the allocation", target_fixture="inspect_table")
+def _inspect(managed: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
+    from click.testing import CliRunner
+
+    from beadloom.services.cli import main
+    from beadloom.services.commands import docsync
+
+    monkeypatch.setattr(docsync, "_query_bd_beads", lambda root: managed.tracker.read())
+    args = ["active-sync", "--check", "--project", str(managed.rig.controls.root)]
+    return lambda: CliRunner().invoke(main, args)
+
+
+@then("the tracking row agrees and an actual child drift is still detected")
+def _agree(managed: Any, inspect_table: Any) -> None:
+    path = managed.folder / "ACTIVE.md"
+    original = path.read_bytes()
+    result = inspect_table()
+    assert result.exit_code == 0 and "already coherent" in result.output, result.output
+    child = next(row for row in managed.tracker.rows if row["issue_type"] == "task")
+    child["status"] = "closed"
+    drift = inspect_table()
+    assert drift.exit_code == 1 and child["id"] in drift.output
+    assert path.read_bytes() == original

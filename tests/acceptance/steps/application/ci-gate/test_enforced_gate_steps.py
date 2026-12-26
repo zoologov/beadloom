@@ -261,7 +261,16 @@ def _intake(tmp_path):
 @given("the project requires a failing test recorded before implementation")
 def _red(intake):
     s, _, _ = intake
-    s.missing.add("dev.red")
+
+    def prior_evidence(subject, rule):
+        if rule == "dev.red":
+            # A real failing result on the original revision cannot be borrowed
+            # by the later claim. Other duties still receive current evidence.
+            assert subject.candidate != subject.base
+            return s.measure(replace(subject, candidate=subject.base), rule)
+        return s.measure(subject, rule)
+
+    s.sources = replace(s.sources, measure=prior_evidence)
 
 
 @when(

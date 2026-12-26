@@ -493,7 +493,11 @@ class Transfers:
                     isinstance(change, Offer) and not reoffer and not sealed()
                 ):
                     require_current_checkpoint(
-                        roles, actor, before.claims[self.task], self._controls.clock()
+                        roles,
+                        actor,
+                        before.claims[self.task],
+                        self._controls.clock(),
+                        reserved=prior is not None,
                     )
             verified = self._candidate(before, revision)
             if measurement and measurement not in verified.evidence:

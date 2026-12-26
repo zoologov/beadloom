@@ -78,8 +78,16 @@ class Item:
         return canonical(asdict(self.created) | {"dependencies": self.dependencies()})
 
     def current(self, action: str) -> tuple[RoleDecision, ...]:
+        """A renewed review checkpoint supersedes its verdict, keeping it in history."""
         return tuple(
-            e for e in self.history if e.action == action and e.subject.round == self.round
+            e
+            for e in self.history
+            if e.action == action
+            and e.subject.round == self.round
+            and (
+                action != "approve"
+                or e.subject.checkpoint == self.claims[e.subject.task].checkpoint
+            )
         )
 
     def required_resolutions(self, review_task: str | None = None) -> tuple[str, ...]:

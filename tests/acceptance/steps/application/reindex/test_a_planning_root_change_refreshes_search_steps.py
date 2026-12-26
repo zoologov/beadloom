@@ -325,3 +325,68 @@ def _still_missing(tmp_path: Path) -> None:
         result = CliRunner().invoke(main, ["sync-check", "--project", str(tmp_path)])
         assert result.exit_code == 2, result.output
         assert "[missing] tea: docs/guide.md" in result.stdout
+
+
+@given("the manual was attested before the plan took precedence")
+def _attest_manual(tmp_path: Path) -> None:
+    from contextlib import closing
+
+    from beadloom.doc_sync.engine import mark_synced
+    from beadloom.infrastructure.db import open_db
+
+    plan = tmp_path / _PLAN
+    text = plan.read_text(encoding="utf-8")
+    plan.unlink()
+    _cli(tmp_path, "reindex")
+    with closing(open_db(tmp_path / ".beadloom/beadloom.db")) as conn:
+        mark_synced(conn, _PLAN, "src/app.py", tmp_path)
+        assert conn.execute("SELECT baseline_source FROM sync_state").fetchone()[0] == "attested"
+    plan.write_text(text, encoding="utf-8")
+    _cli(tmp_path, "reindex")
+    assert _plans(tmp_path) == [_PLAN]
+
+
+@when("I change the code while the manual is hidden and remove the plan")
+def _change_hidden(tmp_path: Path) -> None:
+    (tmp_path / "src/app.py").write_text("def brew(cups): return cups\n", encoding="utf-8")
+    _cli(tmp_path, "reindex")
+    _cli(tmp_path, "reindex", "--full")
+    assert _plans(tmp_path) == [_PLAN]
+    (tmp_path / _PLAN).unlink()
+    _cli(tmp_path, "reindex")
+
+
+@then("the restored manual is stale against its attested baseline")
+def _still_stale(tmp_path: Path) -> None:
+    from contextlib import closing
+
+    from beadloom.doc_sync.engine import check_sync
+    from beadloom.infrastructure.db import open_db
+
+    with closing(open_db(tmp_path / ".beadloom/beadloom.db")) as conn:
+        pair = conn.execute("SELECT * FROM sync_state WHERE doc_path=?", (_PLAN,)).fetchone()
+        assert pair["baseline_source"] == "attested"
+        assert any(
+            row["doc_path"] == _PLAN and row["status"] == "stale"
+            for row in check_sync(conn, tmp_path)
+        )
+
+
+@when(parsers.parse('I move the plan and its binding to "{directory}"'))
+def _move_plan(tmp_path: Path, directory: str) -> None:
+    target = tmp_path / directory
+    target.parent.mkdir()
+    (tmp_path / "sprint/work").rename(target)
+    (tmp_path / ".beadloom/flow.yml").write_text(
+        f'work: {{version: 1, project_id: tea, root: "{directory}"}}\n', encoding="utf-8"
+    )
+    _cli(tmp_path, "reindex")
+
+
+@then(parsers.parse('the plan is searchable at "{directory}" and ACTIVE uses the same folder'))
+def _same_path(tmp_path: Path, directory: str) -> None:
+    from beadloom.application.work.policy import read_policy
+    from beadloom.infrastructure.doc_roots import work_features
+
+    assert _plans(tmp_path) == [directory + "/TEA-1/notes.md"]
+    assert work_features(tmp_path) == read_policy(tmp_path).root == directory

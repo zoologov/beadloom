@@ -62,8 +62,21 @@ class Installation(Forge):
         patch.setattr(production.time, "time", lambda: self.now)
         for module in (events, github, production, server, ledger):
             patch.setattr(module, "PRIMARY", True)
-        for field in ("RID", "APP", "INSTALLATION"):
-            patch.setattr(github, field, getattr(p, field))
+        # Cross-module constants are bound at import, before this fixture runs.
+        from ops.github_app_vps import worker
+
+        for module in (events, github, ledger, worker):
+            for field in ("REPO", "RID", "APP", "INSTALLATION", "WORKFLOW"):
+                if hasattr(module, field):
+                    patch.setattr(module, field, getattr(p, field))
+        for module in (github, production, worker):
+            patch.setattr(module, "PREFIX", "/repos/" + p.REPO)
+        patch.setattr(github, "DOMAIN", b"beadloom-primary-check-v1\0")
+        patch.setattr(ledger, "DOMAIN", b"beadloom-owner-evidence-v1\0")
+        patch.setattr(handoff, "APPROVAL", ledger.DOMAIN)
+        patch.setattr(events, "PROFILE", "primary")
+        for module in (events, server):
+            patch.setattr(module, "SERVICE", "beadloom-main")
         self.info.update(id=p.RID, full_name=p.REPO)
         self.boundary = merge_host.target("main", 91)
         self.rules.update(self.boundary.definition(), source=p.REPO)
@@ -1855,3 +1868,26 @@ def test_incomplete_or_uncertain_cancellation_never_clears_the_post_fence(app, m
     assert len(entered) == int(case == "transport")
     with closing(original(app.path / "publications.sqlite3")) as db:
         assert db.execute("SELECT COUNT(*) FROM post_intents").fetchone() == (1,)
+
+
+def test_transition_fixture_uses_only_the_primary_deployment_profile(app):
+    assert production.PREFIX == github.PREFIX == "/repos/" + p.REPO
+    assert github.DOMAIN == b"beadloom-primary-check-v1\0"
+    assert ledger.DOMAIN == b"beadloom-owner-evidence-v1\0"
+    assert handoff.APPROVAL == ledger.DOMAIN
+    assert events.RID == p.RID
+    assert events.WORKFLOW == p.WORKFLOW
+
+
+def test_repository_event_does_not_queue_closed_prs_before_active_work(app):
+    for number in range(1, 51):
+        app.db.schedule(number)
+        app.db.reschedule(number, "closed", 86400)
+    app.db.schedule(114)
+    app.db.reschedule(114, "accepted", 90)
+    app.db.schedule(0)
+    assert app.db.next_pr() == 114
+    app.db.reschedule(114, "accepted", 90)
+    assert app.db.next_pr() is None
+    app.db.schedule(1)
+    assert app.db.next_pr() == 1

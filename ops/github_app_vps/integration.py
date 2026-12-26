@@ -208,7 +208,12 @@ def _sha(value: object) -> str:
 
 
 def _record_unsent(
-    db: sqlite3.Connection, key: str, encoded: bytes, reason: str, order: str | None
+    db: sqlite3.Connection,
+    key: str,
+    encoded: bytes,
+    reason: str,
+    order: str | None,
+    managed_evidence: bytes | None = None,
 ) -> None:
     """Archive this reservation while still under the sole writer's lock."""
     with db:
@@ -218,6 +223,21 @@ def _record_unsent(
             "intent BLOB NOT NULL, created INTEGER NOT NULL, refused INTEGER NOT NULL, "
             "reason TEXT NOT NULL)"
         )
+        if managed_evidence is not None:
+            # Preserve the failed attempt without consuming this PR's unique landing slot.
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS unsent_managed (request TEXT NOT NULL, "
+                "repository INTEGER NOT NULL, number INTEGER NOT NULL, evidence BLOB NOT NULL, "
+                "reason TEXT NOT NULL, refused INTEGER NOT NULL)"
+            )
+            archived = db.execute(
+                "INSERT INTO unsent_managed "
+                "SELECT request,repository,number,evidence,?,unixepoch() "
+                "FROM managed WHERE request=? AND evidence=?",
+                (reason, key, managed_evidence),
+            )
+            require(archived.rowcount == 1, "reservation_changed")
+            db.execute("DELETE FROM managed WHERE request=?", (key,))
         saved = db.execute(
             "INSERT INTO unsent_merges SELECT request,intent,created,unixepoch(),? "
             "FROM merges WHERE request=? AND intent=? AND result IS NULL "
@@ -405,6 +425,7 @@ class Merger:
     ):
         """Persist intent before the only PUT. Ambiguous writes are reconciled by GET only."""
         require(managed is None or confirm_reservation is None, "managed_reservation")
+        require(managed is None or before_send is not None, "managed_recheck_required")
         require(order is None or confirm_reservation is not None, "reservation_check_required")
         encoded = canonical(intent)
         key = hashlib.sha256(encoded).hexdigest()
@@ -473,6 +494,16 @@ class Merger:
                             "INSERT INTO managed VALUES(?,?,?,?)",
                             (key, self.boundary.repository, intent["number"], canonical(managed)),
                         )
+                # Commit can outlive a managed checkpoint or its freshness window.
+                # Revalidate under the writer lock. Never retire an ambiguous PUT.
+                if managed is not None:
+                    try:
+                        require(before_send() is True, "final_recheck_failed")
+                    except Exception:
+                        _record_unsent(
+                            db, key, encoded, "managed_recheck_failed", None, canonical(managed)
+                        )
+                        raise
                 if confirm_reservation is not None:
                     # Only this read-only check can prove that PUT was never entered.
                     # A crash or failure recording that proof leaves the GET-only fence up.

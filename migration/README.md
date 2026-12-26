@@ -23,7 +23,11 @@ over a parent directory shared with other repositories.
 The recipe names the original release's project and authority epoch, the
 old development root, the one destination root and approved outcomes. The
 default destination is `development`. A project with a neutral root may
-keep it. The JSON form below illustrates one source with two lines.
+keep it. If its declared log and ledger already use `Issues.md` and
+`Issues/`, conversion archives the source log and incorporates each
+reservation into its numbered record. An unrelated file at an output
+path still blocks conversion. The JSON form below illustrates one source
+with two lines.
 
 ```json
 {
@@ -112,6 +116,9 @@ such as HTTPS and `mailto:` links keep their parameters and fragments. A local
 link following one of them is checked separately, even without a space.
 A link to a declared reservation such as `dev/Feedback/0002.md` moves to
 `development/Issues/0002.md`. The numbered record includes the original claim.
+In a roadmap moving from `.claude/development` to `development`, a separate
+link to `../../Feedback/0002.md` becomes `../Feedback/0002.md`. It still
+points to the independent file at the project root.
 Check other forms of relative links on the staged copy. Moved regular files retain their
 read, write and execute permissions. Special privilege bits are never
 propagated to a new file. Retiring the only `tools` setting leaves a
@@ -124,6 +131,8 @@ source path and group. Map a historical export example to
 `federation.export` to generate the new guidance from the installed
 exporter's schema constant. A manifest hash mismatch, unknown
 adapter, missing source or ambiguous mixed hook blocks the operation.
+The preview also checks the project guidance and active command, role and
+template additions for conflicting instructions, even without replacements.
 Only explicitly reviewed references may change. The kit preserves unrelated
 settings, original logs, dated dispositions and the raw source in recovery
 storage. For history explicitly listed as retired but present only in a dated
@@ -132,6 +141,8 @@ SHA-256 of those exact archive lines, including line endings. A mere mention
 does not create an allocation. Hash the original bytes before any newline
 conversion, including both bytes of a CRLF ending. Headings inside fenced
 code samples are text and cannot close a record or set the next status.
+If the log lists a record as open and the archive lists it as closed,
+resolve the conflict before conversion even when the bodies are identical.
 
 ## Rehearsal and publication
 

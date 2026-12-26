@@ -27,8 +27,9 @@ def engine() -> Docker:
 
 
 def test_real_worker_gets_committed_input_and_only_returns_a_proposal(
-    tmp_path: Path, engine: Docker
+    tmp_path: Path, engine: Docker, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setenv("BEADLOOM_FIXTURE_KEY", "synthetic-host-only")
     binding, host = host_services(tmp_path)
     script = """
 set -eu

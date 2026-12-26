@@ -178,6 +178,9 @@ there restates that one fact once per bead — and `--json` carries both always.
   `open`/`ready → "ready"`. An unrecognised status returns `None` so the caller
   leaves the row untouched (never corrupt). The `"blocked"` token is injected by
   the caller for an `open` bead that has an open blocker.
+  The CLI maps an open, unblocked epic or feature to `tracking` when its v1
+  workflow metadata identifies the coordinator's parent assignment. Ordinary
+  open tasks remain `ready`. A closed parent still reports its tracker state.
 - **`reconcile_active_tables(project_root, bd_statuses, *, epic=None,
   epic_prefixes=None)`** — the
   pure reconcile-from-`bd` core. Discovers the target ACTIVE.md files (just

@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -141,11 +142,18 @@ def permitted(b: HostBinding, item: Item) -> tuple[str, ...]:
 
 
 def require_current_checkpoint(
-    source: RoleSource, b: HostBinding, state: Claim, now: float
+    source: RoleSource, b: HostBinding, state: Claim, now: float, *, reserved: bool = False
 ) -> None:
+    """The deadline governs admission. An exact retry still needs valid observations."""
     steps = source.steps_since(b, state.checkpoint)
     elapsed = now - state.measured_at
-    if type(steps) is not int or not 0 <= steps < 5 or not 0 <= elapsed < 1800:
+    if (
+        type(steps) is not int
+        or steps < 0
+        or not math.isfinite(elapsed)
+        or elapsed < 0
+        or (not reserved and (steps >= 5 or elapsed >= 1800))
+    ):
         raise CheckpointDueError(elapsed)
 
 
@@ -187,6 +195,8 @@ def decide(
     request: str,
     now: float,
     candidate: Candidate,
+    *,
+    reserved: bool = False,
 ) -> Decision:
     action = NAMES[type(command)]
     if (
@@ -220,7 +230,7 @@ def decide(
     if isinstance(command, Complete):
         return Decision(request, action, who, ())
     state = item.claims[who.task]
-    require_current_checkpoint(source, b, state, now)
+    require_current_checkpoint(source, b, state, now, reserved=reserved)
     if b.role == "review" and (
         not item.authors
         or b.principal in {*item.authors, *candidate.implementers}

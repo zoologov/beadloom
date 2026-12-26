@@ -490,6 +490,7 @@ class Coordinator:
         *,
         reads: ClosureReads,
         phase: ControlChannel | None = None,
+        reserved: bool = False,
     ) -> tuple[Decision, str, Squash | None]:
         item = d.item
         b = self.b
@@ -498,7 +499,16 @@ class Coordinator:
             self.rooms.verify(b, item.candidate, item.approval),
             suite=b.role in {"review", "test", "tech-writer"},
         )
-        event = decide(self.source, b, item, cmd, request_id, self.controls.clock(), candidate)
+        event = decide(
+            self.source,
+            b,
+            item,
+            cmd,
+            request_id,
+            self.controls.clock(),
+            candidate,
+            reserved=reserved,
+        )
         if isinstance(cmd, Complete):
             publication, proof = self._complete(d, phase, reads)
             return event, publication, proof
@@ -563,7 +573,11 @@ class Coordinator:
             if not earlier:
                 verified_graph(self.ports.tracker, b.project, d.item)
                 d.check_active()
-            event, publication, _ = self._evaluate(d, cmd, request_id, reads=initial)
+            # Only the matching pending intent can resume without a new checkpoint.
+            reserved = earlier is not None and action == "finish_role"
+            event, publication, _ = self._evaluate(
+                d, cmd, request_id, reads=initial, reserved=reserved
+            )
             # The historical intent describes who performed the external
             # effect. Only the live subject below authorises its confirmation.
             historical = (
@@ -590,7 +604,12 @@ class Coordinator:
                 if reads.opening.report(tx, b.key) != report:
                     raise TrackerError("records_changed")
                 decision, observed, proof = self._evaluate(
-                    d, cmd, request_id, reads=reads, phase=opening if retired else None
+                    d,
+                    cmd,
+                    request_id,
+                    reads=reads,
+                    phase=opening if retired else None,
+                    reserved=reserved,
                 )
                 if (decision, observed) != (event, publication):
                     raise TrackerError("evidence_changed")

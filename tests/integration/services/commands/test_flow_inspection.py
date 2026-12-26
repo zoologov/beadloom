@@ -303,6 +303,8 @@ def test_a_real_task_can_be_inspected_by_two_separate_invocations(
         pytest.skip("This cross-process check requires an installed tracker.")
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("BD_NON_INTERACTIVE", "1")
+    for selector in ("BEADS_DIR", "BEADS_DB", "BD_DB"):
+        monkeypatch.delenv(selector, raising=False)
     rig = a_bd_rig(tmp_path)
     local = rig / ".beadloom"
     local.mkdir()
@@ -435,3 +437,13 @@ def test_a_live_wal_cannot_be_silently_excluded_from_the_read(shop: Path) -> Non
         report = _inspect(shop, [_record("shop-a", "dev")], "--task", "shop-a")
         assert report["graph"]["status"] == "unavailable"
         assert "graph_refs" in report["missing"]
+
+
+@pytest.mark.parametrize("selector", ["BEADS_DIR", "BEADS_DB", "BD_DB"])
+def test_bd_rig_never_inherits_a_tracker_selector(tmp_path, monkeypatch, selector):
+    from tests.support.bd_rig import bd_in
+
+    monkeypatch.setenv(selector, str(tmp_path / "unrelated"))
+    with patch("tests.support.bd_rig.subprocess.run") as run:
+        bd_in(tmp_path, "create", "local only")
+    assert selector not in run.call_args.kwargs["env"]

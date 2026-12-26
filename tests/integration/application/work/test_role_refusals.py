@@ -151,3 +151,36 @@ def test_rework_needs_the_rejected_workspace_to_be_retired(tmp_path):
     with pytest.raises(TrackerError, match=r"workspace\.seal"):
         c.apply(c.inspect(), Rework(B, decision.request), "return")
     assert not s.project.tracker.events.count("reopen")
+
+
+@pytest.mark.parametrize("operation", ["offer", "record_check"])
+def test_overdue_reservation_is_recoverable_only_with_live_authority(tmp_path, operation):
+    from beadloom.application.work.transfer_model import RecordCheck
+
+    s = Scenario(tmp_path)
+    s.take("dev")
+    actor = Transfers(s.rig.journal, s.controls("dev"), s.ports(), s.rooms)
+    command = Offer(1, "next") if operation == "offer" else RecordCheck(s.revision, "run-suite")
+    s.project.settled = False
+    with pytest.raises(PartialOperationError):
+        actor.apply(actor.inspect(), command, "interrupted")
+    assert not s.rooms.frozen
+    s.project.settled = True
+    s.steps = 5
+    s.denied.add(operation)
+    with pytest.raises(TrackerError):
+        actor.retry_pending()
+    s.denied.clear()
+    s.steps = None
+    with pytest.raises(PartialOperationError):
+        actor.retry_pending()
+    assert not s.rooms.frozen
+    s.steps = 5
+    fresh = Transfers(s.rig.journal, s.controls("dev"), s.ports(), s.rooms)
+    result = fresh.retry_pending()
+    assert result.request_id == "interrupted"
+    assert not fresh.inspect().pending
+    if operation == "offer":
+        assert len(s.rooms.frozen) == 1
+    else:
+        assert result.measurement["reference"] == "run-suite"

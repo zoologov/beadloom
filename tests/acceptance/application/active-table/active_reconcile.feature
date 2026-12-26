@@ -160,3 +160,14 @@ Feature: the reconcile reads the id a row names and stages nothing the commit di
       When the tables are reconciled
       Then 1 row resolved
       And the bead .1 is reported in neither population
+
+  @bead:beadloom-2am1
+  Scenario Outline: Activation and diagnostics agree on a tracking parent
+    Given the managed writer has activated a new <kind>
+    When I check the writer's ACTIVE table against the allocation
+    Then the tracking row agrees and an actual child drift is still detected
+
+    Examples:
+      | kind    |
+      | feature |
+      | epic    |

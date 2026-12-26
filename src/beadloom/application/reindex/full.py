@@ -45,6 +45,7 @@ from beadloom.application.reindex.models import (
 from beadloom.application.reindex.rules_loader import _load_rules_into_db
 from beadloom.application.reindex.sync_state import (
     _build_initial_sync_state,
+    _keep_displaced,
     _snapshot_sync_baselines,
 )
 from beadloom.application.reindex.test_index import (
@@ -106,7 +107,7 @@ def reindex(project_root: Path, *, docs_dir: Path | None = None) -> ReindexResul
     conn = open_db(db_path)
 
     # Snapshot sync baselines before drop.
-    preserved_symbols, preserved_pairs = _snapshot_sync_baselines(conn)
+    preserved_symbols, preserved_pairs = _snapshot_sync_baselines(conn, docs_dir=docs_dir_rel)
 
     # Drop + re-create.
     _drop_all_tables(conn)
@@ -217,6 +218,7 @@ def reindex(project_root: Path, *, docs_dir: Path | None = None) -> ReindexResul
     mark_test_edges(conn)
 
     # 4. Build initial sync state.
+    _keep_displaced(conn, docs_dir_rel, current_files, preserved_pairs)
     _build_initial_sync_state(
         conn,
         preserved_symbols=preserved_symbols,

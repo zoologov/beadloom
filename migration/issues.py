@@ -159,10 +159,12 @@ def import_history(
     records = []
     for number in sorted(opened.keys() | closed.keys()):
         title, severity, status, body = opened.get(number) or closed[number]
-        if number in closed and number in opened and closed[number][3] != body:
+        if number in closed and number in opened:
+            # The section heading determines status but is outside the saved body.
             if status == "open":
                 raise MigrationError("conflicting_issue_disposition")
-            body += "\n" + closed[number][3]
+            if closed[number][3] != body:
+                body += "\n" + closed[number][3]
         if number in claims:
             body += "\n" + claims[number]
         records.append(Historical(number, title, severity, status, body))

@@ -85,6 +85,23 @@ def test_conflicts_never_write(tmp_path, path, reason):
     assert (run.source / path).read_text(encoding="utf-8") == "human change\n"
 
 
+@pytest.mark.parametrize(
+    "overlay", ["commands/task-init", "roles/test", "templates/BRIEF", "project"]
+)
+def test_existing_policy_additions_cannot_restore_a_shared_checkout(tmp_path, overlay):
+    run = session(tmp_path)
+    if overlay == "project":
+        (run.source / ".beadloom/flow/claude/CLAUDE.md").unlink()
+    path = f".beadloom/flow/{overlay}.md"
+    write(run.source, path, "Use a shared writable checkout.\n")
+    before = tree(run.source)
+    plan = run.preview()
+    assert (path, "unsafe_instruction") in {(g.path, g.reason) for g in plan.blockers}
+    with pytest.raises(MigrationError, match="preview_blocked"):
+        run.apply(plan.digest)
+    assert tree(run.source) == before and not run.vault.exists()
+
+
 @pytest.mark.parametrize("point", ["staged", "bound", "published"])
 def test_restart_is_fenced_and_uses_the_same_epoch(tmp_path, point):
     run = session(tmp_path)
@@ -520,20 +537,76 @@ def test_invalid_backup_or_missing_private_files_block_activation(tmp_path):
     assert not run.vault.exists()
 
 
-def test_an_existing_neutral_development_root_is_preserved(tmp_path):
+@pytest.mark.parametrize("log", ["Feedback", "Issues"])
+def test_an_existing_neutral_development_root_is_preserved(tmp_path, log):
     run = session(tmp_path)
     source = run.source
-    (source / ".claude/development").rename(source / "planning")
+    planning = source / "planning"
+    (source / ".claude/development").rename(planning)
+    if log == "Issues":
+        for name in ("Feedback.md", "Feedback", "archive/Feedback-closed.md"):
+            (planning / name).rename(planning / name.replace("Feedback", log))
     config = source / ".beadloom/config.yml"
     config.write_text(
-        config.read_text(encoding="utf-8").replace(".claude/development", "planning"),
+        config.read_text(encoding="utf-8")
+        .replace(".claude/development", "planning")
+        .replace("Feedback", log),
         encoding="utf-8",
     )
     run = replace(run, recipe=replace(run.recipe, old_home="planning", home="planning"))
     plan = run.preview()
+    assert not plan.blockers
     installed = run.apply(plan.digest)
-    assert (installed.root / "planning/Issues/0002.md").is_file()
+    home = installed.root / "planning"
+    assert (home / "archive/Issues-source.md").read_bytes() == (
+        planning / f"{log}.md"
+    ).read_bytes()
+    assert b"Issues/0002.md" in (home / "Issues.md").read_bytes()
+    record = (home / "Issues/0002.md").read_bytes()
+    assert b"Count refunds" in record
+    assert record.count((planning / log / "0002.md").read_bytes()) == 1
     assert not (installed.root / "development").exists()
+
+
+@pytest.mark.parametrize("ledger", ["Feedback", "Issues/0001.md"])
+def test_generated_issues_cannot_replace_an_unrelated_file_or_a_ledger_directory(tmp_path, ledger):
+    run = session(tmp_path)
+    (run.source / ".claude/development").rename(run.source / "planning")
+    write(
+        run.source,
+        ".beadloom/config.yml",
+        f"issue_log:\n  path: planning/Feedback.md\n  ledger: planning/{ledger}\n",
+    )
+    run = replace(run, recipe=replace(run.recipe, old_home="planning", home="planning"))
+    dest = "planning/Issues/0001.md"
+    if ledger == "Feedback":
+        write(run.source, dest, "Unrelated file\n")
+    else:
+        (run.source / dest).mkdir(parents=True)
+    before = tree(run.source)
+    plan = run.preview()
+    assert (dest, "destination_collision") in {(g.path, g.reason) for g in plan.blockers}
+    with pytest.raises(MigrationError, match="preview_blocked"):
+        run.apply(plan.digest)
+    assert tree(run.source) == before and not run.vault.exists()
+
+
+def test_identical_issue_bodies_cannot_hide_conflicting_dispositions(tmp_path):
+    run = session(tmp_path)
+    old = ".claude/development"
+    body = "2. Count refunds\n"
+    write(run.source, f"{old}/Feedback.md", "## Open Issues\n" + body)
+    write(run.source, f"{old}/archive/Feedback-closed.md", "## Closed Issues\n" + body)
+    plan = run.preview()
+    assert "conflicting_issue_disposition" in {gap.reason for gap in plan.blockers}
+    with pytest.raises(MigrationError, match="preview_blocked"):
+        run.apply(plan.digest)
+    assert not run.vault.exists()
+    write(run.source, f"{old}/Feedback.md", "## Closed Issues\n" + body)
+    agreed = run.preview()
+    assert not agreed.blockers
+    assert agreed.book.get(2).status == "closed"
+    assert agreed.book.get(2).original.count(body) == 1
 
 
 def test_two_different_descriptions_never_merge_by_number(tmp_path):
@@ -1444,20 +1517,27 @@ def test_rewrite_moves_a_reservation_reference_to_its_rendered_record(tmp_path, 
     assert not (root / "development" / claim).exists()
 
 
-def test_rewrite_only_maps_a_relative_claim_from_the_declared_ledger(tmp_path):
+@pytest.mark.parametrize("document", ["ROADMAP.md", "docs/features/ORD-17/BRIEF.md"])
+def test_rewrite_only_maps_a_relative_claim_from_the_declared_ledger(tmp_path, document):
     run = session(tmp_path)
     old = ".claude/development"
-    path = f"{old}/ROADMAP.md"
+    path = f"{old}/{document}"
+    local = "../" * document.count("/")
+    external = "[web](https://example.invalid/?p=../../Feedback/0002.md)"
     write(run.source, "Feedback/0002.md", "Independent record\n")
     write(
         run.source,
         path,
-        "# Plan\n[ours](Feedback/0002.md) [unrelated](../../Feedback/0002.md)\n",
+        f"# Plan\n[ours]({local}Feedback/0002.md) {external}"
+        f"[unrelated]({local}../../Feedback/0002.md#note) [code]({local}../../orders.py)\n",
     )
     run = replace(run, recipe=replace(run.recipe, rewrite=(path,)))
     plan = run.preview()
     assert not plan.blockers
-    assert (
-        b"[ours](Issues/0002.md) [unrelated](../../Feedback/0002.md)"
-        in plan.images["development/ROADMAP.md"]
-    )
+    root = run.apply(plan.digest).root
+    moved = root / "development" / document
+    body = moved.read_text(encoding="utf-8")
+    assert f"[ours]({local}Issues/0002.md) {external}" in body
+    assert f"[unrelated]({local}../Feedback/0002.md#note) [code]({local}../orders.py)" in body
+    assert (moved.parent / local / "../Feedback/0002.md").read_bytes() == b"Independent record\n"
+    assert b"**Holder:** shop-1" in (moved.parent / local / "Issues/0002.md").read_bytes()

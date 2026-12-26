@@ -123,8 +123,13 @@ the configured document language separately. It writes no files.
 
 `policy.py` reads the local project declaration and instructions. One optional
 `work` mapping in `.beadloom/config.yml` or `.beadloom/flow.yml` selects
-`version: 1`, a stable `project_id` and a relative planning `root`. The usual
-default is `development/docs/features`. Client selection does not participate
+`version: 1`, a stable `project_id` and a relative planning `root`. The project
+ID starts with an ASCII letter or digit and can contain letters, digits,
+dots, underscores and hyphens. The 160-character limit matches `work_apply`.
+A configured `issue_log` in the project configuration also participates in
+the policy digest for a declared workflow. Removing the declaration requires
+a new binding even if the previous issues are still on disk.
+The default root is `development/docs/features`. Client selection does not participate
 in the fingerprint. Shared text goes in `.beadloom/flow/project.md`.
 Project additions under `.beadloom/flow/` can extend a command, role or
 template through `commands/<name>.md`, `roles/<name>.md` and
@@ -149,7 +154,9 @@ mode. It uses a private temporary copy because opening a WAL database can
 create sidecar files even during a read. The copy needs temporary space equal
 to the index size. If pages are pending in a journal, the index changes during
 copying or the file is unavailable, the view reports a gap. The `active_row` result compares
-the selected task's status in the ACTIVE table with the tracker. Missing,
+the selected task's status in the ACTIVE table with the tracker. The reader
+scans one bounded line at a time so accumulated checkpoint notes can exceed
+the size of an individual request. Missing,
 ambiguous and stale rows are reported without rewriting the document. Even
 a matching row does not establish a confirmed checkpoint.
 
@@ -313,8 +320,12 @@ relay a decision ID. It cannot choose who verified it.
 work type, outcome, issue links and graph references. The full route then
 requires PRD, RFC and a single CONTEXT and PLAN decision. The small route
 requires BRIEF. The final artifact includes a dependency graph with distinct
-logical keys. The full graph checks that Test waits for Dev, Review for Test
-and Tech Writer for Review.
+logical keys and unique graph references within each assignment. A BRIEF
+cannot start with Review because it needs a separate author. The full graph
+checks that Test waits for Dev, Review for Test and Tech Writer for Review.
+If an approved terminal artifact lacks delivery details, inspection reports
+`delivery` as missing and withholds `create`. An authorised planner can use
+`submit_plan` to replace that stage and obtain a new decision.
 
 The trusted artifact resolver supplies the exact canonical document bytes
 and structured assignment graph. Preserve all authored decisions. Exclude
@@ -480,6 +491,9 @@ role-specific measurements, review independence and the exact revision.
 The trusted provider resolves evidence for each named duty. A failed
 regression must precede implementation. Test needs measured passing results.
 An independent reviewer can approve or return a candidate for changes.
+The reviewer may renew a checkpoint after approval. Renewal keeps the old
+verdict in the history and requires a fresh verdict for the new checkpoint.
+It cannot transfer the approval to another reviewer.
 The coordinator uses the current rejection ID to reopen the original tasks.
 Dev and Test see outstanding finding IDs in the order they were first
 reported, including earlier rejections separated by a migration or another
@@ -603,6 +617,10 @@ The original request without its ticket is stored with the same operation
 as the effects. If an acknowledgement is lost, inspect by key or task ID.
 Only the original principal can recover the pending input. A new ticket
 lets the caller resume that intent after the host verifies the destinations.
+A reservation for `finish_role`, `record_check` or `offer` fixes the original
+checkpoint deadline decision. Recovery still needs valid observations,
+current permission and matching evidence. New requests must meet the
+five-step and thirty-minute limits.
 A changed request with the same ID conflicts. Even an unexpected provider
 failure is checked against the journal before the host reports the outcome.
 

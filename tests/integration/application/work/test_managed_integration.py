@@ -148,10 +148,13 @@ def test_journal_head_must_remain_current_during_remote_checks(ready, independen
             packet["claims"]["seal"]["digest"] = "sha256:" + "d" * 64
         if change == "rollback":
             packet["claims"]["generation"] = 2
+        if change in {"different_pr", "changed_history", "rollback"}:
+            packet["signature"] = state["reissue"](packet["claims"])
         state["current"] = packet
 
     trial.api.change = during_sample
-    with pytest.raises((TrackerError, ValueError)):
+    reason = "checkpoint_unavailable" if change == "revoked" else "checkpoint_changed"
+    with pytest.raises(ValueError, match=reason):
         verifier.complete(run_id=79)
 
 
@@ -1026,3 +1029,50 @@ def test_fresh_squash_witness_after_checkpoint_expiry(tmp_path, stage):
         attest()
     assert case.journal_state() == (19, False, 1)
     assert case.forge.calls == 1
+
+
+def test_managed_lease_expiring_during_durable_reservation_stops_send(
+    ready, independent, tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from ops.github_app_vps import managed
+
+    state, integrate = _managed_path(ready, independent, tmp_path)
+    store = tmp_path / "integration.db"
+
+    def clock():
+        if store.exists():
+            with closing(sqlite3.connect(store)) as witness:
+                if witness.execute("SELECT COUNT(*) FROM managed").fetchone()[0]:
+                    return 130.0
+        return 100.0
+
+    real_time = managed.time
+    monkeypatch.setattr(managed, "time", SimpleNamespace(monotonic=clock))
+    with pytest.raises(ValueError, match="stale_integration"):
+        integrate()
+    assert state["forge"].calls == 0
+    with state["merger"].locked() as db:
+        assert db.execute("SELECT COUNT(*) FROM managed").fetchone() == (0,)
+        assert db.execute("SELECT COUNT(*) FROM merges").fetchone() == (0,)
+        assert db.execute("SELECT reason FROM unsent_merges").fetchall() == [
+            ("managed_recheck_failed",)
+        ]
+    monkeypatch.setattr(managed, "time", real_time)
+    integrate()
+    assert state["forge"].calls == 1
+
+
+def test_main_checkout_keeps_the_reviewed_head_when_the_forge_updates_main(
+    ready, independent, tmp_path
+):
+    from tests.support.committed_project import git
+
+    trial, _, _, _ = independent
+    head = git(trial.root, "rev-parse", "HEAD")
+    git(trial.root, "checkout", "-q", "-B", "main", head)
+    state, _ = _managed_path(ready, independent, tmp_path)
+    assert git(trial.root, "rev-parse", "main") == state["forge"].base
+    assert git(trial.root, "rev-parse", "HEAD") == head
+    assert not git(trial.root, "status", "--porcelain")
