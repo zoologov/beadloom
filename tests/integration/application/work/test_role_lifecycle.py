@@ -161,3 +161,37 @@ def test_overdue_approved_reviewer_can_refresh_and_repeat_the_verdict(tmp_path):
     assert [r.subject.checkpoint for r in s.coordinator().inspect().reviews] == [1, 2]
     s.finish("tech-writer")
     assert [r.subject.checkpoint for r in s.coordinator().certificate().reviews] == [2]
+
+
+@pytest.mark.parametrize("decision", ["approve", "request_changes"])
+def test_exact_pending_review_survives_the_checkpoint_boundary(tmp_path, decision):
+    from dataclasses import replace
+
+    s = Scenario(tmp_path)
+    s.through_test()
+    s.take("review")
+    s.verdict = decision
+    steps = iter((0, 0))
+    s.sources = replace(s.sources, steps_since=lambda *_: next(steps, 5))
+    reviewer = s.coordinator("review")
+    findings = ("R1",) if decision == "request_changes" else ()
+    verdict = Review(B, decision, findings, ("proof-review.verdict",))
+    with pytest.raises(PartialOperationError):
+        reviewer.apply(reviewer.inspect(), verdict, "decision")
+    reopened = s.coordinator("review")
+    with pytest.raises(TrackerError, match="intent_mismatch"):
+        reopened.apply(reopened.inspect(), replace(verdict, evidence_ids=("other",)), "decision")
+    s.separated = False
+    with pytest.raises(TrackerError, match="independent_review_required"):
+        reopened.apply(reopened.inspect(), verdict, "decision")
+    s.separated = True
+    resume = reopened.inspect()
+    resumed = reopened.apply(resume, verdict, "decision")
+    assert len(s.coordinator().inspect().reviews) == 1
+    assert resumed == reopened.apply(resume, verdict, "decision")
+    if decision == "request_changes":
+        with pytest.raises(TrackerError, match="wrong_role"):
+            reopened.inspect()
+        return
+    with pytest.raises(TrackerError, match="checkpoint_due"):
+        reopened.apply(reopened.inspect(), Finish(B), "finish")

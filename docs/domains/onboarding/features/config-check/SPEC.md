@@ -232,6 +232,10 @@ composer's input.
 
 ### Suppression liveness
 
+The suppression check loads the stored flow declaration directly.
+Omitting the legacy `tools` field keeps the check active. Supplying an
+explicit empty tool list still fails schema validation.
+
 An `overlays.suppress` entry that names a rule appearing nowhere in the composed
 flow, or whose `until:` date has passed, is reported at `warn`. These decisions
 belong to the owner. For an unknown rule the warning suggests correcting the

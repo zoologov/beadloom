@@ -15,6 +15,10 @@ For [configuration repair](../../cli.md#beadloom-config-check), the
 setup command separates unreadable flow input from an invalid schema.
 Both can stop repair before creating a missing guide. A work declaration
 uses the workflow policy reader and stays protected from legacy writes.
+On a declared workflow, `active-sync --check` compares the coordinator
+parent's stable `tracking` row independently of the actual closure recorded
+by the tracker. Child task rows still follow readiness and closure.
+
 The [issue number allocator](../../cli.md#beadloom-issue-number) also
 checks the project binding. Ambiguous or unreadable declarations stop
 allocation before the command creates a ledger or reservation.

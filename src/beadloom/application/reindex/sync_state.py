@@ -21,6 +21,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
+from beadloom.application.reindex.indexing import _DOCS_DIR_KEY
 from beadloom.application.reindex.models import _SyncPairSnapshot
 from beadloom.infrastructure.db import get_meta, is_missing_table_error
 from beadloom.infrastructure.doc_roots import SPACE_TO_BE
@@ -48,6 +49,11 @@ def _snapshot_sync_baselines(
           preserving two-phase sync data across reindex
     """
     try:
+        # A live pair stores only the path relative to the old documentation
+        # directory. Check its identity before a rebuild can relabel the pair
+        # under the new directory, even when a plan hides it on that first run.
+        if docs_dir is not None and get_meta(conn, _DOCS_DIR_KEY) != docs_dir.as_posix():
+            return {}, {}
         rows = conn.execute("SELECT * FROM sync_state").fetchall()
     except sqlite3.OperationalError as exc:  # sync_state may not exist on first run
         if is_missing_table_error(exc):

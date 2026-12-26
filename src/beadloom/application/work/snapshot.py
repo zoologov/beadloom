@@ -9,6 +9,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from beadloom.application.active_table.statuses import tracking_parent
 from beadloom.application.waves.scope import compose_declaration, parse_declaration
 from beadloom.application.work.catalog import DUTIES, VERSION
 from beadloom.application.work.policy import InvalidPolicyError, project_file
@@ -32,6 +33,7 @@ class Assignment:
     refs: tuple[str, ...]
     dependencies: tuple[str, ...]
     owner: str | None
+    tracking: bool = False
 
 
 def _identifier(value: object, *, item: bool = False) -> str:
@@ -93,6 +95,7 @@ def _assignment(record: Mapping[str, object], project: str) -> Assignment:
         refs=scope.refs,
         dependencies=_dependencies(record),
         owner=owner if isinstance(owner, str) else None,
+        tracking=tracking_parent(record.get("issue_type"), data),
     )
 
 

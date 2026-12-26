@@ -1117,9 +1117,11 @@ beadloom active-sync --check [--epic KEY] [--json] [--project DIR]
 
 Compare ACTIVE rows against the tracker on a private copy. A declared
 workflow selects the feature root once, even if a legacy tree remains.
-An open, unblocked coordinator parent for a managed epic or feature
-matches the writer's `tracking` row. Open tasks without blockers match `ready`.
-JSON output names the original files. A drifted table produces exit 1.
+The coordinator parent of a managed epic or feature uses `tracking`
+when open and unblocked and retains that cell after closure. Inspect
+the task to see its live status. Open tasks without blockers match `ready`.
+JSON output names the original files. Drift or a comparison in which rows
+were read but none resolved across the selected tables produces exit 1.
 Exit 0 can mean agreement or a reported skip when no table is found or
 `bd` is unavailable. A skip can be plain text even with `--json`. The
 check never stages or exports anything. Omitting `--check`, using `--stage`

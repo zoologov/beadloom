@@ -6,7 +6,9 @@ A journal imported by [the work host](components/work-host/DOC.md) starts
 with ordinary access disabled. Restart verifies the approved input and
 each stored receipt before publishing missing entries. Every subsequent
 open requires a matching publication, project, epoch and active state.
-Documentation classification uses the declared work root. If the
+Documentation classification uses the declared work root. The root
+reader and workflow policy agree on names containing spaces or Unicode
+letters and on the 160-character limit for project IDs. If the
 declaration is malformed, the [root reader](components/doc-roots/DOC.md)
 refuses it and the [MCP guard](components/mcp-tools/DOC.md) keeps
 previous writers disabled. This includes an oversized declaration and

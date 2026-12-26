@@ -318,7 +318,7 @@ def test_check_mode_does_not_export(tmp_path: Path) -> None:
     assert not any(c[:1] == ["export"] for c in calls), calls
 
 
-def test_only_open_coordinator_parents_are_tracking() -> None:
+def test_only_managed_coordinator_parents_are_tracking() -> None:
     metadata = {
         "beadloom_format": "1",
         "beadloom_assignment": "parent",
@@ -331,11 +331,47 @@ def test_only_open_coordinator_parents_are_tracking() -> None:
         dict(parent, id="c", issue_type="task"),
         dict(parent, id="d", status="closed"),
         dict(parent, id="e", metadata={}),
+        dict(parent, id="f", status="closed", metadata={}),
     ]
     assert _bd_statuses_from_list(rows) == {
         "a": "tracking",
         "b": "blocked",
         "c": "open",
-        "d": "closed",
+        "d": "tracking",
         "e": "open",
+        "f": "closed",
     }
+
+
+@pytest.mark.parametrize("kind", ["feature", "epic"])
+def test_managed_parent_projection_survives_completion(tmp_path, monkeypatch, kind):
+    from beadloom.application.work.policy import read_policy
+    from beadloom.application.work.role_model import Complete
+    from beadloom.application.work.snapshot import public_snapshot
+    from beadloom.services.commands import docsync
+    from tests.support.role_authority import B, Scenario, green, publication
+
+    s = Scenario(tmp_path, kind)
+    root = s.rig.controls.root
+    monkeypatch.setattr(docsync, "_query_bd_beads", lambda root: s.project.tracker.read())
+
+    def check(status):
+        rows = s.project.tracker.read()
+        report = public_snapshot(root, read_policy(root), rows, key=None, task=s.ids["parent"])
+        assert report["status"] == status
+        assert report["active_row"] == "matches" and "active_row" not in report["missing"]
+        result = CliRunner().invoke(main, ["active-sync", "--check", "--project", str(root)])
+        assert result.exit_code == 0, result.output
+
+    check("open")
+    cert = s.through_docs()
+    s.channel = publication(cert)
+    s.remote = green(cert)
+    path = s.project.folder / "ACTIVE.md"
+    sealed = path.read_bytes()
+    service = s.coordinator()
+    view = service.inspect()
+    result = service.apply(view, Complete(B), "complete")
+    assert result == service.apply(view, Complete(B), "complete")
+    assert path.read_bytes() == sealed
+    check("closed")

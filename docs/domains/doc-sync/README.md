@@ -430,9 +430,12 @@ beadloom active-sync --check [--epic EPIC] [--json] [--project DIR]
 
 The check compares each ACTIVE status cell with the current Beads status
 on a temporary copy. Reports name the original files. The check returns
-1 for drift or for a table where it resolved none of the rows. It returns
-0 for a clean comparison. When `bd` is unavailable or no table exists,
-it reports a skip and returns 0.
+1 for drift or if it read rows but resolved none across all selected
+tables. Check unresolved rows even when another table matched. A managed
+coordinator parent's `tracking` cell survives completion because the
+writer closes the parent in the tracker without editing the sealed tree.
+A clean comparison returns 0. When `bd` is unavailable or no table exists,
+the command reports a skip in plain text even with `--json` and returns 0.
 
 The report separates unresolved cells, tracker IDs named in unreadable
 rows, and tracker IDs missing from the table. Inspect these groups before

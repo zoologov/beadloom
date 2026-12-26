@@ -10,6 +10,16 @@ workflow policy, the [work flow](components/work-flow/DOC.md) refuses
 the declaration before it can grant a transition. This includes values
 that overflow during conversion even when YAML syntax is complete.
 
+An exact retry of a reserved review or role finish can cross the
+checkpoint deadline. It still needs current permission and matching
+evidence. The public task view reads a managed parent's tracking row
+separately from the live tracker status. Completion preserves the
+certified ACTIVE bytes.
+
+When a plan hides an indexed manual, reindex preserves the manual's
+verification baseline only within the recorded documentation root. A
+different root or a missing root binding requires fresh verification.
+
 After a protected squash, [task recovery](components/work-flow/DOC.md#completion-after-a-squash)
 keeps the original project binding. `WorkHost` uses `SquashReader` to check
 the protected result before and after reading the task. Within `read_phase`,

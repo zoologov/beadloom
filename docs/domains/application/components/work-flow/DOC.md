@@ -617,7 +617,7 @@ The original request without its ticket is stored with the same operation
 as the effects. If an acknowledgement is lost, inspect by key or task ID.
 Only the original principal can recover the pending input. A new ticket
 lets the caller resume that intent after the host verifies the destinations.
-A reservation for `finish_role`, `record_check` or `offer` fixes the original
+A reservation for `review`, `finish_role`, `record_check` or `offer` fixes the original
 checkpoint deadline decision. Recovery still needs valid observations,
 current permission and matching evidence. New requests must meet the
 five-step and thirty-minute limits.

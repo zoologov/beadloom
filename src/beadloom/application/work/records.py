@@ -128,6 +128,8 @@ def _active_row(root: Path, planning: str, assignment: Assignment, *, blocked: b
     if status is None:
         return "missing"
     state = "blocked" if blocked and assignment.status == "open" else assignment.status
+    if assignment.tracking and state in ("open", "closed"):
+        state = "tracking"
     wanted = bd_status_to_cell(state)
     return "matches" if wanted and states_agree(status, wanted) else "stale"
 

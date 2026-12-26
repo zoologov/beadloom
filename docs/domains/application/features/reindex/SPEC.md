@@ -535,6 +535,12 @@ Populate `sync_state` table from docs and code_symbols with shared ref_ids. When
 
 `check_sync` corroborates an `index_build` pair against git rather than reporting it fresh.
 
+Before dropping the old index, compare its recorded `docs_dir` with the
+effective documentation directory. A missing or different directory record
+requires fresh baselines. This also applies when a plan first hides a manual
+during the switch. An attestation for `docs/guide.md` cannot certify
+`manual/guide.md` through the same relative key.
+
 A selected plan can temporarily take a manual's index key. Both reindex
 modes keep the surviving manual's pair snapshots in the index metadata
 under `displaced_sync_pairs`. The hidden manual has no live `sync_state`

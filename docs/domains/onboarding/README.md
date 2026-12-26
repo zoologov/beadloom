@@ -9,6 +9,10 @@ It refuses a declared workflow, including a forced reinitialization. Start with
 `beadloom prime` for context and `beadloom flow` for workflow discovery.
 The host verifies the project binding and all three controls before allowing writes.
 
+A project can declare its stack without selecting client tools. The
+configuration check reads that declaration directly to report expired
+suppressions and references to unknown rules.
+
 Use [config-check](features/config-check/SPEC.md#repair) to diagnose
 invalid flow input. The reader reports errors constructing YAML values
 without revealing their contents. Repair checks the applicable flow

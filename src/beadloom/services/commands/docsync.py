@@ -1099,9 +1099,11 @@ def _bd_statuses_from_list(beads: list[dict[str, object]]) -> dict[str, str]:
     with at least one *open blocker* is reported as ``"blocked"`` so the ACTIVE
     table reflects readiness. A blocker is a ``dependencies`` entry of type
     ``blocks`` whose target bead is not ``closed`` (parent-child links never
-    block). The open coordinator parent of a managed epic or feature
-    projects as "tracking" unless blocked. Malformed entries are skipped.
+    block). A managed coordinator parent projects as "tracking" at
+    activation and after closure. Malformed entries are skipped.
     """
+    from beadloom.application.active_table.statuses import tracking_parent
+
     statuses: dict[str, str] = {}
     blockers: dict[str, list[str]] = {}
     tracking: set[str] = set()
@@ -1111,14 +1113,7 @@ def _bd_statuses_from_list(beads: list[dict[str, object]]) -> dict[str, str]:
         if not isinstance(bead_id, str) or not isinstance(status, str):
             continue
         statuses[bead_id] = status
-        metadata = bead.get("metadata")
-        if (
-            bead.get("issue_type") in ("epic", "feature")
-            and isinstance(metadata, dict)
-            and metadata.get("beadloom_format") == "1"
-            and metadata.get("beadloom_assignment") == "parent"
-            and metadata.get("beadloom_role") == "coordinator"
-        ):
+        if tracking_parent(bead.get("issue_type"), bead.get("metadata")):
             tracking.add(bead_id)
         deps = bead.get("dependencies")
         targets: list[str] = []
@@ -1132,12 +1127,12 @@ def _bd_statuses_from_list(beads: list[dict[str, object]]) -> dict[str, str]:
         blockers[bead_id] = targets
 
     for bead_id, status in list(statuses.items()):
-        if status != "open":
-            continue
-        if any(statuses.get(t) not in (None, "closed") for t in blockers.get(bead_id, [])):
+        if status == "open" and any(
+            statuses.get(t) not in (None, "closed") for t in blockers.get(bead_id, [])
+        ):
             statuses[bead_id] = "blocked"
-        elif bead_id in tracking:
-            # The writer reserves this open parent for coordination, never for a claim.
+        elif status in ("open", "closed") and bead_id in tracking:
+            # Completion closes the tracker without rewriting the certified tree.
             statuses[bead_id] = "tracking"
     return statuses
 

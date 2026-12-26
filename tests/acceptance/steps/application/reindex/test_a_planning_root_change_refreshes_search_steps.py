@@ -327,8 +327,8 @@ def _still_missing(tmp_path: Path) -> None:
         assert "[missing] tea: docs/guide.md" in result.stdout
 
 
-@given("the manual was attested before the plan took precedence")
-def _attest_manual(tmp_path: Path) -> None:
+@given("only the manual in the original directory was attested", target_fixture="plan_text")
+def _attest_original(tmp_path: Path) -> str:
     from contextlib import closing
 
     from beadloom.doc_sync.engine import mark_synced
@@ -341,7 +341,13 @@ def _attest_manual(tmp_path: Path) -> None:
     with closing(open_db(tmp_path / ".beadloom/beadloom.db")) as conn:
         mark_synced(conn, _PLAN, "src/app.py", tmp_path)
         assert conn.execute("SELECT baseline_source FROM sync_state").fetchone()[0] == "attested"
-    plan.write_text(text, encoding="utf-8")
+    return text
+
+
+@given("the manual was attested before the plan took precedence")
+def _attest_manual(tmp_path: Path) -> None:
+    text = _attest_original(tmp_path)
+    (tmp_path / _PLAN).write_text(text, encoding="utf-8")
     _cli(tmp_path, "reindex")
     assert _plans(tmp_path) == [_PLAN]
 
@@ -390,3 +396,34 @@ def _same_path(tmp_path: Path, directory: str) -> None:
 
     assert _plans(tmp_path) == [directory + "/TEA-1/notes.md"]
     assert work_features(tmp_path) == read_policy(tmp_path).root == directory
+
+
+@when(parsers.parse("a {mode} refresh changes the directory and selects the plan together"))
+def _replace_manual(tmp_path: Path, plan_text: str, mode: str) -> None:
+    manual = tmp_path / "manual" / _PLAN
+    manual.parent.mkdir(parents=True)
+    manual.write_text("# A replacement manual\n\nSee app.py for new steps.\n", encoding="utf-8")
+    graph = tmp_path / ".beadloom/_graph/tea.yml"
+    text = graph.read_text(encoding="utf-8").replace("docs/", "manual/")
+    graph.write_text(text, encoding="utf-8")
+    (tmp_path / ".beadloom/config.yml").write_text("docs_dir: manual\n", encoding="utf-8")
+    (tmp_path / _PLAN).write_text(plan_text, encoding="utf-8")
+    _cli(tmp_path, "reindex", *(["--full"] if mode == "full" else []))
+    assert _plans(tmp_path) == [_PLAN]
+    # Change the file hash but leave its public symbols intact.
+    (tmp_path / "src/app.py").write_text("def brew(): pass\n# revised\n", encoding="utf-8")
+    (tmp_path / _PLAN).unlink()
+    _cli(tmp_path, "reindex", *(["--full"] if mode == "full" else []))
+
+
+@then("removing the plan after a code edit leaves the replacement manual unverified")
+def _replacement_unverified(tmp_path: Path) -> None:
+    from contextlib import closing
+
+    from beadloom.doc_sync.engine import check_sync
+    from beadloom.infrastructure.db import open_db
+
+    with closing(open_db(tmp_path / ".beadloom/beadloom.db")) as conn:
+        pair = conn.execute("SELECT * FROM sync_state WHERE doc_path=?", (_PLAN,)).fetchone()
+        verdict = next(row for row in check_sync(conn, tmp_path) if row["doc_path"] == _PLAN)
+        assert (pair["baseline_source"], verdict["status"]) == ("index_build", "unverified")

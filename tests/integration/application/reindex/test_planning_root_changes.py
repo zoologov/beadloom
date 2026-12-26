@@ -450,3 +450,20 @@ def test_hidden_baseline_only_follows_the_surviving_pair(project: Path, change: 
             assert restored == original
         else:
             assert restored[0] == "index_build"
+
+
+def test_unknown_previous_docs_directory_cannot_certify_a_pair(project: Path) -> None:
+    from beadloom.doc_sync.engine import mark_synced
+
+    _linked_manual(project)
+    reindex(project)
+    with closing(open_db(index_path(project))) as conn, conn:
+        mark_synced(conn, _NEW, "src/tea.py", project)
+        conn.execute("DELETE FROM meta WHERE key='docs_dir'")
+    assert not incremental_reindex(project).nothing_changed
+    with readonly_connection(index_path(project)) as conn:
+        provenance = conn.execute(
+            "SELECT baseline_source FROM sync_state WHERE doc_path=?", (_NEW,)
+        )
+        assert provenance.fetchone()[0] == "index_build"
+    assert incremental_reindex(project).nothing_changed

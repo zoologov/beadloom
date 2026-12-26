@@ -98,3 +98,15 @@ Feature: Planning search follows the configured root after an incremental reinde
       | directory              |
       | Project Plans/features |
       | Планы/задачи           |
+
+  @bead:beadloom-sa7s.33
+  Scenario Outline: An attestation stays with its original documentation directory
+    Given a plan and a linked manual sharing one index key
+    And only the manual in the original directory was attested
+    When a <mode> refresh changes the directory and selects the plan together
+    Then removing the plan after a code edit leaves the replacement manual unverified
+
+    Examples:
+      | mode        |
+      | full        |
+      | incremental |

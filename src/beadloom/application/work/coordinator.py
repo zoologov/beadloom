@@ -574,7 +574,7 @@ class Coordinator:
                 verified_graph(self.ports.tracker, b.project, d.item)
                 d.check_active()
             # Only the matching pending intent can resume without a new checkpoint.
-            reserved = earlier is not None and action == "finish_role"
+            reserved = earlier is not None and action in {"finish_role", "review"}
             event, publication, _ = self._evaluate(
                 d, cmd, request_id, reads=initial, reserved=reserved
             )
