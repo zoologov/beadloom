@@ -2146,3 +2146,21 @@ def test_canonical_issue_binding_accepts_a_plain_block_path(tmp_path, indicator)
     assert config["issue_log"]["path"] == "development/Issues.md"
     assert config["old_log"] == config["copy"] == "development/archive/Issues-source.md"
     assert config["other"] is True and b"# untouched" in raw
+
+
+@pytest.mark.parametrize("separator", ["\n", "\r", "\r\n", "\x85", "\u2028", "\u2029"])
+def test_a_rewritten_yaml_block_ends_before_the_next_key(tmp_path, separator):
+    run = session(tmp_path)
+    path = run.source / ".beadloom/config.yml"
+    previous = ".claude/development/Feedback.md"
+    raw = path.read_bytes() + f"old: |-\n  {previous}{separator}next: 7\n".encode()
+    original = yaml.safe_load(raw)
+    assert original["next"] == 7
+    path.write_bytes(raw)
+    plan = run.preview()
+    assert not plan.blockers
+    result = yaml.safe_load(plan.images[".beadloom/config.yml"])
+    assert result["next"] == original["next"]
+    assert result["old"] == original["old"].replace(
+        previous, "development/archive/Issues-source.md"
+    )

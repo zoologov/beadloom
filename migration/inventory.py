@@ -606,7 +606,7 @@ class _Inventory:
                     raise MigrationError("review_block_configuration")
                 # token.value already reflects folding and chomping. Keep the
                 # following key on a separate line when replacing the scalar.
-                trailing = block[len(block.rstrip("\r\n")) :]
+                trailing = block[len(block.rstrip("\r\n\x85\u2028\u2029")) :]
             # YAML folds NEL in quoted text. Escape line separators and
             # non-printable BMP characters, but retain literal Unicode so an
             # ordinary key does not expand beyond YAML's simple-key limit.
