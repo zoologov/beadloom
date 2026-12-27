@@ -43,9 +43,8 @@ def retire_client(path: Path) -> bytes | None:
     return (json.dumps(obj, ensure_ascii=False, indent=2) + "\n").encode() if obj else None
 
 
-def update_yaml(path: Path, desired: dict[str, Any]) -> bytes:
+def update_yaml(before: str, desired: dict[str, Any]) -> bytes:
     """Replace changed top-level fields only. An ambiguous edit needs a reviewed input."""
-    before = path.read_text(encoding="utf-8") if path.is_file() else ""
     if not before:
         return yaml.safe_dump(desired, allow_unicode=True, sort_keys=False).encode()
     original = yaml.safe_load(before)

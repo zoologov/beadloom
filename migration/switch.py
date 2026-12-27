@@ -370,6 +370,12 @@ class Switch:
             )
         (output / self.recipe.home / "Issues").mkdir(exist_ok=True)
         result = tree(output)
+        collection = f"{self.recipe.home}/Issues/"
+        _require(
+            {name for name in result if name.startswith(collection)}
+            == {f"{collection}{number:04d}.md" for number in plan.book.entries},
+            "unexpected_issue",
+        )
         for name, stamp in plan.inventory.items():
             if (
                 stamp.startswith("f:")

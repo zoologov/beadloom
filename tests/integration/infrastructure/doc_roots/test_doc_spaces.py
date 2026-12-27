@@ -33,6 +33,7 @@ from beadloom.application.doc_spaces import (
 )
 from beadloom.application.intent_reader import read_intent
 from beadloom.application.reindex import reindex
+from beadloom.application.work.policy import InvalidPolicyError, read_policy
 from beadloom.context_oracle.intent import REASON_CONFIG_ERROR
 from beadloom.infrastructure.db import readonly_connection
 from beadloom.infrastructure.doc_roots import (
@@ -293,6 +294,36 @@ class TestWorkflowDocumentRoots:
         _write(tmp_path, "plan/ROADMAP.md", "# Roadmap\n")
         _write(tmp_path, "plan/Issues/1.md", "# Observation\n")
         return tmp_path
+
+    @pytest.mark.parametrize(
+        "root",
+        [
+            "planning[old]/features",
+            "plan*/features",
+            "plan?/features",
+            "plan]/features",
+            "plan/\nfeatures",
+            "plan:old/features",
+            "C:/features",
+            "plan\\features",
+            "/plan/features",
+            "plan//features",
+            "plan/./features",
+            "plan/../features",
+        ],
+    )
+    def test_invalid_work_root_stops_policy_active_and_discovery(
+        self, project: Path, root: str
+    ) -> None:
+        work = {"version": 1, "project_id": "shop", "root": root}
+        _write(project, ".beadloom/config.yml", yaml.safe_dump({"work": work}))
+        with pytest.raises(InvalidPolicyError):
+            read_policy(project)
+        with pytest.raises(ValueError, match="invalid_root"):
+            work_features(project)
+        spaces = resolve_doc_spaces(project)
+        assert spaces.config_errors == ("doc_roots: invalid_root",)
+        assert spaces.roots[SPACE_TO_BE] == ()
 
     @pytest.mark.parametrize("source", ["flow-only", "config", "both-files"])
     def test_binding_supplies_missing_roots_to_intent_and_index(

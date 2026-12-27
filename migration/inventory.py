@@ -16,6 +16,7 @@ from beadloom.application.work.project_documents import render
 from beadloom.application.work.project_model import Book, Milestone, Outcome, identifier
 from beadloom.application.work.projection import active
 from beadloom.application.work.tracker import TrackerError
+from beadloom.infrastructure.doc_roots import valid_work_root
 from beadloom.onboarding.composed_core import core_carriers, core_digest
 from beadloom.onboarding.guard_hooks import _HOOK_SCRIPT, EDIT_MATCHER, HOOK_EVENT, hook_command
 
@@ -207,10 +208,7 @@ def _settings(data: bytes) -> bytes | None:
     return (json.dumps(values, indent=2, ensure_ascii=False) + "\n").encode() if values else None
 
 
-def _yaml(path: Path) -> dict[str, Any]:
-    if not path.exists():
-        return {}
-    raw = path.read_text(encoding="utf-8")
+def _yaml(raw: str) -> dict[str, Any]:
     node = yaml.compose(raw, Loader=yaml.SafeLoader)
 
     def unique(value: yaml.Node | None, depth: int) -> None:
@@ -397,13 +395,15 @@ class _Inventory:
                     if new:
                         self.image(SETTINGS, new, replace=True)
 
-    def layers(self) -> dict[str, Any]:
+    def _yaml_source(self, name: str) -> str:
+        return (self.source / name).read_text(encoding="utf-8") if name in self.files else "{}\n"
+
+    def layers(self) -> None:
         recipe = self.recipe
-        config = _yaml(self.source / CONFIG)
-        layers = _yaml(self.source / FLOW)
-        for key in ("work",):
-            if key in config or key in layers:
-                raise MigrationError("existing_binding")
+        flow = self._yaml_source(FLOW)
+        layers = _yaml(flow)
+        if "work" in layers:
+            raise MigrationError("existing_binding")
         if not identifier(recipe.project) or not recipe.old_epoch.strip():
             raise MigrationError("invalid_project")
         if (
@@ -466,19 +466,18 @@ class _Inventory:
         overlays = layers.get("overlays", {})
         if not isinstance(overlays, dict) or overlays.get("suppress"):
             self.gap(FLOW, "unresolved_suppression")
-        self.image(
-            FLOW,
-            update_yaml(self.source / FLOW, layers),
-            replace=True,
-        )
-        return config
+        self.image(FLOW, update_yaml(flow, layers), replace=True)
 
-    def documents(self, config: dict[str, Any]) -> None:
+    def documents(self) -> None:
         recipe = self.recipe
+        raw_config = self._yaml_source(CONFIG)
+        config = _yaml(raw_config)
+        if "work" in config:
+            raise MigrationError("existing_binding")
         old, home = relative(recipe.old_home), relative(recipe.home)
         if old.partition("/")[0].lower() in (".git", ".beads", ".beadloom"):
             raise MigrationError("unsafe_source_root")
-        if any(p.startswith(".") for p in home.split("/")) or "/" in home:
+        if home.startswith(".") or "/" in home or not valid_work_root(f"{home}/docs/features"):
             raise MigrationError("invalid_development_root")
         if old != home and any(folded(path) == folded(home) for path in self.files):
             self.gap(home, "root_collision")
@@ -492,10 +491,19 @@ class _Inventory:
             if tail.startswith("archive/"):
                 self.image(self.moves[path], (self.source / path).read_bytes())
         for path, stamp in self.files.items():
-            if not path.startswith(old + "/") or not stamp.startswith("f:") or path in special:
+            if not path.startswith(old + "/") or path in special:
                 continue
             suffix = path[len(old) + 1 :]
             dest = f"{home}/{suffix}"
+            # Only the renderer may populate Issues. Empty subdirectories
+            # also survive an in-place conversion and would block the reader.
+            if folded(suffix).partition("/")[0] == "issues" and (
+                stamp.startswith("f:") or (old == home and suffix != "Issues")
+            ):
+                self.gap(dest, "destination_collision")
+                continue
+            if not stamp.startswith("f:"):
+                continue
             self.moves[path] = dest
             content = (self.source / path).read_bytes()
             if path in recipe.rewrite:
@@ -548,6 +556,10 @@ class _Inventory:
                 dest in special and self.files[dest].startswith("f:")
             )
             self.image(dest, content, replace=old == home and consumed)
+        # Translate legacy references once, before writing the new binding.
+        # In place, the old log and the new index may have the same name.
+        before = self.relink(raw_config.encode(), CONFIG, special).decode()
+        config = _yaml(before)
         config["work"] = {
             "version": 1,
             "project_id": recipe.project,
@@ -558,17 +570,16 @@ class _Inventory:
         if not isinstance(quality, dict):
             raise MigrationError("invalid_doc_quality")
         quality.setdefault("paths", [home + "/docs/features/*/*.md"])
-        text = update_yaml(self.source / CONFIG, config)
-        self.image(CONFIG, self.relink(text, CONFIG, special), replace=True)
+        self.image(CONFIG, update_yaml(before, config), replace=True)
 
     def relink(self, content: bytes, name: str, special: dict[str, str]) -> bytes:
         """Rewrite a complete project path once, never a suffix of a URL or another path."""
         old, home = self.recipe.old_home, self.recipe.home
         replacements = {p: f"{home}/{s}" for p, s in special.items() if s}
         # A local link can also point from the roadmap (or a nested document)
-        # straight into the old ledger, without naming the planning root.
+        # straight to the old log, archive or reservation.
         for source, tail in special.items():
-            if tail.startswith("Issues/"):
+            if tail:
                 local = posixpath.relpath(source, posixpath.dirname(name))
                 dest = self.moves.get(name, name)
                 replacements[local] = posixpath.relpath(f"{home}/{tail}", posixpath.dirname(dest))
@@ -672,7 +683,8 @@ class _Inventory:
             self.gap(path, "missing_export")
 
     def _convert(self) -> None:
-        self.documents(self.layers())
+        self.layers()
+        self.documents()
         retained = set()
         for name, digest, reason in self.recipe.retain:
             if (

@@ -10,6 +10,7 @@ import re
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
+REVIEW_DOMAIN = b"beadloom-review-v2\0"
 REPO = "zoologov/beadloom"
 RID = 1152008756
 OWNER = 1625074
@@ -96,10 +97,17 @@ def authorize(data, observed, authority, reviewers, *, now, policy=POLICY):
     public = bytes.fromhex(packet["public"])
     require(public.hex() in reviewers and public != bytes.fromhex(authority), "untrusted_reviewer")
     review = packet["review"]
+    # A new owner envelope cannot renew a review of a disputed generation.
+    # Withdrawals are authenticated by the owner and never reach this branch.
+    require(
+        type(review.get("approval_generation")) is int
+        and review["approval_generation"] == data["version"],
+        "review_generation",
+    )
     require(
         all(
             canonical(review[key]) == canonical(data[key])
-            for key in ("repository", "number", "head", "base", "files")
+            for key in ("repository", "number", "head", "base", "files", "run", "attempt")
         )
         and review["verdict"] == "PASS"
         and review["findings"] == []
@@ -109,7 +117,7 @@ def authorize(data, observed, authority, reviewers, *, now, policy=POLICY):
     )
     try:
         Ed25519PublicKey.from_public_bytes(public).verify(
-            bytes.fromhex(packet["signature"]), b"beadloom-review-v1\0" + canonical(review)
+            bytes.fromhex(packet["signature"]), REVIEW_DOMAIN + canonical(review)
         )
     except InvalidSignature as exc:
         raise ValueError("review_signature") from exc

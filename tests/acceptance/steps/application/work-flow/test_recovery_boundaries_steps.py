@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 import pytest
-from pytest_bdd import given, scenarios, then, when
+from pytest_bdd import given, parsers, scenarios, then, when
 from tests.support.project_records import book
 from tests.support.role_authority import Scenario
 from tests.support.transfer_authority import prepared
@@ -242,3 +242,37 @@ def replay_role(closing, closed):
     replay = mcp(s.rig.controls.root, body, role_host(s, "dev"), write=True)
     assert replay["outcome"] == "ok" and replay["version"] == closed.version
     assert s.project.tracker.events.count("close") == 1
+
+
+@given(parsers.parse("a proposed BRIEF with {defect}"), target_fixture="plan")
+def invalid_brief(tmp_path, defect):
+    project = prepared(tmp_path, approve=False)
+    rig = project.rig
+    planner = rig.service()
+    planner.apply(rig.draft(planner, "scope", "submit"))
+    planner.apply(rig.approve(planner, "scope", "approve"))
+    brief = rig.artifacts["brief"]
+    delivery = brief.delivery
+    if defect == "an extra byte above 8 MiB":
+        body = brief.documents[0][1].ljust(8_388_609, b"x")
+        brief = replace(brief, documents=(("BRIEF", body),))
+    elif defect == "an empty decision reason":
+        decision = replace(delivery.decisions[0], reason="")
+        brief = replace(brief, delivery=replace(delivery, decisions=(decision,)))
+    elif defect == "a partial decision record":
+        brief = replace(brief, delivery=replace(delivery, decisions=({"id": "D1"},)))
+    else:
+        assert defect == "a blank acceptance criterion"
+        brief = replace(brief, delivery=replace(delivery, acceptance=(" ",)))
+    rig.artifacts["brief"] = brief
+    return project
+
+
+@when(parsers.parse("the planner checks the draft and reports {reason}"))
+def refuse_draft(plan, reason):
+    from beadloom.application.work.plan_model import PlanningError
+
+    planner = plan.rig.service()
+    with pytest.raises(PlanningError, match=reason):
+        planner.digest("brief")
+    assert planner.inspect().draft is None

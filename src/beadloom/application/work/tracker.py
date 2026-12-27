@@ -18,6 +18,10 @@ if TYPE_CHECKING:
     from beadloom.infrastructure.work_host.journal import Absent, Operations
 
 
+# The embedded Beads tracker accepts at most this many bytes in one comment.
+MAX_COMMENT_BYTES = 65_535
+
+
 class TrackerError(RuntimeError):
     """A live answer could not be obtained or disagreed with the approved work."""
 

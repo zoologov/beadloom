@@ -26,11 +26,14 @@ def _approved():
         base="b" * 40,
         files=files,
         reviewer="peer",
+        approval_generation=1,
+        run=45,
+        attempt=1,
         verdict="PASS",
         findings=[],
     )
     record = dict(
-        review=review, public=peer_id, signature=sign(peer, b"beadloom-review-v1\0", review)
+        review=review, public=peer_id, signature=sign(peer, b"beadloom-review-v2\0", review)
     )
     expected = dict(
         number=12,
@@ -545,3 +548,38 @@ def test_jobs_bind_workflow_attempt_pr_and_provider(problem):
         run["head_repository"]["id"] = 1
     with pytest.raises(ValueError):
         verify()
+
+
+def test_reviewer_must_authorize_this_generation_even_with_the_same_git_inputs():
+    observed, payload, owner, peer = _approved()
+    primary.authorize(payload, observed, owner, [peer], now=200)
+    renewed = dict(payload, version=payload["version"] + 1)
+    with pytest.raises(ValueError, match="review_generation"):
+        primary.authorize(renewed, observed, owner, [peer], now=200)
+
+
+@pytest.mark.parametrize("value", [True, 1.0, "1", None, 0, 2])
+def test_review_generation_is_a_required_exact_integer(value):
+    observed, payload, owner, peer = _approved()
+    review = payload["review"]["review"]
+    if value is None:
+        del review["approval_generation"]
+    else:
+        review["approval_generation"] = value
+    with pytest.raises(ValueError, match="review_generation"):
+        primary.authorize(payload, observed, owner, [peer], now=200)
+
+
+def test_relabelling_the_signed_generation_or_ci_attempt_cannot_renew_it():
+    observed, payload, owner, peer = _approved()
+    renewed = copy.deepcopy(payload)
+    renewed["version"] = renewed["review"]["review"]["approval_generation"] = 2
+    with pytest.raises(ValueError, match="review_signature"):
+        primary.authorize(renewed, observed, owner, [peer], now=200)
+    for field in ("run", "attempt"):
+        changed = dict(payload)
+        changed[field] += 1
+        with pytest.raises(ValueError, match="review_changed"):
+            primary.authorize(
+                changed, dict(observed, **{field: changed[field]}), owner, [peer], now=200
+            )

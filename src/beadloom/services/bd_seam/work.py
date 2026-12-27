@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from beadloom.application.work.tracker import TrackerError
+from beadloom.application.work.tracker import MAX_COMMENT_BYTES, TrackerError
 from beadloom.services.bd_seam.answers import coverage_of, ready_ids
 from beadloom.services.bd_seam.assumptions import BD_MEASURED_VERSION
 from beadloom.services.bd_seam.client import BdResult, BdUnavailableError, run_bd
@@ -332,6 +332,8 @@ class BeadsTracker:
         return tuple(texts)
 
     def comment(self, task: str, text: str) -> None:
+        if len(text.encode()) > MAX_COMMENT_BYTES:
+            raise TrackerError("oversized_comment")
         with self._bound() as db:
             _checked(
                 run_bd(

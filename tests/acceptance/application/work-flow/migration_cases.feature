@@ -29,6 +29,9 @@ Feature: A verified project-wide upgrade
       | a tracker export that disagrees with the live tracker         |
       | a failed restore on the isolated copy                         |
       | two source paths map to the same destination                  |
+      | a private file would appear in the managed Issues collection  |
+      | the log and archive disagree on an issue's disposition        |
+      | the log and archive describe different issues with one number |
       | a managed setting mixed with an unidentified manual edit      |
       | another writer still able to change the project               |
       | a source file changed since the approved preview              |

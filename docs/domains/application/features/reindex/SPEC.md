@@ -281,6 +281,13 @@ such as `../manual`. The scanner keeps that spelling in `meta.docs_dir` and
 `file_index` while the reference keys remain relative to the selected directory.
 The restrictions on `work.root` still apply to planning documents.
 
+The full build commits `meta.docs_dir` in the same transaction as `sync_state`
+and any `displaced_sync_pairs` hidden by plans. If reference processing or
+search indexing fails after this commit, retrying in the same directory
+preserves each surviving pair's attestation. A missing or different directory
+record prevents reuse. The build records `last_reindex_at` and `to_be_selection`
+only after search indexing succeeds and the bundle cache is cleared.
+
 Both builds record the graph's `docs:` entries and refusals even if the directory
 does not exist. A missing declared guide still makes `sync-check` exit 2 after
 a planning change, an unchanged run or an explicit full rebuild.

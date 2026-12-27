@@ -217,7 +217,11 @@ def reindex(project_root: Path, *, docs_dir: Path | None = None) -> ReindexResul
     # and the edges were derived in 3b, before `test_files` existed.
     mark_test_edges(conn)
 
-    # 4. Build initial sync state.
+    # 4. Let _build_initial_sync_state commit the directory with the live
+    # and displaced pairs. Calling set_meta here would commit too early.
+    conn.execute(
+        "INSERT INTO meta(key,value) VALUES (?,?)", (_DOCS_DIR_KEY, docs_dir_rel.as_posix())
+    )
     _keep_displaced(conn, docs_dir_rel, current_files, preserved_pairs)
     _build_initial_sync_state(
         conn,
@@ -246,7 +250,6 @@ def reindex(project_root: Path, *, docs_dir: Path | None = None) -> ReindexResul
     set_meta(conn, "schema_version", SCHEMA_VERSION)
     set_meta(conn, _IMPORT_PROVENANCE_KEY, _IMPORT_PROVENANCE_VERSION)
     set_meta(conn, _TO_BE_SELECTION_KEY, to_be_selection(spaces))
-    set_meta(conn, _DOCS_DIR_KEY, docs_dir_rel.as_posix())
 
     # 7. Take health snapshot for trend tracking.
     take_snapshot(conn)

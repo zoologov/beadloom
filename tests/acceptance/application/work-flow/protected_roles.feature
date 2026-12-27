@@ -16,3 +16,14 @@ Feature: The authority verifies every role before completion
     And a skipped remote suite prevents completion
     When all protected checks pass and the maintainer submits completion twice
     Then exactly one work receipt exists for the original assignments
+
+  @bead:beadloom-unmd
+  Scenario Outline: A new candidate invalidates a finished Test before any verdict
+    Given a BRIEF with a finished Test and a pending <role> on revision B
+    When the next assignment checkpoints C before any approval
+    Then the same IDs reopen and no result for B counts toward the certificate on C
+
+    Examples:
+      | role                       |
+      | second Test                |
+      | Tech Writer without Review |

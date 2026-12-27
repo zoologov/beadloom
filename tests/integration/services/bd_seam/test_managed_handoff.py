@@ -85,7 +85,11 @@ def test_copying_only_the_export_does_not_supply_a_live_authority(
 
 
 def test_real_handoff_after_lost_create_and_comment_responses(embedded) -> None:
+    from dataclasses import asdict, replace
+
     from beadloom.application.work.inspection import Selection, inspect_work
+    from beadloom.application.work.plan_model import canonical
+    from beadloom.application.work.projection import digest
     from beadloom.application.work.tracker import PartialOperationError
     from beadloom.application.work.transfer_model import Accept, Take
     from tests.support.transfer_authority import Workspaces, checkpoint, executor
@@ -108,20 +112,22 @@ def test_real_handoff_after_lost_create_and_comment_responses(embedded) -> None:
 
     planner = fixture.rig.service()
     view = planner.inspect()
-    digest = view.approvals[-1].digest
+    approved = view.approvals[-1].digest
     with pytest.raises(PartialOperationError):
-        activate(planner, view, digest, "create", connect(True))
+        activate(planner, view, approved, "create", connect(True))
     rows = connect().tracker.read()
     assert len(rows) == 4
     recovered = fixture.rig.service()
-    created = activate(recovered, recovered.inspect(), digest, "create", connect())
+    created = activate(recovered, recovered.inspect(), approved, "create", connect())
     assert set(created.tasks.values()) == {r["id"] for r in rows}
     task = created.tasks["dev"]
     base = fixture.rig.controls.binding.base
     rooms = Workspaces()
     sender = executor(fixture, task, workspaces=rooms, ports=connect(True))
     sender.apply(sender.inspect(), Take(base), "claim")
-    body = checkpoint(base, "dev-B")
+    # Exceed both Beads' comment capacity and Linux's per-argument limit.
+    save = checkpoint(base, "dev-B")
+    body = replace(save, done=(*save.done, "a" * 530_000))
     with pytest.raises(PartialOperationError):
         sender.apply(sender.inspect(), body, "save")
     assert len(connect().tracker.comments(task)) == 1
@@ -132,12 +138,18 @@ def test_real_handoff_after_lost_create_and_comment_responses(embedded) -> None:
     )
     answer = inspect_work(root, Selection(task=task), reader=receiver.reader())
     assert answer["trust"] == "confirmed_read" and answer["checkpoint"]["number"] == 1
+    assert tuple(answer["checkpoint"]["done"]) == body.done
     offer = receiver.inspect()
     done = receiver.apply(offer, Accept(1, base), "accept")
     assert receiver.apply(offer, Accept(1, base), "accept") == done
     assert done.owner == "dev-B" and done.claim_version == 2
     final = connect().tracker
-    assert len(final.comments(task)) == 1
+    with pytest.raises(TrackerError, match="oversized_comment"):
+        final.comment(task, "a" * 65_536)
+    (message,) = final.comments(task)
+    assert message.startswith("CHECKPOINT 1 [flow:")
+    assert message.endswith("] " + digest(canonical(asdict(body)).encode()))
+    assert len(message.encode()) < 65_535
     assert len(final.read()) == 4
     record = next(r for r in final.read() if r["id"] == task)
     assert record["assignee"] == "dev-B" and record["metadata"]["beadloom_item"] == "ORD-17"

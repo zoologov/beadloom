@@ -15,7 +15,12 @@ import yaml
 from beadloom.application.work import protection, role_model
 from beadloom.application.work.catalog import DUTIES, ENTRIES, VERSION, templates
 from beadloom.application.work.plan_model import route
-from beadloom.infrastructure.doc_roots import DEFAULT_ROOTS, SPACE_TO_BE, valid_project_id
+from beadloom.infrastructure.doc_roots import (
+    DEFAULT_ROOTS,
+    SPACE_TO_BE,
+    valid_project_id,
+    valid_work_root,
+)
 from beadloom.infrastructure.mcp_tools import MAX_WORK_FILE_BYTES, YAML_INPUT_ERRORS
 
 
@@ -144,8 +149,8 @@ def read_policy(root: Path) -> Policy:
         type(version) is not int or version != VERSION or not valid_project_id(project)
     ):
         raise InvalidPolicyError("Expected work.version 1 and a project_id.")
-    if not isinstance(planning, str):
-        raise InvalidPolicyError("Expected a planning root.")
+    if not valid_work_root(planning):
+        raise InvalidPolicyError("Expected a literal project-relative planning root.")
     project_file(root, planning)
     language = layers.get("language", "en")
     if not isinstance(language, str) or not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9-]*", language):

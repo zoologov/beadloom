@@ -23,10 +23,16 @@ over a parent directory shared with other repositories.
 The recipe names the original release's project and authority epoch, the
 old development root, the one destination root and approved outcomes. The
 default destination is `development`. A project with a neutral root may
-keep it. If its declared log and ledger already use `Issues.md` and
+keep it. Choose a single visible directory name. The same literal path
+rules apply to the generated work root and the document readers. Names
+such as `plan+docs` and `R&D` are valid. Glob characters `*?[]` block
+the preview. If the declared log and ledger already use `Issues.md` and
 `Issues/`, conversion archives the source log and incorporates each
-reservation into its numbered record. An unrelated file at an output
-path still blocks conversion. The JSON form below illustrates one source
+reservation into its numbered record. The resulting `issue_log` always
+points to the new index and its collection. Keep private notes and
+subdirectories outside `Issues/`. The preview reports conflicting paths
+and staging checks that the directory contains exactly the numbered
+records in the project book. The JSON form below illustrates one source
 with two lines.
 
 ```json
@@ -116,6 +122,10 @@ such as HTTPS and `mailto:` links keep their parameters and fragments. A local
 link following one of them is checked separately, even without a space.
 A link to a declared reservation such as `dev/Feedback/0002.md` moves to
 `development/Issues/0002.md`. The numbered record includes the original claim.
+In a roadmap listed in `rewrite`, local links to `Feedback.md` and
+`archive/Feedback-closed.md` follow the historical files to
+`archive/Issues-source.md` and `archive/Issues-history.md`. Links in
+nested documents retain the relative path back to the planning root.
 In a roadmap moving from `.claude/development` to `development`, a separate
 link to `../../Feedback/0002.md` becomes `../Feedback/0002.md`. It still
 points to the independent file at the project root.
@@ -141,8 +151,25 @@ SHA-256 of those exact archive lines, including line endings. A mere mention
 does not create an allocation. Hash the original bytes before any newline
 conversion, including both bytes of a CRLF ending. Headings inside fenced
 code samples are text and cannot close a record or set the next status.
-If the log lists a record as open and the archive lists it as closed,
-resolve the conflict before conversion even when the bodies are identical.
+
+The importer reads level-two headings on numbered entries. It recognises
+`Open`, `Unclosed`, `Reopened`, `Closed`, `Excluded`, `Deferred` and
+`Retired`, with an optional `Issues` suffix. `Unclosed` and `Improvements`
+mean open. Historical closed and retired number lists and dated release
+groups in the closed archive retain their original meaning. Entries without
+a section default to open in the log and closed in the archive. Resolve
+unknown section names and conflicting disposition markers before conversion.
+
+When a number appears in both files, the dispositions must agree and the
+record must have left the open list. Identical descriptions and a title
+with its matching full report are safe to combine. The legacy `Closed
+numbers that must stay written` section can also contain one-line
+struck-through summaries marked `**CLOSED**`. A summary can match the
+archived title or its part before a colon. A reworded summary needs
+the same date and label plus a shared lowercase task ID containing a
+digit or a pull request reference in the resolution. A shared work-item
+key alone cannot identify the report. Review any `conflicting_issue_description` or
+`conflicting_issue_disposition` against both originals before retrying.
 
 ## Rehearsal and publication
 

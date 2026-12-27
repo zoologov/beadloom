@@ -511,3 +511,53 @@ def test_confirmed_checkpoint_survives_more_than_one_mib_of_notes(work) -> None:
     view = inspect_work(fixture.rig.controls.root, Selection(task=task), reader=actor.reader())
     assert view["trust"] == "confirmed_read"
     assert view["checkpoint"]["number"] == 3
+
+
+@pytest.mark.parametrize("conflict", [False, True])
+def test_checkpoint_comment_arriving_during_settlement_is_never_repeated(work, conflict):
+    from beadloom.application.work.transitions import comment
+
+    fixture, task, rooms, actor, base = work
+    actor.apply(actor.inspect(), Take(base), "take")
+    save = checkpoint(base)
+    fixture.settled = False
+    with pytest.raises(PartialOperationError):
+        actor.apply(actor.inspect(), save, "save")
+    assert not fixture.tracker.comments(task)
+
+    def settle(token):
+        if not fixture.tracker.comments(task):
+            fixture.tracker.comment(task, comment(save, token) + (" changed" if conflict else ""))
+        return True
+
+    fresh = executor(
+        fixture, task, workspaces=rooms, ports=replace(fixture.ports(), settled=settle)
+    )
+    if conflict:
+        with pytest.raises(PartialOperationError) as error:
+            fresh.retry_pending()
+        assert str(error.value.__cause__) == "comment_conflict"
+        assert fresh.inspect().checkpoint == 0
+    else:
+        view = fresh.inspect()
+        receipt = fresh.retry_pending()
+        assert receipt.checkpoint == 1
+        assert fresh.apply(view, save, "save") == receipt
+    assert fixture.tracker.events.count("comment") == 1
+
+
+def test_checkpoint_uses_the_complete_serialisation_at_the_comment_boundary():
+    from dataclasses import asdict
+
+    from beadloom.application.work.plan_model import canonical
+    from beadloom.application.work.projection import digest
+    from beadloom.application.work.transitions import comment
+
+    token = "b" * 64
+    header = f"CHECKPOINT 1 [flow:{token}] "
+    save = replace(checkpoint("git:" + "a" * 40), done=("январь",))
+    space = 65_535 - len(comment(save, token).encode())
+    exact = replace(save, next_action=save.next_action + "x" * space)
+    assert comment(exact, token) == header + canonical(asdict(exact))
+    larger = replace(exact, next_action=exact.next_action + "x")
+    assert comment(larger, token) == header + digest(canonical(asdict(larger)).encode())

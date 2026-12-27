@@ -10,7 +10,7 @@ import pytest
 
 from beadloom.application.reindex import incremental_reindex, reindex
 from beadloom.context_oracle.search import search_fts5
-from beadloom.infrastructure.db import open_db, readonly_connection
+from beadloom.infrastructure.db import get_meta, open_db, readonly_connection
 from tests.support.reindex_project import empty_project, index_path
 
 if TYPE_CHECKING:
@@ -450,6 +450,49 @@ def test_hidden_baseline_only_follows_the_surviving_pair(project: Path, change: 
             assert restored == original
         else:
             assert restored[0] == "index_build"
+
+
+@pytest.mark.parametrize("full_retry", [False, True])
+def test_full_build_commits_the_directory_with_the_pairs_before_search(
+    project: Path, monkeypatch: pytest.MonkeyPatch, full_retry: bool
+) -> None:
+    from beadloom.doc_sync.engine import mark_synced
+
+    _linked_manual(project)
+    reindex(project)
+    with closing(open_db(index_path(project))) as conn:
+        for doc in (_NEW, "z-guide.md"):
+            mark_synced(conn, doc, "src/tea.py", project)
+    (project / _FLOW).write_text(_WORK, encoding="utf-8")
+
+    def interrupt(*args: object) -> None:
+        raise RuntimeError("interrupted")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("beadloom.doc_sync.engine.build_reference_state", interrupt)
+        with pytest.raises(RuntimeError, match="interrupted"):
+            reindex(project)
+
+    # A separate connection sees the committed pairs before any search work.
+    query = "SELECT doc_path FROM sync_state WHERE baseline_source='attested'"
+    with readonly_connection(index_path(project)) as conn:
+        assert [row[0] for row in conn.execute(query)] == ["z-guide.md"]
+        assert get_meta(conn, "displaced_sync_pairs")
+        assert get_meta(conn, "docs_dir") == "docs"
+        assert get_meta(conn, "last_reindex_at") is None
+        assert get_meta(conn, "to_be_selection") is None
+
+    retry = reindex if full_retry else incremental_reindex
+    assert not retry(project).nothing_changed
+    with readonly_connection(index_path(project)) as conn:
+        hits = search_fts5(conn, "inventory", kind="to_be")
+        assert [hit["ref_id"] for hit in hits] == [_NEW]
+        assert [row[0] for row in conn.execute(query)] == ["z-guide.md"]
+    (project / _FLOW).unlink()
+    incremental_reindex(project)
+    with readonly_connection(index_path(project)) as conn:
+        assert sorted(row[0] for row in conn.execute(query)) == [_NEW, "z-guide.md"]
+    assert incremental_reindex(project).nothing_changed
 
 
 def test_unknown_previous_docs_directory_cannot_certify_a_pair(project: Path) -> None:

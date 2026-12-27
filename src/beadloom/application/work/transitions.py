@@ -9,8 +9,9 @@ from typing import TYPE_CHECKING
 
 from beadloom.application.work.plan_model import canonical
 from beadloom.application.work.project_model import validate_issue
+from beadloom.application.work.projection import digest
 from beadloom.application.work.role_rules import restart_round
-from beadloom.application.work.tracker import TrackerError
+from beadloom.application.work.tracker import MAX_COMMENT_BYTES, TrackerError
 from beadloom.application.work.transfer_model import (
     Accept,
     Freeze,
@@ -210,12 +211,15 @@ def advance(item: Item, actor: HostBinding, task: str, change: Change, token: st
     result = replace(
         item, candidate=candidate, claims={**item.claims, task: new}, notes=notes, authors=authors
     )
-    if candidate != item.candidate and item.current("approve"):
-        if actor.role != "tech-writer" or new.offered_to:
-            raise TrackerError("new_review_required")
-        # A changed reviewed head needs a full verification round. A new
-        # assignment can be offered only after its dependencies finish again.
-        return restart_round(result, token)
+    if candidate != item.candidate:
+        approved = item.current("approve")
+        # A finished Test or Tech Writer already binds the certificate to
+        # this head, even before a review or in a BRIEF without one.
+        verified = any(e.subject.role != "dev" for e in item.current("finish_role"))
+        if approved or verified:
+            if new.offered_to or (approved and actor.role != "tech-writer"):
+                raise TrackerError("new_review_required")
+            return restart_round(result, token)
     return result
 
 
@@ -239,4 +243,10 @@ def effects(change: Change, before: Item, after: Item, *, reoffer: bool) -> tupl
 
 
 def comment(change: Save, token: str) -> str:
-    return f"CHECKPOINT {change.previous + 1} [flow:{token}] " + canonical(asdict(change))
+    header = f"CHECKPOINT {change.previous + 1} [flow:{token}] "
+    payload = canonical(asdict(change))
+    # Keep one exact marker even when the journaled payload cannot fit in
+    # a tracker comment. A retry recomputes the digest from the full intent.
+    if len((header + payload).encode()) > MAX_COMMENT_BYTES:
+        return header + digest(payload.encode())
+    return header + payload

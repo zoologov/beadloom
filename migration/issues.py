@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from beadloom.application.work.project_model import Historical
+from beadloom.application.work.project_model import OPEN, Historical
 from beadloom.doc_sync.issue_numbers import read_log_numbers
 
 from .storage import MigrationError, relative, sha
@@ -33,7 +34,72 @@ def _structure(lines: list[str]) -> list[str]:
     return visible
 
 
-def _bodies(text: str, default: str) -> dict[int, tuple[str, str, str, str]]:
+_CLOSED_INDEX = "closed numbers that must stay written"
+_DATE = r"\d{4}-\d{2}-\d{2}"
+
+
+@dataclass(frozen=True)
+class _Record:
+    title: str
+    severity: str
+    status: str
+    body: str
+    heading: str = ""
+
+
+def _disposition(heading: str, default: str) -> str:
+    if not heading:
+        return default
+    if heading == "improvements":
+        return "open"
+    if heading == "retired numbers":
+        return "retired"
+    if heading == _CLOSED_INDEX:
+        return "closed"
+    match = re.fullmatch(
+        r"(open|unclosed|reopened|closed|excluded|deferred|retired)(?: issues)?", heading
+    )
+    if match:
+        return "open" if match[1] == "unclosed" else match[1]
+    # Older closed archives also group entries by the release that resolved them.
+    if default == "closed" and re.fullmatch(
+        rf"closed by [\w-]+(?: \(pr #\d+, {_DATE}\))?"
+        rf"|moved from improvements on {_DATE}(?: — .+)?"
+        rf"|[\w-]+-\d+ (?:s\d+|release preparation) · {_DATE}",
+        heading,
+    ):
+        return "closed"
+    raise MigrationError("unknown_issue_disposition")
+
+
+def _same_description(log: _Record, archive: _Record) -> bool:
+    """Distinguish two full reports from a one-line index and its evidence."""
+    details = log.body.partition("\n")[2].strip()
+    evidence = archive.body.partition("\n")[2].strip()
+    if log.title == archive.title:
+        return not details or not evidence or details == evidence
+    if log.heading != _CLOSED_INDEX or details or not evidence:
+        return False
+    pointer = re.fullmatch(r"~~(.+)~~ \*\*CLOSED\*\*(.*)", log.title)
+    if not pointer:
+        return False
+    summary = pointer[1].casefold()
+    full = archive.title.removeprefix("~~").partition("~~")[0].casefold()
+    if full == summary or full.startswith(summary + ": "):
+        return True
+    # A rewritten synopsis needs a matching date, label and a shared
+    # task or pull request in the resolution, beyond the issue number.
+    stamp = re.match(rf"\[{_DATE}\] \[\w+\] ", summary)
+    if not stamp or not full.startswith(stamp[0]):
+        return False
+    # Keep lowercase tracker IDs distinct from the umbrella work-item key.
+    references = re.compile(r"\b(?:[a-z][a-z0-9_]*-[a-z0-9]+(?:\.\d+)*|(?i:pr) #\d+)\b")
+    listed = {v.casefold() for v in references.findall(pointer[2]) if re.search(r"\d", v)}
+    recorded = references.findall(archive.heading + "\n" + evidence.casefold())
+    return bool(listed.intersection(recorded))
+
+
+def _bodies(text: str, default: str) -> dict[int, _Record]:
     # Reuse the shipped fence-aware reader for both historical list styles.
     lines = text.splitlines(keepends=True)
     visible = _structure(lines)
@@ -42,18 +108,20 @@ def _bodies(text: str, default: str) -> dict[int, tuple[str, str, str, str]]:
         for line in visible
     )
     numbers = read_log_numbers(parsed)
-    result: dict[int, tuple[str, str, str, str]] = {}
+    result: dict[int, _Record] = {}
     for i, entry in enumerate(numbers.entries):
         start = entry.line - 1
         end = numbers.entries[i + 1].line - 1 if i + 1 < len(numbers.entries) else len(lines)
-        heading = next((x.lower() for x in reversed(visible[:start]) if x.startswith("## ")), "")
-        status = (
-            "excluded" if "excluded" in heading else "closed" if "closed" in heading else default
+        heading = next(
+            (x[3:].strip().casefold() for x in reversed(visible[:start]) if x.startswith("## ")),
+            "",
         )
-        if "**CLOSED**" in entry.title:
-            status = "closed"
-        if "**RETIRED**" in entry.title:
-            status = "retired"
+        status = _disposition(heading, default)
+        markers = {s for s in ("closed", "retired") if f"**{s.upper()}**" in entry.title}
+        if markers:
+            if len(markers) > 1 or (heading and status not in markers):
+                raise MigrationError("conflicting_issue_disposition")
+            status = markers.pop()
         severity = re.search(r"\[(critical|high|medium|low|info)\]", entry.title, re.I)
         for n in range(start + 1, end):
             if visible[n].startswith(("## ", "### ", "#### ")):
@@ -67,17 +135,18 @@ def _bodies(text: str, default: str) -> dict[int, tuple[str, str, str, str]]:
             prior = result[entry.number]
             if (
                 default != "closed"
-                or {prior[2], status} != {"closed", "excluded"}
-                or prior[0].strip("~")[:64] != title.strip("~")[:64]
+                or {prior.status, status} != {"closed", "excluded"}
+                or prior.title.strip("~")[:64] != title.strip("~")[:64]
             ):
                 raise MigrationError("duplicate_number")
-            body = prior[3] + "\n" + body
+            body = prior.body + "\n" + body
             status = "excluded"
-        result[entry.number] = (
+        result[entry.number] = _Record(
             title,
             severity[1].lower() if severity else "unspecified",
             status,
             body,
+            heading,
         )
     return result
 
@@ -152,20 +221,24 @@ def import_history(
                 or not re.search(rf"#{n}\b", body)
             ):
                 raise MigrationError("unverified_history")
-            closed[n] = (f"Archived decision #{n}", "unspecified", "retired", body)
+            closed[n] = _Record(f"Archived decision #{n}", "unspecified", "retired", body)
     missing = reserved - (opened.keys() | closed.keys())
     if missing:
         raise MigrationError("missing_issue_history:" + ",".join(map(str, sorted(missing))))
     records = []
     for number in sorted(opened.keys() | closed.keys()):
-        title, severity, status, body = opened.get(number) or closed[number]
+        record = opened.get(number) or closed[number]
+        body = record.body
         if number in closed and number in opened:
             # The section heading determines status but is outside the saved body.
-            if status == "open":
+            archived = closed[number]
+            if record.status in OPEN or record.status != archived.status:
                 raise MigrationError("conflicting_issue_disposition")
-            if closed[number][3] != body:
-                body += "\n" + closed[number][3]
+            if not _same_description(record, archived):
+                raise MigrationError("conflicting_issue_description")
+            if archived.body != body:
+                body += "\n" + archived.body
         if number in claims:
             body += "\n" + claims[number]
-        records.append(Historical(number, title, severity, status, body))
+        records.append(Historical(number, record.title, record.severity, record.status, body))
     return records, destinations

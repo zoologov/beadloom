@@ -160,17 +160,18 @@ class Installation(Forge):
         scope = production.facts(self.get, self.pr)
         review = dict(
             repository=p.RID,
+            approval_generation=1,
             reviewer="independent",
             verdict="PASS",
             findings=[],
-            **{k: scope[k] for k in ("head", "base", "number", "files")},
+            **{k: scope[k] for k in ("head", "base", "number", "files", "run", "attempt")},
         )
         if profile == c.TRANSITION:
             review["change"] = c.CHANGE
         record = dict(
             review=review,
             public=self.worker["reviewers"][0],
-            signature=self.peer.sign(b"beadloom-review-v1\0" + p.canonical(review)).hex(),
+            signature=self.peer.sign(b"beadloom-review-v2\0" + p.canonical(review)).hex(),
         )
         self.decision = owner.prepare(
             scope, record, "beadloom-test", 1, True, now=self.now, policy=profile
@@ -431,7 +432,7 @@ def test_detached_review_has_to_cover_the_exact_pair_and_blob(app):
     review = app.decision["review"]["review"]
     review["change"] = dict(c.CHANGE, new=c.CHANGE["old"])
     app.decision["review"]["signature"] = app.peer.sign(
-        b"beadloom-review-v1\0" + p.canonical(review)
+        b"beadloom-review-v2\0" + p.canonical(review)
     ).hex()
     with pytest.raises(ValueError, match="config_review_required"):
         p.authorize(
@@ -1536,6 +1537,12 @@ def _renew_transition(app):
         issued=app.now,
         expires=app.now + 72 * 3600,
     )
+    reviewed = dict(fresh["review"]["review"], approval_generation=fresh["version"])
+    fresh["review"] = dict(
+        fresh["review"],
+        review=reviewed,
+        signature=app.peer.sign(b"beadloom-review-v2\0" + p.canonical(reviewed)).hex(),
+    )
     raw = p.canonical(ledger.seal(fresh, app.key, app.owner.private_bytes_raw().hex()))
     app.sealed.write_bytes(raw)
     app.install(c.permit(app.owner, fresh, raw), c.TRANSITION)
@@ -1891,3 +1898,16 @@ def test_repository_event_does_not_queue_closed_prs_before_active_work(app):
     assert app.db.next_pr() is None
     app.db.schedule(1)
     assert app.db.next_pr() == 1
+
+
+def test_transition_cannot_reuse_a_review_after_owner_renewal(app):
+    from ops.github_app_vps import config_transition as c
+
+    assert app.inspect() == "accepted"
+    before = len(app.writes)
+    fresh = dict(app.decision, version=app.decision["version"] + 1)
+    raw = p.canonical(ledger.seal(fresh, app.key, app.owner.private_bytes_raw().hex()))
+    app.sealed.write_bytes(raw)
+    app.install(c.permit(app.owner, fresh, raw), c.TRANSITION)
+    assert app.inspect() != "accepted"
+    assert "success" not in app.writes[before:]

@@ -121,7 +121,10 @@ ordered file list, repository, PR number and exact base and head.
 Check the candidate tree separately.
 Include `config_transition.CHANGE` in the signed review as `change`.
 The operator must check the actual change and its direction before
-signing. A new review generation needs a new review. The normal
+signing. A new review generation needs a new review.
+Bind `approval_generation`, `run` and `attempt` inside the v2 reviewer
+signature before the owner signs. After a dispute, renewing the owner
+decision alone cannot restore authority. The normal
 credentials, independent reviewer enrolment and signature checks apply.
 
 Use the next generation, a private empty mode-0700 directory and an

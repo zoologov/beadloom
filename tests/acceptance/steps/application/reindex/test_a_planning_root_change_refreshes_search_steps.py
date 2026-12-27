@@ -462,3 +462,29 @@ def _replacement_unverified(tmp_path: Path) -> None:
         pair = conn.execute("SELECT * FROM sync_state WHERE doc_path=?", (_PLAN,)).fetchone()
         verdict = next(row for row in check_sync(conn, tmp_path) if row["doc_path"] == _PLAN)
         assert (pair["baseline_source"], verdict["status"]) == ("index_build", "unverified")
+
+
+@when(parsers.parse("full indexing fails during search with the manual {visibility}"))
+def _interrupt_search(
+    tmp_path: Path, plan_text: str, visibility: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if visibility == "hidden by a plan":
+        (tmp_path / _PLAN).write_text(plan_text, encoding="utf-8")
+
+    def interrupt(*args: object) -> None:
+        raise RuntimeError("interrupted search build")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("beadloom.context_oracle.search.populate_search_index", interrupt)
+        result = CliRunner().invoke(main, ["reindex", "--full", "--project", str(tmp_path)])
+        assert result.exit_code == 1 and str(result.exception) == "interrupted search build"
+
+
+@when("I retry indexing after a code edit with the manual visible")
+def _retry_for_manual(tmp_path: Path) -> None:
+    (tmp_path / _PLAN).unlink(missing_ok=True)
+    (tmp_path / "src/app.py").write_text("def brew(cups): return cups\n", encoding="utf-8")
+    _cli(tmp_path, "reindex")
+    assert _plans(tmp_path) == []
+    hits = json.loads(_cli(tmp_path, "search", "kettles", "--kind", "service", "--json"))
+    assert [row["ref_id"] for row in hits] == ["tea"]

@@ -129,7 +129,9 @@ dots, underscores and hyphens. The 160-character limit matches `work_apply`.
 A configured `issue_log` in the project configuration also participates in
 the policy digest for a declared workflow. Removing the declaration requires
 a new binding even if the previous issues are still on disk.
-The default root is `development/docs/features`. Client selection does not participate
+The default root is `development/docs/features`. The policy checks the
+[literal planning path](../../../infrastructure/components/doc-roots/DOC.md#workflow-conversion)
+before computing the digest. Client selection does not participate
 in the fingerprint. Shared text goes in `.beadloom/flow/project.md`.
 Project additions under `.beadloom/flow/` can extend a command, role or
 template through `commands/<name>.md`, `roles/<name>.md` and
@@ -342,6 +344,12 @@ no current write capability.
 
 A terminal artifact can bind a structured delivery contract containing the
 goal, acceptance criteria, paths, constraints, decisions and required checks.
+Each published specification must fit in 8 MiB of source bytes. The
+planner checks this limit before approval and again during activation.
+An inspection applies the same limit to each file on disk. A delivery
+requires nonblank acceptance criteria and a value for every field of each
+decision, including its reason. Confirmed reads check those same fields.
+
 The final decision permits a separate activation. It never allocates a task.
 The host authorises activation only after verifying the terminal plan again.
 
@@ -397,6 +405,14 @@ without the expired context receipt. Direct requests keep their original
 form. The journal rejects a change of intent under the same request ID.
 A missing response never means an operation failed before writing. The journal
 preserves the last confirmed version and the list of unverified destinations.
+
+Before appending a checkpoint comment, the writer waits for the earlier
+writer to stop and checks the live marker again. It accepts a single exact
+match. A duplicate or altered marker stops recovery. If the full comment
+exceeds the [tracker limit](../../../../services/components/bd-seam/DOC.md#managed-work),
+the same marker carries the SHA-256 digest of the canonical checkpoint input.
+The journal retains the entire input. The recipient recovers the checkpoint
+by task ID through the usual confirmed read.
 
 When a control fails, the host must fence the affected grant. The
 `ControlChannel.retire(binding)` callback lets the supervisor stop the worker
@@ -502,8 +518,12 @@ its own earlier findings on the current candidate. Repeated IDs count once.
 The writer checks affected references after approval. The host records
 documentation failures and permits up to three repair attempts per round.
 
-When Tech Writer advances an approved candidate, the host reserves the
-checkpoint before retiring any live workspace. The first effect, `retire`,
+A new candidate starts a new round once any Test, Review or Tech Writer
+assignment has finished or a review approval is current. This includes a
+second Test changing the candidate before review and a Tech Writer changing
+it in a BRIEF without Review. The writer must submit the change separately
+from a hand-off. The host reserves the checkpoint before retiring any live
+workspace. The first effect, `retire`,
 records the private evidence for each outgoing lease. The isolated writer
 rechecks those proofs and all three controls before publishing the comment,
 reopening the original tracker IDs and updating project records and ACTIVE.
@@ -515,8 +535,7 @@ The new verification round clears old claims. Dependencies determine when
 each assignment becomes available. The host preserves the checkpoint and
 earlier decisions as history. Only checks
 and approvals for the new round count toward completion. The previous
-Tech Writer assignment can be claimed again after review. Submit a changed
-head separately from an offer to another writer.
+Tech Writer assignment can be claimed again after its dependencies finish.
 
 `role_effects.py` verifies closure and reopen markers against the live
 tracker and projects the updated ACTIVE rows. During recovery it writes

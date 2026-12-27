@@ -5,12 +5,14 @@ from __future__ import annotations
 from dataclasses import replace
 
 import pytest
-from pytest_bdd import given, scenarios, then, when
+from pytest_bdd import given, parsers, scenarios, then, when
 from tests.support.role_authority import B, C, Scenario, green, publication
+from tests.support.transfer_authority import checkpoint
 
 from beadloom.application.gate_workflow import workflow_step
 from beadloom.application.work.role_model import Complete, Rework
-from beadloom.application.work.tracker import TrackerError
+from beadloom.application.work.tracker import PartialOperationError, TrackerError
+from beadloom.application.work.transfer_model import Take
 
 scenarios("../../../application/work-flow/protected_roles.feature")
 
@@ -115,3 +117,88 @@ def _once(work):
     rows = work.project.tracker.read()
     assert {r["id"] for r in rows} == set(work.ids.values())
     assert sum(str(row).count("WORK COMPLETE") for row in rows) == 1
+
+
+@given(
+    parsers.parse("a BRIEF with a finished Test and a pending {role} on revision B"),
+    target_fixture="work",
+)
+def _before_review(tmp_path, role):
+    from tests.support.transfer_authority import prepared
+
+    project = prepared(tmp_path, issues=(), approve=False)
+    rig = project.rig
+    brief = rig.artifacts["brief"]
+    dev, test, review, writer = brief.graph
+    if role == "second Test":
+        other = replace(test, key="other")
+        graph = (dev, test, other, replace(review, depends_on=("test", "other")), writer)
+    else:
+        assert role == "Tech Writer without Review"
+        graph = (dev, test, replace(writer, depends_on=("test",)))
+    rig.artifacts["brief"] = replace(brief, graph=graph)
+    planner = rig.service()
+    for stage in ("scope", "brief"):
+        planner.apply(rig.draft(planner, stage, "submit-" + stage))
+        planner.apply(rig.approve(planner, stage, "approve-" + stage))
+    work = Scenario(tmp_path, project=project)
+    work.through_test()
+    return work
+
+
+def _next_writer(work, generation):
+    from tests.support.transfer_authority import executor
+
+    key = "other" if "other" in work.ids else "tech-writer"
+    actor = executor(
+        work.project,
+        work.ids[key],
+        role="test" if key == "other" else key,
+        name=key,
+        generation=f"{key}-{generation}",
+        claim=generation,
+        candidate=work.revision,
+        ports=work.ports(),
+        workspaces=work.rooms,
+    )
+    actor.apply(actor.inspect(), Take(work.revision), work.request())
+    return actor
+
+
+@when("the next assignment checkpoints C before any approval")
+def _change_candidate(work):
+    actor = _next_writer(work, 1)
+    view = actor.inspect()
+    with pytest.raises(TrackerError, match="new_review_required"):
+        actor.apply(view, checkpoint(C, "peer"), "offer")
+    assert not work.project.tracker.comments(actor.task)
+    work.project.tracker.lose_after = "reopen"
+    with pytest.raises(PartialOperationError):
+        actor.apply(view, checkpoint(C), "advance")
+    receipt = actor.retry_pending()
+    assert receipt == actor.apply(view, checkpoint(C), "advance")
+    assert receipt.owner is None and receipt.candidate == C
+    assert len(work.project.tracker.comments(actor.task)) == 1
+    work.revision = C
+
+
+@then("the same IDs reopen and no result for B counts toward the certificate on C")
+def _verify_again(work):
+    from beadloom.application.work.coordinator import Coordinator
+    from beadloom.application.work.role_model import Finish
+
+    after = work.coordinator().inspect()
+    assert after.round == 2 and after.ready == (work.ids["dev"],) and not after.finished
+    assert {row["id"] for row in work.project.tracker.read()} == set(work.ids.values())
+    work.finish("dev", claim=2, lease="new-dev")
+    work.finish("test", claim=2, lease="new-test")
+    actor = _next_writer(work, 2)
+    actor.apply(actor.inspect(), checkpoint(C), work.request())
+    role = Coordinator(work.rig.journal, actor._controls, work.ports(), work.rooms)
+    role.apply(role.inspect(), Finish(C), work.request())
+    if "review" in work.ids:
+        work.review()
+        work.finish("tech-writer")
+    proof = work.coordinator().certificate()
+    assert proof.candidate == C and proof.round == 2
+    assert all(event.subject.candidate == C for event in proof.finished)

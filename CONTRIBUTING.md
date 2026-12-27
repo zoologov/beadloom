@@ -374,11 +374,9 @@ changes.
 6. **Publish only after acceptance.** For the workflow transition, first switch
    Beadloom to the verified unpublished candidate and confirm stable operation
    on a new task. Keep the approved release commit separate from the task merge.
-   Require a separate publication decision. Publishing a GitHub Release triggers
-   `.github/workflows/pypi-publish.yml` (build → TestPyPI → PyPI). Keep this
-   trigger unused until the upload path can enforce the approved hashes and
-   the production decision. [Compare the exact files](#compare-a-staged-pair-with-a-separate-acceptance-record)
-   before publication and after each download.
+   Require a separate publication decision. Follow the
+   [staging and promotion requirements](#stage-and-promote-an-accepted-release)
+   before publishing a final GitHub Release. Pre-releases cannot publish packages.
 7. **Verify the downloaded release**, the same way, on the pin rather than the wheel:
 
    ```bash
@@ -422,7 +420,34 @@ invalid arguments. Request help separately. Run the same check on
 downloads from each registry. The tool has no permission to approve a
 commit, authenticate the source of the values or upload artifacts.
 Continue to run the separate archive content and installation checks.
-The release workflow still needs a trusted promotion gate before use.
+### Stage and promote an accepted release
+
+Before enabling `.github/workflows/pypi-publish.yml`, verify the trusted
+publisher mappings separately for TestPyPI and PyPI. Each must match the
+repository, workflow and its own protected environment (`testpypi` or
+`pypi`). Require independent reviewers, restrict deployments to protected
+release tags and disallow bypass. Keep publishing disabled while any of
+these arrangements is unverified. The workflow checks for reviewer rules
+but cannot establish registry ownership or the integrity of the approvers.
+
+From the independent acceptance record, set repository variables
+`BEADLOOM_RELEASE_COMMIT` (full commit), `BEADLOOM_WHEEL_SHA256` and
+`BEADLOOM_SDIST_SHA256` (lowercase hex). Do not compute those expectations
+from the release job. Attach the exact accepted wheel and source archive
+to the draft release. Publish the release only for its approved final
+`vX.Y.Z` tag. An event with assets stages the attached distributions.
+An event without assets builds from the committed inputs. A different
+rebuild, missing file or mismatched tag stops the promotion.
+
+The jobs without publishing permission check the inventory and hashes
+and install both files. Both publishers consume the same artifact ID and
+compare both hashes again. Approve TestPyPI separately. The read-back job
+checks the versioned registry metadata, downloads both files, compares
+their hashes and installs each in a clean environment. Review that result
+before approving the production environment. Repeat the read-back on PyPI.
+Existing filenames stop publication. After a partial upload, preserve its
+evidence and reconcile both registry inventories against the acceptance
+record before any separately authorised recovery. Do not retry blindly.
 
 ## License
 

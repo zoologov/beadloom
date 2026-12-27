@@ -693,5 +693,143 @@ def test_release_checks_both_archives_before_upload_and_installs_each() -> None:
     install = jobs["test-install"]
     assert install["needs"] == "build"
     assert set(install["strategy"]["matrix"]["artifact"]) == {"*.whl", "*.tar.gz"}
-    assert jobs["publish-testpypi"]["needs"] == "test-install"
-    assert jobs["publish-pypi"]["needs"] == "publish-testpypi"
+    assert set(jobs["publish-testpypi"]["needs"]) == {"build", "test-install"}
+    assert jobs["verify-testpypi"]["needs"] == "publish-testpypi"
+    assert set(jobs["publish-pypi"]["needs"]) == {"build", "verify-testpypi"}
+    assert jobs["verify-pypi"]["needs"] == "publish-pypi"
+    assert "verify_artifact_hashes.py" in steps[check]["run"]
+    assert '--current-commit "$(git rev-parse HEAD)"' in steps[check]["run"]
+    assert '--release "$version" --commit "$ACCEPTED_COMMIT"' in steps[check]["run"]
+    assert "required_reviewers" in next(
+        step["run"] for step in steps if "environments/" in step.get("run", "")
+    )
+    for registry in ("testpypi", "pypi"):
+        verify = jobs["verify-" + registry]
+        assert verify["permissions"] == {"contents": "read"}
+        code = verify["steps"][-1]["run"]
+        assert f"verify_registry.py {registry}" in code
+        assert code.index("verify_registry.py") < code.index("uv pip install")
+        assert "checked/*.whl checked/*.tar.gz" in code
+    for target in ("test-install", "publish-testpypi", "publish-pypi"):
+        download = jobs[target]["steps"][0]
+        assert "download-artifact" in download["uses"]
+        assert download["with"]["artifact-ids"] == "${{ needs.build.outputs.artifact }}"
+
+
+@pytest.mark.parametrize("target", ["publish-testpypi", "publish-pypi"])
+def test_a_release_requires_the_approved_bytes_and_refuses_existing_names(target: str) -> None:
+    jobs = yaml.safe_load(
+        (REPO_ROOT / ".github/workflows/pypi-publish.yml").read_text(encoding="utf-8")
+    )["jobs"]
+    job = jobs[target]
+    (publish,) = [s for s in job["steps"] if "gh-action-pypi-publish" in s.get("uses", "")]
+    assert "skip-existing" not in publish.get("with", {})
+    assert "github.event.release.prerelease == false" in job["if"]
+    assert "github.event.release.draft == false" in job["if"]
+    assert job["environment"] == target.removeprefix("publish-")
+    assert job["permissions"] == {"id-token": "write"}
+    assert job["steps"][-1] == publish
+    assert any("sha256sum" in s.get("run", "") for s in job["steps"][:-1])
+
+
+@pytest.mark.parametrize("registry", ["pypi", "testpypi"])
+@pytest.mark.parametrize(
+    "case", ["match", "version", "name", "extra", "host", "yanked", "hash", "bytes"]
+)
+def test_verify_the_registry_download_before_installing(
+    tmp_path: Path, registry: str, case: str
+) -> None:
+    from tests.release.verify_registry import download
+
+    site = "pypi.org" if registry == "pypi" else "test.pypi.org"
+    bucket = "files.pythonhosted.org" if registry == "pypi" else "test-files.pythonhosted.org"
+    payloads = {WHEEL: b"accepted wheel", SDIST: b"accepted source"}
+    hashes = {k: hashlib.sha256(v).hexdigest() for k, v in payloads.items()}
+    urls = [
+        dict(filename=k, url=f"https://{bucket}/packages/{k}", yanked=False, digests={"sha256": h})
+        for k, h in hashes.items()
+    ]
+    info = {"version": RELEASE, "name": "beadloom"}
+    if case == "version":
+        info["version"] = "10.0.1"
+    if case == "name":
+        info["name"] = "other"
+    if case == "extra":
+        urls.append(urls[0])
+    if case == "host":
+        urls[1]["url"] = f"https://other.invalid/packages/{SDIST}"
+    if case == "yanked":
+        urls[1]["yanked"] = True
+    if case == "hash":
+        urls[1]["digests"] = {"sha256": "0" * 64}
+    if case == "bytes":
+        payloads[SDIST] = b"different sdist with the same name"
+
+    def get(host: str, path: str) -> bytes:
+        if host == site:
+            assert path == f"/pypi/beadloom/{RELEASE}/json"
+            return json.dumps({"info": info, "urls": urls}).encode()
+        assert host == bucket
+        return payloads[path.removeprefix("/packages/")]
+
+    out = tmp_path / "read-back"
+    if case == "match":
+        download(registry, RELEASE, hashes[WHEEL], hashes[SDIST], out, get=get)
+        assert {file.name: file.read_bytes() for file in out.iterdir()} == payloads
+    else:
+        with pytest.raises(ValueError):
+            download(registry, RELEASE, hashes[WHEEL], hashes[SDIST], out, get=get)
+        assert not out.exists()
+
+
+@pytest.mark.parametrize("target", ["publish-testpypi", "publish-pypi"])
+def test_last_step_before_publication_refuses_changed_bytes_and_wrong_release(
+    tmp_path: Path, target: str
+) -> None:
+    import shutil
+
+    bash = shutil.which("bash")
+    if not bash or not shutil.which("sha256sum"):
+        pytest.skip("This job uses the Ubuntu runner's bash and sha256sum")
+    jobs = yaml.safe_load(
+        (REPO_ROOT / ".github/workflows/pypi-publish.yml").read_text(encoding="utf-8")
+    )["jobs"]
+    check = jobs[target]["steps"][-2]["run"]
+    stage = tmp_path / "dist"
+    stage.mkdir()
+    (stage / WHEEL).write_bytes(b"wheel")
+    (stage / SDIST).write_bytes(b"sdist")
+    env = {
+        "PATH": os.environ["PATH"],
+        "GITHUB_SHA": "a" * 40,
+        "GITHUB_REF_NAME": "v" + RELEASE,
+        "ACCEPTED_COMMIT": "a" * 40,
+        "WHEEL_SHA256": hashlib.sha256(b"wheel").hexdigest(),
+        "SDIST_SHA256": hashlib.sha256(b"sdist").hexdigest(),
+    }
+
+    def run(**overrides: str) -> int:
+        return subprocess.run(  # noqa: S603 - fixed local hash step with synthetic inputs
+            [bash, "-c", check],
+            cwd=tmp_path,
+            env=env | overrides,
+            capture_output=True,
+            check=False,
+            timeout=10,
+        ).returncode
+
+    assert run() == 0
+    assert run(GITHUB_SHA="b" * 40) != 0
+    assert run(GITHUB_REF_NAME="v10.0.0rc1") != 0
+    assert run(WHEEL_SHA256="") != 0
+    assert run(SDIST_SHA256="0" * 64) != 0
+    other = stage / ".extra"
+    other.write_bytes(b"not approved")
+    assert run() != 0
+    other.unlink()
+    for name in (SDIST, WHEEL):
+        file = stage / name
+        before = file.read_bytes()
+        file.write_bytes(b"other")
+        assert run() != 0
+        file.write_bytes(before)

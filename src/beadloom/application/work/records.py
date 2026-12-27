@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from beadloom.application.active_table.row_ids import names_bead
 from beadloom.application.active_table.statuses import bd_status_to_cell, states_agree
 from beadloom.application.active_table.table import find_status_column, split_table_row
+from beadloom.application.work.plan_model import MAX_SPEC_BYTES
 from beadloom.application.work.policy import InvalidPolicyError, competing_root, project_file
 from beadloom.doc_sync.axes_section import read_axes_section
 from beadloom.infrastructure.db import readonly_connection
@@ -45,7 +46,7 @@ def specifications(
             continue
         if not path.is_file():
             raise BindingError("invalid_document")
-        if path.stat().st_size > 8_388_608:
+        if path.stat().st_size > MAX_SPEC_BYTES:
             raise BindingError("oversized_document")
         body = path.read_bytes()
         digest = hashlib.sha256(body)

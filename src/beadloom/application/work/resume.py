@@ -10,6 +10,7 @@ from pathlib import PureWindowsPath
 from typing import TYPE_CHECKING
 
 from beadloom.application.work.catalog import DUTIES
+from beadloom.application.work.plan_model import complete_criteria
 from beadloom.application.work.policy import read_policy
 from beadloom.application.work.records import BindingError
 from beadloom.application.work.snapshot import item_view, resolve_item
@@ -79,16 +80,13 @@ def _check_scope(view: Mapping[str, object], data: Handoff) -> None:
     if (
         not plan.reference.strip()
         or not plan.goal.strip()
-        or not plan.acceptance
-        or any(not criterion.strip() for criterion in plan.acceptance)
+        or not complete_criteria(plan.acceptance, plan.decisions)
         or not plan.outcome.strip()
         or not plan.required_checks
         or len(set(plan.required_checks)) != len(plan.required_checks)
         or any(not check.strip() for check in plan.required_checks)
         or plan.work_type not in {"epic", "feature", "task", "bug", "chore"}
     ):
-        raise BindingError("incomplete_approval")
-    if any(not all(asdict(decision).values()) for decision in plan.decisions):
         raise BindingError("incomplete_approval")
     documents = view["documents"]
     if not isinstance(documents, list) or not documents:

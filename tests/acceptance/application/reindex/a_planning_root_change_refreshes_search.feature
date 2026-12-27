@@ -110,3 +110,27 @@ Feature: Planning search follows the configured root after an incremental reinde
       | mode        |
       | full        |
       | incremental |
+
+  @bead:beadloom-oul2 @node:doc-roots
+  Scenario Outline: A literal planning directory can contain punctuation
+    Given a configured plan with an unchanged source file
+    When I move the plan and its binding to "<directory>"
+    Then the plan is searchable at "<directory>" and ACTIVE uses the same folder
+
+    Examples:
+      | directory          |
+      | plan+docs/features |
+      | R&D/features       |
+
+  @bead:beadloom-oul2
+  Scenario Outline: A retry after a failed full search build preserves an attestation
+    Given a plan and a linked manual sharing one index key
+    And only the manual in the original directory was attested
+    When full indexing fails during search with the manual <visibility>
+    And I retry indexing after a code edit with the manual visible
+    Then the restored manual is stale against its attested baseline
+
+    Examples:
+      | visibility       |
+      | visible          |
+      | hidden by a plan |

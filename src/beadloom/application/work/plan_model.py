@@ -10,9 +10,12 @@ import re
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING
 
+from beadloom.application.work.authority import Decision
+
 if TYPE_CHECKING:
-    from beadloom.application.work.authority import Decision
     from beadloom.application.work.protection import HostBinding
+
+MAX_SPEC_BYTES = 8_388_608
 
 _DOCUMENTS = {
     "scope": ("SCOPE",),
@@ -162,6 +165,19 @@ class PlanView:
     pending_request: str | None
 
 
+def complete_criteria(acceptance: tuple[str, ...], decisions: tuple[Decision, ...]) -> bool:
+    """Approval and confirmed read-back need the same nonblank facts."""
+    return (
+        bool(acceptance)
+        and all(isinstance(value, str) and value.strip() for value in acceptance)
+        and all(
+            isinstance(decision, Decision)
+            and all(isinstance(v, str) and v.strip() for v in asdict(decision).values())
+            for decision in decisions
+        )
+    )
+
+
 def _validate_graph(artifact: Artifact) -> None:
     graph = artifact.graph
     nodes = {node.key: node for node in graph}
@@ -233,8 +249,13 @@ def digest_of(
         not content.strip() for _, content in artifact.documents
     ):
         raise PlanningError("incomplete_documents")
+    if any(len(data) > MAX_SPEC_BYTES for name, data in artifact.documents if name != "SCOPE"):
+        raise PlanningError("oversized_document")
     if artifact.stage == stages[-1]:
         _validate_graph(artifact)
+        delivery = artifact.delivery
+        if delivery and not complete_criteria(delivery.acceptance, delivery.decisions):
+            raise PlanningError("incomplete_approval")
     elif artifact.graph or artifact.delivery is not None:
         raise PlanningError("premature_graph")
     payload = {

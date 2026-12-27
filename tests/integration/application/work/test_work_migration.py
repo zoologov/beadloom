@@ -6,6 +6,7 @@ import json
 from dataclasses import replace
 
 import pytest
+import yaml
 from migration import MigrationError
 from migration.storage import fingerprint, sha, tree
 from tests.support.committed_project import git
@@ -539,6 +540,8 @@ def test_invalid_backup_or_missing_private_files_block_activation(tmp_path):
 
 @pytest.mark.parametrize("log", ["Feedback", "Issues"])
 def test_an_existing_neutral_development_root_is_preserved(tmp_path, log):
+    from beadloom.doc_sync.issue_numbers import check_issue_numbers, declared_log
+
     run = session(tmp_path)
     source = run.source
     planning = source / "planning"
@@ -550,7 +553,8 @@ def test_an_existing_neutral_development_root_is_preserved(tmp_path, log):
     config.write_text(
         config.read_text(encoding="utf-8")
         .replace(".claude/development", "planning")
-        .replace("Feedback", log),
+        .replace("Feedback", log)
+        + f"old_log: planning/{log}.md\n",
         encoding="utf-8",
     )
     run = replace(run, recipe=replace(run.recipe, old_home="planning", home="planning"))
@@ -558,6 +562,12 @@ def test_an_existing_neutral_development_root_is_preserved(tmp_path, log):
     assert not plan.blockers
     installed = run.apply(plan.digest)
     home = installed.root / "planning"
+    config = yaml.safe_load((installed.root / ".beadloom/config.yml").read_bytes())
+    assert config["old_log"] == "planning/archive/Issues-source.md"
+    declaration = declared_log(installed.root)
+    assert declaration.log == home / "Issues.md" and declaration.ledger == home / "Issues"
+    report = check_issue_numbers(installed.root)
+    assert report.passed and report.entries == report.claims == 2
     assert (home / "archive/Issues-source.md").read_bytes() == (
         planning / f"{log}.md"
     ).read_bytes()
@@ -566,6 +576,72 @@ def test_an_existing_neutral_development_root_is_preserved(tmp_path, log):
     assert b"Count refunds" in record
     assert record.count((planning / log / "0002.md").read_bytes()) == 1
     assert not (installed.root / "development").exists()
+
+
+@pytest.mark.parametrize("home", ["plan+docs", "R&D"])
+def test_literal_destination_is_readable_by_document_consumers(tmp_path, home):
+    from beadloom.infrastructure.doc_roots import resolve_doc_spaces, work_features
+
+    run = session(tmp_path)
+    run = replace(run, recipe=replace(run.recipe, home=home))
+    plan = run.preview()
+    assert not plan.blockers
+    root = run.apply(plan.digest).root
+    assert work_features(root) == f"{home}/docs/features"
+    assert not resolve_doc_spaces(root).config_errors
+
+
+@pytest.mark.parametrize("name", ["config.yml", "flow.yml"])
+def test_an_empty_configuration_is_not_an_absent_file(tmp_path, name):
+    run = session(tmp_path)
+    write(run.source, f".beadloom/{name}", "")
+    assert "invalid_configuration" in {g.reason for g in run.preview().blockers}
+
+
+@pytest.mark.parametrize("home", ["planning[old]", "plan*", "plan?"])
+def test_migration_refuses_pattern_roots_before_staging(tmp_path, home):
+    run = session(tmp_path)
+    run = replace(run, recipe=replace(run.recipe, home=home))
+    assert "invalid_development_root" in {g.reason for g in run.preview().blockers}
+
+
+@pytest.mark.parametrize("in_place", [True, False])
+@pytest.mark.parametrize(
+    "extra", ["Issues/notes.md", "Issues/0099.md", "Issues/tmp/note", "Issues"]
+)
+def test_unowned_paths_cannot_enter_the_issue_collection(tmp_path, in_place, extra):
+    run = session(tmp_path)
+    if in_place:
+        (run.source / run.recipe.old_home).rename(run.source / "planning")
+        config = run.source / ".beadloom/config.yml"
+        config.write_bytes(config.read_bytes().replace(b".claude/development", b"planning"))
+        run = replace(run, recipe=replace(run.recipe, old_home="planning", home="planning"))
+    write(run.source, f"{run.recipe.old_home}/{extra}", "private notes\n")
+    before = tree(run.source)
+    plan = run.preview()
+    assert (f"{run.recipe.home}/{extra}", "destination_collision") in {
+        (g.path, g.reason) for g in plan.blockers
+    }
+    with pytest.raises(MigrationError, match="preview_blocked"):
+        run.apply(plan.digest)
+    assert tree(run.source) == before and not run.vault.exists()
+
+
+def test_staging_verifies_the_complete_collection_before_binding(tmp_path, monkeypatch):
+    import migration.switch as switch
+
+    run = session(tmp_path)
+    original = switch.atomic
+
+    def extra(path, *args, **kwargs):
+        original(path, *args, **kwargs)
+        if path.name == "Issues.md":
+            (path.parent / "Issues/private").mkdir(parents=True)
+
+    monkeypatch.setattr(switch, "atomic", extra)
+    with pytest.raises(MigrationError, match="unexpected_issue"):
+        run.apply(run.preview().digest)
+    assert run.active() is None and not (run.vault / "authority").exists()
 
 
 @pytest.mark.parametrize("ledger", ["Feedback", "Issues/0001.md"])
@@ -607,6 +683,133 @@ def test_identical_issue_bodies_cannot_hide_conflicting_dispositions(tmp_path):
     assert not agreed.blockers
     assert agreed.book.get(2).status == "closed"
     assert agreed.book.get(2).original.count(body) == 1
+
+
+@pytest.mark.parametrize(
+    ("left", "right", "reason"),
+    [
+        ("Closed\n2. Refund", "Excluded\n2. Refund", "conflicting_issue_disposition"),
+        ("Excluded\n2. Refund", "Closed\n2. Refund", "conflicting_issue_disposition"),
+        (
+            "Closed\n2. Refund **CLOSED**",
+            "Excluded\n2. Refund **CLOSED**",
+            "conflicting_issue_disposition",
+        ),
+        ("Closed\n2. Refund", "Closed\n2. Login", "conflicting_issue_description"),
+        (
+            "Closed\n2. Refund\n    Wrong amount",
+            "Closed\n2. Refund\n    Wrong account",
+            "conflicting_issue_description",
+        ),
+        (
+            "Closed numbers that must stay written\n2. ~~[2026-10-10] [LOW] Refund~~ **CLOSED**",
+            "Closed\n2. [2026-10-10] [LOW] Login\n    Separate report.",
+            "conflicting_issue_description",
+        ),
+        (
+            "Closed numbers that must stay written\n"
+            "2. ~~[2026-10-10] [LOW] Refund~~ **CLOSED** (verified 2026-10-12)",
+            "Closed\n2. [2026-10-10] [LOW] Login\n    Closed 2026-10-12.",
+            "conflicting_issue_description",
+        ),
+        (
+            "Closed numbers that must stay written\n"
+            "2. ~~[2026-10-10] [LOW] Refund~~ **CLOSED** (APP-042, shop-8)",
+            "Closed\n2. [2026-10-10] [LOW] Login\n    APP-042, shop-9.",
+            "conflicting_issue_description",
+        ),
+    ],
+)
+def test_conflicting_issue_sources_block_conversion(tmp_path, left, right, reason):
+    run = session(tmp_path)
+    old = run.recipe.old_home
+    write(run.source, f"{old}/Feedback.md", f"## {left}\n")
+    write(run.source, f"{old}/archive/Feedback-closed.md", f"## {right}\n")
+    plan = run.preview()
+    assert reason in {g.reason for g in plan.blockers}
+    with pytest.raises(MigrationError, match="preview_blocked"):
+        run.apply(plan.digest)
+    assert not run.vault.exists()
+
+
+@pytest.mark.parametrize(
+    ("summary", "full"),
+    [
+        ("Refund failure", "Refund failure"),
+        ("~~Refund failure~~ **CLOSED**", "Refund failure"),
+        (
+            "~~[2026-10-10] [LOW] Refund~~ **CLOSED** (shop-8)",
+            "[2026-10-10] [LOW] Returned amount incorrect",
+        ),
+    ],
+)
+def test_an_archive_pointer_preserves_the_full_historical_record(tmp_path, summary, full):
+    run = session(tmp_path)
+    old = run.recipe.old_home
+    write(
+        run.source,
+        f"{old}/Feedback.md",
+        f"## Closed numbers that must stay written\n2. {summary}\n",
+    )
+    write(
+        run.source,
+        f"{old}/archive/Feedback-closed.md",
+        f"## Closed Issues\n- 2. {full}\n    Evidence for shop-8.\n",
+    )
+    plan = run.preview()
+    assert not plan.blockers
+    entry = plan.book.get(2)
+    assert entry.status == "closed" and summary in entry.original and full in entry.original
+    assert entry.original.count("Evidence for shop-8.") == 1
+
+
+@pytest.mark.parametrize(
+    ("heading", "expected"),
+    [
+        ("Unclosed issues", "open"),
+        ("Deferred", "deferred"),
+        ("Reopened Issues", "reopened"),
+        ("Retired", "retired"),
+        ("Improvements", "open"),
+        ("Excluded Issues", "excluded"),
+        ("Closed and deferred", None),
+        ("Pending review", None),
+    ],
+)
+def test_section_dispositions_are_explicit(tmp_path, heading, expected):
+    run = session(tmp_path)
+    write(run.source, ".claude/development/Feedback.md", f"## {heading}\n2. Refund\n")
+    plan = run.preview()
+    if expected is None:
+        assert "unknown_issue_disposition" in {g.reason for g in plan.blockers}
+    else:
+        assert not plan.blockers
+        assert plan.book.entries[2].status == expected
+        assert f"Current status · {expected}".encode() in plan.images["development/Issues/0002.md"]
+
+
+@pytest.mark.parametrize(
+    ("heading", "expected"),
+    [
+        ("APP-042 S4 · 2026-10-10", "closed"),
+        ("APP-042 release preparation · 2026-10-10", "closed"),
+        ("Moved from Improvements on 2026-10-10", "closed"),
+        ("Closed by APP-042 (PR #98, 2026-10-10)", "closed"),
+        ("APP-042 Deferred · 2026-10-10", None),
+    ],
+)
+def test_only_known_archive_groupings_imply_closure(tmp_path, heading, expected):
+    run = session(tmp_path)
+    write(
+        run.source,
+        ".claude/development/archive/Feedback-closed.md",
+        f"## {heading}\n1. Earlier decision\n",
+    )
+    plan = run.preview()
+    if expected is None:
+        assert "unknown_issue_disposition" in {g.reason for g in plan.blockers}
+    else:
+        assert not plan.blockers and plan.book.get(1).status == expected
 
 
 def test_two_different_descriptions_never_merge_by_number(tmp_path):
@@ -1250,6 +1453,28 @@ def test_an_approved_roadmap_rewrite_preserves_relative_links(tmp_path):
     result = (root / "development/ROADMAP.md").read_text(encoding="utf-8")
     assert "[brief](../development/docs/features/ORD-17/BRIEF.md)" in result
     assert (root / "development/../development/docs/features/ORD-17/BRIEF.md").is_file()
+
+
+@pytest.mark.parametrize("document", ["ROADMAP.md", "docs/features/ORD-17/BRIEF.md"])
+def test_rewrite_resolves_relative_log_and_archive_links(tmp_path, document):
+    run = session(tmp_path)
+    path = f"{run.recipe.old_home}/{document}"
+    local = "../" * document.count("/")
+    external = "[web](https://example.invalid/?p=Feedback.md)"
+    write(
+        run.source,
+        path,
+        f"# Plan\n[log]({local}Feedback.md?all#open) {external}"
+        f"[past](./{local}archive/Feedback-closed.md#closed) {local}Feedback.md.bak\n",
+    )
+    run = replace(run, recipe=replace(run.recipe, rewrite=(path,)))
+    root = run.apply(run.preview().digest).root
+    moved = root / "development" / document
+    body = moved.read_text(encoding="utf-8")
+    assert f"[log]({local}archive/Issues-source.md?all#open) {external}" in body
+    assert f"[past](./{local}archive/Issues-history.md#closed) {local}Feedback.md.bak" in body
+    for name in ("Issues-source.md", "Issues-history.md"):
+        assert (moved.parent / local / "archive" / name).is_file()
 
 
 def test_rewriting_a_short_root_leaves_other_paths_and_urls_alone(tmp_path):

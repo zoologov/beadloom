@@ -71,21 +71,30 @@ versions with the deployment backup. Never run owner tools from a PR checkout.
    python -m ops.github_app_vps.owner snapshot "$vault" "$pr" "$private/scope.json"
    ```
 
-3. Have the independent reviewer verify the diff and write a detached
+3. Reserve the next strictly increasing approval generation for this PR
+   before handing the frozen inputs to the reviewer. Communicate its integer
+   value and the observed Actions run and attempt through the trusted channel.
+   Have the independent reviewer verify the diff and write a detached
    `review.json`. Its three fields are `review`, `public` and `signature`.
    The review binds the numeric repository ID, number, head, base, ordered
-   files, reviewer identity, verdict and unresolved findings. Each file
+   files, reviewer identity, verdict and unresolved findings. Include
+   `approval_generation` equal to the intended owner decision's `version`,
+   plus `run` and `attempt` from the exact observation. Each file
    entry contains its path, status and Git blob ID. Renames include the
    previous path. Require PASS and an empty findings list. Use Ed25519 on
-   the bytes `beadloom-review-v1` followed by a zero byte and
+   the bytes `beadloom-review-v2` followed by a zero byte and
    `primary.canonical(review)`. Encode the raw public key and signature in hex.
 4. Confirm the reviewer identity and public key through an independent
    channel. Only the operator can enrol a trusted reviewer. Keep the local
    `reviewers.json` array and the worker's `reviewers` array consistent.
    A one-use reviewer key requires a new review and enrolment for a later
    revision. Never trust a key solely because it arrived with a report.
-5. Choose the next strictly increasing generation for this PR. Review the
-   displayed values and sign in Terminal. The authorisation lasts 72 hours
+5. Confirm the same reserved generation is still next. If it changed,
+   or a new attempt replaced the reviewed one, obtain a fresh review.
+   A withdrawal does not require the reviewer to approve a new decision.
+   Update the operator and verification services together before accepting
+   v2 reviews. Earlier v1 envelopes cannot authorize an active decision.
+   Review the displayed values and sign in Terminal. The authorisation lasts 72 hours
    and covers this attempt only.
 
    ```bash

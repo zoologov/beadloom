@@ -195,3 +195,26 @@ def test_replacing_the_active_document_with_a_link_never_writes_through_it(tmp_p
     with pytest.raises(ValueError):
         fixture.activate()
     assert not fixture.tracker.rows and other.read_bytes() == b"authored"
+
+
+def test_specification_limit_counts_source_bytes_and_allows_exactly_eight_mib(tmp_path: Path):
+    from tests.support.transfer_authority import executor
+
+    project = prepared(tmp_path, kind="feature", approve=False)
+    rig = project.rig
+    planner = rig.service()
+    for stage in ("scope", "prd", "rfc"):
+        planner.apply(rig.draft(planner, stage, "submit-" + stage))
+        planner.apply(rig.approve(planner, stage, "approve-" + stage))
+
+    plan = rig.artifacts["context_plan"]
+    context, _ = plan.documents
+    body = "Я".encode() * 4_194_304
+    rig.artifacts["context_plan"] = replace(plan, documents=(context, ("PLAN", body + b"!")))
+    with pytest.raises(PlanningError, match="oversized_document"):
+        planner.digest("context_plan")
+    rig.artifacts["context_plan"] = replace(plan, documents=(context, ("PLAN", body)))
+    planner.apply(rig.draft(planner, "context_plan", "submit-plan"))
+    planner.apply(rig.approve(planner, "context_plan", "approve-plan"))
+    graph = project.activate()
+    assert executor(project, graph.tasks["dev"]).inspect().actions == ("claim",)

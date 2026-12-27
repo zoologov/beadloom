@@ -4,12 +4,28 @@ on:
   release:
     types: [published]
 
+permissions:
+  contents: read
+
+# Independent values from the accepted release record, outside the checkout.
+env:
+  ACCEPTED_COMMIT: ${{ vars.BEADLOOM_RELEASE_COMMIT }}
+  WHEEL_SHA256: ${{ vars.BEADLOOM_WHEEL_SHA256 }}
+  SDIST_SHA256: ${{ vars.BEADLOOM_SDIST_SHA256 }}
+
 jobs:
   # BDL-050: tests.yml was folded into ci.yml (consolidated PR pipeline), so the
   # release pipeline inlines the same 3.10-3.13 matrix it used to call via
   # `workflow_call`. (ci.yml runs on pull_request only — it can't be a reusable
   # workflow here.)
   tests:
+    if: >-
+      github.repository == 'zoologov/beadloom' &&
+      github.event.release.prerelease == false &&
+      github.event.release.draft == false &&
+      github.ref_type == 'tag' &&
+      github.ref_name == github.event.release.tag_name &&
+      github.sha == vars.BEADLOOM_RELEASE_COMMIT
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -74,6 +90,11 @@ jobs:
 
   build:
     needs: [tests, release-gates]
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -81,7 +102,31 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v6
 
+      - name: Require independently approved release inputs and protected destinations
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$(git rev-parse HEAD)" == "$ACCEPTED_COMMIT" && "$GITHUB_SHA" == "$ACCEPTED_COMMIT" ]]
+          [[ "$WHEEL_SHA256" =~ ^[0-9a-f]{64}$ && "$SDIST_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          for target in testpypi pypi; do
+            gh api "repos/$GITHUB_REPOSITORY/environments/$target" |
+              jq -e --arg target "$target" '.name == $target and any(.protection_rules[];
+                .type == "required_reviewers" and (.reviewers | length) > 0)'
+          done
+
+      - name: Stage the accepted archives attached to the release
+        if: github.event.release.assets[0] != null
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --pattern '*.whl' --pattern '*.tar.gz' --dir dist
+
       - name: Build from committed release inputs
+        if: github.event.release.assets[0] == null
         shell: bash
         run: |
           export_dir=$(mktemp -d)
@@ -90,9 +135,19 @@ jobs:
           uv build "$export_dir" --out-dir "$PWD/dist"
 
       - name: Check both distributions against the release checkout
-        run: python3 tests/release/check_distributions.py dist
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=${GITHUB_REF_NAME#v}
+          python3 -IS tests/release/verify_artifact_hashes.py "$PWD/dist" \
+            --release "$version" --accepted-commit "$ACCEPTED_COMMIT" \
+            --current-commit "$(git rev-parse HEAD)" --wheel-sha256 "$WHEEL_SHA256" \
+            --sdist-sha256 "$SDIST_SHA256"
+          python3 -IS tests/release/check_distributions.py dist \
+            --release "$version" --commit "$ACCEPTED_COMMIT"
 
       - name: Upload dist
+        id: upload
         uses: actions/upload-artifact@v4
         with:
           name: dist
@@ -110,7 +165,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: dist
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
           path: dist/
 
       - name: Install uv
@@ -124,7 +180,14 @@ jobs:
           .venv/bin/beadloom flow templates --json
 
   publish-testpypi:
-    needs: test-install
+    if: >-
+      github.repository == 'zoologov/beadloom' &&
+      github.event.release.prerelease == false &&
+      github.event.release.draft == false &&
+      github.ref_type == 'tag' &&
+      github.ref_name == github.event.release.tag_name &&
+      github.sha == vars.BEADLOOM_RELEASE_COMMIT
+    needs: [build, test-install]
     runs-on: ubuntu-latest
     environment: testpypi
     permissions:
@@ -132,17 +195,65 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: dist
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
           path: dist/
 
-      - name: Publish to Test PyPI
+      - name: Match exactly the two approved archives immediately before publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_SHA" == "$ACCEPTED_COMMIT" ]]
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$WHEEL_SHA256" =~ ^[0-9a-f]{64}$ && "$SDIST_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          cd dist
+          shopt -s dotglob nullglob
+          entries=(*)
+          [[ ${#entries[@]} == 2 ]]
+          for entry in "${entries[@]}"; do [[ -f "$entry" && ! -L "$entry" ]]; done
+          name="beadloom-${GITHUB_REF_NAME#v}"
+          printf '%s  %s\n' "$WHEEL_SHA256" "$name-py3-none-any.whl" \
+            "$SDIST_SHA256" "$name.tar.gz" | sha256sum -c -
+
+      - name: Publish to testpypi
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           repository-url: https://test.pypi.org/legacy/
-          skip-existing: true
+
+  verify-testpypi:
+    needs: publish-testpypi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - name: Read back both archives and install in fresh environments
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$ACCEPTED_COMMIT" ]]
+          python3 -IS tests/release/verify_registry.py testpypi "${GITHUB_REF_NAME#v}" \
+            "$WHEEL_SHA256" "$SDIST_SHA256" checked
+          for archive in checked/*.whl checked/*.tar.gz; do
+            venv=$(mktemp -d)
+            uv venv --python 3.12 "$venv"
+            uv pip install --python "$venv/bin/python" --no-cache "$archive"
+            "$venv/bin/beadloom" --version
+            "$venv/bin/beadloom" flow templates --json
+          done
 
   publish-pypi:
-    needs: publish-testpypi
+    if: >-
+      github.repository == 'zoologov/beadloom' &&
+      github.event.release.prerelease == false &&
+      github.event.release.draft == false &&
+      github.ref_type == 'tag' &&
+      github.ref_name == github.event.release.tag_name &&
+      github.sha == vars.BEADLOOM_RELEASE_COMMIT
+    needs: [build, verify-testpypi]
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -150,10 +261,50 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: dist
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
           path: dist/
 
-      - name: Publish to PyPI
+      - name: Match exactly the two approved archives immediately before publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_SHA" == "$ACCEPTED_COMMIT" ]]
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$WHEEL_SHA256" =~ ^[0-9a-f]{64}$ && "$SDIST_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          cd dist
+          shopt -s dotglob nullglob
+          entries=(*)
+          [[ ${#entries[@]} == 2 ]]
+          for entry in "${entries[@]}"; do [[ -f "$entry" && ! -L "$entry" ]]; done
+          name="beadloom-${GITHUB_REF_NAME#v}"
+          printf '%s  %s\n' "$WHEEL_SHA256" "$name-py3-none-any.whl" \
+            "$SDIST_SHA256" "$name.tar.gz" | sha256sum -c -
+
+      - name: Publish to pypi
         uses: pypa/gh-action-pypi-publish@release/v1
+
+  verify-pypi:
+    needs: publish-pypi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
         with:
-          skip-existing: true
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - name: Read back both archives and install in fresh environments
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$ACCEPTED_COMMIT" ]]
+          python3 -IS tests/release/verify_registry.py pypi "${GITHUB_REF_NAME#v}" \
+            "$WHEEL_SHA256" "$SDIST_SHA256" checked
+          for archive in checked/*.whl checked/*.tar.gz; do
+            venv=$(mktemp -d)
+            uv venv --python 3.12 "$venv"
+            uv pip install --python "$venv/bin/python" --no-cache "$archive"
+            "$venv/bin/beadloom" --version
+            "$venv/bin/beadloom" flow templates --json
+          done

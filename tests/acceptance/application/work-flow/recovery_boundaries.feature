@@ -30,3 +30,16 @@ Feature: Recovery retains the original approved input and all accepted effects
     Given the CLI lost a role completion reply
     When a fresh role authority resumes the pending close
     Then the original close receipt replays once through MCP
+
+  @bead:beadloom-unmd
+  Scenario Outline: An unreadable specification cannot be approved
+    Given a proposed BRIEF with <defect>
+    When the planner checks the draft and reports <reason>
+    Then it refuses the plan before reserving a graph or writing a file
+
+    Examples:
+      | defect                       | reason              |
+      | an extra byte above 8 MiB    | oversized_document  |
+      | an empty decision reason     | incomplete_approval |
+      | a partial decision record    | incomplete_approval |
+      | a blank acceptance criterion | incomplete_approval |

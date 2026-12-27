@@ -36,6 +36,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
     from pathlib import Path
+    from typing import TypeGuard
 
 #: Intent: what the system is to become.
 SPACE_TO_BE = "to_be"
@@ -510,6 +511,16 @@ def valid_project_id(value: object) -> bool:
     )
 
 
+def valid_work_root(value: object) -> TypeGuard[str]:
+    """A literal relative directory that can prefix the generated planning globs."""
+    return (
+        isinstance(value, str)
+        and value.isprintable()
+        and not any(char in value for char in "\\:*?[]")
+        and all(part not in {"", ".", ".."} for part in value.split("/"))
+    )
+
+
 def _planning_root(
     project_root: Path, config: dict[str, object], *, for_documents: bool
 ) -> str | None:
@@ -533,12 +544,7 @@ def _planning_root(
     if not isinstance(work, dict):
         return None
     planning = work.get("root", "development/docs/features")
-    if (
-        not isinstance(planning, str)
-        # A work root is literal. Keep glob syntax out of its generated patterns.
-        or not re.fullmatch(r"[\w ./-]+", planning)
-        or any(p in {"", ".", ".."} for p in planning.split("/"))
-    ):
+    if not valid_work_root(planning):
         raise ValueError("invalid_root")
     if for_documents:
         _check_planning_path(project_root, planning)

@@ -7,9 +7,14 @@ for a single workflow binding. A project may declare it in either file,
 even when the other file is absent. Only a successful check that finds no
 binding permits the original planning defaults.
 
-Both implicit planning discovery and ACTIVE diagnostics accept a literal
-`work.root` with spaces and Unicode letters, including `Project Plans/features`
-and `Планы/задачи`. Keep glob patterns in explicit `doc_roots` declarations.
+The workflow policy, ACTIVE diagnostics, implicit planning discovery and the
+offline migration use `valid_work_root` to check the spelling of `work.root`.
+Use a literal project-relative path with printable components separated by
+`/`. Paths such as `Project Plans/features`, `Планы/задачи`, `plan+docs/features`
+and `R&D/features` are valid. Empty components, `.`, `..`, backslashes, colons
+and the glob characters `*`, `?`, `[` and `]` are invalid. Keep glob patterns in
+explicit `doc_roots` declarations. The migration also requires a single
+top-level development directory whose name does not start with a dot.
 
 The read-only `active-sync --check` command uses `work_features` to locate
 ACTIVE.md. Its temporary copy can contain just `work.version` and `work.root`.
@@ -225,6 +230,8 @@ cannot turn into a crashing gate that names the wrong file.
 - `resolve_doc_spaces(project_root)` / `default_doc_spaces(docs_dir)`.
 - `resolve_docs_dir(project_root)` — the documentation directory, project
   relative.
+- `valid_work_root(value)` checks the syntax of a literal planning path
+  without reading the file system.
 - `declared_doc_path.docs_relative(entry, project_root, docs_dir)` — the docs-relative
   path a `docs:` entry names, or `None` when it resolves outside the docs directory.
 - `declared_doc_path.RefusedDoc` — a refused entry (`ref_id`, `entry`, `docs_dir`,

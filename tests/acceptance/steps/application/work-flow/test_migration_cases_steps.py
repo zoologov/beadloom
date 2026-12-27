@@ -205,6 +205,18 @@ def _unsafe(tmp_path, gap, monkeypatch):
     elif gap.startswith("two source"):
         write(run.source, ".claude/development/archive/Issues-history.md", "personal archive")
         reason = "destination_collision"
+    elif gap.startswith("a private file"):
+        write(run.source, ".claude/development/Issues/notes.md", "private notes")
+        reason = "destination_collision"
+    elif gap.startswith("the log and archive"):
+        write(run.source, ".claude/development/Feedback.md", "## Closed\n2. Refund failure\n")
+        conflict = "disagree" in gap
+        write(
+            run.source,
+            ".claude/development/archive/Feedback-closed.md",
+            "## Excluded\n2. Refund failure\n" if conflict else "## Closed\n2. Login failure\n",
+        )
+        reason = "conflicting_issue_disposition" if conflict else "conflicting_issue_description"
     elif gap.startswith("a managed"):
         settings = run.source / ".claude/settings.json"
         body = json.loads(settings.read_bytes())

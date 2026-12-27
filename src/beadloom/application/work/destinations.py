@@ -152,7 +152,9 @@ class Destinations:
                 self.task, self.binding.principal, token, claim=isinstance(change, Take)
             )
         elif name == "comment" and isinstance(change, Save):
-            self.ports.tracker.comment(self.task, comment(change, token))
+            # The outgoing writer may have appended while settled() waited.
+            if self.observe(change, token, name) is ABSENT:
+                self.ports.tracker.comment(self.task, comment(change, token))
         elif name == "freeze":
             self.rooms.freeze(token, frozen(after, self.task))
         elif name == "records":
