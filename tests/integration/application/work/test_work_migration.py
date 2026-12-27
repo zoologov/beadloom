@@ -737,6 +737,7 @@ def test_conflicting_issue_sources_block_conversion(tmp_path, left, right, reaso
     [
         ("Refund failure", "Refund failure"),
         ("~~Refund failure~~ **CLOSED**", "Refund failure"),
+        ("~~Refund failure~~ **CLOSED**", "~~Refund failure~~ **CLOSED (verified 2026-10-10)**"),
         (
             "~~[2026-10-10] [LOW] Refund~~ **CLOSED** (shop-8)",
             "[2026-10-10] [LOW] Returned amount incorrect",
@@ -756,6 +757,9 @@ def test_an_archive_pointer_preserves_the_full_historical_record(tmp_path, summa
         f"{old}/archive/Feedback-closed.md",
         f"## Closed Issues\n- 2. {full}\n    Evidence for shop-8.\n",
     )
+    if full == "[2026-10-10] [LOW] Returned amount incorrect":
+        assert "conflicting_issue_description" in {g.reason for g in run.preview().blockers}
+        run = replace(run, recipe=replace(run.recipe, issue_pairs=(_review_pair(run, 2),)))
     plan = run.preview()
     assert not plan.blockers
     entry = plan.book.get(2)
@@ -1780,6 +1784,9 @@ def test_rewrite_only_maps_a_relative_claim_from_the_declared_ledger(tmp_path, d
         "**Resolution:** `shop-1` resolved this. Also see app-042.",
         "**Resolution:** See an unrelated example in app-042.",
         "**Resolution:** app-042 is unrelated.",
+        "**Resolution:** app-042 fixed a different issue.",
+        "Evidence for app-042 (unrelated) is unavailable.",
+        "**Bead:** app-042, not a match for the current entry.",
         "**Resolution:** app-042 was not the fix.",
         "**Bead:** app-042 is an unrelated issue.",
         "Evidence for app-042 is unavailable.",
@@ -1814,7 +1821,7 @@ def test_a_reference_outside_the_resolution_cannot_identify_a_rewritten_issue(tm
     "references",
     ["shop-8, PR #42", "PR #42, shop-8", "`shop-8`, pr #42, verified", "shop-8, other-9, PR #42"],
 )
-def test_a_closed_summary_can_identify_a_pr_after_other_references(tmp_path, references):
+def test_a_reworded_summary_with_multiple_references_needs_the_reviewed_pair(tmp_path, references):
     run = session(tmp_path)
     old = run.recipe.old_home
     write(
@@ -1829,6 +1836,8 @@ def test_a_closed_summary_can_identify_a_pr_after_other_references(tmp_path, ref
         "## Closed by release (PR #42, 2026-10-10)\n"
         "- 2. [2026-10-10] [LOW] Returned amount incorrect\n    Verified the return.\n",
     )
+    assert "conflicting_issue_description" in {g.reason for g in run.preview().blockers}
+    run = replace(run, recipe=replace(run.recipe, issue_pairs=(_review_pair(run, 2),)))
     plan = run.preview()
     assert not plan.blockers
     entry = plan.book.get(2)
@@ -1845,7 +1854,9 @@ def test_a_closed_summary_can_identify_a_pr_after_other_references(tmp_path, ref
         "The operator chose a correction. `shop-8` added a check.",
     ],
 )
-def test_a_reworded_pointer_accepts_explicit_resolution_evidence(tmp_path, resolution):
+def test_a_reworded_pointer_requires_verified_sources_even_with_resolution_prose(
+    tmp_path, resolution
+):
     run = session(tmp_path)
     old = run.recipe.old_home
     write(
@@ -1861,5 +1872,51 @@ def test_a_reworded_pointer_accepts_explicit_resolution_evidence(tmp_path, resol
         f"    **Resolution, 2026-10-11.** {resolution}\n",
     )
     plan = run.preview()
-    assert not plan.blockers
-    assert resolution in plan.book.get(2).original
+    assert "conflicting_issue_description" in {g.reason for g in plan.blockers}
+    pair = _review_pair(run, 2)
+    approved = replace(run, recipe=replace(run.recipe, issue_pairs=(pair,)))
+    confirmed = approved.preview()
+    assert not confirmed.blockers
+    assert resolution in confirmed.book.get(2).original
+    assert "Refund" in confirmed.book.get(2).original
+
+
+def _review_pair(run, number):
+    from migration.issues import _bodies
+
+    folder = run.source / run.recipe.old_home
+    report = _bodies((folder / "Feedback.md").read_text(encoding="utf-8"), "open")
+    history = _bodies(
+        (folder / "archive/Feedback-closed.md").read_text(encoding="utf-8"), "closed"
+    )
+    return number, sha(report[number].body.encode()), sha(history[number].body.encode())
+
+
+@pytest.mark.parametrize("change", ["title", "body", "status", "number", "duplicate", "boolean"])
+def test_a_reviewed_issue_pair_is_exact_and_cannot_override_status(tmp_path, change):
+    run = session(tmp_path)
+    old = run.recipe.old_home
+    log = "## Closed numbers that must stay written\n2. ~~[2026-10-10] [LOW] Refund~~ **CLOSED**\n"
+    entry = "## Closed Issues\n- 2. [2026-10-10] [LOW] Reimbursement\n    Returned.\n"
+    write(run.source, f"{old}/Feedback.md", log)
+    write(run.source, f"{old}/archive/Feedback-closed.md", entry)
+    pair = _review_pair(run, 2)
+    pairs = (pair,)
+    if change == "title":
+        write(run.source, f"{old}/Feedback.md", log.replace("Refund", "Changed"))
+    elif change == "body":
+        write(run.source, f"{old}/archive/Feedback-closed.md", entry + "    Edited.\n")
+    elif change == "status":
+        write(run.source, f"{old}/archive/Feedback-closed.md", entry.replace("Closed", "Excluded"))
+    elif change == "number":
+        pairs = ((3, *pair[1:]),)
+    elif change == "boolean":
+        pairs = ((True, *pair[1:]),)
+    else:
+        pairs = (pair, pair)
+    changed = replace(run, recipe=replace(run.recipe, issue_pairs=pairs))
+    plan = changed.preview()
+    assert plan.blockers
+    with pytest.raises(MigrationError, match="preview_blocked"):
+        changed.apply(plan.digest)
+    assert not changed.vault.exists()

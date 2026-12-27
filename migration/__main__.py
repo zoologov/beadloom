@@ -35,6 +35,7 @@ def main() -> int:
             "outcomes",
             "rewrite",
             "supplements",
+            "issue_pairs",
             "replacements",
             "active_preimages",
             "backlog",
@@ -46,7 +47,14 @@ def main() -> int:
         doc["outcomes"] = tuple(Outcome(**v) for v in doc["outcomes"])
         doc["rules"] = tuple(Rule(**v) for v in doc.get("rules", []))
         doc["holds"] = tuple(Hold(**v) for v in doc.get("holds", []))
-        for name in ("supplements", "replacements", "active_preimages", "backlog", "retain"):
+        for name in (
+            "supplements",
+            "issue_pairs",
+            "replacements",
+            "active_preimages",
+            "backlog",
+            "retain",
+        ):
             doc[name] = tuple(tuple(v) for v in doc.get(name, []))
         doc["rewrite"] = tuple(doc.get("rewrite", []))
         result = preview(args.source.absolute(), Recipe(**doc))

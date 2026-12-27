@@ -72,6 +72,7 @@ class Recipe:
     retain: tuple[tuple[str, str, str], ...] = ()
     holds: tuple[Hold, ...] = ()
     tracker_project_id: str = ""
+    issue_pairs: tuple[tuple[int, str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -483,7 +484,9 @@ class _Inventory:
             self.gap(home, "root_collision")
         if old not in self.files or not self.files[old].startswith("d:"):
             raise MigrationError("missing_development_root")
-        history, special = import_history(self.source, self.files, old, config, recipe.supplements)
+        history, special = import_history(
+            self.source, self.files, old, config, recipe.supplements, recipe.issue_pairs
+        )
         self.book.restore(tuple(history))
         for path, tail in special.items():
             self.moves[path] = f"{home}/{tail}" if tail else ""

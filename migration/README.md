@@ -164,16 +164,20 @@ When a number appears in both files, the dispositions must agree and the
 record must have left the open list. Identical descriptions and a title
 with its matching full report are safe to combine. The legacy `Closed
 numbers that must stay written` section can also contain one-line
-struck-through summaries marked `**CLOSED**`. A summary can match the
-archived title or its part before a colon. A reworded summary needs
-the same date and label plus a matching lowercase task ID containing a
-digit or a matching pull request. List references as separate fields,
-for example `(shop-8, PR #42)`. A matching closing PR heading, explicit
-Bead or Evidence field, or affirmative attribution in the resolution
-can identify the report. Fenced examples, unrelated mentions and uppercase
-project keys do not establish identity. Unknown wording requires review.
-Review any `conflicting_issue_description` or
-`conflicting_issue_disposition` against both originals before retrying.
+struck-through summaries marked `**CLOSED**`. If the enclosed title
+differs from the full report, the operator must compare both originals
+and record the exact association in the external recipe. Neither prose
+nor a shared task, pull request or date proves that the reports match.
+
+Use `issue_pairs` only for these confirmed one-line closed pointers. Each
+entry is an array containing the positive integer issue number, the
+lowercase SHA-256 of the index entry and the lowercase SHA-256 of the
+archive entry. Hash the original UTF-8 bytes from the numbered line to
+the next entry or heading (exclusive), including the entry's trailing
+blank lines and original line endings. The source files and recipe are
+also bound to the preview. Conflicting statuses or full reports, repeated
+numbers, stale or unused associations block the switch. Resolve the cause
+against the original material before repeating the preview.
 
 ## Rehearsal and publication
 
