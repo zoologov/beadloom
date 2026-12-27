@@ -833,3 +833,36 @@ def test_last_step_before_publication_refuses_changed_bytes_and_wrong_release(
         file.write_bytes(b"other")
         assert run() != 0
         file.write_bytes(before)
+
+
+@pytest.mark.parametrize("fault", ["absent", "one", "extra", "wrong_hash", "duplicate"])
+def test_only_a_temporarily_incomplete_inventory_permits_a_read_retry(
+    tmp_path: Path, fault: str
+) -> None:
+    from tests.release.verify_registry import download
+
+    digest = hashlib.sha256(b"bytes").hexdigest()
+    wheel = dict(
+        filename=WHEEL,
+        url=f"https://test-files.pythonhosted.org/packages/{WHEEL}",
+        digests={"sha256": "0" * 64 if fault == "wrong_hash" else digest},
+        yanked=False,
+    )
+    rows = {
+        "absent": [],
+        "one": [wheel],
+        "extra": [dict(wheel, filename="other")],
+        "wrong_hash": [wheel],
+        "duplicate": [wheel, wheel],
+    }[fault]
+
+    def read_index(host: str, path: str) -> bytes:
+        assert host == "test.pypi.org"
+        return json.dumps(
+            {"info": {"name": "beadloom", "version": RELEASE}, "urls": rows}
+        ).encode()
+
+    out = tmp_path / "read-back"
+    with pytest.raises(FileNotFoundError if fault in {"absent", "one"} else ValueError):
+        download("testpypi", RELEASE, digest, digest, out, get=read_index)
+    assert not out.exists()

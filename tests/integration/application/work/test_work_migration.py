@@ -1956,3 +1956,26 @@ def test_reworded_pointer_requires_original_crlf_bytes_including_blank_lines(tmp
             assert not result.blockers
         else:
             assert "conflicting_issue_description" in {g.reason for g in result.blockers}
+
+
+@pytest.mark.parametrize("home", ["new #plans", "new 'plans'", "&plans", "new + plans"])
+def test_migration_rewrites_parsed_yaml_without_changing_the_value_type(tmp_path, home):
+    run = session(tmp_path)
+    run = replace(run, recipe=replace(run.recipe, home=home))
+    path = run.source / ".beadloom/config.yml"
+    previous = path.read_bytes()
+    path.write_bytes(
+        previous
+        + b"old_log: .claude/development/Feedback.md\n"
+        + b"records:\n  - file: .claude/development/Feedback/0002.md\n"
+        + b"untouched: true  # keep this comment\n"
+    )
+    plan = run.preview()
+    assert not plan.blockers
+    data = plan.images[".beadloom/config.yml"]
+    config = yaml.safe_load(data)
+    assert config["old_log"] == f"{home}/archive/Issues-source.md"
+    assert config["records"] == [{"file": f"{home}/Issues/0002.md"}]
+    assert config["untouched"] is True and b"# keep this comment" in data
+    assert config["issue_log"] == {"path": f"{home}/Issues.md", "ledger": f"{home}/Issues"}
+    assert (run.apply(plan.digest).root / ".beadloom/config.yml").read_bytes() == data

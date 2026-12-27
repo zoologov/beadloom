@@ -559,10 +559,21 @@ class _Inventory:
                 dest in special and self.files[dest].startswith("f:")
             )
             self.image(dest, content, replace=old == home and consumed)
+
         # Translate legacy references once, before writing the new binding.
         # In place, the old log and the new index may have the same name.
-        before = self.relink(raw_config.encode(), CONFIG, special).decode()
-        config = _yaml(before)
+        # Work on parsed string values. Inserting a root containing a YAML
+        # indicator into source text can turn a literal into a comment or alias.
+        def translate(value: Any) -> Any:
+            if isinstance(value, str):
+                return self.relink(value.encode(), CONFIG, special).decode()
+            if isinstance(value, list):
+                return [translate(item) for item in value]
+            if isinstance(value, dict):
+                return {name: translate(item) for name, item in value.items()}
+            return value
+
+        config = translate(config)
         config["work"] = {
             "version": 1,
             "project_id": recipe.project,
@@ -573,7 +584,7 @@ class _Inventory:
         if not isinstance(quality, dict):
             raise MigrationError("invalid_doc_quality")
         quality.setdefault("paths", [home + "/docs/features/*/*.md"])
-        self.image(CONFIG, update_yaml(before, config), replace=True)
+        self.image(CONFIG, update_yaml(raw_config, config), replace=True)
 
     def relink(self, content: bytes, name: str, special: dict[str, str]) -> bytes:
         """Rewrite a complete project path once, never a suffix of a URL or another path."""

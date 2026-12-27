@@ -63,9 +63,10 @@ def download(
         f"beadloom-{version}.tar.gz": source,
     }
     urls = report["urls"]
-    if len(urls) != 2 or {row["filename"] for row in urls} != expected.keys():
+    names = {row["filename"] for row in urls}
+    if not isinstance(urls, list) or len(urls) != len(names) or not names <= expected.keys():
         raise ValueError("Unexpected registry inventory")
-    payloads = {}
+    paths = {}
     for row in urls:
         name = row["filename"]
         url = urlsplit(row["url"])
@@ -80,7 +81,14 @@ def download(
             or row["digests"]["sha256"] != expected[name]
         ):
             raise ValueError("Unexpected registry metadata")
-        payload = get(files, url.path)
+        paths[name] = url.path
+    # Propagation may expose one archive first. Validate anything visible
+    # before allowing a bounded read retry. Never repeat the upload.
+    if paths.keys() != expected.keys():
+        raise FileNotFoundError("Both approved archives are not visible yet")
+    payloads = {}
+    for name, path in paths.items():
+        payload = get(files, path)
         if hashlib.sha256(payload).hexdigest() != expected[name]:
             raise ValueError("Downloaded bytes differ from the accepted package")
         payloads[name] = payload
