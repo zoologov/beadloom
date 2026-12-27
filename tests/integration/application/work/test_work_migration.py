@@ -2058,3 +2058,19 @@ def test_a_yaml_escape_next_to_a_relocated_path_round_trips(tmp_path, escape):
     assert not plan.blockers
     expected = yaml.safe_load(raw)["memo"].replace(old, "development/archive/Issues-source.md")
     assert yaml.safe_load(plan.images[".beadloom/config.yml"])["memo"] == expected
+
+
+@pytest.mark.parametrize("letter", ["Ж", "\U0001f331"])
+def test_a_long_literal_unicode_yaml_key_stays_within_the_simple_key_limit(tmp_path, letter):
+    run = session(tmp_path)
+    path = run.source / ".beadloom/config.yml"
+    label = letter * 180 + " "
+    path.write_bytes(
+        path.read_bytes()
+        + f'lookup:\n  "{label}.claude/development/Feedback.md": 1 # label\n'.encode()
+    )
+    plan = run.preview()
+    assert not plan.blockers
+    result = plan.images[".beadloom/config.yml"]
+    assert yaml.safe_load(result)["lookup"] == {label + "development/archive/Issues-source.md": 1}
+    assert b"# label" in result

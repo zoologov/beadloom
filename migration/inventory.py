@@ -605,11 +605,14 @@ class _Inventory:
             if token.style in ("|", ">"):
                 # Replacing a block marker could discard comments or chomping rules.
                 raise MigrationError("review_block_configuration")
-            # YAML folds a literal NEL even between double quotes. Use the
-            # YAML emitter for both control characters and non-BMP scalars.
-            quoted = yaml.safe_dump(
-                translated, allow_unicode=False, default_style='"', width=2**31 - 1
-            ).rstrip("\n")
+            # YAML folds NEL in quoted text. Escape line separators and
+            # non-printable BMP characters, but retain literal Unicode so an
+            # ordinary key does not expand beyond YAML's simple-key limit.
+            quoted = re.sub(
+                r"[\x7f-\x9f\u2028\u2029\ufeff\ufffe\uffff]",
+                lambda m: f"\\u{ord(m[0]):04x}",
+                json.dumps(translated, ensure_ascii=False),
+            )
             if yaml.safe_load(quoted) != translated:
                 raise MigrationError("configuration_mismatch")
             pieces.extend((raw[cursor:start], quoted))
