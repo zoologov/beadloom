@@ -2149,11 +2149,12 @@ def test_canonical_issue_binding_accepts_a_plain_block_path(tmp_path, indicator)
 
 
 @pytest.mark.parametrize("separator", ["\n", "\r", "\r\n", "\x85", "\u2028", "\u2029"])
-def test_a_rewritten_yaml_block_ends_before_the_next_key(tmp_path, separator):
+@pytest.mark.parametrize("indicator", ["|-", ">-", "|", ">", "|+", ">+"])
+def test_a_rewritten_yaml_block_ends_before_the_next_key(tmp_path, separator, indicator):
     run = session(tmp_path)
     path = run.source / ".beadloom/config.yml"
     previous = ".claude/development/Feedback.md"
-    raw = path.read_bytes() + f"old: |-\n  {previous}{separator}next: 7\n".encode()
+    raw = path.read_bytes() + f"old: {indicator}\n  {previous}{separator}next: 7\n".encode()
     original = yaml.safe_load(raw)
     assert original["next"] == 7
     path.write_bytes(raw)

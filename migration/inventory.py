@@ -596,7 +596,13 @@ class _Inventory:
             if not isinstance(token, ScalarToken):
                 continue
             start, end = token.start_mark.index, token.end_mark.index
-            translated = self.relink(token.value.encode(), CONFIG, special).decode()
+            # YAML can retain Unicode line breaks. Split before encoding so
+            # byte-oriented link boundaries also see the end of those lines.
+            translated = re.sub(
+                r"[^\r\n\x85\u2028\u2029]+",
+                lambda line: self.relink(line[0].encode(), CONFIG, special).decode(),
+                token.value,
+            )
             if translated == token.value:
                 continue
             trailing = ""
