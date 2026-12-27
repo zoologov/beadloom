@@ -10,6 +10,12 @@ workflow policy, the [work flow](components/work-flow/DOC.md) refuses
 the declaration before it can grant a transition. This includes values
 that overflow during conversion even when YAML syntax is complete.
 
+Plan admission uses the same decision and document constraints as
+confirmed reads. A new candidate after a non-developer role has finished
+requires a new verification round. A checkpoint retry checks its marker
+again after settlement. Large notes keep their full journaled request
+and a digest in the tracker.
+
 An exact retry of a reserved review or role finish can cross the
 checkpoint deadline. It still needs current permission and matching
 evidence. The public task view reads a managed parent's tracking row
@@ -19,6 +25,8 @@ certified ACTIVE bytes.
 When a plan hides an indexed manual, reindex preserves the manual's
 verification baseline only within the recorded documentation root. A
 different root or a missing root binding requires fresh verification.
+The rebuild commits the directory identity alongside the restored pairs
+before search indexing can fail.
 
 After a protected squash, [task recovery](components/work-flow/DOC.md#completion-after-a-squash)
 keeps the original project binding. `WorkHost` uses `SquashReader` to check
