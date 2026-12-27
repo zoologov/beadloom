@@ -92,20 +92,23 @@ def _same_description(log: _Record, archive: _Record) -> bool:
     stamp = re.match(rf"\[{_DATE}\] \[\w+\] ", summary)
     if not stamp or not full.startswith(stamp[0]):
         return False
-    lead = re.match(r"\s*\((?:[A-Z][A-Z0-9_]*-\d+(?: S\d+)?,\s*)?", pointer[2])
-    if not lead:
+    references = re.fullmatch(r"\s*\(([^()]*)\)\s*\.?\s*", pointer[2])
+    if not references:
         return False
-    listed = _reference(pointer[2][lead.end() :])
+    # Compare complete reference fields, not free-text mentions in a note.
+    listed = {
+        token for field in references[1].split(",") if (token := _reference(field.strip(), "list"))
+    }
     if not listed:
         return False
     # A recognised "Closed by" heading can identify a PR, not a task.
     pr = re.fullmatch(rf"closed by [\w-]+ \((pr #\d+), {_DATE}\)", archive.heading)
-    if pr and listed == pr[1]:
+    if pr and pr[1] in listed:
         return True
     visible = _structure(evidence.splitlines(keepends=True))
     for pos, line in enumerate(visible):
         label = re.match(r"^\s*(?:\*\*Bead:\*\*|Evidence for)\s+", line)
-        if label and _reference(line[label.end() :]) == listed:
+        if label and _reference(line[label.end() :].strip(), "field") in listed:
             return True
         resolution = re.match(rf"^\s*\*\*Resolution(?:, {_DATE})?[.:]\*\*\s*", line)
         if not resolution:
@@ -115,33 +118,41 @@ def _same_description(log: _Record, archive: _Record) -> bool:
             if not extra.strip() or extra.lstrip().startswith(("**", "#")):
                 break
             paragraph.append(extra.strip())
-        if _reference(" ".join(paragraph), resolution=True) == listed:
+        if _reference(" ".join(paragraph), "resolution") in listed:
             return True
     return False
 
 
-def _reference(text: str, *, resolution: bool = False) -> str:
-    """Only explicit attribution counts. Task case is significant."""
+def _reference(text: str, kind: str) -> str:
+    """Match an explicitly attributed ID. Preserve task case and normalise PR only."""
     pattern = r"(?<![\w.-])(?:[a-z][a-z0-9_]*-[a-z0-9]+(?:\.\d+)*|(?i:pr) #\d+)(?![\w-]|\.\w)"
     match = re.search(pattern, text)
     if not match or not re.search(r"\d", match[0]):
         return ""
-    prefix = text[: match.start()].removesuffix("`")
-    if prefix:
-        if not resolution:
+    start, end = match.span()
+    if start and text[start - 1] == "`":
+        if text[end : end + 1] != "`":
             return ""
-        # Recognise the legacy resolution formats, never a generic mention
-        # of a task in the middle of prose or as a related example.
+        start, end = start - 1, end + 1
+    prefix, suffix = text[:start], text[end:]
+    if kind == "list":
+        recognised = not prefix and not suffix
+    elif kind == "field":
+        recognised = not prefix and (suffix in {"", "."} or suffix.startswith((", ", " (")))
+    else:
+        # In a resolution, require an attribution phrase or an affirmative
+        # action by the named task. Never accept a bare mention in prose.
         attribution = re.fullmatch(
-            r"(?:Fixed|Resolved|Verified)(?: locally)?(?: on copies)? (?:by|in|under) "
-            r"|On copies, ",
+            r"(?:Fixed|Resolved|Verified)(?: locally)?(?: on copies)? (?:by|in|under) ",
             prefix,
         )
-        subject = prefix.endswith(". ") and re.match(
-            r"`? (?:added|fixed|resolved|verified|implemented)\b", text[match.end() :]
-        )
-        if not attribution and not subject:
-            return ""
+        subject = not prefix or prefix == "On copies, " or prefix.endswith(". ")
+        action = re.match(r" (?:added|fixed|resolved|verified|implemented|marked)\b", suffix)
+        recognised = (
+            attribution is not None and (suffix in {"", "."} or suffix.startswith(". "))
+        ) or (subject and action is not None)
+    if not recognised:
+        return ""
     return match[0].casefold() if " #" in match[0] else match[0]
 
 

@@ -1779,6 +1779,12 @@ def test_rewrite_only_maps_a_relative_claim_from_the_declared_ledger(tmp_path, d
         "**Bead:** `shop-1` follows app-042.",
         "**Resolution:** `shop-1` resolved this. Also see app-042.",
         "**Resolution:** See an unrelated example in app-042.",
+        "**Resolution:** app-042 is unrelated.",
+        "**Resolution:** app-042 was not the fix.",
+        "**Bead:** app-042 is an unrelated issue.",
+        "Evidence for app-042 is unavailable.",
+        "**Resolution:** A different issue. app-042 is unrelated.",
+        "**Resolution:** (app-042) was an example, not a resolution.",
         "**Resolution:** Fixed here. app-042 is unrelated.",
         "**Resolution:** The change cites an example by app-042.",
     ],
@@ -1802,3 +1808,58 @@ def test_a_reference_outside_the_resolution_cannot_identify_a_rewritten_issue(tm
     with pytest.raises(MigrationError, match="preview_blocked"):
         run.apply(plan.digest)
     assert not run.vault.exists()
+
+
+@pytest.mark.parametrize(
+    "references",
+    ["shop-8, PR #42", "PR #42, shop-8", "`shop-8`, pr #42, verified", "shop-8, other-9, PR #42"],
+)
+def test_a_closed_summary_can_identify_a_pr_after_other_references(tmp_path, references):
+    run = session(tmp_path)
+    old = run.recipe.old_home
+    write(
+        run.source,
+        f"{old}/Feedback.md",
+        "## Closed numbers that must stay written\n"
+        f"2. ~~[2026-10-10] [LOW] Refund~~ **CLOSED** ({references})\n",
+    )
+    write(
+        run.source,
+        f"{old}/archive/Feedback-closed.md",
+        "## Closed by release (PR #42, 2026-10-10)\n"
+        "- 2. [2026-10-10] [LOW] Returned amount incorrect\n    Verified the return.\n",
+    )
+    plan = run.preview()
+    assert not plan.blockers
+    entry = plan.book.get(2)
+    assert entry.status == "closed"
+    assert references in entry.original and "Verified the return." in entry.original
+
+
+@pytest.mark.parametrize(
+    "resolution",
+    [
+        "Verified locally on copies under `shop-8`. Confirmed by the operator.",
+        "On copies, `shop-8` verified the corrected total.",
+        "`shop-8` marked the issue as resolved.",
+        "The operator chose a correction. `shop-8` added a check.",
+    ],
+)
+def test_a_reworded_pointer_accepts_explicit_resolution_evidence(tmp_path, resolution):
+    run = session(tmp_path)
+    old = run.recipe.old_home
+    write(
+        run.source,
+        f"{old}/Feedback.md",
+        "## Closed numbers that must stay written\n"
+        "2. ~~[2026-10-10] [LOW] Refund~~ **CLOSED** (APP-042, `shop-8`, verified)\n",
+    )
+    write(
+        run.source,
+        f"{old}/archive/Feedback-closed.md",
+        "## Closed Issues\n- 2. [2026-10-10] [LOW] Returned amount incorrect\n"
+        f"    **Resolution, 2026-10-11.** {resolution}\n",
+    )
+    plan = run.preview()
+    assert not plan.blockers
+    assert resolution in plan.book.get(2).original

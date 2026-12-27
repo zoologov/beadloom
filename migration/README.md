@@ -166,11 +166,13 @@ with its matching full report are safe to combine. The legacy `Closed
 numbers that must stay written` section can also contain one-line
 struck-through summaries marked `**CLOSED**`. A summary can match the
 archived title or its part before a colon. A reworded summary needs
-the same date and label plus a shared lowercase task ID containing a
-digit or a matching pull request. Only an explicit attribution in the
-archive's Bead or Evidence field, a resolution paragraph or the closing
-PR heading can support a rewritten summary. Fenced examples, related
-tickets and uppercase project keys do not establish identity. Review any `conflicting_issue_description` or
+the same date and label plus a matching lowercase task ID containing a
+digit or a matching pull request. List references as separate fields,
+for example `(shop-8, PR #42)`. A matching closing PR heading, explicit
+Bead or Evidence field, or affirmative attribution in the resolution
+can identify the report. Fenced examples, unrelated mentions and uppercase
+project keys do not establish identity. Unknown wording requires review.
+Review any `conflicting_issue_description` or
 `conflicting_issue_disposition` against both originals before retrying.
 
 ## Rehearsal and publication
