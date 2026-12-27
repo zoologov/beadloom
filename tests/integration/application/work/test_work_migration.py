@@ -2125,3 +2125,24 @@ def test_an_overlong_rewritten_yaml_key_never_installs_a_partial_configuration(t
     with pytest.raises(MigrationError, match="preview_blocked"):
         run.apply(plan.digest)
     assert path.read_bytes() == text and not run.vault.exists()
+
+
+@pytest.mark.parametrize("indicator", ["|-", ">-"])
+def test_canonical_issue_binding_accepts_a_plain_block_path(tmp_path, indicator):
+    run = session(tmp_path)
+    path = run.source / ".beadloom/config.yml"
+    path.write_text(
+        f"issue_log:\n  path: {indicator}\n    .claude/development/Feedback.md\n"
+        "  ledger: .claude/development/Feedback\n"
+        "old_log: &previous |-\n  .claude/development/Feedback.md\n"
+        "copy: *previous\nother: true # untouched\n",
+        encoding="utf-8",
+    )
+    plan = run.preview()
+    assert not plan.blockers
+    installed = run.apply(plan.digest).root
+    raw = (installed / ".beadloom/config.yml").read_bytes()
+    config = yaml.safe_load(raw)
+    assert config["issue_log"]["path"] == "development/Issues.md"
+    assert config["old_log"] == config["copy"] == "development/archive/Issues-source.md"
+    assert config["other"] is True and b"# untouched" in raw

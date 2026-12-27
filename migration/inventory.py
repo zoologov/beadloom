@@ -599,9 +599,14 @@ class _Inventory:
             translated = self.relink(token.value.encode(), CONFIG, special).decode()
             if translated == token.value:
                 continue
+            trailing = ""
             if token.style in ("|", ">"):
-                # Replacing a block marker could discard comments or chomping rules.
-                raise MigrationError("review_block_configuration")
+                block = raw[start:end]
+                if "#" in block.splitlines()[0]:
+                    raise MigrationError("review_block_configuration")
+                # token.value already reflects folding and chomping. Keep the
+                # following key on a separate line when replacing the scalar.
+                trailing = block[len(block.rstrip("\r\n")) :]
             # YAML folds NEL in quoted text. Escape line separators and
             # non-printable BMP characters, but retain literal Unicode so an
             # ordinary key does not expand beyond YAML's simple-key limit.
@@ -612,7 +617,7 @@ class _Inventory:
             )
             if yaml.safe_load(quoted) != translated:
                 raise MigrationError("configuration_mismatch")
-            pieces.extend((raw[cursor:start], quoted))
+            pieces.extend((raw[cursor:start], quoted, trailing))
             cursor = end
         pieces.append(raw[cursor:])
         # The caller validates the result with _yaml, including duplicate keys.
