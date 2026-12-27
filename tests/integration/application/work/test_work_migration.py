@@ -1766,3 +1766,39 @@ def test_rewrite_only_maps_a_relative_claim_from_the_declared_ledger(tmp_path, d
     assert f"[unrelated]({local}../Feedback/0002.md#note) [code]({local}../orders.py)" in body
     assert (moved.parent / local / "../Feedback/0002.md").read_bytes() == b"Independent record\n"
     assert b"**Holder:** shop-1" in (moved.parent / local / "Issues/0002.md").read_bytes()
+
+
+@pytest.mark.parametrize(
+    "example",
+    [
+        "**Bead:** `APP-042`",
+        "**Resolution:** `APP-042`",
+        "```md\n**Bead:** app-042\n```",
+        "~~~\nEvidence for app-042.\n~~~",
+        "**Related:** app-042 only appears in an unrelated ticket.",
+        "**Bead:** `shop-1` follows app-042.",
+        "**Resolution:** `shop-1` resolved this. Also see app-042.",
+        "**Resolution:** See an unrelated example in app-042.",
+        "**Resolution:** Fixed here. app-042 is unrelated.",
+        "**Resolution:** The change cites an example by app-042.",
+    ],
+)
+def test_a_reference_outside_the_resolution_cannot_identify_a_rewritten_issue(tmp_path, example):
+    run = session(tmp_path)
+    old = run.recipe.old_home
+    write(
+        run.source,
+        f"{old}/Feedback.md",
+        "## Closed numbers that must stay written\n"
+        "2. ~~[2026-10-10] [LOW] Refund~~ **CLOSED** (app-042)\n",
+    )
+    write(
+        run.source,
+        f"{old}/archive/Feedback-closed.md",
+        f"## Closed Issues\n- 2. [2026-10-10] [LOW] Login\n    {example}\n",
+    )
+    plan = run.preview()
+    assert "conflicting_issue_description" in {gap.reason for gap in plan.blockers}
+    with pytest.raises(MigrationError, match="preview_blocked"):
+        run.apply(plan.digest)
+    assert not run.vault.exists()

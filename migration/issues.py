@@ -92,11 +92,57 @@ def _same_description(log: _Record, archive: _Record) -> bool:
     stamp = re.match(rf"\[{_DATE}\] \[\w+\] ", summary)
     if not stamp or not full.startswith(stamp[0]):
         return False
-    # Keep lowercase tracker IDs distinct from the umbrella work-item key.
-    references = re.compile(r"\b(?:[a-z][a-z0-9_]*-[a-z0-9]+(?:\.\d+)*|(?i:pr) #\d+)\b")
-    listed = {v.casefold() for v in references.findall(pointer[2]) if re.search(r"\d", v)}
-    recorded = references.findall(archive.heading + "\n" + evidence.casefold())
-    return bool(listed.intersection(recorded))
+    lead = re.match(r"\s*\((?:[A-Z][A-Z0-9_]*-\d+(?: S\d+)?,\s*)?", pointer[2])
+    if not lead:
+        return False
+    listed = _reference(pointer[2][lead.end() :])
+    if not listed:
+        return False
+    # A recognised "Closed by" heading can identify a PR, not a task.
+    pr = re.fullmatch(rf"closed by [\w-]+ \((pr #\d+), {_DATE}\)", archive.heading)
+    if pr and listed == pr[1]:
+        return True
+    visible = _structure(evidence.splitlines(keepends=True))
+    for pos, line in enumerate(visible):
+        label = re.match(r"^\s*(?:\*\*Bead:\*\*|Evidence for)\s+", line)
+        if label and _reference(line[label.end() :]) == listed:
+            return True
+        resolution = re.match(rf"^\s*\*\*Resolution(?:, {_DATE})?[.:]\*\*\s*", line)
+        if not resolution:
+            continue
+        paragraph = [line[resolution.end() :].strip()]
+        for extra in visible[pos + 1 :]:
+            if not extra.strip() or extra.lstrip().startswith(("**", "#")):
+                break
+            paragraph.append(extra.strip())
+        if _reference(" ".join(paragraph), resolution=True) == listed:
+            return True
+    return False
+
+
+def _reference(text: str, *, resolution: bool = False) -> str:
+    """Only explicit attribution counts. Task case is significant."""
+    pattern = r"(?<![\w.-])(?:[a-z][a-z0-9_]*-[a-z0-9]+(?:\.\d+)*|(?i:pr) #\d+)(?![\w-]|\.\w)"
+    match = re.search(pattern, text)
+    if not match or not re.search(r"\d", match[0]):
+        return ""
+    prefix = text[: match.start()].removesuffix("`")
+    if prefix:
+        if not resolution:
+            return ""
+        # Recognise the legacy resolution formats, never a generic mention
+        # of a task in the middle of prose or as a related example.
+        attribution = re.fullmatch(
+            r"(?:Fixed|Resolved|Verified)(?: locally)?(?: on copies)? (?:by|in|under) "
+            r"|On copies, ",
+            prefix,
+        )
+        subject = prefix.endswith(". ") and re.match(
+            r"`? (?:added|fixed|resolved|verified|implemented)\b", text[match.end() :]
+        )
+        if not attribution and not subject:
+            return ""
+    return match[0].casefold() if " #" in match[0] else match[0]
 
 
 def _bodies(text: str, default: str) -> dict[int, _Record]:

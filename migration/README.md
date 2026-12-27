@@ -167,8 +167,10 @@ numbers that must stay written` section can also contain one-line
 struck-through summaries marked `**CLOSED**`. A summary can match the
 archived title or its part before a colon. A reworded summary needs
 the same date and label plus a shared lowercase task ID containing a
-digit or a pull request reference in the resolution. A shared work-item
-key alone cannot identify the report. Review any `conflicting_issue_description` or
+digit or a matching pull request. Only an explicit attribution in the
+archive's Bead or Evidence field, a resolution paragraph or the closing
+PR heading can support a rewritten summary. Fenced examples, related
+tickets and uppercase project keys do not establish identity. Review any `conflicting_issue_description` or
 `conflicting_issue_disposition` against both originals before retrying.
 
 ## Rehearsal and publication
