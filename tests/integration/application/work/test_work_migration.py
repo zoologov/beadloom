@@ -2074,3 +2074,54 @@ def test_a_long_literal_unicode_yaml_key_stays_within_the_simple_key_limit(tmp_p
     result = plan.images[".beadloom/config.yml"]
     assert yaml.safe_load(result)["lookup"] == {label + "development/archive/Issues-source.md": 1}
     assert b"# label" in result
+
+
+@pytest.mark.parametrize("flow", [False, True])
+@pytest.mark.parametrize("home", ["new #plans", "new"])
+def test_a_declared_alias_does_not_hide_the_original_yaml_paths(tmp_path, flow, home):
+    run = session(tmp_path)
+    run = replace(run, recipe=replace(run.recipe, home=home))
+    path = run.source / ".beadloom/config.yml"
+    keys = "path: .claude/development/Feedback.md, ledger: .claude/development/Feedback"
+    source = f"original: &entry {{{keys}}}"
+    text = (
+        f"{{{source}, issue_log: *entry, data: *entry}}"
+        if flow
+        else f"{source}\nissue_log: *entry\ndata: *entry"
+    )
+    path.write_text(text + "\n", encoding="utf-8")
+    plan = run.preview()
+    assert not plan.blockers
+    fresh = yaml.safe_load(plan.images[".beadloom/config.yml"])
+    assert fresh["original"] == fresh["data"]
+    assert fresh["original"]["path"] == f"{home}/archive/Issues-source.md"
+    assert fresh["issue_log"] == {"path": f"{home}/Issues.md", "ledger": f"{home}/Issues"}
+
+
+def test_a_hash_in_a_translated_flow_scalar_is_not_a_comment(tmp_path):
+    run = session(tmp_path)
+    run = replace(run, recipe=replace(run.recipe, home="new #plans"))
+    path = run.source / ".beadloom/config.yml"
+    path.write_bytes(
+        b"{issue_log: {path: .claude/development/Feedback.md, "
+        b"ledger: .claude/development/Feedback}, "
+        b"old_log: .claude/development/Feedback.md}\n"
+    )
+    plan = run.preview()
+    assert not plan.blockers
+    installed = run.apply(plan.digest).root
+    raw = (installed / ".beadloom/config.yml").read_bytes()
+    assert yaml.safe_load(raw)["old_log"] == "new #plans/archive/Issues-source.md"
+
+
+def test_an_overlong_rewritten_yaml_key_never_installs_a_partial_configuration(tmp_path):
+    run = session(tmp_path)
+    path = run.source / ".beadloom/config.yml"
+    text = path.read_bytes() + b"x" * 990 + b" .claude/development/Feedback.md: ok\n"
+    path.write_bytes(text)
+    assert len(yaml.safe_load(text)) == 2
+    plan = run.preview()
+    assert plan.blockers
+    with pytest.raises(MigrationError, match="preview_blocked"):
+        run.apply(plan.digest)
+    assert path.read_bytes() == text and not run.vault.exists()

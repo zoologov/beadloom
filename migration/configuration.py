@@ -43,6 +43,19 @@ def retire_client(path: Path) -> bytes | None:
     return (json.dumps(obj, ensure_ascii=False, indent=2) + "\n").encode() if obj else None
 
 
+def _comment_lines(text: str) -> set[int]:
+    """Exclude hashes inside YAML strings, never an actual comment on a changed line."""
+    from yaml.tokens import ScalarToken
+
+    masked = list(text)
+    for token in yaml.scan(text, Loader=yaml.SafeLoader):
+        if isinstance(token, ScalarToken) and token.style in ("'", '"', None):
+            for pos in range(token.start_mark.index, token.end_mark.index):
+                if masked[pos] == "#":
+                    masked[pos] = " "
+    return {i for i, line in enumerate("".join(masked).splitlines()) if "#" in line}
+
+
 def update_yaml(before: str, desired: dict[str, Any]) -> bytes:
     """Replace changed top-level fields only. An ambiguous edit needs a reviewed input."""
     if not before:
@@ -53,22 +66,43 @@ def update_yaml(before: str, desired: dict[str, Any]) -> bytes:
         raise MigrationError("ambiguous_configuration")
     if original == desired:
         return before.encode()
+    comments = _comment_lines(before)
     if node.flow_style:
-        if "#" in before:
+        if comments:
             raise MigrationError("review_inline_configuration")
-        return yaml.safe_dump(desired, allow_unicode=True, sort_keys=False).encode()
+        rendered = yaml.safe_dump(desired, allow_unicode=True, sort_keys=False)
+        if yaml.safe_load(rendered) != desired:
+            raise MigrationError("configuration_mismatch")
+        return rendered.encode()
     lines = before.splitlines(keepends=True)
     for key, value in reversed(node.value):
         k = key.value
         if k in desired and original[k] == desired[k]:
             continue
         begin = key.start_mark.line
-        end = value.end_mark.line + int(value.end_mark.column > 0)
+        mark = value.end_mark
+        if value.start_mark.index < key.start_mark.index:
+            # compose() returns the anchor node for a value alias. Locate the
+            # actual token to avoid editing the anchor or leaving a second key.
+            from yaml.tokens import AliasToken
+
+            alias = next(
+                (
+                    t
+                    for t in yaml.scan(before, Loader=yaml.SafeLoader)
+                    if isinstance(t, AliasToken) and t.start_mark.index >= key.end_mark.index
+                ),
+                None,
+            )
+            if alias is None:
+                raise MigrationError("ambiguous_configuration")
+            mark = alias.end_mark
+        end = mark.line + int(mark.column > 0)
         while end > begin + 1 and (
             not lines[end - 1].strip() or lines[end - 1].lstrip().startswith("#")
         ):
             end -= 1
-        if any("#" in line for line in lines[begin:end]):
+        if not comments.isdisjoint(range(begin, end)):
             raise MigrationError("review_inline_configuration")
         replacement = (
             yaml.safe_dump({k: desired[k]}, sort_keys=False, allow_unicode=True)

@@ -563,7 +563,10 @@ class _Inventory:
         # Translate legacy references once, before writing the new binding.
         # In place, the old log and the new index may have the same name.
         before = self._relink_yaml(raw_config, special)
-        config = _yaml(before)
+        try:
+            config = _yaml(before)
+        except yaml.YAMLError as exc:
+            raise MigrationError("invalid_rewritten_configuration") from exc
         config["work"] = {
             "version": 1,
             "project_id": recipe.project,
@@ -576,29 +579,23 @@ class _Inventory:
         if "paths" not in quality:
             # YAML aliases may share this dictionary with unrelated fields.
             config["doc_quality"] = {**quality, "paths": [home + "/docs/features/*/*.md"]}
-        self.image(CONFIG, update_yaml(before, config), replace=True)
+        rendered = update_yaml(before, config)
+        if _yaml(rendered.decode()) != config:
+            raise MigrationError("configuration_mismatch")
+        self.image(CONFIG, rendered, replace=True)
 
     def _relink_yaml(self, raw: str, special: dict[str, str]) -> str:
         """Rewrite complete scalar tokens, including keys, without touching comments."""
         from yaml.tokens import ScalarToken
 
-        document = yaml.compose(raw, Loader=yaml.SafeLoader)
-        if not isinstance(document, yaml.MappingNode):
-            raise MigrationError("invalid_configuration")
-        # This block will be replaced as a whole by the canonical binding.
-        managed = [
-            (value.start_mark.index, value.end_mark.index)
-            for key, value in document.value
-            if key.value == "issue_log"
-        ]
+        # Visit every original scalar once. A composed alias points at the
+        # source anchor, which may be an independent field needing a rewrite.
         pieces: list[str] = []
         cursor = 0
         for token in yaml.scan(raw, Loader=yaml.SafeLoader):
             if not isinstance(token, ScalarToken):
                 continue
             start, end = token.start_mark.index, token.end_mark.index
-            if any(lo <= start < hi for lo, hi in managed):
-                continue
             translated = self.relink(token.value.encode(), CONFIG, special).decode()
             if translated == token.value:
                 continue
