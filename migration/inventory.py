@@ -573,7 +573,9 @@ class _Inventory:
         quality = config.setdefault("doc_quality", {})
         if not isinstance(quality, dict):
             raise MigrationError("invalid_doc_quality")
-        quality.setdefault("paths", [home + "/docs/features/*/*.md"])
+        if "paths" not in quality:
+            # YAML aliases may share this dictionary with unrelated fields.
+            config["doc_quality"] = {**quality, "paths": [home + "/docs/features/*/*.md"]}
         self.image(CONFIG, update_yaml(before, config), replace=True)
 
     def _relink_yaml(self, raw: str, special: dict[str, str]) -> str:
@@ -603,7 +605,14 @@ class _Inventory:
             if token.style in ("|", ">"):
                 # Replacing a block marker could discard comments or chomping rules.
                 raise MigrationError("review_block_configuration")
-            pieces.extend((raw[cursor:start], json.dumps(translated, ensure_ascii=False)))
+            # YAML folds a literal NEL even between double quotes. Use the
+            # YAML emitter for both control characters and non-BMP scalars.
+            quoted = yaml.safe_dump(
+                translated, allow_unicode=False, default_style='"', width=2**31 - 1
+            ).rstrip("\n")
+            if yaml.safe_load(quoted) != translated:
+                raise MigrationError("configuration_mismatch")
+            pieces.extend((raw[cursor:start], quoted))
             cursor = end
         pieces.append(raw[cursor:])
         # The caller validates the result with _yaml, including duplicate keys.

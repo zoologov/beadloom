@@ -2028,3 +2028,33 @@ def test_a_multiline_link_requiring_manual_review_blocks_the_plan(tmp_path):
     assert "review_block_configuration" in {g.reason for g in plan.blockers}
     assert path.read_bytes() == text
     assert not run.vault.exists()
+
+
+def test_setting_default_document_paths_does_not_mutate_a_shared_mapping(tmp_path):
+    run = session(tmp_path)
+    path = run.source / ".beadloom/config.yml"
+    raw = (
+        b"{issue_log: {path: .claude/development/Feedback.md, "
+        b"ledger: .claude/development/Feedback}, "
+        b"doc_quality: &q {}, other: {copy: *q, link: .claude/development/Feedback.md}}\n"
+    )
+    path.write_bytes(raw)
+    plan = run.preview()
+    assert not plan.blockers
+    fresh = yaml.safe_load(plan.images[".beadloom/config.yml"])
+    assert fresh["doc_quality"]["paths"] == ["development/docs/features/*/*.md"]
+    assert fresh["other"] == {"copy": {}, "link": "development/archive/Issues-source.md"}
+    assert path.read_bytes() == raw
+
+
+@pytest.mark.parametrize("escape", ["\\N", "\\L", "\\P", "\\U0001F331"])
+def test_a_yaml_escape_next_to_a_relocated_path_round_trips(tmp_path, escape):
+    run = session(tmp_path)
+    path = run.source / ".beadloom/config.yml"
+    old = ".claude/development/Feedback.md"
+    raw = path.read_bytes() + f'memo: "prefix{escape}suffix {old}"\n'.encode()
+    path.write_bytes(raw)
+    plan = run.preview()
+    assert not plan.blockers
+    expected = yaml.safe_load(raw)["memo"].replace(old, "development/archive/Issues-source.md")
+    assert yaml.safe_load(plan.images[".beadloom/config.yml"])["memo"] == expected
