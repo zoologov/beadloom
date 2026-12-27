@@ -562,18 +562,8 @@ class _Inventory:
 
         # Translate legacy references once, before writing the new binding.
         # In place, the old log and the new index may have the same name.
-        # Work on parsed string values. Inserting a root containing a YAML
-        # indicator into source text can turn a literal into a comment or alias.
-        def translate(value: Any) -> Any:
-            if isinstance(value, str):
-                return self.relink(value.encode(), CONFIG, special).decode()
-            if isinstance(value, list):
-                return [translate(item) for item in value]
-            if isinstance(value, dict):
-                return {name: translate(item) for name, item in value.items()}
-            return value
-
-        config = translate(config)
+        before = self._relink_yaml(raw_config, special)
+        config = _yaml(before)
         config["work"] = {
             "version": 1,
             "project_id": recipe.project,
@@ -584,7 +574,40 @@ class _Inventory:
         if not isinstance(quality, dict):
             raise MigrationError("invalid_doc_quality")
         quality.setdefault("paths", [home + "/docs/features/*/*.md"])
-        self.image(CONFIG, update_yaml(raw_config, config), replace=True)
+        self.image(CONFIG, update_yaml(before, config), replace=True)
+
+    def _relink_yaml(self, raw: str, special: dict[str, str]) -> str:
+        """Rewrite complete scalar tokens, including keys, without touching comments."""
+        from yaml.tokens import ScalarToken
+
+        document = yaml.compose(raw, Loader=yaml.SafeLoader)
+        if not isinstance(document, yaml.MappingNode):
+            raise MigrationError("invalid_configuration")
+        # This block will be replaced as a whole by the canonical binding.
+        managed = [
+            (value.start_mark.index, value.end_mark.index)
+            for key, value in document.value
+            if key.value == "issue_log"
+        ]
+        pieces: list[str] = []
+        cursor = 0
+        for token in yaml.scan(raw, Loader=yaml.SafeLoader):
+            if not isinstance(token, ScalarToken):
+                continue
+            start, end = token.start_mark.index, token.end_mark.index
+            if any(lo <= start < hi for lo, hi in managed):
+                continue
+            translated = self.relink(token.value.encode(), CONFIG, special).decode()
+            if translated == token.value:
+                continue
+            if token.style in ("|", ">"):
+                # Replacing a block marker could discard comments or chomping rules.
+                raise MigrationError("review_block_configuration")
+            pieces.extend((raw[cursor:start], json.dumps(translated, ensure_ascii=False)))
+            cursor = end
+        pieces.append(raw[cursor:])
+        # The caller validates the result with _yaml, including duplicate keys.
+        return "".join(pieces)
 
     def relink(self, content: bytes, name: str, special: dict[str, str]) -> bytes:
         """Rewrite a complete project path once, never a suffix of a URL or another path."""

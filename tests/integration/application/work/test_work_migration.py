@@ -1979,3 +1979,52 @@ def test_migration_rewrites_parsed_yaml_without_changing_the_value_type(tmp_path
     assert config["untouched"] is True and b"# keep this comment" in data
     assert config["issue_log"] == {"path": f"{home}/Issues.md", "ledger": f"{home}/Issues"}
     assert (run.apply(plan.digest).root / ".beadloom/config.yml").read_bytes() == data
+
+
+@pytest.mark.parametrize("home", ["new #plans", "new 'plans'", "&plans", "new + plans"])
+def test_yaml_links_in_keys_and_commented_values_survive_the_move(tmp_path, home):
+    run = session(tmp_path)
+    run = replace(run, recipe=replace(run.recipe, home=home))
+    path = run.source / ".beadloom/config.yml"
+    path.write_bytes(
+        path.read_bytes()
+        + b"old_log: .claude/development/Feedback.md  # history\n"
+        + b"lookup:\n  .claude/development/Feedback.md: 'value' # link\n"
+        + b"references: {'.claude/development/Feedback/0002.md': 2}\n"
+        + b"alias: &file .claude/development/Feedback.md\nother: *file\n"
+    )
+    plan = run.preview()
+    assert not plan.blockers
+    raw = plan.images[".beadloom/config.yml"]
+    result = yaml.safe_load(raw)
+    log = f"{home}/archive/Issues-source.md"
+    assert result["old_log"] == result["alias"] == result["other"] == log
+    assert result["lookup"] == {log: "value"}
+    assert result["references"] == {f"{home}/Issues/0002.md": 2}
+    assert b"  # history\n" in raw and b" # link\n" in raw
+
+
+def test_a_collision_between_rewritten_yaml_keys_stops_before_staging(tmp_path):
+    run = session(tmp_path)
+    path = run.source / ".beadloom/config.yml"
+    path.write_bytes(
+        path.read_bytes()
+        + b"lookup:\n  .claude/development/Feedback.md: first\n"
+        + b"  development/archive/Issues-source.md: second\n"
+    )
+    plan = run.preview()
+    assert "duplicate_field" in {g.reason for g in plan.blockers}
+    with pytest.raises(MigrationError, match="preview_blocked"):
+        run.apply(plan.digest)
+    assert not run.vault.exists()
+
+
+def test_a_multiline_link_requiring_manual_review_blocks_the_plan(tmp_path):
+    run = session(tmp_path)
+    path = run.source / ".beadloom/config.yml"
+    text = path.read_bytes() + b"notes: | # keep me\n  .claude/development/Feedback.md\n"
+    path.write_bytes(text)
+    plan = run.preview()
+    assert "review_block_configuration" in {g.reason for g in plan.blockers}
+    assert path.read_bytes() == text
+    assert not run.vault.exists()

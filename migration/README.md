@@ -134,6 +134,12 @@ read, write and execute permissions. Special privilege bits are never
 propagated to a new file. Retiring the only `tools` setting leaves a
 valid empty YAML mapping.
 
+The configuration rewrite updates scalar keys and values before installing
+the canonical issue binding. It quotes each translated path as a string,
+preserves adjacent comments and rejects collisions between keys. If a
+literal or folded YAML block needs a link change, review the source before
+staging. The preview reports `review_block_configuration` for that case.
+
 Cover each recorded file with contiguous, non-overlapping ranges. A source
 reference is not evidence that its replacement works. The operator must
 validate the mapping and its evidence. A failed rule check names the
