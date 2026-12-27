@@ -72,12 +72,17 @@ def _disposition(heading: str, default: str) -> str:
     raise MigrationError("unknown_issue_disposition")
 
 
+def _text(body: str) -> str:
+    """Compare descriptions across platforms without changing the bytes used for pins."""
+    return body.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def _same_description(
     log: _Record, archive: _Record, approved: tuple[str, str] | None = None
 ) -> bool:
     """Compare exact records. An operator can bind a short index to a full entry."""
-    details = log.body.partition("\n")[2].strip()
-    evidence = archive.body.partition("\n")[2].strip()
+    details = _text(log.body).partition("\n")[2].strip()
+    evidence = _text(archive.body).partition("\n")[2].strip()
     if log.title == archive.title:
         return approved is None and (not details or not evidence or details == evidence)
     if log.heading != _CLOSED_INDEX or log.status != "closed" or details or not evidence:
@@ -255,7 +260,7 @@ def import_history(
                 raise MigrationError("conflicting_issue_disposition")
             if not _same_description(record, archived, pairs.pop(number, None)):
                 raise MigrationError("conflicting_issue_description")
-            if archived.body != body:
+            if _text(archived.body) != _text(body):
                 body += "\n" + archived.body
         if number in claims:
             body += "\n" + claims[number]

@@ -1882,14 +1882,12 @@ def test_a_reworded_pointer_requires_verified_sources_even_with_resolution_prose
 
 
 def _review_pair(run, number):
-    from migration.issues import _bodies
-
+    # Synthetic pair fixtures each have one section followed by one entry.
+    # Measure directly from the original numbered line, without the importer.
     folder = run.source / run.recipe.old_home
-    report = _bodies((folder / "Feedback.md").read_text(encoding="utf-8"), "open")
-    history = _bodies(
-        (folder / "archive/Feedback-closed.md").read_text(encoding="utf-8"), "closed"
-    )
-    return number, sha(report[number].body.encode()), sha(history[number].body.encode())
+    report = (folder / "Feedback.md").read_bytes().partition(b"\n")[2]
+    history = (folder / "archive/Feedback-closed.md").read_bytes().partition(b"\n")[2]
+    return number, sha(report), sha(history)
 
 
 @pytest.mark.parametrize("change", ["title", "body", "status", "number", "duplicate", "boolean"])
@@ -1920,3 +1918,41 @@ def test_a_reviewed_issue_pair_is_exact_and_cannot_override_status(tmp_path, cha
     with pytest.raises(MigrationError, match="preview_blocked"):
         changed.apply(plan.digest)
     assert not changed.vault.exists()
+
+
+@pytest.mark.parametrize("ending", [b"\r\n", b"\r", b"\n"])
+@pytest.mark.parametrize("different", [True, False])
+def test_issue_description_compares_text_across_line_endings(tmp_path, ending, different):
+    run = session(tmp_path)
+    root = run.source / run.recipe.old_home
+    report = b"2. A closed report\n    First line\n    Second line\n"
+    original = b"## Closed Issues\n" + report
+    (root / "Feedback.md").write_bytes(original)
+    archived = original.replace(b"\n", ending)
+    if different:
+        archived = archived.replace(b"First line", b"A different line")
+    (root / "archive/Feedback-closed.md").write_bytes(archived)
+    plan = run.preview()
+    if different:
+        assert "conflicting_issue_description" in {gap.reason for gap in plan.blockers}
+    else:
+        assert not plan.blockers
+        assert plan.images["development/archive/Issues-history.md"] == archived
+        assert plan.book.get(2).original.count("Second line") == 1
+
+
+def test_reworded_pointer_requires_original_crlf_bytes_including_blank_lines(tmp_path):
+    run = session(tmp_path)
+    root = run.source / run.recipe.old_home
+    stub = b"2. ~~Total~~ **CLOSED**\r\n\r\n"
+    body = b"- 2. Amount\r\n    Original evidence.\r\n\r\n"
+    (root / "Feedback.md").write_bytes(b"## Closed numbers that must stay written\r\n" + stub)
+    (root / "archive/Feedback-closed.md").write_bytes(b"## Closed Issues\r\n" + body)
+    assert _review_pair(run, 2) == (2, sha(stub), sha(body))
+    for raw, accepted in [(body, True), (body.replace(b"\r", b""), False), (body[:-2], False)]:
+        recipe = replace(run.recipe, issue_pairs=((2, sha(stub), sha(raw)),))
+        result = replace(run, recipe=recipe).preview()
+        if accepted:
+            assert not result.blockers
+        else:
+            assert "conflicting_issue_description" in {g.reason for g in result.blockers}

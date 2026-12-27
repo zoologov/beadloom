@@ -175,9 +175,15 @@ lowercase SHA-256 of the index entry and the lowercase SHA-256 of the
 archive entry. Hash the original UTF-8 bytes from the numbered line to
 the next entry or heading (exclusive), including the entry's trailing
 blank lines and original line endings. The source files and recipe are
-also bound to the preview. Conflicting statuses or full reports, repeated
-numbers, stale or unused associations block the switch. Resolve the cause
-against the original material before repeating the preview.
+also bound to the preview. Comparing descriptions treats LF, CRLF and CR
+as line breaks. Hashes and archived files retain the original bytes.
+
+A conflict between the main log and the archive blocks conversion. Repeated
+numbers in `issue_pairs`, changed source bytes and unused associations also
+block the switch. There is a separate legacy rule inside the archive:
+a closed and an excluded entry sharing the first 64 characters of their
+titles after stripping surrounding tildes are retained together as excluded.
+Review these cases against both original sections before switching.
 
 ## Rehearsal and publication
 
