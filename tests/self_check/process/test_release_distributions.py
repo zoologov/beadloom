@@ -707,7 +707,9 @@ def test_release_checks_both_archives_before_upload_and_installs_each() -> None:
         verify = jobs["verify-" + registry]
         assert verify["permissions"] == {"contents": "read"}
         code = verify["steps"][-1]["run"]
-        assert f"verify_registry.py {registry}" in code
+        verifier = "tests/support/verify_registry.py"
+        assert (REPO_ROOT / verifier).is_file()
+        assert f"python3 -IS {verifier} {registry} " in code
         assert code.index("verify_registry.py") < code.index("uv pip install")
         assert "checked/*.whl checked/*.tar.gz" in code
     for target in ("test-install", "publish-testpypi", "publish-pypi"):
@@ -739,7 +741,7 @@ def test_a_release_requires_the_approved_bytes_and_refuses_existing_names(target
 def test_verify_the_registry_download_before_installing(
     tmp_path: Path, registry: str, case: str
 ) -> None:
-    from tests.release.verify_registry import download
+    from tests.support.verify_registry import download
 
     site = "pypi.org" if registry == "pypi" else "test.pypi.org"
     bucket = "files.pythonhosted.org" if registry == "pypi" else "test-files.pythonhosted.org"
@@ -839,7 +841,7 @@ def test_last_step_before_publication_refuses_changed_bytes_and_wrong_release(
 def test_only_a_temporarily_incomplete_inventory_permits_a_read_retry(
     tmp_path: Path, fault: str
 ) -> None:
-    from tests.release.verify_registry import download
+    from tests.support.verify_registry import download
 
     digest = hashlib.sha256(b"bytes").hexdigest()
     wheel = dict(

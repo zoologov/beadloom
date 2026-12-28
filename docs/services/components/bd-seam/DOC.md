@@ -127,7 +127,7 @@ does not establish completion. The [work application](../../../domains/applicati
 reads back the actual IDs, dependencies, markers, status, assignee and comments.
 The host must fence the original writer before repairing missing effects.
 
-In a disposable embedded Beads 1.0.4 database, a 65,535-byte ASCII comment
+With bd 1.0.4 and a disposable embedded database, a 65,535-byte ASCII comment
 round-tripped intact. The database refused 65,536 bytes even with
 `bd comments add --file`. The adapter enforces a 65,535-byte UTF-8 limit
 before launching the process. The workflow sends a [checkpoint marker and

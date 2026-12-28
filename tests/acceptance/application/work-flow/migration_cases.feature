@@ -29,12 +29,21 @@ Feature: A verified project-wide upgrade
       | a tracker export that disagrees with the live tracker         |
       | a failed restore on the isolated copy                         |
       | two source paths map to the same destination                  |
-      | a private file would appear in the managed Issues collection  |
-      | the log and archive disagree on an issue's disposition        |
-      | the log and archive describe different issues with one number |
       | a managed setting mixed with an unidentified manual edit      |
       | another writer still able to change the project               |
       | a source file changed since the approved preview              |
+
+  Scenario Outline: Conflicting or unowned issue data prevents conversion
+    Given the conversion inventory reports <gap>
+    When an operator requests the project-wide switch
+    Then no new installation is activated and the failing prerequisite is named
+    And the old project data remains intact
+
+    Examples:
+      | gap                                                          |
+      | a private file would appear in the managed Issues collection  |
+      | the log and archive disagree on an issue's disposition        |
+      | the log and archive describe different issues with one number |
 
   Scenario Outline: Interrupted conversion never enables two writers
     Given a frozen project with a verified backup and a recorded conversion

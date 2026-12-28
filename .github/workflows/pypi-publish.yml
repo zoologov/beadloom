@@ -235,7 +235,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$(git rev-parse HEAD)" == "$ACCEPTED_COMMIT" ]]
-          python3 -IS tests/release/verify_registry.py testpypi "${GITHUB_REF_NAME#v}" \
+          python3 -IS tests/support/verify_registry.py testpypi "${GITHUB_REF_NAME#v}" \
             "$WHEEL_SHA256" "$SDIST_SHA256" checked
           for archive in checked/*.whl checked/*.tar.gz; do
             venv=$(mktemp -d)
@@ -299,7 +299,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$(git rev-parse HEAD)" == "$ACCEPTED_COMMIT" ]]
-          python3 -IS tests/release/verify_registry.py pypi "${GITHUB_REF_NAME#v}" \
+          python3 -IS tests/support/verify_registry.py pypi "${GITHUB_REF_NAME#v}" \
             "$WHEEL_SHA256" "$SDIST_SHA256" checked
           for archive in checked/*.whl checked/*.tar.gz; do
             venv=$(mktemp -d)
