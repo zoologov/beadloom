@@ -842,3 +842,41 @@ class TestNotBeadloom:
         rendered = " ".join(f"{f.path} {f.why}" for f in report.findings)
         assert ".claude" not in rendered
         assert "beadloom" not in rendered.lower()
+
+
+@pytest.mark.parametrize("source", ["config", "flow"])
+@pytest.mark.parametrize(
+    "root", ["planning", "planning/Issues", "planning/ISSUES.md/a", "planning/roadmap.MD"]
+)
+def test_policy_rejects_roots_incompatible_with_project_records(
+    tmp_path: Path, source: str, root: str
+) -> None:
+    declaration = f"work: {{version: 1, project_id: shop, root: {root}}}\n"
+    _write(tmp_path, f".beadloom/{source}.yml", declaration)
+    with pytest.raises(InvalidPolicyError):
+        read_policy(tmp_path)
+    result = CliRunner().invoke(main, ["config-check", "--fix", "--project", str(tmp_path)])
+    assert result.exit_code == 1 and "Cannot verify the workflow" in result.output
+    assert not (tmp_path / ".beadloom/AGENTS.md").exists()
+    assert not (tmp_path / "planning").exists()
+
+
+@pytest.mark.parametrize("pattern", ["./outline/*/*.md", "outline/[AB]*/*.md"])
+@pytest.mark.parametrize("winner", [SPACE_WORKING, SPACE_TO_BE])
+@pytest.mark.parametrize("by_kind", [False, True])
+def test_overlapping_globs_classify_and_index_the_same_document(
+    tmp_path: Path, pattern: str, winner: str, by_kind: bool
+) -> None:
+    name = "ACTIVE" if winner == SPACE_WORKING else "CONTEXT"
+    rel = f"outline/ALT-1/{name if by_kind else 'notes'}.md"
+    _write(tmp_path, rel, "# Design\n\nTea inventory.\n")
+    fallback = SPACE_TO_BE if winner == SPACE_WORKING else SPACE_AS_IS
+    _config(tmp_path, {winner: {"roots": [pattern]}, fallback: {"roots": ["outline/**/*.md"]}})
+    spaces = resolve_doc_spaces(tmp_path)
+    classified = spaces.classify(tmp_path)
+    assert classified.outside_declared_root == ()
+    assert classified.by_space[winner] == (tmp_path / rel,)
+    assert classified.by_space[fallback] == ()
+    assert spaces.space_of(rel) == winner
+    assert spaces.documents_in(tmp_path, winner) == [tmp_path / rel]
+    assert _indexed_intent(tmp_path) == ({rel} if winner == SPACE_TO_BE else set())

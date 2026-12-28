@@ -117,15 +117,20 @@ For a moved roadmap, include its original file name in `rewrite` when it
 contains a reference to the old root. The converter updates the strategy
 before adding the managed sections. It recognises complete root prefixes
 and relative paths that lead back to the project root. A neighbouring
-directory named `nodev` stays unchanged when `dev` moves. External destinations
-such as HTTPS and `mailto:` links keep their parameters and fragments. A local
-link following one of them is checked separately, even without a space.
+directory named `nodev` stays unchanged when `dev` moves. Markdown inline
+links and reference definitions use URL escaping for new path components,
+including spaces, percent signs and number signs. Configuration paths
+keep their literal names. External destinations such as HTTPS and `mailto:`
+links keep their parameters and fragments. A local link following one of
+them is checked separately, even without a space.
 A link to a declared reservation such as `dev/Feedback/0002.md` moves to
 `development/Issues/0002.md`. The numbered record includes the original claim.
 In a roadmap listed in `rewrite`, local links to `Feedback.md` and
 `archive/Feedback-closed.md` follow the historical files to
 `archive/Issues-source.md` and `archive/Issues-history.md`. Links in
 nested documents retain the relative path back to the planning root.
+When keeping the same planning root, review references to renamed issue
+files in the same consumers. A link to an unchanged file can stay in place.
 In a roadmap moving from `.claude/development` to `development`, a separate
 link to `../../Feedback/0002.md` becomes `../Feedback/0002.md`. It still
 points to the independent file at the project root.
@@ -166,6 +171,9 @@ mean open. Historical closed and retired number lists and dated release
 groups in the closed archive retain their original meaning. Entries without
 a section default to open in the log and closed in the archive. Resolve
 unknown section names and conflicting disposition markers before conversion.
+The level-two `Retired numbers` index is case-insensitive. It ends at the
+next heading of the same or higher level. Resolve duplicate or ambiguous
+indexes before retrying. Each listed number needs historical evidence.
 
 When a number appears in both files, the dispositions must agree and the
 record must have left the open list. Identical descriptions and a title
@@ -206,7 +214,10 @@ test suite. The fixture providers are unsuitable as evidence for deployment.
    evidence in the recovery inputs. Keep secrets out of the recipe.
 2. Build a `Recipe` that also contains the independently reconstructed,
    approved `Item` for each active work item. Verify scope, dependencies,
-   checkpoint, actual owners and all original document digests. A differing
+   checkpoint, actual owners and all original document digests. The preview
+   requires the complete approved route, either BRIEF alone or PRD, RFC,
+   CONTEXT and PLAN together. Staging reads the converted documents with
+   the worker's scope checks before calling the tracker adapter. A differing
    ACTIVE image needs an explicit `active_preimages` digest. The writer keeps
    that original under `archive/work`. Account for inactive rows as described above.
    Resolve outstanding transfers first. If a maintainer withdrew an offer
@@ -237,9 +248,13 @@ test suite. The fixture providers are unsuitable as evidence for deployment.
    the private vault. If the reply is lost, the live tracker and export must
    both match the original rows for a retry or the approved rows for the kit
    to continue without another write. The operator can resume an interrupted
-   journal import before or after its publication record commits. The retry
-   checks the ordered payloads and receipts. Partial copies or conflicting
-   bytes require reconciliation. Do not delete the vault or adopt a second one.
+   journal import before or after its publication record commits. The kit
+   creates a new authority privately in the same vault and renames it into
+   place after initialization. An interruption before that rename permits a
+   fresh attempt in the same vault. The retry checks the ordered payloads
+   and receipts. A pre-existing incomplete authority, a partial copy or
+   conflicting bytes require reconciliation. Do not delete the vault or
+   adopt a second one.
 6. For recovery, fence all writers first. `run.restore()` closes publication
    before restoring the original repository and private material into a
    separate directory. It leaves the later candidate and journal intact.

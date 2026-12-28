@@ -109,6 +109,28 @@ def _validate_tree(data: object, depth: int = 0) -> None:
         raise ValueError("invalid_value")
 
 
+class _InvalidApplyError(ValueError):
+    """Report only server-defined field names, never unvalidated request values."""
+
+    def __init__(self, body: dict[str, Any]) -> None:
+        super().__init__("invalid_request")
+        rules = _validator("apply").schema
+        self.missing = [name for name in rules["required"] if name not in body]
+        for branch in rules["oneOf"]:
+            fields = branch["properties"]
+            action = fields["action"]["const"]
+            if body.get("action") != action:
+                continue
+            if action not in rules["if"]["properties"]["action"]["enum"]:
+                self.missing.extend(name for name in rules["else"]["required"] if name not in body)
+            inputs = body.get("input")
+            if isinstance(inputs, dict):
+                definition = fields["input"]["$ref"].removeprefix("#/$defs/")
+                required = rules["$defs"][definition]["required"]
+                self.missing.extend(f"input.{name}" for name in required if name not in inputs)
+            break
+
+
 class _MissingReceiptError(ValueError):
     def __init__(self, body: dict[str, Any]) -> None:
         super().__init__("invalid_request")
@@ -136,11 +158,11 @@ def decode(raw: object, operation: str) -> dict[str, Any]:
         and raw.get("task", raw["input"].get("key", "")).isprintable()
     ):
         raise _MissingReceiptError(raw)
-    if (
-        not isinstance(raw, dict)
-        or len(canonical(raw).encode()) > MAX_BODY
-        or not _validator(operation).is_valid(raw)
-    ):
+    if not isinstance(raw, dict) or len(canonical(raw).encode()) > MAX_BODY:
+        raise ValueError("invalid_request")
+    if not _validator(operation).is_valid(raw):
+        if operation == "apply":
+            raise _InvalidApplyError(raw)
         raise ValueError("invalid_request")
     for field in ("task", "key", "request_id", "context_receipt", "authority_epoch", "project"):
         if field in raw and not raw[field].isprintable():
@@ -253,10 +275,14 @@ def dispatch(
         command = _refresh(exc.body)
         return _blocked(
             refusal("invalid_request", f"Missing context receipt. Run {command}.")
-            | {"effects": [], "next": [command]},
+            | {"missing": ["context_receipt"], "next": [command]},
             exc.body,
             "command",
         )
+    except _InvalidApplyError as exc:
+        return refusal(
+            "invalid_request", "Supply one version 1 request with the documented fields."
+        ) | {"missing": exc.missing}
     except (ValueError, TypeError, OverflowError, RecursionError):
         return refusal(
             "invalid_request" if write else "invalid_selection",

@@ -655,9 +655,9 @@ def _flow_scaffold(project_root: Path, manifest: dict[str, str]) -> _FlowScaffol
     for relpath in _canonical_flow_files(_declared_tools(project_root)):
         target = present if (project_root / relpath).is_file() else missing
         target.append(relpath)
-    adopted = bool(present) and (
+    adopted = (
         any(relpath in manifest for relpath in (*present, *missing))
-        or (project_root / FLOW_CONFIG_RELPATH).is_file()
+        or (bool(present) and (project_root / FLOW_CONFIG_RELPATH).is_file())
         or not missing
     )
     return _FlowScaffold(tuple(present), tuple(missing), adopted)
@@ -725,8 +725,8 @@ def _flow_manifest_drift(
 def _agentic_flow_drifts(project_root: Path) -> list[ConfigDrift]:
     """Drift for the scaffolded ``.claude/agents/*`` + ``.claude/commands/*``.
 
-    Only checked when the flow is fully scaffolded (see
-    :func:`_agentic_flow_scaffolded`). The **commands** are compared against
+    Checked when the repository adopted the flow (see
+    :func:`_flow_scaffold`). The **commands** are compared against
     their composition (CORE + the flow.yml overlays + the project layer) rather
     than against fixed bytes, so a project extension in
     ``.beadloom/flow/commands/`` is part of the expected result while a change

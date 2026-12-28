@@ -532,3 +532,18 @@ def test_a_uniformly_indented_work_declaration_cannot_disappear(tmp_path, name):
     (step,) = (s for s in gate.steps if s.name == "workflow")
     assert step.status == "ERROR" and not gate.ok
     assert "workflow_provider_unavailable" in str(step.error)
+
+
+@pytest.mark.parametrize("broken", ["null", "[]", "work: ["])
+def test_malformed_first_config_cannot_hide_workflow_in_second_file(tmp_path, broken):
+    from beadloom.application.gate import run_ci_gate
+    from beadloom.application.work.policy import workflow_state
+
+    config = tmp_path / ".beadloom"
+    config.mkdir()
+    (config / "config.yml").write_text(broken, encoding="utf-8")
+    (config / "flow.yml").write_text("work: {version: 1, project_id: shop}\n", encoding="utf-8")
+    assert workflow_state(tmp_path) == "required"
+    gate = run_ci_gate(tmp_path, fail_on=None, no_reindex=True, hub_exports=[])
+    (step,) = (s for s in gate.steps if s.name == "workflow")
+    assert not gate.ok and not step.passed and not step.skipped

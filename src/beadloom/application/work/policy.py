@@ -116,18 +116,16 @@ def _extend(root: Path, kind: str, defaults: dict[str, str]) -> dict[str, str]:
 
 def workflow_state(root: Path) -> str:
     """Distinguish a required decision from a local pre-conversion diagnostic."""
-    try:
-        if "work" in _configuration(root, "config"):
+    for name in ("config", "flow"):
+        try:
+            layer = _configuration(root, name)
+        except (InvalidPolicyError, OSError, UnicodeError):
+            # A malformed legacy file must not mask a declaration in its peer.
+            continue
+        if "work" in layer:
             return "required"
-        layers = _configuration(root, "flow")
-        if "work" in layers:
-            return "required"
-        if "tools" in layers:
+        if name == "flow" and "tools" in layer:
             return "migration_required"
-    except (InvalidPolicyError, OSError, UnicodeError):
-        # The ordinary config step reports malformed legacy files. An
-        # enrolled target independently requires a channel from its host.
-        pass
     return "absent"
 
 
@@ -151,6 +149,15 @@ def read_policy(root: Path) -> Policy:
         raise InvalidPolicyError("Expected work.version 1 and a project_id.")
     if not valid_work_root(planning):
         raise InvalidPolicyError("Expected a literal project-relative planning root.")
+    # ProjectBook keeps ROADMAP and Issues under the first directory.
+    # A diagnostic document root need not be usable for managed writes.
+    _, _, features = planning.partition("/")
+    if not features or features.partition("/")[0].casefold() in {
+        "issues",
+        "issues.md",
+        "roadmap.md",
+    }:
+        raise InvalidPolicyError("Expected a nested planning root separate from project records.")
     project_file(root, planning)
     language = layers.get("language", "en")
     if not isinstance(language, str) or not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9-]*", language):

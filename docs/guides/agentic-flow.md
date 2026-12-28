@@ -180,6 +180,9 @@ the configured document language separately. Previews create no files.
 The project declares `work` once in `.beadloom/config.yml` or
 `.beadloom/flow.yml` with `version: 1`, a stable `project_id` and an optional
 relative `root`. Its first directory determines the project record location.
+For managed work use at least one nested directory, such as
+`development/docs/features`. Keep that subtree separate from `Issues`,
+`Issues.md` and `ROADMAP.md` in the first directory, ignoring case.
 Shared guidance lives in `.beadloom/flow/project.md`. Project additions under
 `.beadloom/flow/` can extend `roles/<role>.md`, `commands/<entry>.md` and
 `templates/<NAME>.md`. Check the scoped `guidance`, `roles`, `purposes` and
@@ -202,7 +205,16 @@ isolate workers and recheck readiness at claim time.
 | Review | Use an independent identity and a read-only workspace. Check the specification and diff without the author's progress narrative. Record the verdict and findings against the candidate. |
 | Tech Writer | Check affected documents and project links after approval. Record evidence even when the text already matches. |
 
+Before approval, make sure each graph identifier survives the tracker's
+`refs:` declaration unchanged. Use distinct, nonblank entries for acceptance
+criteria, constraints and allowed paths. A BRIEF that requests independent
+review needs a Dev assignment before Review, even when Test immediately
+precedes Review.
+
 Use `record_check` with a trusted `evidence_id` to reference a measurement.
+The reservation pins the full measurement. If the provider returns different
+facts under that ID after interruption, restore the original evidence before
+retrying.
 Check its `measurement` even after a successful submission. The host can
 successfully record a failing test. Run the project's suite, type checks
 and code linters separately from [the Gate](../services/cli.md#beadloom-ci).

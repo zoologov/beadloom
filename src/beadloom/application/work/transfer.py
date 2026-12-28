@@ -16,11 +16,11 @@ from beadloom.application.work.destinations import Destinations
 from beadloom.application.work.item import Item, unpack_decision
 from beadloom.application.work.plan_model import canonical
 from beadloom.application.work.policy import read_policy
-from beadloom.application.work.projection import WorkingFiles
+from beadloom.application.work.projection import WorkingFiles, digest
 from beadloom.application.work.protection import assess, assess_writer
 from beadloom.application.work.records import BindingError
 from beadloom.application.work.resume import check_evidence
-from beadloom.application.work.role_graph import schedule
+from beadloom.application.work.role_graph import schedule, verified_graph
 from beadloom.application.work.role_model import Decision
 from beadloom.application.work.role_rules import active_seals, require_current_checkpoint, subject
 from beadloom.application.work.tracker import (
@@ -235,7 +235,9 @@ class Transfers:
                     return (action,)
                 if (
                     action == "checkpoint"
-                    and (steps.get("comment") or "retire" in steps)
+                    # The append may have succeeded before confirmation was durable.
+                    # Only the exact reserved request can be recovered by its replacement.
+                    and "comment" in steps
                     and actor.generation != claim.lease
                     and self._replacement(claim.lease, pending.request.id)
                 ):
@@ -277,7 +279,12 @@ class Transfers:
                     raise TrackerError("item_busy")
                 offered_actions = (intent["action"],)
             else:
-                d.verify_tracker()
+                if not allowed and not state.owner and d.item.blockers(self.task):
+                    # An authenticated blocked reader gets no claim ticket. Verify
+                    # the complete live graph without requiring readiness to write.
+                    verified_graph(d.ports.tracker, self._actor.project, d.item)
+                else:
+                    d.verify_tracker()
                 d.check_active()
                 if state.offered_to or state.retirement:
                     d.check_seal()
@@ -288,7 +295,13 @@ class Transfers:
             if (
                 not pending
                 and not measured
-                and (recovery or (not state.owner and d.item.candidate != d.item.base))
+                and (
+                    recovery
+                    or (
+                        d.item.candidate != d.item.base
+                        and (not state.owner or not state.checkpoint)
+                    )
+                )
             ):
                 measured = self._candidate(d.item, d.item.candidate)
             self._guard()
@@ -356,6 +369,12 @@ class Transfers:
         )
         req = Request(request_id, b.key, b.principal, view.version, intent)
         with self._store.locked() as tx:
+            if isinstance(change, RecordCheck):
+                saved = tx.recorded(b.key, b.principal, request_id)
+                if saved and "measurement" in (original := json.loads(saved.request.intent)):
+                    # Compare all caller-controlled fields, retaining the host-only pin.
+                    payload = dict(json.loads(intent), measurement=original["measurement"])
+                    req = replace(req, intent=canonical(payload))
             prior = tx.find(req)
             if prior and prior.receipt:
                 return Receipt(**json.loads(prior.receipt))
@@ -419,6 +438,13 @@ class Transfers:
             if len(matches) != 1 or matches[0].check not in before.approval.required_checks:
                 raise TrackerError("unverified_evidence")
             measurement = matches[0]
+            pin = digest(canonical(asdict(measurement)).encode())
+            payload = json.loads(request.intent)
+            if prior:
+                if payload.get("measurement") != pin:
+                    raise TrackerError("evidence_changed")
+            else:
+                request = replace(request, intent=canonical(dict(payload, measurement=pin)))
             if any(
                 m.reference == measurement.reference and m != measurement
                 for m in before.measurements
@@ -526,6 +552,8 @@ class Transfers:
             if not source or d.ports.settled(token) is not True:
                 raise TrackerError("earlier_writer_unknown")
             d.verify_tracker()
+            if check() is not True:
+                raise TrackerError("authority_lost")
             who = replace(subject(actor, before), generation=old_lease)
             proofs = active_seals(source, who, before)
             d = replace(

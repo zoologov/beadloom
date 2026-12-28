@@ -218,3 +218,24 @@ def test_specification_limit_counts_source_bytes_and_allows_exactly_eight_mib(tm
     planner.apply(rig.approve(planner, "context_plan", "approve-plan"))
     graph = project.activate()
     assert executor(project, graph.tasks["dev"]).inspect().actions == ("claim",)
+
+
+def test_revocation_during_activation_wait_cannot_publish_the_next_file(tmp_path):
+    fixture = prepared(tmp_path)
+    planner = fixture.rig.service()
+    view = planner.inspect()
+    revoked = False
+
+    def settled(_):
+        nonlocal revoked
+        if fixture.tracker.rows:
+            revoked = True
+            brief = fixture.rig.artifacts["brief"]
+            fixture.rig.artifacts["brief"] = replace(brief, outcome="revoked")
+        return True
+
+    ports = replace(fixture.ports(), settled=settled)
+    with pytest.raises((PlanningError, TrackerError)):
+        activate(planner, view, view.approvals[-1].digest, "create", ports)
+    assert revoked
+    assert not (fixture.folder / "BRIEF.md").exists()

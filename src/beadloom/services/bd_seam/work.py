@@ -42,7 +42,7 @@ def read_assignments(root: Path) -> list[dict[str, object]] | None:
     if not directory.is_dir() or directory.is_symlink():
         return None
     try:
-        result = run_bd(_LIST_ARGS, cwd=str(root))
+        result = run_bd(_LIST_ARGS, cwd=str(root), project_only=True)
         if not result.ok or not coverage_of(tuple(_LIST_ARGS), result.stderr).as_asked:
             return None
         return _json_rows(result)

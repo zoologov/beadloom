@@ -14,6 +14,7 @@ from beadloom.application.work.plan_model import complete_criteria
 from beadloom.application.work.policy import read_policy
 from beadloom.application.work.records import BindingError
 from beadloom.application.work.snapshot import item_view, resolve_item
+from beadloom.application.work.tracker import TrackerError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -62,6 +63,7 @@ def _check_graph(assignments: Mapping[str, Assignment], data: Handoff) -> None:
     approved = data.approval.assignments
     if len(approved) != len(assignments) or {a.task for a in approved} != set(assignments):
         raise BindingError("assignment_changed")
+    parent = next((a.task for a in approved if a.logical_id == "parent"), None)
     for spec in approved:
         item = assignments[spec.task]
         if (
@@ -70,6 +72,7 @@ def _check_graph(assignments: Mapping[str, Assignment], data: Handoff) -> None:
             or item.role != spec.role
             or item.refs != tuple(sorted(spec.refs))
             or item.dependencies != tuple(sorted(spec.dependencies))
+            or item.parents != ((parent,) if parent and spec.task != parent else ())
             or not set(spec.dependencies).issubset(assignments)
         ):
             raise BindingError("assignment_changed")
@@ -187,7 +190,10 @@ def _check_recipient(access: Access, task: Assignment, data: Handoff) -> None:
 
 def _live_assignments(channel: ReadChannel) -> dict[str, Assignment]:
     stamp = channel.access.revision
-    rows = channel.tracker()
+    try:
+        rows = channel.tracker()
+    except TrackerError as exc:
+        raise ReadUnavailableError("tracker_offline") from exc
     if rows is None:
         raise ReadUnavailableError("tracker_offline")
     key, items = resolve_item(rows, stamp.project, stamp.key, stamp.task)

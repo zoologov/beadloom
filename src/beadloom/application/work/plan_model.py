@@ -10,6 +10,7 @@ import re
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING
 
+from beadloom.application.waves.scope import declared_refs
 from beadloom.application.work.authority import Decision
 
 if TYPE_CHECKING:
@@ -165,11 +166,18 @@ class PlanView:
     pending_request: str | None
 
 
+def _wire_list(values: tuple[str, ...]) -> bool:
+    """The create schema requires distinct, nonblank strings, even for optional lists."""
+    return all(isinstance(v, str) and v.strip() for v in values) and len(set(values)) == len(
+        values
+    )
+
+
 def complete_criteria(acceptance: tuple[str, ...], decisions: tuple[Decision, ...]) -> bool:
     """Approval and confirmed read-back need the same nonblank facts."""
     return (
         bool(acceptance)
-        and all(isinstance(value, str) and value.strip() for value in acceptance)
+        and _wire_list(acceptance)
         and all(
             isinstance(decision, Decision)
             and all(isinstance(v, str) and v.strip() for v in asdict(decision).values())
@@ -204,7 +212,7 @@ def _validate_graph(artifact: Artifact) -> None:
         earlier: set[str] = set()
         for role in ("dev", "test", "review", "tech-writer"):
             group = [n for n in graph if n.role == role]
-            if role == "review" and group and not earlier:
+            if role == "review" and group and not any(n.role == "dev" for n in graph):
                 # Review is read-only and requires an independent author.
                 raise PlanningError("invalid_graph")
             if group and not all(earlier <= set(n.depends_on) for n in group):
@@ -239,7 +247,7 @@ def digest_of(
     if (
         not artifact.outcome.strip()
         or not artifact.refs
-        or any(not r.strip() for r in artifact.refs)
+        or any(declared_refs(f"refs: {r}") != (r,) for r in artifact.refs)
         or len(set(artifact.refs)) != len(artifact.refs)
         or any(type(i) is not int or i < 1 for i in artifact.issues)
         or len(set(artifact.issues)) != len(artifact.issues)
@@ -254,7 +262,13 @@ def digest_of(
     if artifact.stage == stages[-1]:
         _validate_graph(artifact)
         delivery = artifact.delivery
-        if delivery and not complete_criteria(delivery.acceptance, delivery.decisions):
+        if delivery and (
+            not complete_criteria(delivery.acceptance, delivery.decisions)
+            or not _wire_list(delivery.constraints)
+            or not delivery.allowed_paths
+            or not _wire_list(delivery.allowed_paths)
+            or not delivery.goal.strip()
+        ):
             raise PlanningError("incomplete_approval")
     elif artifact.graph or artifact.delivery is not None:
         raise PlanningError("premature_graph")

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import os
 import shutil
+import stat
 import subprocess
 from pathlib import Path
 
+import pytest
 from click.testing import CliRunner
 
 from beadloom.services.cli import main
@@ -50,8 +52,6 @@ class TestInstallHooksCommand:
         runner = CliRunner()
         runner.invoke(main, ["install-hooks", "--project", str(project)])
         hook_path = project / ".git" / "hooks" / "pre-commit"
-        import stat
-
         mode = hook_path.stat().st_mode
         assert mode & stat.S_IXUSR  # Owner execute bit set.
 
@@ -736,3 +736,68 @@ def test_configured_hook_commands_are_never_run_as_installation_probes(tmp_path:
     assert result.exit_code == 1 and "configured hook" in result.output
     assert not (project / "surprise").exists()
     assert not (project / ".git/hooks/pre-commit").exists()
+
+
+@pytest.mark.parametrize("existing", [False, True])
+@pytest.mark.parametrize("failure", ["reply", "timeout", "content", "mode", "replacement"])
+def test_failed_probe_restores_only_the_unchanged_installation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, existing: bool, failure: str
+) -> None:
+    from beadloom.services.commands import hook_installation
+    from beadloom.services.commands.hook_templates import HOOK_ENCODING, pre_commit_hook_body
+
+    project = _setup_git_project(tmp_path)
+    hook = project / ".git/hooks/pre-commit"
+    original = pre_commit_hook_body(blocking=False).encode(HOOK_ENCODING)
+    candidate = pre_commit_hook_body(blocking=True).encode(HOOK_ENCODING)
+    if existing:
+        hook.write_bytes(original)
+        hook.chmod(0o640)
+    git = hook_installation._git
+
+    def fail_probe(root: Path, *args: str) -> str:
+        if args[:2] != ("hook", "run"):
+            return git(root, *args)
+        assert hook.read_bytes() == candidate
+        assert hook.stat().st_mode & stat.S_IXUSR
+        if failure == "timeout":
+            raise subprocess.TimeoutExpired("git hook run", 10)
+        if failure == "content":
+            hook.write_bytes(b"edited independently")
+        if failure == "mode":
+            hook.chmod(0o600)
+        if failure == "replacement":
+            replacement = hook.with_suffix(".other")
+            replacement.write_bytes(candidate)
+            replacement.chmod(stat.S_IMODE(hook.stat().st_mode))
+            replacement.replace(hook)
+            return f"{args[-2]} {args[-1]}"
+        return ""
+
+    monkeypatch.setattr(hook_installation, "_git", fail_probe)
+    result = CliRunner().invoke(
+        main, ["install-hooks", "--project", str(project), "--pre-commit", "--mode", "block"]
+    )
+    assert result.exit_code == 1 and "Error:" in result.output and "verified " not in result.output
+    if failure == "content":
+        assert hook.read_bytes() == b"edited independently"
+    elif failure == "mode":
+        assert hook.read_bytes() == candidate and stat.S_IMODE(hook.stat().st_mode) == 0o600
+    elif failure == "replacement":
+        assert hook.read_bytes() == candidate
+    elif existing:
+        assert hook.read_bytes() == original and stat.S_IMODE(hook.stat().st_mode) == 0o640
+    else:
+        assert not hook.exists()
+
+
+def test_rechecking_an_installed_hook_does_not_replace_it(tmp_path: Path) -> None:
+    project = _setup_git_project(tmp_path)
+    command = ["install-hooks", "--project", str(project), "--pre-commit"]
+    runner = CliRunner()
+    assert runner.invoke(main, command).exit_code == 0
+    hook = project / ".git/hooks/pre-commit"
+    installed = hook.stat()
+    result = runner.invoke(main, command)
+    assert result.exit_code == 0 and "verified " in result.output
+    assert os.path.samestat(hook.stat(), installed)

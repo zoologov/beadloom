@@ -20,6 +20,7 @@ exit is not that case: it is bd answering, and it is returned as a
 
 from __future__ import annotations
 
+import os
 import subprocess
 from dataclasses import dataclass
 
@@ -85,7 +86,7 @@ class BdResult:
         return self.returncode == 0
 
 
-def run_bd(args: list[str], *, cwd: str | None = None) -> BdResult:
+def run_bd(args: list[str], *, cwd: str | None = None, project_only: bool = False) -> BdResult:
     """Invoke ``bd`` with *args* and capture its output.
 
     Parameters
@@ -95,6 +96,8 @@ def run_bd(args: list[str], *, cwd: str | None = None) -> BdResult:
         ``["show", "bd-1", "--json"]``.
     cwd:
         Optional working directory for the invocation.
+    project_only:
+        Ignore inherited tracker selectors when reading the given project.
 
     Returns
     -------
@@ -109,10 +112,18 @@ def run_bd(args: list[str], *, cwd: str | None = None) -> BdResult:
         that is bd answering, and it comes back as a :class:`BdResult`.
     """
     try:
+        env = None
+        if project_only:
+            env = {
+                name: value
+                for name, value in os.environ.items()
+                if name not in {"BEADS_DIR", "BEADS_DB", "BD_DB"}
+            }
         # `bd` is resolved from PATH by design; argv is fixed (no shell, no user-built path).
         completed = subprocess.run(  # noqa: S603
             ["bd", *args],  # noqa: S607
             cwd=cwd,
+            env=env,
             capture_output=True,
             encoding=_BD_ENCODING,
             errors=_BD_DECODE_ERRORS,

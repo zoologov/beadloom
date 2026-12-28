@@ -172,6 +172,8 @@ class _Activation:
         def write(token: str, name: str) -> None:
             if self.ports.settled(token) is not True:
                 raise TrackerError("earlier_writer_unknown")
+            if check() is not True:
+                raise TrackerError("authority_lost")
             if name in ("parent", "graph"):
                 self.graph.write(token, name, check)
             elif name == "records":

@@ -96,6 +96,8 @@ def reconcile(
 
         if not absent() or (before_write is not None and not before_write(absent)):
             return
+        if before_write is None and check() is not True:
+            raise TrackerError("authority_lost")
         if name == "active":
             d.files.publish("ACTIVE", active(advance_role(before, event, token)), active(before))
         elif name == "completion":

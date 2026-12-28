@@ -1076,3 +1076,31 @@ def test_main_checkout_keeps_the_reviewed_head_when_the_forge_updates_main(
     assert git(trial.root, "rev-parse", "main") == state["forge"].base
     assert git(trial.root, "rev-parse", "HEAD") == head
     assert not git(trial.root, "status", "--porcelain")
+
+
+def test_checkpoint_expires_during_last_publication_read(
+    ready, independent, tmp_path, monkeypatch
+):
+    from ops.github_app_vps import managed
+
+    state, integrate = _managed_path(ready, independent, tmp_path)
+    verify = managed.verify_publication
+
+    def expiring(*args):
+        cert = verify(*args)
+        store = tmp_path / "integration.db"
+        if store.exists():
+            with closing(sqlite3.connect(store)) as witness:
+                if witness.execute("SELECT COUNT(*) FROM managed").fetchone()[0]:
+                    state["now"] = 200
+        return cert
+
+    monkeypatch.setattr(managed, "verify_publication", expiring)
+    with pytest.raises(ValueError, match=r"checkpoint_changed|stale_integration"):
+        integrate()
+    assert state["now"] == 200 and state["forge"].calls == 0
+    with state["merger"].locked() as db:
+        assert db.execute("SELECT COUNT(*) FROM merges").fetchone() == (0,)
+        assert db.execute("SELECT reason FROM unsent_merges").fetchall() == [
+            ("managed_recheck_failed",)
+        ]

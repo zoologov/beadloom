@@ -34,6 +34,33 @@ def _structure(lines: list[str]) -> list[str]:
     return visible
 
 
+def _heading(line: str) -> tuple[int, str] | None:
+    match = re.match(r"^ {0,3}(#{1,6})(?:[ \t]+(.*)|$)", line)
+    if not match:
+        return None
+    title = re.sub(r"[ \t]+#+[ \t]*$", "", (match[2] or "").rstrip("\r\n"))
+    return len(match[1]), " ".join(title.casefold().split())
+
+
+def _retired_numbers(text: str) -> set[int]:
+    """Only a single dedicated section can reserve numbers without numbered entries."""
+    seen = reading = False
+    reserved: set[int] = set()
+    for line in _structure(text.splitlines()):
+        heading = _heading(line)
+        if heading:
+            level, title = heading
+            if level <= 2:
+                reading = False
+            if re.match(r"retired numbers\b", title):
+                if seen or level != 2 or title != "retired numbers":
+                    raise MigrationError("ambiguous_retirement_index")
+                reading = seen = True
+        elif reading:
+            reserved.update(int(v) for v in re.findall(r"(?<!\w)#(\d+)\b", line))
+    return reserved
+
+
 _CLOSED_INDEX = "closed numbers that must stay written"
 _DATE = r"\d{4}-\d{2}-\d{2}"
 
@@ -129,13 +156,15 @@ def _bodies(text: str, default: str) -> dict[int, _Record]:
     )
     numbers = read_log_numbers(parsed)
     result: dict[int, _Record] = {}
+    heading = ""
+    cursor = 0
     for i, entry in enumerate(numbers.entries):
         start = entry.line - 1
         end = numbers.entries[i + 1].line - 1 if i + 1 < len(numbers.entries) else len(lines)
-        heading = next(
-            (x[3:].strip().casefold() for x in reversed(visible[:start]) if x.startswith("## ")),
-            "",
-        )
+        for line in visible[cursor:start]:
+            if (h := _heading(line)) and h[0] == 2:
+                heading = h[1]
+        cursor = start + 1
         status = _disposition(heading, default)
         markers = {s for s in ("closed", "retired") if f"**{s.upper()}**" in entry.title}
         if markers:
@@ -144,7 +173,7 @@ def _bodies(text: str, default: str) -> dict[int, _Record]:
             status = markers.pop()
         severity = re.search(r"\[(critical|high|medium|low|info)\]", entry.title, re.I)
         for n in range(start + 1, end):
-            if visible[n].startswith(("## ", "### ", "#### ")):
+            if (h := _heading(visible[n])) and 2 <= h[0] <= 4:
                 end = n
                 break
         title = entry.title.strip()
@@ -227,8 +256,7 @@ def import_history(
             raise MigrationError("reservation_conflict")
         claims[number] = text
         destinations[name] = f"Issues/{number:04d}.md"
-    retired = "".join(_structure(raw.splitlines(keepends=True))).partition("## Retired numbers")[2]
-    reserved = {int(v) for v in re.findall(r"(?<!\w)#(\d+)\b", retired)}
+    reserved = _retired_numbers(raw)
     # Dated summaries may describe retired numbers without defining a
     # numbered entry. Never infer an issue from a mention alone.
     if supplements:

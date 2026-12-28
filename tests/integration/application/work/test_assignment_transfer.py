@@ -561,3 +561,47 @@ def test_checkpoint_uses_the_complete_serialisation_at_the_comment_boundary():
     assert comment(exact, token) == header + canonical(asdict(exact))
     larger = replace(exact, next_action=exact.next_action + "x")
     assert comment(larger, token) == header + digest(canonical(asdict(larger)).encode())
+
+
+@pytest.mark.parametrize("action", ["claim", "comment"])
+def test_no_tracker_mutation_when_grant_lapses_while_waiting(work, action):
+    fixture, task, rooms, first, base = work
+    if action == "comment":
+        first.apply(first.inspect(), Take(base), "take")
+
+    def settled(_):
+        rooms.candidate_ok = False
+        return True
+
+    caller = executor(
+        fixture, task, workspaces=rooms, ports=replace(fixture.ports(), settled=settled)
+    )
+    before = list(fixture.tracker.events)
+    command = Take(base) if action == "claim" else checkpoint(base)
+    with pytest.raises(TrackerError):
+        caller.apply(caller.inspect(), command, "interrupted")
+    assert fixture.tracker.events == before
+    assert not fixture.tracker.comments(task)
+
+
+def test_lost_comment_response_can_be_reconciled_by_one_replacement(work):
+    fixture, task, rooms, first, base = work
+    first.apply(first.inspect(), Take(base), "take")
+    fixture.tracker.lose_after = "comment"
+    with pytest.raises(PartialOperationError):
+        first.apply(first.inspect(), checkpoint(base), "save")
+    assert len(fixture.tracker.comments(task)) == 1
+    fresh = executor(fixture, task, workspaces=rooms, generation="lease-B")
+    with pytest.raises(TrackerError, match="stale_claim"):
+        fresh.retry_pending()
+    fresh._controls = replace(
+        fresh._controls,
+        replaces=lambda who, old, rid: (
+            (who.generation, old, rid) == ("lease-B", "lease-A", "save")
+        ),
+    )
+    assert fresh.retry_pending().checkpoint == 1
+    assert len(fixture.tracker.comments(task)) == 1
+    assert fresh.inspect().checkpoint == 1
+    with pytest.raises(TrackerError, match="stale_claim"):
+        first.inspect()

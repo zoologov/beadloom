@@ -492,3 +492,24 @@ def test_tool_neutral_flow_still_reports_unknown_suppressions(tmp_path: Path) ->
     config.write_text(raw.removeprefix("tools: [claude]\n"), encoding="utf-8")
     assert not load_flow_config(tmp_path).tools
     assert any("stands nothing down" in d.reason for d in _drifts(tmp_path))
+
+
+@pytest.mark.parametrize("tools", ["claude", "cursor"])
+@pytest.mark.parametrize("keep_guide", [False, True])
+def test_manifest_still_accounts_for_a_completely_missing_scaffold(
+    tmp_path: Path, tools: str, keep_guide: bool
+) -> None:
+    project = _adopter(tmp_path, flow_yml=_FLOW_YML.replace("claude", tools))
+    manifest = project / FLOW_MANIFEST_RELPATH
+    original = manifest.read_bytes()
+    files = set(json.loads(original)["written"])
+    if keep_guide:
+        files.discard(".claude/CLAUDE.md")
+    assert files
+    for name in files:
+        (project / name).unlink()
+    missing = {d.file for d in _drifts(project) if d.severity == "error"}
+    assert missing == files
+    assert _cli_exit(project) == 1
+    assert manifest.read_bytes() == original
+    assert not any((project / name).exists() for name in files)

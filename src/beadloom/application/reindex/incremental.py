@@ -243,16 +243,14 @@ def incremental_reindex(
                 (path,),
             )
 
-    # Process changed files (delete old data, re-index).
+    # Single-file writers commit. Keep the existing pairs for changed
+    # files until the rebuild replaces live and displaced pairs together.
+    # Otherwise an interrupted refresh loses the only durable attestation.
     for path in changed:
         kind = current_files[path][1]
         if kind == "doc":
             doc_rel = type(docs_dir_rel)(path).relative_to(docs_dir_rel).as_posix()
             conn.execute("DELETE FROM docs WHERE path = ?", (doc_rel,))
-            conn.execute(
-                "DELETE FROM sync_state WHERE doc_path = ?",
-                (doc_rel,),
-            )
             abs_path = project_root / path
             d, c = _index_single_doc(conn, abs_path, docs_dir, ref_map)
             result.docs_indexed += d
@@ -260,10 +258,6 @@ def incremental_reindex(
         elif kind == "code":
             conn.execute(
                 "DELETE FROM code_symbols WHERE file_path = ?",
-                (path,),
-            )
-            conn.execute(
-                "DELETE FROM sync_state WHERE code_path = ?",
                 (path,),
             )
             abs_path = project_root / path

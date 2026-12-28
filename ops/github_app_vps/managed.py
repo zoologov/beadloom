@@ -245,8 +245,9 @@ def integrate(coordinator, verifier, merger, *, run_id, enrollment):
         def fresh() -> bool:
             require(
                 canonical(enrollment()) == canonical(rules)
-                and verifier.journal() == (live, generation)
                 and verify_publication(verifier.binding.root, verifier.gate) == cert
+                # Publication can outlive a checkpoint even inside the 30s window.
+                and verifier.journal() == (live, generation)
                 and time.monotonic() - start < 30,
                 "stale_integration",
             )

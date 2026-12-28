@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import os
 import secrets
+import stat
 import subprocess
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from beadloom.services.commands.hook_templates import (
     HOOK_ENCODING,
@@ -85,19 +87,67 @@ def check_ownership(path: Path) -> None:
         raise HookError(f"conflict — unrecognised hook at {path}")
 
 
-def install(root: Path, path: Path, template: str) -> None:
-    """Verify invocation from Git without running any project checks or executables."""
-    check_ownership(path)
-    body = template.encode(HOOK_ENCODING)
-    if not path.exists():
-        with path.open("xb") as new:
-            new.write(body)
-    elif path.read_bytes() != body:
-        path.write_bytes(body)
-    path.chmod(path.stat().st_mode | 0o111)
-    if path.read_bytes() != body or hook_directory(root) != path.parent:
+def _unchanged(path: Path, expected: os.stat_result, body: bytes, *, links: int = 1) -> bool:
+    """Do not verify or undo another writer's replacement, edit or chmod."""
+    try:
+        current = path.lstat()
+        return (
+            os.path.samestat(current, expected)
+            and current.st_mode == expected.st_mode
+            and current.st_mtime_ns == expected.st_mtime_ns
+            and current.st_nlink == links
+            and current.st_size == len(body)
+            and path.read_bytes() == body
+        )
+    except FileNotFoundError:
+        return False
+
+
+def _probe(root: Path, path: Path, installed: os.stat_result, body: bytes) -> None:
+    if hook_directory(root) != path.parent or not _unchanged(path, installed, body):
         raise HookError(f"conflict — hook location or content changed at {path}")
     token = secrets.token_hex(16)
     reply = _git(root, "hook", "run", path.name, "--", "beadloom-install-probe", path.name, token)
-    if reply != f"{path.name} {token}" or path.read_bytes() != body:
+    if reply != f"{path.name} {token}" or not _unchanged(path, installed, body):
         raise HookError(f"unavailable — git hook run probe failed for {path}")
+
+
+def install(root: Path, path: Path, template: str) -> None:
+    """Probe the real Git destination and roll back a failed installation."""
+    check_ownership(path)
+    body = template.encode(HOOK_ENCODING)
+    before = path.lstat() if path.exists() else None
+    original = path.read_bytes() if before else b""
+    if before and original == body and before.st_mode & 0o111 == 0o111:
+        _probe(root, path, before, body)
+        return
+
+    # Prepare a complete executable beside the destination. Keep the old
+    # inode in a private directory until Git has acknowledged this hook.
+    with TemporaryDirectory(dir=path.parent, prefix=".beadloom-") as directory:
+        candidate = Path(directory) / "candidate"
+        previous = Path(directory) / "previous"
+        candidate.write_bytes(body)
+        mode = stat.S_IMODE(before.st_mode if before else candidate.stat().st_mode)
+        candidate.chmod(mode | 0o111)
+        installed = candidate.stat()
+        if before:
+            check_ownership(path)
+            os.link(path, previous, follow_symlinks=False)
+            if not _unchanged(path, before, original, links=2):
+                raise HookError(f"conflict — hook changed at {path}")
+            candidate.replace(path)
+        else:
+            # Exclusive creation: never replace a file that appeared meanwhile.
+            path.hardlink_to(candidate)
+            candidate.unlink()
+        verified = False
+        try:
+            _probe(root, path, installed, body)
+            verified = True
+        finally:
+            if not verified and _unchanged(path, installed, body):
+                if before:
+                    previous.replace(path)
+                else:
+                    path.unlink()

@@ -30,7 +30,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from fnmatch import fnmatchcase
 from functools import lru_cache
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -282,8 +284,8 @@ class DocSpaces:
                         found.setdefault(path, space)
         for path, by_root in sorted(found.items()):
             rel = _relative(path, project_root)
-            # A glob can find a file even if the normalised name does not
-            # match its spelling, for example a pattern beginning with "./".
+            # Retain files discovered by a platform-specific glob even if
+            # its case handling differs from the POSIX project spelling.
             yield path, rel, self.space_of(rel) or by_root
 
     def classify(self, project_root: Path) -> Classification:
@@ -339,43 +341,31 @@ def _relative(path: Path, project_root: Path) -> str:
 
 
 @lru_cache(maxsize=256)
-def _pattern_regex(pattern: str) -> re.Pattern[str]:
-    """*pattern* as a regex with the same reach ``Path.glob`` gives it.
-
-    ``fnmatch`` is deliberately not used: it lets ``*`` cross a path separator,
-    so the root glob ``*.md`` would classify ``vendor/lib/notes.md`` as a
-    top-level document. Classification has to agree with the glob that FOUND the
-    file — a document a root finds and the classifier then puts in no space (or
-    the reverse) is the check disagreeing with itself, and the disagreement is
-    invisible in every count it produces.
-
-    ``**/`` matches zero or more segments, ``*`` and ``?`` stop at a separator.
-    """
-    out = ["(?s:"]
-    i = 0
-    while i < len(pattern):
-        if pattern.startswith("**/", i):
-            out.append("(?:[^/]+/)*")
-            i += 3
-        elif pattern.startswith("**", i):
-            out.append(".*")
-            i += 2
-        elif pattern[i] == "*":
-            out.append("[^/]*")
-            i += 1
-        elif pattern[i] == "?":
-            out.append("[^/]")
-            i += 1
-        else:
-            out.append(re.escape(pattern[i]))
-            i += 1
-    out.append(r")\Z")
-    return re.compile("".join(out))
+def _pattern_parts(pattern: str) -> tuple[str, ...]:
+    """Normalise redundant dots and separators as Path.glob does."""
+    return PurePosixPath(pattern).parts
 
 
 def path_matches(posix: str, pattern: str) -> bool:
-    """Whether a project-relative POSIX path is matched by a root glob."""
-    return _pattern_regex(pattern).match(posix) is not None
+    """Match a document against a project-relative glob, one component at a time.
+
+    Only ** can consume multiple components. Track how many path components
+    each prefix could have consumed so nested ** globs need no backtracking.
+    """
+    if pattern.endswith("/"):
+        return False
+    parts = posix.split("/")
+    offsets = {0}
+    for component in _pattern_parts(pattern):
+        if component == "**":
+            offsets = set(range(min(offsets), len(parts) + 1))
+        else:
+            offsets = {
+                i + 1 for i in offsets if i < len(parts) and fnmatchcase(parts[i], component)
+            }
+        if not offsets:
+            return False
+    return len(parts) in offsets
 
 
 #: Returned when configuration is absent or unreadable — the shipped defaults.

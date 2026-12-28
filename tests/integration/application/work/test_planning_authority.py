@@ -305,3 +305,48 @@ def test_review_cannot_be_the_first_brief_assignment(tmp_path: Path) -> None:
     rig.artifacts["brief"] = replace(brief, graph=(PlanNode("r", "review", ("orders",), ()),))
     with pytest.raises(PlanningError, match="invalid_graph"):
         service.digest("brief")
+
+
+@pytest.mark.parametrize("ref", ["orders/api", "orders.", "orders,api", "orders next"])
+def test_scope_must_round_trip_through_tracker_before_approval(tmp_path, ref):
+    rig = planning_rig(tmp_path)
+    rig.artifacts["scope"] = replace(rig.artifacts["scope"], refs=(ref,))
+    service = rig.service()
+    with pytest.raises(PlanningError, match="incomplete_scope"):
+        service.digest("scope")
+    assert service.inspect().version == 0
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"acceptance": ("same", "same")},
+        {"constraints": ("same", "same")},
+        {"constraints": ("  ",)},
+        {"allowed_paths": ("src/x.py", "src/x.py")},
+    ],
+)
+def test_approval_never_issues_unusable_create_lists(tmp_path, change):
+    from tests.support.transfer_authority import prepared
+
+    fixture = prepared(tmp_path, approve=False)
+    rig = fixture.rig
+    service = rig.service()
+    service.apply(rig.draft(service, "scope", "start"))
+    service.apply(rig.approve(service, "scope", "ok"))
+    brief = rig.artifacts["brief"]
+    rig.artifacts["brief"] = replace(brief, delivery=replace(brief.delivery, **change))
+    with pytest.raises(PlanningError, match="incomplete_approval"):
+        service.digest("brief")
+    assert not fixture.tracker.rows and service.inspect().version == 2
+
+
+def test_test_only_predecessor_cannot_supply_a_review_author(tmp_path):
+    rig = planning_rig(tmp_path)
+    service = rig.service()
+    service.apply(rig.draft(service, "scope", "start"))
+    service.apply(rig.approve(service, "scope", "ok"))
+    graph = (PlanNode("t", "test", ("orders",), ()), PlanNode("r", "review", ("orders",), ("t",)))
+    rig.artifacts["brief"] = replace(rig.artifacts["brief"], graph=graph)
+    with pytest.raises(PlanningError, match="invalid_graph"):
+        service.digest("brief")

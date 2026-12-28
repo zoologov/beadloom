@@ -130,6 +130,9 @@ def _managed(report: dict[str, object]) -> str:
     ):
         if report.get(key) is not None:
             lines.append(f"{key.replace('_', ' ').capitalize()}  {report[key]}")
+    effects = report.get("effects")
+    if isinstance(effects, list):
+        lines.extend(f"Effect  {row['destination']}  {row['state']}" for row in effects)
     point = report.get("checkpoint")
     if isinstance(point, dict) and point.get("author"):
         lines.append(f"Checkpoint author  {point['author']}")
@@ -263,7 +266,9 @@ def _render(report: dict[str, object]) -> str:
 
 
 def _emit(report: dict[str, object], *, as_json: bool) -> None:
-    click.echo(json.dumps(report, ensure_ascii=False) if as_json else _render(report))
+    click.echo(
+        json.dumps(report, ensure_ascii=False).encode("utf-8") if as_json else _render(report)
+    )
     if report["outcome"] != "ok":
         raise click.exceptions.Exit(
             1 if report["outcome"] in ("refused", "conflict", "partial") else 2

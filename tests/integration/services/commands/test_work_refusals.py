@@ -495,3 +495,191 @@ def test_project_id_must_fit_the_wire_contract(tmp_path):
     with pytest.raises(InvalidPolicyError, match="project_id"):
         read_policy(tmp_path)
     assert "invalid_binding" in resolve_doc_spaces(tmp_path).config_errors[0]
+
+
+@pytest.mark.parametrize("field", ["context_receipt", "input", "input.candidate", "task", None])
+def test_invalid_requests_report_missing_inputs_without_suggesting_a_replay(fresh, field):
+    s, root, host, req = fresh
+    if field is None:
+        req.clear()
+    elif field.startswith("input."):
+        del req["input"]["candidate"]
+    else:
+        del req[field]
+    result = cli(root, req, host, write=True, entry="coordinator")
+    assert result == mcp(root, req, host, write=True)
+    assert result["outcome"] == "invalid" and result["reason"] == "invalid_request"
+    assert result["effects"] == [] and result["missing"] and result["next"]
+    assert result["allowed_actions"] == [] and result.get("request_id") is None
+    if field is None:
+        assert set(result["missing"]) == set(schema("apply")["required"])
+    else:
+        assert result["missing"] == [field]
+    if field == "context_receipt":
+        assert req["task"] in result["next"][0]
+    assert s.project.tracker.events == ["allocate"]
+    with host.journal.locked() as tx:
+        assert tx.pending(host.controls.binding.key) is None
+
+
+@pytest.mark.parametrize("control", ["transitions", "integration", "isolation"])
+@pytest.mark.parametrize("state", ["unverified", "fail"])
+def test_host_preserves_only_authorised_diagnostics_when_a_control_is_missing(
+    fresh, control, state
+):
+    s, root, host, req = fresh
+    probe = getattr(host.controls, control)()
+    invalid = {
+        "transitions": {"guards": frozenset()},
+        "integration": {"required": ()},
+        "isolation": {"revocable": False},
+    }
+    proof = None if state == "unverified" else replace(probe, **invalid[control])
+    broken = replace(host, controls=replace(host.controls, **{control: lambda: proof}))
+    for query in ({"entry": "start"}, {"entry": "templates", "document": "BRIEF"}):
+        view = cli(root, query, broken)
+        assert view == mcp(root, query, broken)
+        assert view["outcome"] == "ok" and view["preflight"] == "blocked"
+        assert view["controls"][control] == state
+        assert view["allowed_actions"] == [] and "context_receipt" not in view
+        if "document" in query:
+            assert view["content"] and view["document"] == "BRIEF"
+    unknown = {"entry": "templates", "document": "OTHER"}
+    assert mcp(root, unknown, broken)["reason"] == "invalid_selection"
+    revoked = replace(broken, controls=replace(broken.controls, current=lambda: None))
+    assert "content" not in cli(root, query, revoked)
+    for call in (cli, mcp):
+        assert "goal" not in call(root, {"task": req["task"]}, broken)
+        expected = "unavailable" if state == "unverified" else "refused"
+        assert call(root, req, broken, write=True)["outcome"] == expected
+    assert s.project.tracker.events == ["allocate"]
+
+
+def test_unclaimed_review_can_inspect_its_blockers_but_cannot_claim(fresh):
+    from tests.support.role_authority import B
+
+    s, root, _, req = fresh
+    s.finish("dev", at=B)
+    host = role_host(s, "review")
+    query = {"task": s.ids["review"]}
+    before = s.project.tracker.read()
+    view = cli(root, query, host)
+    assert view == mcp(root, query, host)
+    assert view["outcome"] == "ok" and view["status"] == "open"
+    assert view["blockers"] == [s.ids["test"]] and not view["allowed_actions"]
+    assert "context_receipt" not in view and "requests" not in view and "checkpoint" not in view
+    assert "implementers" not in view and "ACTIVE" not in view["document_paths"]
+    assert cli(root, req | query, host, write=True)["outcome"] != "ok"
+    assert s.project.tracker.read() == before
+    s.separated = False
+    assert mcp(root, query, host)["reason"] == "independent_review_required"
+    s.separated = True
+    s.project.tracker._task(s.ids["test"])["status"] = "closed"
+    assert "goal" not in cli(root, query, host)
+
+
+def test_claim_preserves_measurements_for_the_owner_without_disclosing_other_roles(fresh):
+    from tests.support.role_authority import B
+
+    s, root, _, _ = fresh
+    s.finish("dev", at=B)
+    query = {"task": s.ids["test"]}
+    host = role_host(s, "test")
+    before = cli(root, query, host)
+    request = dict(before["requests"]["claim"], request_id="claim-test")
+    assert mcp(root, request, host, write=True)["outcome"] == "ok"
+    current = mcp(root, query, host)
+    assert current == cli(root, query, host)
+    assert current["owner"] == "test" and current["checkpoint_number"] == 0
+    assert "checkpoint" not in current and current["candidate"] == B
+    assert before["evidence"] and before["changed_paths"]
+    for field in ("evidence", "changed_paths", "pending"):
+        assert current[field] == before[field]
+    assert "implementers" not in current and "Added failing test" not in str(current)
+    other = role_host(s, "test", principal="unassigned")
+    assert "evidence" not in cli(root, query, other)
+
+
+def test_partial_text_distinguishes_confirmed_and_pending_destinations(fresh, monkeypatch):
+    from beadloom.application.work.projection import WorkingFiles
+
+    s, root, host, req = fresh
+    assert cli(root, req, host, write=True)["outcome"] == "ok"
+    task = req["task"]
+    view = cli(root, {"task": task}, host)
+    point = dict(view["requests"]["checkpoint"], request_id="save")
+    point["input"].update(
+        done=["First step"],
+        decisions=[],
+        questions=[],
+        blockers=[],
+        issues=[],
+        next_action="Measure",
+    )
+    active = s.project.folder / "ACTIVE.md"
+    before = active.read_bytes()
+
+    def unavailable(*args, **kwargs):
+        raise OSError("unavailable")
+
+    monkeypatch.setattr(WorkingFiles, "publish", unavailable)
+    result = CliRunner().invoke(
+        main,
+        ["flow", "--project", str(root), "checkpoint", "--request", "-"],
+        input=json.dumps(point),
+        obj={"work_host": host},
+    )
+    assert result.exit_code == 1, (result.exception, result.output)
+    assert len(s.project.tracker.comments(task)) == 1 and active.read_bytes() == before
+    assert "comment  verified" in result.output and "active  pending" in result.output
+    assert "inspect_pending" in result.output and "save" in result.output
+
+
+@pytest.mark.parametrize("encoding", ["ascii", "iso-8859-1"])
+def test_json_after_checkpoint_has_utf8_bytes_on_a_non_utf8_stdout(fresh, monkeypatch, encoding):
+    from tests.support.work_process import cli_once
+
+    _, root, host, req = fresh
+    task = req["task"]
+    assert cli(root, req, host, write=True)["outcome"] == "ok"
+    view = cli(root, {"task": task}, host)
+    point = dict(view["requests"]["checkpoint"], request_id="save")
+    note = "café \U0001f4dd"
+    point["input"].update(
+        done=[note], decisions=[], questions=[], blockers=[], issues=[], next_action="Measure"
+    )
+    monkeypatch.setenv("LC_ALL", "C")
+    monkeypatch.setenv("PYTHONUTF8", "0")
+    monkeypatch.setenv("PYTHONIOENCODING", encoding)
+    assert cli_once(host, "checkpoint", "--request", "-", body=point)["outcome"] == "ok"
+    answer = cli_once(host, "--task", task)
+    assert answer == mcp(root, {"task": task}, host)
+    assert answer["checkpoint"]["done"] == [note]
+
+
+@pytest.mark.parametrize("lost_on", [1, 2])
+def test_managed_checkpoint_loses_its_tracker_without_leaking_progress(
+    fresh, monkeypatch, lost_on
+):
+    from unittest.mock import Mock
+
+    from beadloom.application.work.tracker import TrackerError
+    from beadloom.application.work.transfer import Transfers
+
+    s, root, host, req = fresh
+    s.take("dev")
+    original = Transfers.reader
+    events = list(s.project.tracker.events)
+
+    def with_interruption(worker):
+        reader = original(worker)
+        replies = [reader.tracker()] * (lost_on - 1) + [TrackerError("tracker_offline")]
+        return replace(reader, tracker=Mock(side_effect=replies))
+
+    monkeypatch.setattr(Transfers, "reader", with_interruption)
+    query = {"task": req["task"]}
+    result = cli(root, query, host)
+    assert result == mcp(root, query, host)
+    assert result["outcome"] == "unavailable" and result["reason"] == "tracker_offline"
+    assert result["allowed_actions"] == [] and "checkpoint" not in result and "goal" not in result
+    assert s.project.tracker.events == events

@@ -34,6 +34,7 @@ class Assignment:
     dependencies: tuple[str, ...]
     owner: str | None
     tracking: bool = False
+    parents: tuple[str, ...] = ()
 
 
 def _identifier(value: object, *, item: bool = False) -> str:
@@ -48,21 +49,24 @@ def _metadata(record: Mapping[str, object]) -> dict[str, object]:
     return dict(data) if isinstance(data, dict) else {}
 
 
-def _dependencies(record: Mapping[str, object]) -> tuple[str, ...]:
+def _dependencies(record: Mapping[str, object]) -> tuple[tuple[str, ...], tuple[str, ...]]:
     edges = record.get("dependencies", [])
     if not isinstance(edges, list):
         raise BindingError("unresolved_dependency")
     result = []
+    parents = []
     for edge in edges:
         if not isinstance(edge, dict) or not isinstance(edge.get("type"), str):
             raise BindingError("unresolved_dependency")
         if edge["type"] == "blocks":
             result.append(_identifier(edge.get("depends_on_id")))
+        elif edge["type"] == "parent-child":
+            parents.append(_identifier(edge.get("depends_on_id")))
     # Beads counts blocking edges separately from the parent relation.
     declared = record.get("dependency_count", len(result))
     if type(declared) is not int or declared != len(result) or len(result) != len(set(result)):
         raise BindingError("unresolved_dependency")
-    return tuple(sorted(result))
+    return tuple(sorted(result)), tuple(parents)
 
 
 def _assignment(record: Mapping[str, object], project: str) -> Assignment:
@@ -85,6 +89,7 @@ def _assignment(record: Mapping[str, object], project: str) -> Assignment:
     if not scope.refs or scope.dropped:
         raise BindingError("missing_scope")
     owner = record.get("assignee")
+    dependencies, parents = _dependencies(record)
     return Assignment(
         task=_identifier(record.get("id")),
         logical_id=_identifier(data.get("beadloom_assignment")),
@@ -93,7 +98,8 @@ def _assignment(record: Mapping[str, object], project: str) -> Assignment:
         role=role,
         status=_identifier(record.get("status")),
         refs=scope.refs,
-        dependencies=_dependencies(record),
+        dependencies=dependencies,
+        parents=parents,
         owner=owner if isinstance(owner, str) else None,
         tracking=tracking_parent(record.get("issue_type"), data),
     )

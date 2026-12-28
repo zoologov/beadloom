@@ -447,3 +447,55 @@ def test_bd_rig_never_inherits_a_tracker_selector(tmp_path, monkeypatch, selecto
     with patch("tests.support.bd_rig.subprocess.run") as run:
         bd_in(tmp_path, "create", "local only")
     assert selector not in run.call_args.kwargs["env"]
+
+
+def test_public_work_reads_ignore_ambient_tracker_selectors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import shutil
+
+    from tests.support.bd_rig import a_bd_rig, bd_in
+    from tests.support.work_protocol import mcp
+
+    if not shutil.which("bd"):
+        pytest.skip("This cross-process check requires an installed tracker.")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("BD_NON_INTERACTIVE", "1")
+    roots = []
+    ids = []
+    for name in ("local", "elsewhere"):
+        directory = tmp_path / name
+        directory.mkdir()
+        root = a_bd_rig(directory)
+        roots.append(root)
+        (root / ".beadloom").mkdir()
+        (root / ".beadloom/config.yml").write_text(
+            "work: {project_id: shop, version: 1}", encoding="utf-8"
+        )
+        example = _record("template", "dev")
+        created = bd_in(
+            root,
+            "create",
+            name,
+            "--type",
+            "task",
+            "--description",
+            f"epic: ORD-17\nrefs: shop-{name}",
+            "--metadata",
+            json.dumps(example["metadata"]),
+            "--json",
+        )
+        assert created.returncode == 0, created.stderr
+        ids.append(json.loads(created.stdout)["id"])
+    other = roots[1] / ".beads"
+    monkeypatch.setenv("BEADS_DIR", str(other))
+    monkeypatch.setenv("BEADS_DB", str(other / "embeddeddolt"))
+    monkeypatch.setenv("BD_DB", str(other / "embeddeddolt"))
+    result = CliRunner().invoke(
+        main, ["flow", "--project", str(roots[0]), "--key", "ORD-17", "--json"]
+    )
+    assert result.exit_code == 0, result.output
+    view = json.loads(result.stdout)
+    assert view == mcp(roots[0], {"key": "ORD-17"})
+    assert view["source"] == "tracker" and view["tasks"] == [ids[0]]
+    assert view["refs"] == ["shop-local"] and view["allowed_actions"] == []

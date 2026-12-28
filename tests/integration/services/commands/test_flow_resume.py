@@ -339,3 +339,45 @@ def test_a_revoked_channel_is_not_replaceable_by_a_file_or_export(tmp_path: Path
     assert result.exit_code == 2
     assert json.loads(result.stdout)["reason"] == "invalid_reader"
     assert "WITHHELD" not in result.output
+
+
+@pytest.mark.parametrize("lost_on", [1, 2])
+def test_tracker_loss_during_confirmed_read_returns_no_private_data(
+    tmp_path: Path, lost_on: int
+) -> None:
+    from beadloom.application.work.tracker import TrackerError
+
+    host = order_host(tmp_path)
+    tracker = Mock(side_effect=[host.records] * (lost_on - 1) + [TrackerError("tracker_offline")])
+    reader = replace(host.channel(), tracker=tracker)
+    with patch("beadloom.services.bd_seam.work.run_bd") as untrusted:
+        view = _cli(tmp_path, reader, "--task", "shop-93c", code=2)
+    assert tracker.call_count == lost_on
+    untrusted.assert_not_called()
+    assert view["outcome"] == "unavailable" and view["reason"] == "tracker_offline"
+    assert "trust" not in view and "goal" not in view and "WITHHELD" not in str(view)
+
+
+def test_confirmed_read_matches_the_approved_parent_as_well_as_blockers(tmp_path: Path) -> None:
+    from beadloom.application.work.transfer import Transfers
+    from tests.support.role_authority import Scenario
+
+    project = Scenario(tmp_path, "feature")
+    project.take("dev")
+    worker = Transfers(
+        project.rig.journal, project.controls("dev"), project.ports(), project.rooms
+    )
+    channel = worker.reader()
+    root = project.rig.controls.root
+    task = project.ids["dev"]
+    grant = _cli(root, channel, "--task", task)
+    assert grant["trust"] == "confirmed_read"
+    rows = project.project.tracker.read()
+    for row in rows:
+        if row["id"] == task:
+            edge = next(link for link in row["dependencies"] if link["type"] == "parent-child")
+            edge["depends_on_id"] = "other-parent"
+    reader = replace(channel, tracker=lambda: rows)
+    view = _cli(root, reader, "--task", task, code=1)
+    assert view["reason"] == "assignment_changed"
+    assert "trust" not in view and "goal" not in view

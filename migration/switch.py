@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from beadloom.application.work.policy import read_policy
 from beadloom.application.work.protection import assess
+from beadloom.application.work.records import BindingError, specifications
 from beadloom.application.work.tracker import TrackerError
 from beadloom.infrastructure.work_host.journal import Journal
 from beadloom.services.bd_seam.client import BdUnavailableError, run_bd
@@ -383,6 +384,21 @@ class Switch:
                 and name not in plan.images
             ):
                 _require(result.get(name) == stamp, "unrelated_change")
+        # Read the actual staged files with the same scope and route checks as
+        # the worker. A competing root or an invalid Axes table must fail here.
+        for item in self.recipe.items:
+            refs = sorted({r for spec in item.approval.assignments for r in spec.refs})
+            try:
+                docs, declared = specifications(
+                    output, f"{self.recipe.home}/docs/features", item.created.key, refs
+                )
+            except (BindingError, UnicodeError) as exc:
+                raise MigrationError("approval_changed") from exc
+            _require(
+                declared
+                and {d["kind"]: d["digest"] for d in docs} == dict(item.approval.documents),
+                "approval_changed",
+            )
         state["candidate"] = fingerprint(result)
         state["tracker"] = self._identity(output)
         self._store(state, "staged")
@@ -414,13 +430,16 @@ class Switch:
                 policy=policy.digest,
             )
             payloads[item.created.key] = item.pack("{}")
-        journal = (
-            Journal(path, self.recipe.project, epoch)
-            if path.exists()
-            else Journal.initialise(
-                path, self.recipe.project, epoch, conversion=(plan.digest, payloads)
-            )
-        )
+        if not path.exists():
+            # Only expose an initialized authority at the resumable path. An
+            # interrupted private build never becomes an existing journal.
+            with tempfile.TemporaryDirectory(dir=self.vault, prefix=".initialise-") as work:
+                pending = Path(work) / "authority"
+                Journal.initialise(
+                    pending, self.recipe.project, epoch, conversion=(plan.digest, payloads)
+                )
+                pending.rename(path)
+        journal = Journal(path, self.recipe.project, epoch)
         journal.stage_conversion(plan.digest, payloads)
         state["journal"] = fingerprint(tree(path))
         self._store(state, "bound")

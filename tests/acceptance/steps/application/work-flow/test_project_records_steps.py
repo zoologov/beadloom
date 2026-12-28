@@ -3,21 +3,30 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import asdict, replace
+import sqlite3
+from contextlib import closing
+from dataclasses import asdict, dataclass, replace
 
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
+from tests.support.flow_controls import control_rig
+from tests.support.in_memory_graph import add_edge, add_node
+from tests.support.plan_authority import PlanningRig
 from tests.support.project_records import book
 from tests.support.project_records import problem as finding
 from tests.support.role_authority import B, C, Scenario, green, publication
-from tests.support.transfer_authority import prepared
+from tests.support.transfer_authority import Fixture, prepared
 from tests.support.work_protocol import cli, mcp, role_host
 
-from beadloom.application.work.plan_model import PlanningError
-from beadloom.application.work.project_model import Resolution
+from beadloom.application.work.item import Item
+from beadloom.application.work.plan_model import Artifact, Delivery, PlanningError, PlanNode
+from beadloom.application.work.policy import read_policy
+from beadloom.application.work.project_model import Outcome, Resolution
 from beadloom.application.work.role_model import Review, Rework
 from beadloom.application.work.tracker import ProjectChange, TrackerError
 from beadloom.doc_sync.issue_numbers import read_log_numbers
+from beadloom.infrastructure.db import create_schema
+from beadloom.infrastructure.work_host.journal import Journal
 
 scenarios("../../../application/work-flow/project_records.feature")
 
@@ -47,29 +56,159 @@ def _command(s, role="dev", issues=()):
     return host, req
 
 
+@dataclass(frozen=True)
+class _Model:
+    project: str
+    key: str
+    outcome: str
+    goal: str
+    acceptance: str
+    path: str
+    refs: tuple[str, ...]
+    roles: tuple[str, ...]
+
+
+@dataclass(kw_only=True)
+class _Initial(Fixture):
+    model: _Model
+    kind: str
+
+
+_MODELS = {
+    "order service": _Model(
+        "shop",
+        "ORD-17",
+        "accurate-totals",
+        "Count refunded orders",
+        "Keep repeated IDs.",
+        "orders.py",
+        ("orders", "refunds"),
+        ("dev", "test", "review", "tech-writer"),
+    ),
+    "library": _Model(
+        "codec",
+        "LIB-3",
+        "unicode-support",
+        "Preserve Unicode in the codec",
+        "Non-ASCII input round trips.",
+        "codec.py",
+        ("utf8",),
+        ("dev", "test"),
+    ),
+    "documentation": _Model(
+        "manual",
+        "DOC-8",
+        "offline-install",
+        "Explain offline setup",
+        "Every command links to its reference.",
+        "guide.md",
+        ("guide", "installation", "cli-reference"),
+        ("tech-writer",),
+    ),
+}
+
+
+def _records(initial):
+    model = initial.model
+    records = book(initial.rig, model.key)
+    records.outcomes = (Outcome(model.outcome, model.goal, "P0", model.project + "-owner"),)
+    return records
+
+
 @given(
     parsers.parse("a new {project} project using the {route} route without client files"),
     target_fixture="initial",
 )
 def _new(tmp_path, project, route):
-    kind = {"full": "feature", "BRIEF": "task"}[route]
-    p = prepared(tmp_path / project, kind, issues=())
-    root = p.rig.controls.root
-    filename = {
-        "order service": "orders.py",
-        "library": "library.py",
-        "documentation": "guide.md",
-    }[project]
-    (root / filename).write_text("# " + project, encoding="utf-8")
+    model = _MODELS[project]
+    folder = tmp_path / model.project
+    controls = control_rig(folder)
+    root = controls.root
+    (root / model.path).write_text("# " + model.goal, encoding="utf-8")
+    (root / ".beadloom/config.yml").write_text(
+        f"work: {{version: 1, project_id: {model.project}}}\n",
+        encoding="utf-8",
+    )
+    controls.binding = replace(
+        controls.binding, project=model.project, key=model.key, policy=read_policy(root).digest
+    )
+    for field in ("transitions", "integration", "isolation"):
+        provider = getattr(controls, field)
+        observation = replace(provider.observation, subject=controls.binding)
+        setattr(controls, field, replace(provider, observation=observation))
+    with closing(sqlite3.connect(root / ".beadloom/beadloom.db")) as db, db:
+        create_schema(db)
+        for ref in model.refs:
+            add_node(db, ref, "feature")
+        for child in model.refs[1:]:
+            add_edge(db, child, model.refs[0], "part_of")
+    journal = Journal.initialise(
+        folder.resolve() / "private", model.project, controls.binding.epoch
+    )
+    initial = _Initial(
+        rig=PlanningRig(controls, journal, {}, {}),
+        model=model,
+        kind={"full": "feature", "BRIEF": "task"}[route],
+    )
     assert not (root / ".claude").exists() and not (root / "AGENTS.md").exists()
-    return p
+    return initial
 
 
 @when("trusted setup provisions the project and the operator starts planning")
 def _setup(initial):
-    initial.records = book(initial.rig)
+    initial.records = _records(initial)
     initial.records.initialise()
-    assert "create" in initial.rig.service().inspect().actions
+    model, rig = initial.model, initial.rig
+    assert not rig.service().inspect().approvals and not initial.tracker.read()
+    assert not initial.records.check().numbers
+    graph = tuple(
+        PlanNode(role, role, model.refs, model.roles[i - 1 : i] if i else ())
+        for i, role in enumerate(model.roles)
+    )
+    axes = (
+        f"# {model.goal}\n\n## Axes\n\n"
+        "| Axis | Node | Sites | Owns unread | In scope | Why |\n"
+        "|---|---|---|---|---|---|\n"
+        + "".join(
+            f"| branches | {ref} | observed | none | yes | approved |\n" for ref in model.refs
+        )
+    )
+    delivery = Delivery(
+        goal=model.goal,
+        acceptance=(model.acceptance,),
+        constraints=("Keep the public API.",),
+        allowed_paths=(model.path,),
+        required_checks=(model.outcome,),
+    )
+    stages = {"scope": ("SCOPE",)}
+    if initial.kind == "feature":
+        stages.update(prd=("PRD",), rfc=("RFC",), context_plan=("CONTEXT", "PLAN"))
+    else:
+        stages.update(brief=("BRIEF",))
+    service = rig.service()
+    for stage, names in stages.items():
+        terminal = stage in ("brief", "context_plan")
+        rig.artifacts[stage] = Artifact(
+            key=model.key,
+            stage=stage,
+            kind=initial.kind,
+            outcome=model.outcome,
+            refs=model.refs,
+            issues=(),
+            documents=tuple(
+                (name, (axes if name in ("RFC", "BRIEF") else model.goal).encode())
+                for name in names
+            ),
+            graph=graph if terminal else (),
+            delivery=delivery if terminal else None,
+        )
+        binding = dict(project=model.project, key=model.key)
+        service.apply(replace(rig.draft(service, stage, "submit-" + stage), **binding))
+        token = "approve-" + stage
+        decision = rig.approve(service, stage, token)
+        rig.decisions[token] = replace(rig.decisions[token], **binding)
+        service.apply(replace(decision, **binding))
+    assert "create" in service.inspect().actions
 
 
 @then("the project has ROADMAP.md, Issues.md and a bound Issues directory")
@@ -86,13 +225,20 @@ def _templates(initial):
         assert result["document"] == name and result["content"].strip()
         assert all(
             word not in result["content"].lower()
-            for word in ("beadloom", "shop", "claude", "ord-17")
+            for word in (
+                "beadloom",
+                "shop",
+                "claude",
+                "ord-17",
+                initial.model.key.lower(),
+                initial.model.outcome,
+            )
         )
 
 
 @then("the planner must link the work to an approved outcome before activation")
 def _unlinked(initial):
-    alternate = book(initial.rig)
+    alternate = _records(initial)
     alternate.outcomes = alternate.outcomes[1:]
     initial.records = alternate
     with pytest.raises(TrackerError, match="outcome_conflict"):
@@ -102,9 +248,19 @@ def _unlinked(initial):
 
 @then("the project may start with an empty index and no observations")
 def _empty(initial):
-    initial.records = book(initial.rig)
+    initial.records = _records(initial)
     created = initial.activate()
-    assert created.tasks and not initial.records.check("ORD-17").numbers
+    model = initial.model
+    expected = set(model.roles) | ({"parent"} if initial.kind == "feature" else set())
+    assert created.key == model.key and created.tasks.keys() == expected
+    assert not initial.records.check(model.key).numbers
+    with initial.rig.journal.locked() as tx:
+        item = Item.unpack(tx.read(model.key).payload)
+        assert item.approval.outcome == model.outcome and item.approval.goal == model.goal
+        assert item.approval.allowed_paths == (model.path,)
+        assert all(spec.refs == model.refs for spec in item.approval.assignments)
+    roadmap = (_home(initial) / "ROADMAP.md").read_text(encoding="utf-8")
+    assert model.key in roadmap and model.goal in roadmap and model.outcome in roadmap
     assert not read_log_numbers((_home(initial) / "Issues.md").read_text(encoding="utf-8")).defined
 
 

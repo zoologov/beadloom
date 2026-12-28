@@ -510,3 +510,45 @@ def test_unknown_previous_docs_directory_cannot_certify_a_pair(project: Path) ->
         )
         assert provenance.fetchone()[0] == "index_build"
     assert incremental_reindex(project).nothing_changed
+
+
+@pytest.mark.parametrize("changed", ["src/tea.py", f"docs/{_NEW}"])
+def test_interrupted_incremental_displacement_keeps_the_attestation(
+    project: Path, changed: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from beadloom.doc_sync.engine import mark_synced
+
+    _linked_manual(project)
+    reindex(project)
+    query = (
+        "SELECT baseline_source, code_hash_at_sync, symbols_hash FROM sync_state WHERE doc_path=?"
+    )
+    with closing(open_db(index_path(project))) as conn:
+        mark_synced(conn, _NEW, "src/tea.py", project)
+        original = tuple(conn.execute(query, (_NEW,)).fetchone())
+        assert original[0] == "attested"
+    (project / _FLOW).write_text(_WORK, encoding="utf-8")
+    (project / changed).write_text(
+        "def serve(): pass\n" if changed.startswith("src/") else "# Revised manual\n",
+        encoding="utf-8",
+    )
+
+    def interrupt(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("interrupted after file commit")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("beadloom.application.reindex.incremental._refresh_imports", interrupt)
+        with pytest.raises(RuntimeError, match="interrupted after file commit"):
+            incremental_reindex(project)
+
+    with readonly_connection(index_path(project)) as conn:
+        assert get_meta(conn, "to_be_selection") is None
+        if changed.startswith("src/"):
+            assert conn.execute("SELECT symbol_name FROM code_symbols").fetchone()[0] == "serve"
+    assert not incremental_reindex(project).nothing_changed
+    with readonly_connection(index_path(project)) as conn:
+        assert conn.execute(query, (_NEW,)).fetchone() is None
+    (project / _FLOW).unlink()
+    incremental_reindex(project)
+    with readonly_connection(index_path(project)) as conn:
+        assert tuple(conn.execute(query, (_NEW,)).fetchone()) == original

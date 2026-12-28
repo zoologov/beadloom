@@ -621,12 +621,30 @@ class WorkHost:
         return results
 
     def inspect(self, root: Path, selector: Selection) -> dict[str, object]:
-        first = self._guard(root)
         if not selector.key and not selector.task:
+            try:
+                self._guard(root)
+            except TrackerError as exc:
+                # A missing control blocks work, but the live audience may still
+                # inspect the bound policy. Never downgrade a revoked session.
+                if (
+                    not re.fullmatch(
+                        r"(transitions|integration|isolation)_(failed|unverified)", str(exc)
+                    )
+                    or self.controls.current() != self.controls.binding
+                    or (self.planner and not self.planner.bound_to(self.journal, self.controls))
+                ):
+                    raise
+                preview = inspect_work(root, selector, controls=self.controls)
+                gaps = preview.get("control_gaps")
+                if not isinstance(gaps, dict) or str(exc) not in gaps.values():
+                    raise
+                return preview
             return inspect_work(root, selector, tracker=lambda _: (), controls=self.controls) | {
                 "authority_epoch": self.journal.epoch,
                 "enrolment": "verified",
             }
+        first = self._guard(root)
         view = self._snapshot(selector, first)
         data = view.data
         report = data | {"entry": selector.entry, "enrolment": "verified"}

@@ -184,3 +184,53 @@ def test_overdue_reservation_is_recoverable_only_with_live_authority(tmp_path, o
         assert len(s.rooms.frozen) == 1
     else:
         assert result.measurement["reference"] == "run-suite"
+
+
+def test_pending_check_pins_measurement_across_processes(tmp_path):
+    from beadloom.application.work.transfer_model import RecordCheck
+
+    s = Scenario(tmp_path)
+    s.take("dev")
+    actor = Transfers(s.rig.journal, s.controls("dev"), s.ports(), s.rooms)
+    s.project.settled = False
+    command = RecordCheck(s.revision, "run-suite")
+    with pytest.raises(PartialOperationError):
+        actor.apply(actor.inspect(), command, "interrupted")
+    s.project.settled = True
+    verify = s.rooms.verify
+
+    def changed(*args):
+        proof = verify(*args)
+        return replace(
+            proof,
+            evidence=tuple(
+                replace(m, command="other") if m.reference == "run-suite" else m
+                for m in proof.evidence
+            ),
+        )
+
+    s.rooms.verify = changed
+    fresh = Transfers(s.rig.journal, s.controls("dev"), s.ports(), s.rooms)
+    with pytest.raises(PartialOperationError) as err:
+        fresh.retry_pending()
+    assert str(err.value.__cause__) == "evidence_changed"
+    assert fresh.inspect().pending == "interrupted"
+    s.rooms.verify = verify
+    assert fresh.retry_pending().request_id == "interrupted"
+    assert not fresh.inspect().pending
+
+
+def test_permission_revoked_during_settlement_prevents_claim(tmp_path):
+    s = Scenario(tmp_path)
+
+    def settled(_):
+        s.denied.add("claim")
+        return True
+
+    ports = replace(s.ports(), settled=settled)
+    actor = Transfers(s.rig.journal, s.controls("dev"), ports, s.rooms)
+    before = list(s.project.tracker.events)
+    with pytest.raises(PartialOperationError) as err:
+        actor.apply(actor.inspect(), Take(s.revision), "claim-revoked")
+    assert str(err.value.__cause__) == "not_authorised"
+    assert s.project.tracker.events == before

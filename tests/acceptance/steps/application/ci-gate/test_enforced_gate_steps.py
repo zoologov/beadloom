@@ -11,6 +11,7 @@ from pytest_bdd import given, parsers, scenarios, then, when
 
 from beadloom.application.gate_workflow import workflow_step
 from beadloom.application.work.acceptance import require_protected
+from beadloom.application.work.item import Item
 from beadloom.application.work.role_model import Complete, Finish
 from beadloom.application.work.tracker import TrackerError
 from beadloom.services.cli import main
@@ -255,12 +256,16 @@ def _intake(tmp_path):
     (root / "src/orders.py").write_bytes(b"def count(rows): return 2\n")
     diff = git(root, "diff", "--", "src/orders.py")
     assert "+def count" in diff
-    return s, root, diff
+    # Record the source before the first claim. The imported commit keeps a
+    # distinct author and the identity of the exact dirty input.
+    origin = (git(root, "rev-parse", "HEAD"), git(root, "hash-object", "src/orders.py"))
+    assert git(root, "diff", "--name-only") == "src/orders.py"
+    return s, root, diff, origin
 
 
 @given("the project requires a failing test recorded before implementation")
 def _red(intake):
-    s, _, _ = intake
+    s, _, _, _ = intake
 
     def prior_evidence(subject, rule):
         if rule == "dev.red":
@@ -277,8 +282,8 @@ def _red(intake):
     "the executor claims the task after the edit and submits a passing test", target_fixture="late"
 )
 def _late(intake):
-    s, root, _ = intake
-    head = _commit(root, ["src/orders.py"], "import prior patch")
+    s, root, _, (_, blob) = intake
+    head = _commit(root, ["src/orders.py"], "import prior patch\n\nIntake-Blob: " + blob)
     actor = s.take("dev", at=head)
     assert actor.inspect().candidate == head
     with pytest.raises(TrackerError) as err:
@@ -288,7 +293,20 @@ def _late(intake):
 
 @then("the existing patch remains attributed to its original state")
 def _original(intake):
-    s, root, diff = intake
+    s, root, diff, (base, blob) = intake
+    with s.rig.journal.locked() as tx:
+        item = Item.unpack(tx.read(s.rig.controls.binding.key).payload)
+    assert item is not None
+    assert item.base == "git:" + base
+    commit = item.candidate.removeprefix("git:")
+    assert commit == git(root, "rev-parse", "HEAD")
+    assert git(root, "rev-parse", commit + "^") == base
+    assert git(root, "rev-parse", commit + ":src/orders.py") == blob
+    assert (
+        git(root, "show", "-s", "--format=%(trailers:key=Intake-Blob,valueonly)", commit) == blob
+    )
+    assert git(root, "show", "-s", "--format=%ae", commit) == "test@example.invalid"
+    assert item.claims[s.ids["dev"]].owner == s.controls("dev").binding.principal
     assert (
         git(root, "diff", s.rig.controls.binding.base[4:], "HEAD", "--", "src/orders.py") == diff
     )

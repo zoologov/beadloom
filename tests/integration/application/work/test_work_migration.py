@@ -2165,3 +2165,265 @@ def test_a_rewritten_yaml_block_ends_before_the_next_key(tmp_path, separator, in
     assert result["old"] == original["old"].replace(
         previous, "development/archive/Issues-source.md"
     )
+
+
+@pytest.mark.parametrize(
+    "heading", ["## Retired numbers", "## RETIRED NUMBERS", "  ##  Retired numbers ##"]
+)
+def test_retirement_index_is_bounded_and_prevents_reuse(tmp_path, heading):
+    from tests.support.project_records import problem
+
+    from beadloom.application.work.project_records import ProjectBook
+    from beadloom.application.work.tracker import ProjectChange
+    from beadloom.infrastructure.work_host.journal import Journal
+
+    run = session(tmp_path)
+    write(
+        run.source,
+        ".claude/development/Feedback.md",
+        f"2. Open\n{heading}\n#3\n~~~\n## Open\n#40\n~~~\n## Notes\nSee #99\n",
+    )
+    plan = run.preview()
+    assert {g.reason for g in plan.blockers} == {"missing_issue_history:3"}
+    with pytest.raises(MigrationError, match="preview_blocked"):
+        run.apply(plan.digest)
+    assert not run.vault.exists()
+    body = b"Retired #3 after review.\n"
+    (run.source / ".claude/development/archive/Feedback-closed.md").write_bytes(
+        b"1. Prior\n## Historical decisions\n" + body
+    )
+    run = replace(run, recipe=replace(run.recipe, supplements=((3, 3, 3, sha(body)),)))
+    plan = run.preview()
+    assert not plan.blockers and plan.issues == (1, 2, 3)
+    installed = run.apply(plan.digest)
+    records = ProjectBook(
+        Journal(run.vault / "authority", "shop", installed.epoch),
+        run.operator.verify(installed.root, installed.epoch),
+        outcomes=run.recipe.outcomes,
+        resolve=lambda *_: "test",
+        findings=lambda *_: frozenset(),
+        verify=lambda _: True,
+        permit=lambda *_: True,
+    )
+    records.intake(
+        "found", ProjectChange("shop", "ORD-17", "orders", (), "intake", observations=(problem(),))
+    )
+    assert records.check("ORD-17").numbers == (4,)
+    assert body in (installed.root / "development/Issues/0003.md").read_bytes()
+
+
+@pytest.mark.parametrize("extra", ["## Retired numbers\n#1", "## Retired numbers (old)\n#3"])
+def test_retirement_ambiguity_blocks_preview(tmp_path, extra):
+    run = session(tmp_path)
+    write(
+        run.source,
+        ".claude/development/Feedback.md",
+        f"2. Open\n## Retired numbers\n#1\n{extra}\n",
+    )
+    assert "ambiguous_retirement_index" in {g.reason for g in run.preview().blockers}
+    assert not run.vault.exists()
+
+
+@pytest.mark.parametrize("change", ["PLAN", "PRD", "CONTEXT", "RFC", "missing", "digest", "route"])
+def test_migration_validates_the_entire_route_before_staging(tmp_path, change):
+    from tests.support.role_authority import Scenario
+    from tests.support.work_migration import assigned
+
+    run = assigned(tmp_path, Scenario(tmp_path / "source").project)
+    assert not run.preview().blockers
+    folder = run.source / ".claude/development/docs/features/ORD-17"
+    if change == "missing":
+        (folder / "BRIEF.md").unlink()
+    elif change == "digest":
+        write(folder, "BRIEF.md", "Edited\n")
+    elif change == "route":
+        item = run.recipe.items[0]
+        item = replace(item, approval=replace(item.approval, work_type="feature"))
+        run = replace(run, recipe=replace(run.recipe, items=(item,)))
+    else:
+        write(folder, change + ".md", "Unapproved addition\n")
+    plan = run.preview()
+    assert "approval_changed" in {g.reason for g in plan.blockers}
+    with pytest.raises(MigrationError, match="preview_blocked"):
+        run.apply(plan.digest)
+    assert not run.vault.exists()
+
+
+@pytest.mark.parametrize(
+    "consumer,link",
+    [
+        ("README.md", "planning/Feedback.md"),
+        ("docs/start.md", "../planning/archive/Feedback-closed.md"),
+        (".github/workflows/test.yml", "../../planning/Feedback/0002.md"),
+    ],
+)
+def test_in_place_consumer_needs_review_only_for_renamed_files(tmp_path, consumer, link):
+    run = session(tmp_path)
+    (run.source / ".claude/development").rename(run.source / "planning")
+    config = run.source / ".beadloom/config.yml"
+    config.write_bytes(config.read_bytes().replace(b".claude/development", b"planning"))
+    run = replace(run, recipe=replace(run.recipe, old_home="planning", home="planning"))
+    unchanged = "planning/ROADMAP.md https://example.invalid/?p=planning/Feedback.md\n"
+    write(run.source, consumer, unchanged)
+    assert not run.preview().blockers
+    write(run.source, consumer, unchanged + f"[log]({link}#details)\n")
+    assert (consumer, "unreviewed_reference") in {
+        (g.path, g.reason) for g in run.preview().blockers
+    }
+    run = replace(run, recipe=replace(run.recipe, rewrite=(consumer,)))
+    plan = run.preview()
+    assert not plan.blockers and plan.images[consumer].startswith(unchanged.encode())
+    root = run.apply(plan.digest).root
+    dest = (root / consumer).read_text(encoding="utf-8").split("[log](")[1].split("#")[0]
+    assert "Feedback" not in dest and (root / consumer).parent.joinpath(dest).is_file()
+
+
+@pytest.mark.parametrize("home", ["plan docs", "plan#stage", "100% #1", "new #plans"])
+def test_literal_link_resolves_to_new_root_with_query_and_fragment(tmp_path, home):
+    from urllib.parse import unquote, urlsplit
+
+    run = session(tmp_path)
+    remote = "[external](https://example.invalid/?to=.claude/development/Feedback.md#ext)"
+    write(
+        run.source,
+        "README.md",
+        f"{remote}[log](.claude/development/Feedback.md?all#open)\n"
+        "[map](<./.claude/development/ROADMAP.md#work>)\n"
+        "[record]: .claude/development/Feedback/0002.md#note\n",
+    )
+    run = replace(run, recipe=replace(run.recipe, home=home, rewrite=("README.md",)))
+    root = run.apply(run.preview().digest).root
+    lines = (root / "README.md").read_text(encoding="utf-8").splitlines()
+    assert lines[0].startswith(remote)
+    refs = [
+        (lines[0].split("[log](")[1][:-1], "archive/Issues-source.md", "all", "open"),
+        (lines[1].split("(<")[1][:-2], "ROADMAP.md", "", "work"),
+        (lines[2].split(": ")[1], "Issues/0002.md", "", "note"),
+    ]
+    for url, tail, query, fragment in refs:
+        assert " " not in url
+        parts = urlsplit(url)
+        assert parts.query == query and parts.fragment == fragment
+        assert (root / unquote(parts.path)).samefile(root / home / tail)
+    assert (
+        yaml.safe_load((root / ".beadloom/config.yml").read_bytes())["work"]["root"]
+        == f"{home}/docs/features"
+    )
+
+
+@pytest.mark.parametrize("cut", ["journal.db", "writer.lock", "schema"])
+def test_interrupted_authority_creation_retries_same_vault(tmp_path, monkeypatch, cut):
+    from pathlib import Path
+
+    from beadloom.infrastructure.work_host import journal
+
+    run = session(tmp_path)
+    before = tree(run.source)
+    plan = run.preview()
+    original = Path.touch
+
+    def stop(path, *args, **kwargs):
+        if path.name == cut and path.parent.name == "authority":
+            raise InterruptedError
+        return original(path, *args, **kwargs)
+
+    def stop_schema(path, *args, **kwargs):
+        if isinstance(path, Path) and path.name == "journal.db":
+            raise InterruptedError
+        return connect(path, *args, **kwargs)
+
+    connect = journal.sqlite3.connect
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "touch", stop)
+        if cut == "schema":
+            patch.setattr(journal.sqlite3, "connect", stop_schema)
+        with pytest.raises(journal.JournalError, match="initialisation_failed"):
+            run.apply(plan.digest)
+    assert run.active() is None and tree(run.source) == before
+    state = json.loads((run.vault / "state.json").read_bytes())
+    assert state["phase"] == "staged"
+    result = run.apply(plan.digest)
+    assert result.epoch == state["epoch"] and run.active() == result
+    assert tree(run.source) == before
+
+
+def test_unreadable_staged_scope_never_reaches_a_tracker_writer(tmp_path):
+    from tests.support.role_authority import Scenario
+    from tests.support.work_migration import assigned
+
+    run = assigned(tmp_path, Scenario(tmp_path / "source").project)
+    item = run.recipe.items[0]
+    body = b"# Wrong scope without Axes\n"
+    (run.source / ".claude/development/docs/features/ORD-17/BRIEF.md").write_bytes(body)
+    approval = replace(item.approval, documents=(("BRIEF", "sha256:" + sha(body)),))
+    run = replace(
+        run,
+        recipe=replace(run.recipe, items=(replace(item, approval=approval),)),
+        operator=replace(run.operator, rebind=lambda *_: pytest.fail("unexpected write")),
+    )
+    plan = run.preview()
+    assert not plan.blockers
+    with pytest.raises(MigrationError, match="approval_changed"):
+        run.apply(plan.digest)
+    assert run.active() is None and not (run.vault / "authority").exists()
+
+
+def test_existing_partial_authority_is_preserved_for_reconciliation(tmp_path):
+    from beadloom.infrastructure.work_host.journal import JournalError
+
+    run = session(tmp_path)
+    plan = run.preview()
+
+    def interrupt(phase):
+        if phase == "staged":
+            path = run.vault / "authority"
+            path.mkdir(mode=0o700)
+            write(path, "unresolved", "pre-existing material")
+            raise InterruptedError
+
+    with pytest.raises(InterruptedError):
+        run.apply(plan.digest, checkpoint=interrupt)
+    before = tree(run.vault / "authority")
+    with pytest.raises(JournalError, match="unavailable_store"):
+        run.apply(plan.digest)
+    assert run.active() is None
+    restored = run.restore()
+    assert tree(restored) == tree(run.source)
+    assert tree(run.vault / "authority") == before
+
+
+def test_full_approved_route_excludes_a_leftover_brief(tmp_path):
+    import shutil
+
+    from tests.support.role_authority import Scenario
+
+    from beadloom.application.work.item import Item
+    from beadloom.application.work.records import specifications
+
+    scenario = Scenario(tmp_path / "source", "feature")
+    with scenario.rig.journal.locked() as tx:
+        item = Item.unpack(tx.read("ORD-17").payload)
+    run = session(tmp_path / "convert", base=item.base)
+    folder = run.source / ".claude/development/docs/features/ORD-17"
+    for path in item.created.documents:
+        shutil.copyfile(scenario.rig.controls.root / path, folder / path.split("/")[-1])
+    write(
+        run.source,
+        ".beads/issues.jsonl",
+        "".join(json.dumps(r) + "\n" for r in scenario.project.tracker.read()),
+    )
+    run = replace(
+        run,
+        recipe=replace(run.recipe, items=(item,), outcomes=tuple(scenario.records.outcomes)),
+    )
+    assert "approval_changed" in {g.reason for g in run.preview().blockers}
+    (folder / "BRIEF.md").unlink()
+    plan = run.preview()
+    assert not plan.blockers
+    installed = run.apply(plan.digest)
+    docs, declared = specifications(
+        installed.root, "development/docs/features", "ORD-17", ["orders"]
+    )
+    assert declared and {row["kind"]: row["digest"] for row in docs} == dict(
+        item.approval.documents
+    )

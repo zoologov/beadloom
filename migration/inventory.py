@@ -7,11 +7,13 @@ import posixpath
 import re
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
 from uuid import UUID
 
 import yaml
 
 from beadloom.application.work.catalog import DUTIES, ENTRIES, templates
+from beadloom.application.work.plan_model import PlanningError, route
 from beadloom.application.work.project_documents import render
 from beadloom.application.work.project_model import Book, Milestone, Outcome, identifier
 from beadloom.application.work.projection import active
@@ -469,7 +471,7 @@ class _Inventory:
             self.gap(FLOW, "unresolved_suppression")
         self.image(FLOW, update_yaml(flow, layers), replace=True)
 
-    def documents(self) -> None:
+    def documents(self) -> dict[str, str]:
         recipe = self.recipe
         raw_config = self._yaml_source(CONFIG)
         config = _yaml(raw_config)
@@ -542,9 +544,22 @@ class _Inventory:
             for number in item.approval.issues:
                 self.book.get(number).link(key)
             folder = f"{home}/docs/features/{key}/"
-            for kind, value in item.approval.documents:
-                if "sha256:" + sha(self.images.get(folder + kind + ".md", b"")) != value:
-                    raise MigrationError("approval_changed")
+            try:
+                brief = "brief" in route(item.approval.work_type)
+            except PlanningError as exc:
+                raise MigrationError("approval_changed") from exc
+            expected = {"BRIEF"} if brief else {"PRD", "RFC", "CONTEXT", "PLAN"}
+            documents = {
+                kind: "sha256:" + sha(self.images[folder + kind + ".md"])
+                for kind in ("BRIEF", "PRD", "RFC", "CONTEXT", "PLAN")
+                if folder + kind + ".md" in self.images
+            }
+            if (
+                documents.keys() != expected
+                or len(item.approval.documents) != len(expected)
+                or dict(item.approval.documents) != documents
+            ):
+                raise MigrationError("approval_changed")
             path = folder + "ACTIVE.md"
             original = self.images.get(path)
             if original != active(item):
@@ -583,6 +598,7 @@ class _Inventory:
         if _yaml(rendered.decode()) != config:
             raise MigrationError("configuration_mismatch")
         self.image(CONFIG, rendered, replace=True)
+        return special
 
     def _relink_yaml(self, raw: str, special: dict[str, str]) -> str:
         """Rewrite complete scalar tokens, including keys, without touching comments."""
@@ -680,7 +696,15 @@ class _Inventory:
                 ):
                     return match[0]
                 relative = b"../" * new_depth
-            return relative + replacements[target.decode()].encode()
+            destination = replacements[target.decode()]
+            if destination != target.decode() and name.lower().endswith((".md", ".markdown")):
+                # A path in a Markdown destination is a URL. Bare project paths
+                # (including YAML scalars) must keep the literal directory name.
+                start = match.start()
+                lead = content[content.rfind(b"\n", 0, start) + 1 : start]
+                if re.search(rb"(?:\]\(|^ {0,3}\[[^\]]+\]:)\s*<?$", lead):
+                    destination = quote(destination)
+            return relative + destination.encode()
 
         return re.sub((external + "|" + pattern).encode(), mapped, content)
 
@@ -741,7 +765,7 @@ class _Inventory:
 
     def _convert(self) -> None:
         self.layers()
-        self.documents()
+        special = self.documents()
         retained = set()
         for name, digest, reason in self.recipe.retain:
             if (
@@ -766,10 +790,14 @@ class _Inventory:
             consumer = name in {"AGENTS.md", "README.md", ".gitlab-ci.yml"} or name.startswith(
                 (".github/workflows/", ".beadloom/_graph/", "docs/", "tests/")
             )
+            if not consumer:
+                continue
+            consumer_bytes = (self.source / name).read_bytes()
+            if (self.recipe.old_home + "/").encode() not in consumer_bytes:
+                continue
             if (
-                consumer
-                and self.recipe.old_home != self.recipe.home
-                and (self.recipe.old_home + "/").encode() in (self.source / name).read_bytes()
+                self.recipe.old_home != self.recipe.home
+                or self.relink(consumer_bytes, name, special) != consumer_bytes
             ):
                 self.gap(name, "unreviewed_reference")
         # Check the effective policy, including additions read in place by read_policy.

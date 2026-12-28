@@ -275,9 +275,20 @@ any migration, host or protected-check requirement remains unresolved.
 For the 10.0.0 candidate, also run the [exact scope check](.claude/development/docs/features/BDL-085/TRANSITION-PLAN.md#exact-scope-for-the-private-1000-delivery)
 from a trusted reference against the reviewed commit. Preserve the two
 original node findings and require both byte-level verifications. Check
-every unowned path separately. Only the immutable scope report can
-satisfy this step. Repeat it with the archive comparison if the commit
-changes.
+every unowned path separately. Retain the original command, exit code,
+findings and immutable report, including a refusal. A refusal remains
+blocking unless a separately authorised comparison accounts for every
+residual path on this exact base, head, tree and CI attempt.
+
+For PR 114 the raw check on `4e17bafa` left 17 paths after the original
+two verifications. Compare all twelve [portal paths](.claude/development/docs/features/BDL-085/RFC-PORTAL.md)
+and five indexing paths against [the indexing decision](.claude/development/docs/features/BDL-085/RFC-REINDEX.md)
+and [subsequent corrections](.claude/development/docs/features/BDL-085/RFC-PR114.md).
+Record the old and new Git objects, decision, test evidence and independent
+disposition per path. Verify the complete inventory and contributor
+separation independently. Matching display names alone cannot prove
+identity. A changed input requires fresh scope and archive comparisons.
+Keep the operator records private. Neither report grants merge authority.
 
 1. **Decide the version from the public API.** Classify every change since the last
    release against the [Public API](#public-api) list above, by the table in

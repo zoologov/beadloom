@@ -128,6 +128,10 @@ class Destinations:
         raise TrackerError("unknown_destination")
 
     def write(self, change: Change, token: str, name: str, authorise: Callable[[], bool]) -> None:
+        def require_live() -> None:
+            if authorise() is not True:
+                raise TrackerError("authority_lost")
+
         if self.ports.settled(token) is not True:
             raise TrackerError("earlier_writer_unknown")
         after = advance(self.item, self.binding, self.task, change, token)
@@ -137,6 +141,7 @@ class Destinations:
             if name.startswith("task/"):
                 task = name.removeprefix("task/")
                 if task not in confirmed:
+                    require_live()
                     self.ports.tracker.transition(task, token, closed=False)
                 return
             if name != "comment" and confirmed != set(after.claims):
@@ -148,18 +153,23 @@ class Destinations:
                 return
             if isinstance(change, Accept):
                 self.check_seal()
+            require_live()
             self.ports.tracker.assign(
                 self.task, self.binding.principal, token, claim=isinstance(change, Take)
             )
         elif name == "comment" and isinstance(change, Save):
             # The outgoing writer may have appended while settled() waited.
             if self.observe(change, token, name) is ABSENT:
+                require_live()
                 self.ports.tracker.comment(self.task, comment(change, token))
         elif name == "freeze":
+            require_live()
             self.rooms.freeze(token, frozen(after, self.task))
         elif name == "records":
+            require_live()
             self.ports.records.publish(self.tx, token, self.projection(change), authorise)
         elif name == "active":
+            require_live()
             self.files.publish("ACTIVE", active(after), active(self.item))
         else:
             raise TrackerError("unknown_destination")
