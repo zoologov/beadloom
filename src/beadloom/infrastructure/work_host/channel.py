@@ -52,10 +52,20 @@ def _receive(peer: socket.socket) -> dict[str, object]:
     return data
 
 
+class ReplyLostError(RuntimeError):
+    """The host may have acted. The caller must reconcile the original request."""
+
+
 def call(
-    root: Path, raw: object, *, write: bool, entry: str | None = None
+    root: Path,
+    raw: object,
+    *,
+    write: bool,
+    entry: str | None = None,
+    report_loss: bool = False,
 ) -> dict[str, object] | None:
-    """Use only the already connected descriptor inherited from the launcher."""
+    """Use only the inherited descriptor. Preserve the low-level no-reply API."""
+    attempted = False
     try:
         fd = int(os.environ[_DESCRIPTOR])
         if fd < 3:
@@ -84,6 +94,9 @@ def call(
                     selector.register(peer, selectors.EVENT_READ)
                     if selector.select(timeout=0):
                         raise ValueError("unexpected_reply")
+                # sendall can fail after handing off the whole frame. Once sending
+                # starts we can no longer promise an absent effect.
+                attempted = True
                 _send(peer, packet)
                 reply = _receive(peer)
                 result = reply.get("result")
@@ -96,7 +109,9 @@ def call(
                 with suppress(OSError):
                     peer.shutdown(socket.SHUT_RDWR)
                 raise
-    except (OSError, ValueError, TypeError, EOFError, OverflowError, RecursionError):
+    except (OSError, ValueError, TypeError, EOFError, OverflowError, RecursionError) as exc:
+        if write and report_loss and attempted:
+            raise ReplyLostError from exc
         return None
 
 

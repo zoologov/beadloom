@@ -276,14 +276,17 @@ For the 10.0.0 candidate, also run the [exact scope check](.claude/development/d
 from a trusted reference against the reviewed commit. Preserve the two
 original node findings and require both byte-level verifications. Check
 every unowned path separately. Retain the original command, exit code,
-findings and immutable report, including a refusal. A refusal remains
-blocking unless a separately authorised comparison accounts for every
-residual path on this exact base, head, tree and CI attempt.
+findings and immutable report, including a refusal. The transition plan
+requires a passing scope report before delivery. Record separately any
+owner-authorised comparison for a specific review on its exact base,
+head, tree and CI attempt. It cannot turn a refusal into a passing report.
 
 For PR 114 the raw check on `4e17bafa` left 17 paths after the original
-two verifications. Compare all twelve [portal paths](.claude/development/docs/features/BDL-085/RFC-PORTAL.md)
-and five indexing paths against [the indexing decision](.claude/development/docs/features/BDL-085/RFC-REINDEX.md)
-and [subsequent corrections](.claude/development/docs/features/BDL-085/RFC-PR114.md).
+two verifications. Obtain the operator-held portal, indexing and PR 114
+decisions (`RFC-PORTAL.md`, `RFC-REINDEX.md` and `RFC-PR114.md`) from the
+approved reference. Compare the twelve portal paths and five indexing
+paths with the exact files and revisions those decisions cover. Stop
+if the approvals are missing, ambiguous or stale.
 Record the old and new Git objects, decision, test evidence and independent
 disposition per path. Verify the complete inventory and contributor
 separation independently. Matching display names alone cannot prove

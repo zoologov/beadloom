@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import posixpath
 import re
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 from uuid import UUID
@@ -560,6 +560,7 @@ class _Inventory:
                 or dict(item.approval.documents) != documents
             ):
                 raise MigrationError("approval_changed")
+            relocated(item, recipe)
             path = folder + "ACTIVE.md"
             original = self.images.get(path)
             if original != active(item):
@@ -809,6 +810,20 @@ class _Inventory:
                 rb"setup-agentic-flow|shared writable (?:tree|checkout)|/task-init\b", body, re.I
             ):
                 self.gap(name, "unsafe_instruction")
+
+
+def relocated(item: Item, recipe: Recipe) -> Item:
+    """Accept one complete binding under a known root, never mixed or partial paths."""
+    kinds = [name for name, _ in item.approval.documents] + ["ACTIVE"]
+    names = [f"docs/features/{item.created.key}/{kind}.md" for kind in kinds]
+    paths = item.created.documents
+    if len(paths) != len(names) or not any(
+        set(paths) == {f"{home}/{name}" for name in names}
+        for home in (recipe.old_home, "development", recipe.home)
+    ):
+        raise MigrationError("approval_changed")
+    target = tuple(f"{recipe.home}/{name}" for name in names)
+    return replace(item, created=replace(item.created, documents=target))
 
 
 def preview(source: Path, recipe: Recipe) -> Preview:

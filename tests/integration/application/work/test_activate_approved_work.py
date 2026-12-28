@@ -239,3 +239,30 @@ def test_revocation_during_activation_wait_cannot_publish_the_next_file(tmp_path
         activate(planner, view, view.approvals[-1].digest, "create", ports)
     assert revoked
     assert not (fixture.folder / "BRIEF.md").exists()
+
+
+def test_revocation_during_final_tracker_read_prevents_active(tmp_path, monkeypatch):
+    fixture = prepared(tmp_path)
+    planner = fixture.rig.service()
+    view = planner.inspect()
+    waiting = False
+    read = fixture.tracker.read
+
+    def settled(_):
+        nonlocal waiting
+        waiting = bool(fixture.records.confirmed)
+        return True
+
+    def late_read():
+        rows = read()
+        if waiting:
+            brief = fixture.rig.artifacts["brief"]
+            fixture.rig.artifacts["brief"] = replace(brief, outcome="revoked")
+        return rows
+
+    monkeypatch.setattr(fixture.tracker, "read", late_read)
+    ports = replace(fixture.ports(), settled=settled)
+    with pytest.raises((PlanningError, TrackerError)):
+        activate(planner, view, view.approvals[-1].digest, "create", ports)
+    assert waiting and fixture.records.confirmed
+    assert not (fixture.folder / "ACTIVE.md").exists()

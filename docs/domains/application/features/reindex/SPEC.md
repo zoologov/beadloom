@@ -250,7 +250,7 @@ placement; `beadloom init` prints them under its own `Tests:` line.
    - `is_test_index_current` matches the files on disk and the layout in `meta.test_layout`. It hashes the files under test roots and test trees separately because they are outside `file_index`.
 5. **True incremental path**:
    - Snapshot `symbols_hash` from `sync_state` before modifications for drift preservation.
-   - Delete old data for changed and deleted files (from `docs`, `code_symbols`, `sync_state`).
+   - Delete old documents and symbols for changed or deleted files. Remove sync pairs for deleted files. For changed files retain the previous pairs through individual commits until the rebuild replaces active and displaced pairs together. An interrupted refresh must preserve the previous attestation.
    - Re-index changed and added files individually.
    - **Re-extract imports** for the code files touched, forget those deleted, **re-resolve every stored import of the files not touched** (a file added or removed changes what an untouched importer resolves to; BDL-078 `beadloom-nh7h`), then rebuild the derived `depends_on` edge set and the Expo bridge `uses` edges (`reindex_file_imports`). A manifest change alone re-resolves every stored import without re-reading a file (`_refresh_imports(..., manifests_moved=True)`), since what a file imports does not depend on a manifest. An incremental index and a fresh reindex of the same tree resolve every import identically. Without this step `code_imports` — and therefore every `forbid_import`, cycle and layer rule — described the tree as it was at the last FULL rebuild, so the documented `reindex && lint` loop reported a clean boundary over a real violation (BDL-UX #142).
    - Re-extract API routes and update `nodes.extra`.

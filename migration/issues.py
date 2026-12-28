@@ -56,7 +56,8 @@ def _retired_numbers(text: str) -> set[int]:
                 if seen or level != 2 or title != "retired numbers":
                     raise MigrationError("ambiguous_retirement_index")
                 reading = seen = True
-        elif reading:
+        # Nested headings are part of the index and may carry a number themselves.
+        if reading:
             reserved.update(int(v) for v in re.findall(r"(?<!\w)#(\d+)\b", line))
     return reserved
 
@@ -162,8 +163,8 @@ def _bodies(text: str, default: str) -> dict[int, _Record]:
         start = entry.line - 1
         end = numbers.entries[i + 1].line - 1 if i + 1 < len(numbers.entries) else len(lines)
         for line in visible[cursor:start]:
-            if (h := _heading(line)) and h[0] == 2:
-                heading = h[1]
+            if (h := _heading(line)) and h[0] <= 2:
+                heading = h[1] if h[0] == 2 else ""
         cursor = start + 1
         status = _disposition(heading, default)
         markers = {s for s in ("closed", "retired") if f"**{s.upper()}**" in entry.title}
@@ -173,7 +174,7 @@ def _bodies(text: str, default: str) -> dict[int, _Record]:
             status = markers.pop()
         severity = re.search(r"\[(critical|high|medium|low|info)\]", entry.title, re.I)
         for n in range(start + 1, end):
-            if (h := _heading(visible[n])) and 2 <= h[0] <= 4:
+            if (h := _heading(visible[n])) and h[0] <= 4:
                 end = n
                 break
         title = entry.title.strip()

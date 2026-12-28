@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from beadloom.application.work.policy import read_policy
+from beadloom.application.work.projection import WorkingFiles
 from beadloom.application.work.protection import assess
 from beadloom.application.work.records import BindingError, specifications
 from beadloom.application.work.tracker import TrackerError
@@ -20,7 +21,7 @@ from beadloom.services.bd_seam.work import BeadsTracker, embedded_identity
 
 from .assignments import bind, revalidate
 from .assignments import read_rows as _rows
-from .inventory import Gap, Preview, Recipe, preview, verify_native
+from .inventory import Gap, Preview, Recipe, preview, relocated, verify_native
 from .storage import (
     MigrationError,
     atomic,
@@ -392,7 +393,9 @@ class Switch:
                 docs, declared = specifications(
                     output, f"{self.recipe.home}/docs/features", item.created.key, refs
                 )
-            except (BindingError, UnicodeError) as exc:
+                files = WorkingFiles(output, f"{self.recipe.home}/docs/features", item.created.key)
+                files.bindings(relocated(item, self.recipe), include_active=True)
+            except (BindingError, TrackerError, UnicodeError) as exc:
                 raise MigrationError("approval_changed") from exc
             _require(
                 declared
@@ -418,14 +421,9 @@ class Switch:
                 key: replace(c, lease=fingerprint((epoch, key, c.owner)) if c.owner else "")
                 for key, c in old.claims.items()
             }
-            paths = tuple(
-                p.replace(self.recipe.old_home + "/", self.recipe.home + "/", 1)
-                for p in old.created.documents
-            )
             item = replace(
-                old,
+                relocated(old, self.recipe),
                 tracker_id=state["tracker"] or old.tracker_id,
-                created=replace(old.created, documents=paths),
                 claims=claims,
                 policy=policy.digest,
             )

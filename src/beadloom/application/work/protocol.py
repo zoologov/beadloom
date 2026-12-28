@@ -253,7 +253,25 @@ def dispatch(
 ) -> dict[str, object]:
     """Only trusted embedding code supplies bindings. No implicit local writer."""
     if host is None and channel.connected():
-        answer = channel.call(root, raw, write=write, entry=entry)
+        try:
+            answer = channel.call(root, raw, write=write, entry=entry, report_loss=True)
+        except channel.ReplyLostError:
+            try:
+                submitted = decode(raw, "apply")
+            except (ValueError, TypeError, OverflowError, RecursionError):
+                return refusal("invalid_request", "Check the request before reconnecting.")
+            # A missing reply proves neither absence nor success at any destination.
+            return refusal(
+                "reply_lost",
+                "Reconnect, inspect by ID and retry only the original request.",
+                outcome="partial",
+            ) | {
+                "request_id": submitted["request_id"],
+                "version": submitted["expected_version"],
+                "effects": effects((("host", None),)),
+                "missing": ["host"],
+                "next": ["inspect_pending"],
+            }
         if answer is None:
             return refusal(
                 "channel_unavailable",

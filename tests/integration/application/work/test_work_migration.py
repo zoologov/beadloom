@@ -2170,7 +2170,8 @@ def test_a_rewritten_yaml_block_ends_before_the_next_key(tmp_path, separator, in
 @pytest.mark.parametrize(
     "heading", ["## Retired numbers", "## RETIRED NUMBERS", "  ##  Retired numbers ##"]
 )
-def test_retirement_index_is_bounded_and_prevents_reuse(tmp_path, heading):
+@pytest.mark.parametrize("entry", ["#3", "### Removed #3", "###### Removed #3"])
+def test_retirement_index_is_bounded_and_prevents_reuse(tmp_path, heading, entry):
     from tests.support.project_records import problem
 
     from beadloom.application.work.project_records import ProjectBook
@@ -2181,7 +2182,7 @@ def test_retirement_index_is_bounded_and_prevents_reuse(tmp_path, heading):
     write(
         run.source,
         ".claude/development/Feedback.md",
-        f"2. Open\n{heading}\n#3\n~~~\n## Open\n#40\n~~~\n## Notes\nSee #99\n",
+        f"2. Open\n{heading}\n{entry}\n~~~\n## Open\n#40\n~~~\n## Notes\nSee #99\n",
     )
     plan = run.preview()
     assert {g.reason for g in plan.blockers} == {"missing_issue_history:3"}
@@ -2427,3 +2428,54 @@ def test_full_approved_route_excludes_a_leftover_brief(tmp_path):
     assert declared and {row["kind"]: row["digest"] for row in docs} == dict(
         item.approval.documents
     )
+
+
+def test_higher_level_heading_ends_disposition_and_body():
+    from migration.issues import _bodies
+
+    items = _bodies("## Retired numbers\n1. Past\n# New log\n2. Current\n", "open")
+    assert items[1].status == "retired" and items[1].body == "1. Past\n"
+    assert items[2].status == "open"
+
+
+@pytest.mark.parametrize("change", ["missing", "foreign", "mixed", "duplicate"])
+def test_created_document_identity_includes_active_before_conversion(tmp_path, change):
+    from tests.support.role_authority import Scenario
+    from tests.support.work_migration import assigned
+
+    run = assigned(tmp_path, Scenario(tmp_path / "source").project)
+    item = run.recipe.items[0]
+    paths = item.created.documents
+    bad = {
+        "missing": tuple(p for p in paths if not p.endswith("/ACTIVE.md")),
+        "foreign": tuple(p.replace("ORD-17", "ORD-18") for p in paths),
+        "mixed": (".claude/" + paths[0], *paths[1:]),
+        "duplicate": (*paths, paths[-1]),
+    }
+    altered = replace(item, created=replace(item.created, documents=bad[change]))
+    run = replace(run, recipe=replace(run.recipe, items=(altered,)))
+    plan = run.preview()
+    assert "approval_changed" in {g.reason for g in plan.blockers}
+    with pytest.raises(MigrationError, match="preview_blocked"):
+        run.apply(plan.digest)
+    assert not run.vault.exists()
+
+
+def test_created_documents_rebind_together_for_a_different_target_root(tmp_path):
+    from tests.support.role_authority import Scenario
+    from tests.support.work_migration import assigned, reconnect
+    from tests.support.work_protocol import mcp, role_host
+
+    scenario = Scenario(tmp_path / "source")
+    run = assigned(tmp_path, scenario.project)
+    run = replace(run, recipe=replace(run.recipe, home="planning"))
+    plan = run.preview()
+    assert not plan.blockers
+    installed = run.apply(plan.digest)
+    item = reconnect(run, scenario)
+    assert set(item.created.documents) == {
+        "planning/docs/features/ORD-17/BRIEF.md",
+        "planning/docs/features/ORD-17/ACTIVE.md",
+    }
+    view = mcp(installed.root, {"task": scenario.ids["dev"]}, role_host(scenario, "dev"))
+    assert view["outcome"] == "ok" and view["task"] == scenario.ids["dev"]

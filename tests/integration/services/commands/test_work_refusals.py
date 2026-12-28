@@ -683,3 +683,60 @@ def test_managed_checkpoint_loses_its_tracker_without_leaking_progress(
     assert result["outcome"] == "unavailable" and result["reason"] == "tracker_offline"
     assert result["allowed_actions"] == [] and "checkpoint" not in result and "goal" not in result
     assert s.project.tracker.events == events
+
+
+@pytest.mark.parametrize("client", [cli, mcp])
+@pytest.mark.parametrize("when", ["send", "reply"])
+def test_lost_host_reply_after_checkpoint_is_an_uncertain_write(fresh, client, when, monkeypatch):
+    import socket
+
+    from beadloom.application.work.protocol import dispatch
+    from beadloom.infrastructure.work_host import channel
+
+    s, root, host, req = fresh
+    cli(root, req, host, write=True)
+    view = cli(root, {"task": req["task"]}, host)
+    point = dict(view["requests"]["checkpoint"], request_id="save")
+    point["input"].update(
+        done=["First step"], decisions=[], questions=[], blockers=[], issues=[], next_action="Next"
+    )
+    server, caller = socket.socketpair()
+    receive = channel._receive
+    committed = []
+
+    def lost(_peer):
+        packet = receive(server)
+        answer = dispatch(
+            root,
+            packet["body"].encode(),
+            write=True,
+            entry=packet["entry"],
+            tracker=lambda _: (),
+            host=host,
+        )
+        assert answer["outcome"] == "ok"
+        committed.append(answer)
+        raise TimeoutError
+
+    with server, caller, monkeypatch.context() as patch:
+        server.settimeout(2)
+        patch.setenv("BEADLOOM_WORK_FD", str(caller.fileno()))
+        if when == "reply":
+            patch.setattr(channel, "_receive", lost)
+        else:
+            send = channel._send
+
+            def uncertain_send(peer, packet):
+                send(peer, packet)
+                lost(peer)
+
+            patch.setattr(channel, "_send", uncertain_send)
+        result = client(root, point, write=True)
+        assert result["outcome"] == "partial" and not result["may_close"]
+        assert result["request_id"] == "save"
+        assert result["version"] == point["expected_version"]
+        assert result["effects"] == [{"destination": "host", "state": "pending"}]
+        assert not result["allowed_actions"]
+        assert client(root, point, write=True)["outcome"] == "unavailable"
+    assert committed == [client(root, point, role_host(s, "dev"), write=True)]
+    assert len(s.project.tracker.comments(req["task"])) == 1

@@ -172,16 +172,20 @@ class _Activation:
         def write(token: str, name: str) -> None:
             if self.ports.settled(token) is not True:
                 raise TrackerError("earlier_writer_unknown")
-            if check() is not True:
-                raise TrackerError("authority_lost")
             if name in ("parent", "graph"):
                 self.graph.write(token, name, check)
             elif name == "records":
-                self.ports.records.publish(tx, token, records(token), check)
-            elif name == "active":
-                self.files.publish("ACTIVE", active(self.item(token)))
+                change = records(token)
+                if check() is not True:
+                    raise TrackerError("authority_lost")
+                self.ports.records.publish(tx, token, change, check)
             else:
-                self.files.publish(name, self.specifications[name])
+                # Building ACTIVE also awaits the tracker. Validate after that read.
+                kind = "ACTIVE" if name == "active" else name
+                body = active(self.item(token)) if name == "active" else self.specifications[name]
+                if check() is not True:
+                    raise TrackerError("authority_lost")
+                self.files.publish(kind, body)
 
         operation = tx.recover(
             self.request, self.steps, authorise=check, observe=observe, write=write
