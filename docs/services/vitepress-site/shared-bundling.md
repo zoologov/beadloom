@@ -27,7 +27,12 @@ each rewrite does, and what it was measured to save, is described under "Trunks 
   stand. A new segment may not cross a box or run along an edge with no end in common with it
   (`crossesABox`, `runsAlongAnother`).
 - `buses.js` — `busesAt`: the edges leaving one side of a node in one direction start from the
-  side's middle and share one channel in the first gap.
+  side's middle and share one channel in the first gap. If a facing bus has already claimed
+  a turn on a shared edge, `busChannel` looks for a free channel before that turn. If no
+  existing channel fits, it tries new ones. By default it starts 10 layout units from the node
+  (`shallowChannel`) to leave room for an arriving arrowhead and stops 6 units
+  (`channelClearance`) short of the turn or the end of the gap, whichever comes first.
+  If no new channel fits, the usual channel choice and the checks on each edge still apply.
 - `trunks.js` — `trunksOf`: a busy node's edges to one top-level box share one member's route to
   a distribution line just outside that box. Out-trunks are drawn before in-trunks.
 - `joins.js` — `joinsAt`: an edge a trunk left in a lane of its own rides the box's main lane out

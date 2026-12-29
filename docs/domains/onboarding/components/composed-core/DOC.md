@@ -1,5 +1,13 @@
 # Composed Core (component)
 
+## Workflow conversion
+
+With a workflow declaration, `refresh_core_regions()` returns `{}` without writing. The offline kit
+uses `core_digest` to compare each recorded composition and separately checks
+the hash of every byte against the approved preview. Historical comparison
+semantics follow.
+
+
 Internal building block of the onboarding domain.
 
 **Source:** `src/beadloom/onboarding/composed_core.py`
@@ -9,7 +17,7 @@ Internal building block of the onboarding domain.
 ## Overview
 
 Two files carry the composed core. Claude reads `.claude/CLAUDE.md`, and Cursor reads
-`.cursor/rules/beadloom-flow.mdc`, whose body is the same text under front matter (RFC D13).
+`.cursor/rules/beadloom-flow.mdc`, with the shared text under front matter and an optional Cursor addition (RFC D13).
 Both hold the auto-managed regions rendered for the project: `project-info` (stack,
 dependencies, version) and `doc-language`. Those regions move with every release, while the
 composition they sit in does not.
@@ -52,11 +60,10 @@ in the orphan report when `cursor` leaves `tools:`.
 
 ## Readers
 
-`agentic_flow_setup` scaffolds both carriers through `_scaffold_core`. `config_sync` reads
-`refresh_core_regions` in dry-run mode for the region findings, one per file, each reading
-`auto-managed section(s) stale: <names>`. It reads `core_state` for the body of `CLAUDE.md`
-and of the Cursor core rule, and `refresh_core_regions` again under `config-check --fix`.
-`setup-rules --refresh` prints one line per carrier on disk.
+The unbound fixture scaffolder uses `_scaffold_core` for both files.
+Before conversion, `config_sync` calls `refresh_core_regions` in dry-run mode,
+reporting one finding per changed file. It uses `core_state` to compare each
+body. `config-check --fix` leaves both files intact.
 
 ## Testing
 

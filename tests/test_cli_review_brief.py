@@ -116,7 +116,9 @@ class _FakeBd:
         self.record = record
         self.comments = comments
 
-    def __call__(self, args: list[str], *, cwd: str | None = None) -> Any:
+    def __call__(
+        self, args: list[str], *, cwd: str | None = None, project_only: bool = False
+    ) -> Any:
         from beadloom.services.bd_seam import BdResult
 
         if args[0] == "comments":
@@ -571,6 +573,153 @@ class TestWhatCanReachTheReviewer:
         assert "named by roles/" in entry, entry
 
 
+class TestReleaseRounds:
+    def test_latest_decision_survives_an_ambiguous_opening(self, tmp_path: Path, bd: Any) -> None:
+        latest = dict(
+            _comment("REVIEW ISSUES: final", "Sam"), id="3", created_at="2026-08-25T10:00:00Z"
+        )
+        first = _comment("REVIEW PASSED: early", "Sam")
+        second = dict(_comment("REVIEW FINDINGS: tied", "Sam"), id="2")
+        bd(_record(), [latest, first, second])
+        args = ["review-brief", "a", "--release", "--project", str(tmp_path)]
+        human = CliRunner().invoke(main, args)
+        assert human.exit_code == _EXIT_FINDINGS
+        assert "REVIEW ISSUES" in human.stdout.splitlines()[0]
+        assert "UNKNOWN" in human.stdout.splitlines()[1]
+        machine = CliRunner().invoke(main, [*args, "--json"])
+        assert machine.exit_code == _EXIT_FINDINGS
+        payload = json.loads(machine.stdout)
+        assert payload["verdict_marker"] is None
+        assert payload["latest_verdict_marker"] == "REVIEW ISSUES"
+        assert payload["latest_verdict_comment_id"] == "3"
+
+    @pytest.mark.parametrize(
+        ("field", "value"),
+        [
+            ("metadata", '{"beadloom_role":"review"}'),
+            ("metadata", ["review"]),
+            ("metadata", None),
+            ("metadata", False),
+            ("metadata", {"beadloom_role": ["review"]}),
+            ("description", ["role: review"]),
+            ("assignee", {"id": "Lee"}),
+            ("author", ["Alice"]),
+        ],
+    )
+    def test_malformed_tracker_fields_cannot_fall_back_to_an_ordinary_comparison(
+        self, tmp_path: Path, bd: Any, field: str, value: object
+    ) -> None:
+        record = _record(assignee="Lee")
+        record["dependencies"] = [{"id": "d", "dependency_type": "blocks"}]
+        comment = _comment("REVIEW PASSED: own work", "Alice")
+        if field == "author":
+            comment[field] = value
+        else:
+            record[field] = value
+        bd(record, [comment])
+        result = CliRunner().invoke(
+            main, ["review-brief", "a", "--release", "--json", "--project", str(tmp_path)]
+        )
+        assert result.exit_code == _EXIT_FINDINGS, result.output
+        payload = json.loads(result.stdout)
+        assert payload["independence_note"]
+        assert len(payload["released"]) == 1
+
+    @pytest.mark.parametrize(
+        ("description", "metadata"),
+        [
+            ("role: reviewer", {}),
+            ("Check billing", {"beadloom_role": "reviewer"}),
+            ("role: review", {"beadloom_role": "dev"}),
+            ("role: unknown", {"beadloom_role": "unknown"}),
+        ],
+    )
+    def test_explicit_unknown_or_conflicting_role_never_certifies_the_developer(
+        self, tmp_path: Path, bd: Any, description: str, metadata: dict[str, str]
+    ) -> None:
+        record = _record(assignee="Lee", description=description)
+        record["metadata"] = metadata
+        record["dependencies"] = [
+            {
+                "id": "d",
+                "dependency_type": "blocks",
+                "description": "role: dev",
+                "assignee": "Alice",
+            }
+        ]
+        bd(record, [_comment("REVIEW PASSED: independent", "Alice")])
+        result = CliRunner().invoke(
+            main, ["review-brief", "a", "--release", "--json", "--project", str(tmp_path)]
+        )
+        assert result.exit_code == _EXIT_FINDINGS, result.output
+        payload = json.loads(result.stdout)
+        assert "role" in payload["independence_note"]
+        assert payload["latest_verdict_author"] == "Alice"
+        assert len(payload["released"]) == 1
+
+    def test_withholding_keeps_the_assignee_without_reading_linked_tasks(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        record = _record(assignee="Lee", description="role: review")
+        record["dependencies"] = [{"id": "other", "dependency_type": "blocks"}]
+        tracker = _FakeBd(record, [_comment(_AUTHOR_TEXT)])
+        calls: list[tuple[str, str]] = []
+
+        def read(
+            args: list[str], *, cwd: str | None = None, project_only: bool = False
+        ) -> Any:
+            calls.append((args[0], args[1]))
+            return tracker(args, cwd=cwd)
+
+        monkeypatch.setattr("beadloom.services.bd_seam.run_bd", read)
+        result = CliRunner().invoke(
+            main, ["review-brief", "a", "--release", "--json", "--project", str(tmp_path)]
+        )
+        assert result.exit_code == _EXIT_WITHHELD
+        assert sorted(calls) == [("comments", "a"), ("show", "a")]
+        assert _AUTHOR_TEXT not in result.output
+        payload = json.loads(result.stdout)
+        assert payload["released"] == []
+        assert payload["reviewed_assignments"] is None
+        assert payload["bead_assignee"] == "Lee"
+
+    def test_header_and_json_distinguish_the_latest_verdict_from_the_release(
+        self, tmp_path: Path, bd: Any
+    ) -> None:
+        opened = _comment("REVIEW ISSUES: first", "Sam")
+        latest = _comment("REVIEW PASSED: candidate confirmed", "Sam")
+        latest.update(id="02", created_at="2026-08-25T10:00:00Z")
+        bd(_record(), [latest, opened, _comment("CHECKPOINT: REVIEW FINDINGS: other")])
+        args = ["review-brief", "a", "--release", "--project", str(tmp_path)]
+        human = CliRunner().invoke(main, args)
+        assert human.exit_code == _EXIT_CLEAN, human.output
+        header = human.stdout.splitlines()[0]
+        assert "REVIEW PASSED" in header and "REVIEW ISSUES" not in header
+        assert "latest" in header.lower()
+        assert "REVIEW ISSUES" in human.stdout.splitlines()[1]
+        machine = CliRunner().invoke(main, [*args, "--json"])
+        payload = json.loads(machine.stdout)
+        assert payload["verdict_marker"] == "REVIEW ISSUES"
+        assert payload["latest_verdict_marker"] == "REVIEW PASSED"
+        assert payload["latest_verdict_created"] == latest["created_at"]
+        assert payload["latest_verdict_author"] == "Sam"
+        assert payload["bead_id"] == "a"
+        assert payload["bead_assignee"] == "dev"
+        assert "candidate" in payload["identity_limit"]
+        assert payload["identity_limit"] in human.stdout
+
+    def test_a_comment_from_another_bead_cannot_release_an_account(
+        self, tmp_path: Path, bd: Any
+    ) -> None:
+        foreign = dict(_comment("REVIEW PASSED: unrelated", "Sam"), issue_id="another")
+        bd(_record(), [_comment(_AUTHOR_TEXT), foreign])
+        result = CliRunner().invoke(
+            main, ["review-brief", "a", "--release", "--json", "--project", str(tmp_path)]
+        )
+        assert result.exit_code == _EXIT_UNDECIDABLE
+        assert _AUTHOR_TEXT not in result.output
+
+
 class TestSeamShape:
     def test_the_comment_shape_this_command_reads_is_the_one_bd_emits(
         self, tmp_path: Path
@@ -809,3 +958,38 @@ class TestAReviewBeadThatDeclaresNoScope:
         output = self._brief(self._work_item_with_axes(tmp_path), bd)
 
         assert "DECLARED SCOPE: none declared" in output
+
+
+@pytest.mark.parametrize("space", ["\u00a0", "\u2003", "\u202f"])
+@pytest.mark.parametrize("conflict", [False, True])
+def test_review_role_whitespace_never_releases_the_developers_own_verdict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, space: str, conflict: bool
+) -> None:
+    from beadloom.services.bd_seam import BdResult
+
+    role = f"Task\n{space}Role{space}:{space}review{space}\nMore details"
+    record = _record(assignee="Lee", description=role)
+    if conflict:
+        record["metadata"] = {"beadloom_role": "dev"}
+    record["dependencies"] = [{"id": "d", "dependency_type": "blocks"}]
+    dev = _record(bead="d", assignee="Alice", description="role: dev")
+    calls = []
+
+    def read(args: list[str], **_options: object) -> BdResult:
+        calls.append(args[0])
+        response = {
+            "show": record,
+            "list": dev,
+            "comments": _comment("REVIEW PASSED: own work", "Alice"),
+        }[args[0]]
+        return BdResult(0, json.dumps([response]), "")
+
+    monkeypatch.setattr("beadloom.services.bd_seam.run_bd", read)
+    result = CliRunner().invoke(
+        main, ["review-brief", "a", "--release", "--json", "--project", str(tmp_path)]
+    )
+    assert result.exit_code == _EXIT_FINDINGS, result.output
+    data = json.loads(result.stdout)
+    assert data["independence_note"]
+    assert ("list" in calls) is not conflict
+    assert data["latest_verdict_author"] == "Alice"

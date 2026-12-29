@@ -1,0 +1,58 @@
+nodes:
+  - ref_id: work-flow
+    kind: component
+    summary: "Shared CLI and MCP workflow for approvals, assignments, checkpoints, review, project records and completion"
+    source: src/beadloom/application/work/
+    tests:
+      - tests/integration/services/commands/test_flow_discovery.py
+      - tests/integration/services/commands/test_flow_inspection.py
+      - tests/integration/services/commands/test_flow_resume.py
+      - tests/integration/services/commands/test_flow_admission.py
+      - tests/integration/services/commands/test_workspace_write_confinement.py
+      - tests/integration/application/work/test_protected_target.py
+      - tests/integration/application/work/test_workflow_verifier.py
+      - tests/integration/application/work/test_local_app.py
+      - tests/integration/application/work/test_hosted_app.py
+      - tests/integration/application/work/test_primary_app.py
+      - tests/integration/application/work/test_managed_integration.py
+      - tests/integration/application/work/test_isolated_dispatch.py
+      - tests/integration/application/work/test_container_retirement.py
+      - tests/integration/application/work/test_planning_authority.py
+      - tests/integration/application/work/test_activate_approved_work.py
+      - tests/integration/application/work/test_assignment_transfer.py
+      - tests/integration/application/work/test_project_records.py
+      - tests/integration/application/work/test_role_boundaries.py
+      - tests/integration/application/work/test_role_lifecycle.py
+      - tests/integration/application/work/test_role_refusals.py
+      - tests/integration/application/work/test_protected_acceptance.py
+      - tests/integration/services/commands/test_work_protocol.py
+      - tests/integration/services/commands/test_work_actions.py
+      - tests/integration/services/commands/test_work_refusals.py
+      - tests/integration/services/commands/test_work_processes.py
+      - tests/integration/application/work/test_work_migration.py
+      - tests/integration/application/work/test_order_journey.py
+      - tests/integration/services/commands/test_neutral_installation.py
+    docs:
+      - docs/domains/application/components/work-flow/DOC.md
+edges:
+  - src: work-flow
+    dst: application
+    kind: part_of
+  - src: work-flow
+    dst: wave-plan
+    kind: depends_on
+  - src: work-flow
+    dst: active-table
+    kind: depends_on
+  - src: work-flow
+    dst: axes-section
+    kind: depends_on
+  - src: ci-gate
+    dst: work-flow
+    kind: depends_on
+  - src: mcp-server
+    dst: work-flow
+    kind: uses
+  - src: cli-commands
+    dst: work-flow
+    kind: depends_on

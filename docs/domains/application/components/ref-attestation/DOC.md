@@ -56,10 +56,12 @@ here, one layer below both surfaces, and each surface prints or returns what the
   `untracked check read: …` (BDL-UX #410, #412).
 - `CheckPopulation(ref_id=None, staged=False)` and `CHECK_LEAD` — the rows a `sync-check` line
   counts. Its `lead` is `Sync check`, `Sync check of <ref>`, `Sync check of the staged pairs`
-  or `Sync check of the staged pairs of <ref>`; its `narrowed` is the flag `population_line`
-  labels the reach by; its `scope` is the `--json` token `project`, `ref:<ref>`, `staged` or
-  `ref:<ref>+staged`. One object answers all three, so the lead and the field cannot name two
-  populations (BDL-UX #412). Its `of_clause` is what the lead carries after `Sync check`:
+  or `Sync check of the staged pairs of <ref>`. Its `narrowed` flag determines how
+  `population_line` labels the reach. The `scope` property renders `summary.scope`
+  once for JSON, with `ref` set to the selected ID or null and `staged` set to
+  the boolean result of applying the commit filter (BDL-UX #412, #439).
+  A failed Git lookup leaves `staged` false and preserves the ref. The lead
+  and the JSON object use the same fields. Its `of_clause` follows `Sync check`,
   empty for the project's rows, ` of <ref>`, ` of the staged pairs` or
   ` of the staged pairs of <ref>`. The `sync-check --report` heading carries the same clause
   after `## Beadloom Doc Sync Report` (BDL-UX #419). Its `references_of(rows, references)`

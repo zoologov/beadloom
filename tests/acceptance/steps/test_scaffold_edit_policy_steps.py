@@ -1,6 +1,6 @@
 """Step implementations for `features/scaffold_edit_policy.feature` (BDL-068 S6).
 
-Thin by design: every step runs the real ``setup-agentic-flow`` command over a
+Thin by design: every step runs the previous release scaffold command over a
 real project directory and then reads the bytes on disk. Nothing here inspects
 ``preserve`` or the flow manifest, because the property under test is what an
 adopter's file looks like after the command they were told to run, and an
@@ -21,6 +21,7 @@ from click.testing import CliRunner, Result
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from beadloom.services.cli import main
+from tests.support.previous_scaffold import previous_scaffold
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -56,7 +57,7 @@ def world(tmp_path: Path) -> dict[str, Any]:
 
 def _run(world: dict[str, Any], *args: str) -> Result:
     result = CliRunner().invoke(
-        main, ["setup-agentic-flow", "--project", str(world["root"]), *args]
+        previous_scaffold, ["--project", str(world["root"]), *args]
     )
     assert result.exit_code == 0, result.output
     world["output"] = result.output

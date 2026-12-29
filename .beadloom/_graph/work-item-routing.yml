@@ -3,7 +3,7 @@
 nodes:
   - ref_id: work-item-routing
     kind: component
-    summary: "The work-item types, their flows and the documents each writes, derived from the composed /task-init command"
+    summary: "Read work types and document routes from the pre-conversion task-init template for planning diagnostics"
     source: src/beadloom/application/work_item_routing.py
     docs:
       - docs/domains/application/components/work-item-routing/DOC.md

@@ -21,6 +21,7 @@ import yaml
 from click.testing import CliRunner
 
 from beadloom.services.cli import main
+from tests.support.committed_project import git as run_git
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -105,8 +106,7 @@ def _create_mini_project(tmp_path: Path, *, with_git: bool = False) -> Path:
 
     # -- .git/hooks/ (optional) ----------------------------------------
     if with_git:
-        hooks_dir = project / ".git" / "hooks"
-        hooks_dir.mkdir(parents=True)
+        run_git(project, "init", "-q")
 
     return project
 
@@ -473,59 +473,25 @@ class TestSyncCheck:
 
 
 class TestSetupMcp:
-    """``beadloom setup-mcp`` — MCP server configuration."""
+    """The retired CLI cannot add, replace or remove other servers."""
 
-    def test_setup_mcp_creates_file(self, tmp_path: Path) -> None:
-        # Arrange
+    def test_no_client_configuration_is_created(self, tmp_path: Path) -> None:
         project = _create_mini_project(tmp_path)
-        mcp_path = project / ".mcp.json"
-        assert not mcp_path.exists()
+        result = CliRunner().invoke(main, ["setup-mcp", "--project", str(project)])
+        assert result.exit_code == 2
+        assert not (project / ".mcp.json").exists()
 
-        runner = CliRunner()
-
-        # Act
-        result = runner.invoke(main, ["setup-mcp", "--project", str(project)])
-
-        # Assert
-        assert result.exit_code == 0, result.output
-        assert mcp_path.exists()
-        data = json.loads(mcp_path.read_text(encoding="utf-8"))
-        assert "mcpServers" in data
-        assert "beadloom" in data["mcpServers"]
-        server = data["mcpServers"]["beadloom"]
-        assert "command" in server
-        assert "mcp-serve" in server["args"]
-
-    def test_setup_mcp_preserves_existing_servers(self, tmp_path: Path) -> None:
-        # Arrange
+    def test_existing_configuration_is_untouched(self, tmp_path: Path) -> None:
         project = _create_mini_project(tmp_path)
-        existing = {"mcpServers": {"other-tool": {"command": "other"}}}
-        (project / ".mcp.json").write_text(json.dumps(existing), encoding="utf-8")
-
-        runner = CliRunner()
-
-        # Act
-        result = runner.invoke(main, ["setup-mcp", "--project", str(project)])
-
-        # Assert
-        assert result.exit_code == 0, result.output
-        data = json.loads((project / ".mcp.json").read_text(encoding="utf-8"))
-        assert "other-tool" in data["mcpServers"]
-        assert "beadloom" in data["mcpServers"]
-
-    def test_setup_mcp_remove(self, tmp_path: Path) -> None:
-        # Arrange — install first.
-        project = _create_mini_project(tmp_path)
-        runner = CliRunner()
-        runner.invoke(main, ["setup-mcp", "--project", str(project)])
-
-        # Act
-        result = runner.invoke(main, ["setup-mcp", "--remove", "--project", str(project)])
-
-        # Assert
-        assert result.exit_code == 0, result.output
-        data = json.loads((project / ".mcp.json").read_text(encoding="utf-8"))
-        assert "beadloom" not in data["mcpServers"]
+        ours = project / ".mcp.json"
+        original = json.dumps(
+            {"mcpServers": {"other-tool": {}, "beadloom": {"command": "manual"}}}
+        )
+        ours.write_text(original, encoding="utf-8")
+        for flags in ([], ["--remove"]):
+            result = CliRunner().invoke(main, ["setup-mcp", *flags, "--project", str(project)])
+            assert result.exit_code == 2
+            assert ours.read_text(encoding="utf-8") == original
 
 
 class TestInstallHooks:
@@ -651,11 +617,16 @@ class TestFullPipeline:
         result = runner.invoke(main, ["sync-check", "--project", str(project)])
         assert result.exit_code == 0, f"sync-check failed: {result.output}"
 
-        # -- 9. setup-mcp -----------------------------------------------
-        result = runner.invoke(main, ["setup-mcp", "--project", str(project)])
-        assert result.exit_code == 0, f"setup-mcp failed: {result.output}"
-        mcp_data = json.loads((project / ".mcp.json").read_text(encoding="utf-8"))
-        assert "beadloom" in mcp_data["mcpServers"]
+        # -- 9. Public workflow discovery requires no client files.
+        result = runner.invoke(main, ["flow", "--project", str(project), "--json"])
+        assert result.exit_code == 0, result.output
+        assert json.loads(result.stdout)["commands"] == [
+            "task-init",
+            "coordinator",
+            "checkpoint",
+            "templates",
+        ]
+        assert not (project / ".mcp.json").exists()
 
         # -- 10. install-hooks ------------------------------------------
         result = runner.invoke(main, ["install-hooks", "--project", str(project)])

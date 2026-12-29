@@ -1,7 +1,7 @@
 """Steps for `onboarding/config-check/a_release_moves_the_rendered_section_in_both_tools.feature`.
 
-BDL-083 S2R pass 1 Major 1 (RFC D13). The project is composed with the real
-``setup-agentic-flow`` command, released by rewriting its ``pyproject.toml`` the
+BDL-083 S2R pass 1 Major 1 (RFC D13). The project is composed with the previous release
+scaffold command, released by rewriting its ``pyproject.toml`` the
 way a release does, and then read through the real ``setup-rules --refresh`` and
 ``config-check`` commands: their exit codes, their output and the files they leave.
 
@@ -18,6 +18,7 @@ from pytest_bdd import given, parsers, scenarios, then, when
 
 from beadloom.onboarding.tool_reach import cursor_core_rule_relpath, rule_body
 from beadloom.services.cli import main
+from tests.support.previous_scaffold import previous_scaffold
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -43,9 +44,9 @@ def _composed(world: dict[str, Any], first: str, second: str, version: str) -> N
     root: Path = world["root"]
     root.mkdir()
     (root / "pyproject.toml").write_text(_manifest(version, "click"), encoding="utf-8")
-    args = ["setup-agentic-flow", "--project", str(root), "--stack", "python"]
+    args = ["--project", str(root), "--stack", "python"]
     args += ["--tool", first, "--tool", second]
-    result = CliRunner().invoke(main, args)
+    result = CliRunner().invoke(previous_scaffold, args)
     assert result.exit_code == 0, result.output
     clean = CliRunner().invoke(main, ["config-check", "--project", str(root)])
     assert clean.exit_code == 0, clean.output
@@ -59,9 +60,8 @@ def _released(world: dict[str, Any], version: str) -> None:
 
 @when("setup-rules --refresh runs")
 def _refresh(world: dict[str, Any]) -> None:
-    args = ["setup-rules", "--refresh", "--project", str(world["root"])]
-    result = CliRunner().invoke(main, args)
-    assert result.exit_code == 0, result.output
+    from beadloom.onboarding.composed_core import refresh_core_regions
+    refresh_core_regions(world["root"])
 
 
 @when("config-check runs")

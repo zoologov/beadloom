@@ -1,0 +1,93 @@
+# Generated inputs are private and separate for each rehearsal. Use run.py.
+x-app: &app
+  image: ${LAB_IMAGE:?run the lab launcher}
+  pull_policy: never
+  user: "${LAB_UID:?}:${LAB_GID:?}"
+  read_only: true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  init: true
+  restart: on-failure:3
+  pids_limit: 96
+  networks: [offline]
+  depends_on:
+    db: {condition: service_healthy}
+  healthcheck:
+    test: ["CMD", "python", "-IB", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/health',timeout=2).read()"]
+    interval: 3s
+    timeout: 4s
+    retries: 12
+    start_period: 4s
+
+services:
+  db:
+    image: postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
+    environment:
+      POSTGRES_DB: lab
+      POSTGRES_PASSWORD_FILE: /run/private/admin
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./private/database:/run/private:ro
+      - ./private/database/init.sql:/docker-entrypoint-initdb.d/10-lab.sql:ro
+    networks: [offline]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "lab"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  forge:
+    <<: *app
+    command: [forge]
+    depends_on: {}
+    volumes:
+      - ./private/forge:/run/private:ro
+      - ./forge-state:/state
+
+  receiver:
+    <<: *app
+    command: [receiver]
+    volumes: [./private/receiver:/run/private:ro]
+
+  evidence:
+    <<: *app
+    command: [evidence]
+    volumes:
+      - ./private/evidence:/run/private:ro
+      - ./objects:/objects
+
+  verifier:
+    <<: *app
+    command: [verifier]
+    volumes:
+      - ./private/verifier:/run/private:ro
+      - ./objects:/objects:ro
+
+  publisher:
+    <<: *app
+    command: [publisher]
+    volumes: [./private/publisher:/run/private:ro]
+
+  gate:
+    <<: *app
+    command: [gate]
+    volumes: [./private/gate:/run/private:ro]
+
+  integration:
+    <<: *app
+    command: [integration]
+    volumes:
+      - ./private/integration:/run/private:ro
+      - ./objects:/objects:ro
+
+  probe:
+    <<: *app
+    command: [probe]
+    volumes: [./private/probe:/run/private:ro]
+
+networks:
+  offline: {internal: true}
+volumes:
+  pgdata: {}

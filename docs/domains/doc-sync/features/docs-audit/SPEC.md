@@ -81,15 +81,41 @@ collector now records why it declared nothing, and the audit reports three popul
 | not applicable to this project | `not_applicable[name].reason` | The audit declared no value here, and says why. Outside the denominator entirely |
 | declared but unverified | `unverified_facts` | A value exists and nothing checked it. Named, never counted as fine |
 
-`version` on this repository sits in the first population with two mentions, measured
-2026-09-14: `docs/getting-started.md` states the current release as a claim, and the example in
-`docs/services/cli.md` that quotes that claim is read the same way. Every other version literal
-the audit reads is a dependency pin, a token attributed to another product, or one of five
-`docs_audit.ignore` triples with a stated reason. Two of the five are the `v2.2.0` example and
-the `3.0.0` past tense; the other three silence `4.0.0` in documents that record a measurement
-taken on that release. A triple matches a path, a fact and a value and no line, so it silences
-that value everywhere in its document -- `.beadloom/config.yml` states, beside the `cli.md`
-triple, which test catches a current claim that regresses under it.
+The current checkout states its version in the getting started guide.
+A historical measurement may cite an older release on the same page.
+
+### Restrict an exception to reviewed text
+
+Each `docs_audit.ignore` entry matches a document path, fact name and value.
+An optional `contexts` list limits the exception to literal, case-sensitive
+excerpts from individual lines. For example, this rule leaves a separate
+claim that the current version is the older one visible to the audit.
+
+```yaml
+docs_audit:
+  ignore:
+    - path: docs/guide.md
+      fact: version
+      value: "2.4.0"
+      contexts:
+        - "Measured on 2.4.0 in July"
+```
+
+Every excerpt must include the exact value once and some other text with a
+letter or digit. The list must be nonempty. An invalid list causes a warning
+and the entire rule is skipped. When the same value occurs twice on one line
+both mentions remain subject to the audit. Without `contexts`, the existing
+rule applies to every occurrence of the triple. Older versions ignore the
+additional key and can still silence the whole document for that value.
+Use the candidate to verify the narrower result.
+
+`_load_ignore_from_config` validates every entry with `_valid_excerpt`.
+One invalid excerpt invalidates that rule, even when the other excerpts
+would match. `IgnoreRule.matches` checks the path, fact and value first,
+then searches the original line of the mention. A match needs one of the
+listed excerpts. Line numbers may change without invalidating the rule.
+The [historical measurement scenario](../../../../../tests/acceptance/doc-sync/docs-audit/audit_self_facts.feature)
+checks that the outdated current claim remains visible on the same page.
 
 ### Version attribution: whose version a version is
 
@@ -109,8 +135,8 @@ the foreign-subject face of #190). Eight went inert when the rule landed, measur
 |----------|--------------|---------|
 | `Measured on bd 1.0.4` | `bd` | the tracker's release |
 | `Every verdict on CPython 3.13.7` | `cpython` | the interpreter's release |
-| `The current release is 9.0.0` | none | this project's version |
-| `bd 1.0.4 answers and beadloom 9.0.0 asks` | `bd`, then `beadloom` | one each |
+| `This checkout targets 10.0.0` | none | this project's version |
+| `bd 1.0.4 answers and beadloom 10.0.0 asks` | `bd`, then `beadloom` | one each |
 
 **The vocabulary is derived where a project already declares it** and configured where it
 cannot be: every distribution in `pyproject.toml`, `package.json` or `Cargo.toml`; the

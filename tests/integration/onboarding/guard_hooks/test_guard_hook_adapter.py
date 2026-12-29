@@ -10,6 +10,7 @@ from beadloom.onboarding.guard_hooks import (
     SETTINGS_RELPATH,
     scaffold_guard_hooks,
 )
+from tests.support.previous_scaffold import previous_scaffold
 
 GUARDS = ("bead-claimed", "working-branch")
 
@@ -94,13 +95,12 @@ def test_setup_agentic_flow_emits_the_hooks_for_every_shipped_guard(tmp_path) ->
     from click.testing import CliRunner
 
     from beadloom.application.guards.checks import GUARD_NAMES
-    from beadloom.services.cli import main
 
     (tmp_path / ".beadloom").mkdir()
     (tmp_path / ".beadloom" / "flow.yml").write_text(
         "tools: [claude]\narchitecture: [ddd]\nstack: [python]\n"
     )
-    result = CliRunner().invoke(main, ["setup-agentic-flow", "--project", str(tmp_path)])
+    result = CliRunner().invoke(previous_scaffold, ["--project", str(tmp_path)])
     assert result.exit_code == 0, result.output
     assert (tmp_path / GUARD_HOOK_RELPATH).is_file()
     settings = json.loads((tmp_path / SETTINGS_RELPATH).read_text(encoding="utf-8"))

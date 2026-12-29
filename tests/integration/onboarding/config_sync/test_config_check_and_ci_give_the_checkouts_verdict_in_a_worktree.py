@@ -22,6 +22,7 @@ from click.testing import CliRunner
 
 from beadloom.services.cli import main
 from tests.support.committed_project import git
+from tests.support.previous_scaffold import previous_scaffold
 from tests.support.shipped_monorepo import shipped_monorepo_checkout
 
 if TYPE_CHECKING:
@@ -33,7 +34,7 @@ _IDENTITY = ("-c", "user.name=Test Committer", "-c", "user.email=committer@examp
 def _places(tmp_path: Path) -> dict[str, Path]:
     """The fixture composed and committed in its checkout, and a worktree of that HEAD."""
     checkout = shipped_monorepo_checkout(tmp_path)
-    composed = CliRunner().invoke(main, ["setup-agentic-flow", "--project", str(checkout)])
+    composed = CliRunner().invoke(previous_scaffold, ["--project", str(checkout)])
     assert composed.exit_code == 0, composed.output
     git(checkout, "add", "-A")
     git(checkout, *_IDENTITY, "commit", "-q", "-m", "the flow composed")

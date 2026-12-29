@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BDL-085 draft: beadloom flow transitions and their optional MCP representation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract_version", "project", "authority_epoch", "context_receipt", "request_id", "expected_version", "action", "input"],
+  "properties": {
+    "contract_version": {"const": 1},
+    "project": {"$ref": "#/$defs/id"},
+    "authority_epoch": {"$ref": "#/$defs/id"},
+    "context_receipt": {"$ref": "#/$defs/id", "description": "Authority-issued reference to the task-specific context. Resolve and verify its bindings on the authority before any new effect."},
+    "request_id": {"$ref": "#/$defs/id"},
+    "expected_version": {"$ref": "#/$defs/counter"},
+    "task": {"$ref": "#/$defs/id"},
+    "expected_claim_version": {"$ref": "#/$defs/counter"},
+    "action": {"type": "string"},
+    "input": {"type": "object"}
+  },
+  "if": {"properties": {"action": {"enum": ["submit_plan", "decide_plan", "create"]}}},
+  "then": {
+    "properties": {"task": false, "expected_claim_version": false},
+    "if": {"properties": {"expected_version": {"const": 0}}},
+    "then": {"properties": {"action": {"const": "submit_plan"}, "input": {"properties": {"stage": {"const": "scope"}}}}}
+  },
+  "else": {
+    "required": ["task", "expected_claim_version"],
+    "properties": {"expected_version": {"minimum": 1}}
+  },
+  "oneOf": [
+    {"properties": {"action": {"const": "submit_plan"}, "input": {"$ref": "#/$defs/submitPlan"}}},
+    {"properties": {"action": {"const": "decide_plan"}, "input": {"$ref": "#/$defs/decidePlan"}}},
+    {"properties": {"action": {"const": "create"}, "input": {"$ref": "#/$defs/create"}}},
+    {"properties": {"action": {"const": "claim"}, "input": {"$ref": "#/$defs/candidateOnly"}}},
+    {"properties": {"action": {"const": "checkpoint"}, "input": {"$ref": "#/$defs/checkpoint"}}},
+    {"properties": {"action": {"const": "offer"}, "input": {"$ref": "#/$defs/offer"}}},
+    {"properties": {"action": {"const": "accept"}, "input": {"$ref": "#/$defs/accept"}}},
+    {"properties": {"action": {"const": "withdraw"}, "input": {"$ref": "#/$defs/withdraw"}}},
+    {"properties": {"action": {"const": "record_check"}, "input": {"$ref": "#/$defs/recordCheck"}}},
+    {"properties": {"action": {"const": "review"}, "input": {"$ref": "#/$defs/review"}}},
+    {"properties": {"action": {"const": "return_for_changes"}, "input": {"$ref": "#/$defs/rework"}}},
+    {"properties": {"action": {"const": "finish_role"}, "input": {"$ref": "#/$defs/candidateOnly"}}},
+    {"properties": {"action": {"const": "complete"}, "input": {"$ref": "#/$defs/candidateOnly"}}}
+  ],
+  "$defs": {
+    "key": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"},
+    "stage": {"enum": ["scope", "prd", "rfc", "context_plan", "brief"]},
+    "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "submitPlan": {
+      "type": "object", "additionalProperties": false,
+      "required": ["key", "stage", "artifact_id", "digest"],
+      "properties": {
+        "key": {"$ref": "#/$defs/key"},
+        "stage": {"$ref": "#/$defs/stage"},
+        "artifact_id": {"$ref": "#/$defs/id"},
+        "digest": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "decidePlan": {
+      "type": "object", "additionalProperties": false,
+      "required": ["key", "stage", "digest", "decision", "decision_id"],
+      "properties": {
+        "key": {"$ref": "#/$defs/key"},
+        "stage": {"$ref": "#/$defs/stage"},
+        "digest": {"$ref": "#/$defs/digest"},
+        "decision": {"enum": ["approve", "request_changes"]},
+        "decision_id": {"$ref": "#/$defs/id"}
+      }
+    },
+    "text": {"type": "string", "pattern": "\\S"},
+    "id": {"type": "string", "minLength": 1, "maxLength": 160, "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]*$"},
+    "counter": {"type": "integer", "minimum": 0},
+    "sequence": {"type": "integer", "minimum": 1},
+    "list": {"type": "array", "items": {"$ref": "#/$defs/text"}, "uniqueItems": true},
+    "nonempty": {"$ref": "#/$defs/list", "minItems": 1},
+    "revision": {"type": "string", "pattern": "^(git:([0-9a-f]{40}|[0-9a-f]{64})|patch:sha256:[0-9a-f]{64})$"},
+    "candidateOnly": {
+      "type": "object", "additionalProperties": false, "required": ["candidate"],
+      "properties": {"candidate": {"$ref": "#/$defs/revision"}}
+    },
+    "create": {
+      "type": "object", "additionalProperties": false,
+      "required": ["key", "type", "goal", "acceptance", "refs", "allowed_paths", "constraints", "base", "approved_plan_digest"],
+      "properties": {
+        "key": {"$ref": "#/$defs/key"},
+        "approved_plan_digest": {"$ref": "#/$defs/digest"},
+        "type": {"enum": ["epic", "feature", "bug", "task", "chore"]},
+        "goal": {"$ref": "#/$defs/text"},
+        "acceptance": {"$ref": "#/$defs/nonempty"},
+        "refs": {"$ref": "#/$defs/nonempty"},
+        "allowed_paths": {"$ref": "#/$defs/nonempty"},
+        "constraints": {"$ref": "#/$defs/list"},
+        "base": {"type": "string", "pattern": "^git:([0-9a-f]{40}|[0-9a-f]{64})$"}
+      }
+    },
+    "issueObservation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["summary", "surface", "observed", "expected", "impact", "severity", "evidence_id"],
+      "properties": {
+        "number": {"$ref": "#/$defs/sequence", "description": "Existing project issue to update. Only the authority can allocate a new number."},
+        "summary": {"$ref": "#/$defs/text"},
+        "surface": {"$ref": "#/$defs/text"},
+        "observed": {"$ref": "#/$defs/text"},
+        "expected": {"$ref": "#/$defs/text"},
+        "impact": {"$ref": "#/$defs/text"},
+        "severity": {"enum": ["low", "medium", "high", "critical"]},
+        "evidence_id": {"$ref": "#/$defs/id"},
+        "workaround": {"$ref": "#/$defs/text"}
+      }
+    },
+    "checkpoint": {
+      "type": "object", "additionalProperties": false,
+      "required": ["candidate", "previous", "done", "decisions", "questions", "blockers", "issues", "next_action"],
+      "properties": {
+        "candidate": {"$ref": "#/$defs/revision"},
+        "previous": {"$ref": "#/$defs/counter"},
+        "done": {"$ref": "#/$defs/list"},
+        "decisions": {"$ref": "#/$defs/list"},
+        "questions": {"$ref": "#/$defs/list"},
+        "blockers": {"$ref": "#/$defs/list"},
+        "issues": {
+          "type": "array", "uniqueItems": true,
+          "items": {"$ref": "#/$defs/issueObservation"},
+          "description": "Observations since the previous checkpoint. An empty list cannot clear existing findings or certify reconciliation."
+        },
+        "next_action": {"$ref": "#/$defs/text"},
+        "offer_to": {"$ref": "#/$defs/id"}
+      }
+    },
+    "offer": {
+      "type": "object", "additionalProperties": false, "required": ["checkpoint", "recipient"],
+      "properties": {"checkpoint": {"$ref": "#/$defs/sequence"}, "recipient": {"$ref": "#/$defs/id"}}
+    },
+    "accept": {
+      "type": "object", "additionalProperties": false, "required": ["checkpoint", "candidate"],
+      "properties": {"checkpoint": {"$ref": "#/$defs/sequence"}, "candidate": {"$ref": "#/$defs/revision"}}
+    },
+    "withdraw": {
+      "type": "object", "additionalProperties": false, "required": ["checkpoint", "reason"],
+      "properties": {"checkpoint": {"$ref": "#/$defs/sequence"}, "reason": {"$ref": "#/$defs/text"}}
+    },
+    "recordCheck": {
+      "type": "object", "additionalProperties": false, "required": ["candidate", "evidence_id"],
+      "properties": {"candidate": {"$ref": "#/$defs/revision"}, "evidence_id": {"$ref": "#/$defs/id"}}
+    },
+    "review": {
+      "type": "object", "additionalProperties": false, "required": ["candidate", "decision", "findings", "evidence_ids"],
+      "properties": {
+        "candidate": {"$ref": "#/$defs/revision"},
+        "decision": {"enum": ["approve", "request_changes"]},
+        "findings": {"$ref": "#/$defs/list"},
+        "evidence_ids": {"$ref": "#/$defs/nonempty"}
+      },
+      "if": {"properties": {"decision": {"const": "request_changes"}}},
+      "then": {"properties": {"findings": {"minItems": 1}}}
+    },
+    "rework": {
+      "type": "object", "additionalProperties": false, "required": ["candidate", "review_id"],
+      "properties": {"candidate": {"$ref": "#/$defs/revision"}, "review_id": {"$ref": "#/$defs/id"}}
+    }
+  }
+}

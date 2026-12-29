@@ -12,6 +12,7 @@ not a fixture for the suite.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from typing import TYPE_CHECKING
 
@@ -26,6 +27,7 @@ def bd_in(rig: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # noqa: S603 - fixed argv, no shell
         ["bd", *args],  # noqa: S607 - bd resolved on PATH
         cwd=rig,
+        env={k: v for k, v in os.environ.items() if k not in {"BEADS_DIR", "BEADS_DB", "BD_DB"}},
         capture_output=True,
         encoding="utf-8",
         errors="strict",

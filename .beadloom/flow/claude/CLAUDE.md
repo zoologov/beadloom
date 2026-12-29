@@ -11,15 +11,22 @@ branch protection that is false for an adopter (BDL-UX #177).
 
 ### Branch protection and the optional documentation writer
 
-On 2026-12-16 the owner retired the self-hosted writer. Both repository pipelines
-disable the job. The GitHub workflow uses a read-only token. PR #110 passed all
-eight hosted checks, and GitHub confirmed the same eight required on `main`.
-The required set is the Gate, Python 3.10 through 3.13, both locales and the site
-build. The local tech-writer role still owns documentation in the development flow.
+The owner retired the self-hosted writer on 2026-12-16. Both pipelines
+disable the job. The local tech-writer role still owns documentation.
+As of 2026-12-18, main requires nine results. GitHub Actions (15368)
+must produce the Gate, Python 3.10 through 3.13, both locales and the site
+build. The separate Beadloom App (6274449) must produce `beadloom/workflow`.
+Only Beadloom Merge (6275306) may update main through a pull request.
+Before conversion, require independent review, a signed workflow decision
+and an explicit, separate merge order for the approved revision. The
+workflow approval alone never grants merge authority. After the approved
+switch, use automatic integration under the enrolled policy, live journal,
+independent review and all nine results. See `ops/github_app_vps/PRIMARY.md`
+and `ops/github_app_vps/INTEGRATION.md` before operating these services.
 
-Before applying protection, compare the current rules and the final PR revision.
-`setup-branch-protection` replaces the configured set. Preserve any app bindings
-and repository-specific settings.
+Do not reapply the generic `setup-branch-protection` defaults to this
+repository. They replace the configured set and can drop issuer bindings.
+Compare live protection and all required results on the final revision.
 
     gh api repos/:owner/:repo/branches/main/protection --jq '.required_status_checks'
     gh pr checks <pull-request-number> --required

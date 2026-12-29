@@ -19,6 +19,7 @@ from tests.support.declared_tooling_projects import (
     PYTHON_DECLARATIONS,
     python_project,
 )
+from tests.support.previous_scaffold import previous_scaffold
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -56,7 +57,7 @@ def _project(world: dict[str, Any], declaration: str) -> None:
 @given("beadloom setup-agentic-flow has composed the project's flow")
 @when("beadloom setup-agentic-flow composes the project's flow")
 def _compose(world: dict[str, Any]) -> None:
-    result = _cli(world["root"], "setup-agentic-flow")
+    result = CliRunner().invoke(previous_scaffold,["--project",str(world["root"])])
     assert result.exit_code == 0, result.output
 
 
@@ -68,8 +69,8 @@ def _declare(world: dict[str, Any], declaration: str) -> None:
 
 @when("beadloom setup-rules refreshes the project")
 def _refresh(world: dict[str, Any]) -> None:
-    result = _cli(world["root"], "setup-rules", "--refresh")
-    assert result.exit_code == 0, result.output
+    from beadloom.onboarding.composed_core import refresh_core_regions
+    refresh_core_regions(world["root"])
 
 
 @then(parsers.parse('the stack commands of both composed cores read "{lines}"'))

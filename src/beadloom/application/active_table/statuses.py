@@ -12,7 +12,19 @@ _BD_STATUS_CELL: dict[str, str] = {
     "blocked": "blocked",
     "open": "ready",
     "ready": "ready",
+    "tracking": "tracking",
 }
+
+
+def tracking_parent(issue_type: object, metadata: object) -> bool:
+    """A managed parent tracks its children, including in the frozen completion tree."""
+    return (
+        issue_type in ("epic", "feature")
+        and isinstance(metadata, dict)
+        and metadata.get("beadloom_format") == "1"
+        and metadata.get("beadloom_assignment") == "parent"
+        and metadata.get("beadloom_role") == "coordinator"
+    )
 
 
 def bd_status_to_cell(bd_status: str) -> str | None:
@@ -21,6 +33,7 @@ def bd_status_to_cell(bd_status: str) -> str | None:
     Returns ``None`` for an unrecognised status so the caller leaves the row
     untouched (never corrupt). ``closed -> "✓ done"``, ``in_progress ->
     "in progress"``, ``blocked -> "blocked"``, ``open``/``ready -> "ready"``.
+    The row stays "tracking" for an unblocked managed parent even after closure.
     """
     return _BD_STATUS_CELL.get(bd_status)
 

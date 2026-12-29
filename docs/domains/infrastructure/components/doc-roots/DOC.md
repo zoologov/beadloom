@@ -1,5 +1,58 @@
 # Doc Roots (component)
 
+## Workflow conversion
+
+`work_features` checks both `.beadloom/config.yml` and `.beadloom/flow.yml`
+for a single workflow binding. A project may declare it in either file,
+even when the other file is absent. Only a successful check that finds no
+binding permits the original planning defaults.
+
+The workflow policy, ACTIVE diagnostics, implicit planning discovery and the
+offline migration use `valid_work_root` to check the spelling of `work.root`.
+Use a literal project-relative path with printable components separated by
+`/`. Paths such as `Project Plans/features`, `Планы/задачи`, `plan+docs/features`
+and `R&D/features` are valid. Empty components, `.`, `..`, backslashes, colons
+and the glob characters `*`, `?`, `[` and `]` are invalid. Keep glob patterns in
+explicit `doc_roots` declarations. The migration also requires a single
+top-level development directory whose name does not start with a dot.
+
+The read-only `active-sync --check` command uses `work_features` to locate
+ACTIVE.md. Its temporary copy can contain just `work.version` and `work.root`.
+This lookup checks the path and version. It cannot certify project identity
+or authorise a write. Any declared binding blocks local issue allocation.
+The [workflow policy](../../../application/components/work-flow/DOC.md#public-surface)
+requires a valid project ID for a full declaration. Both readers use the
+same identifier check, including the 160-character limit.
+
+`resolve_doc_spaces` checks each component of the declared feature root
+before deriving paths for the intent reader and indexer. A symbolic link
+in any component disables all implicit TO-BE paths, including when its
+target is inside the project or missing. A failed inspection also reports
+`invalid_root` without quoting the path. A project may declare ordinary
+directories before creating them.
+
+An explicitly invalid `work.project_id`
+or a legacy `tools` selection in `flow.yml` alongside a binding disables
+implicit TO-BE paths. The report names the failure. A `tools` key in
+`config.yml` does not select legacy clients.
+
+For example, a feature root of `plan/tasks` supplies the three
+TO-BE patterns `plan/tasks/*/*.md`, `plan/*.md` and `plan/Issues/*.md`.
+Setting only `kinds` or `intent_documents` keeps those patterns. An explicit
+`doc_roots.to_be.roots` replaces them, including when the list is empty.
+
+If either file is unreadable or the binding is invalid or ambiguous, the
+binding reader refuses the declaration. No implicit TO-BE paths enter
+the index. An initialized project can still inspect explicitly configured
+documentation spaces from a readable configuration. The spaces report
+names an unreadable config file without quoting YAML or parser errors.
+A top-level sequence supplies no documentation settings. The
+[configuration check](../../../onboarding/features/config-check/SPEC.md#repair)
+reports the blocking error without quoting the input. A non-mapping
+document or a declaration larger than 1 MiB cannot prove that a project
+is standalone. Legacy issue allocation must stop before reserving a
+number in either case.
+
 Internal building block of the infrastructure domain.
 
 **Source:** `src/beadloom/infrastructure/doc_roots.py`
@@ -42,11 +95,13 @@ epics and their documents while the gate printed a plausible number. A space
 that declares **no** root has said nothing about where its documents live and
 contradicts nothing, which is why the shipped `ACTIVE.md` layout is silent.
 
-**One scan places every document.** `DocSpaces.classify(project_root)` globs
-every declared root once and classifies each file once, so
-`sum(len(bucket) for bucket in by_space.values())` equals the number of files the
-roots matched, on any tree. `documents_in` and `working_documents` read off that
-classification rather than assembling a population from a space's own glob.
+**One scan places every document.** `DocSpaces.classify(project_root)`,
+`documents_in` and `working_documents` share the same traversal. Each file the
+roots find is assigned once. If the normalised name has no matching kind
+or root, the first root that found the file supplies its space. This matters
+for patterns such as `./outline/*/*.md` and `outline/[AB]*/*.md`. The space
+queries can omit the report of documents outside their declared roots without
+changing membership or file order.
 
 **Among kinds, WORKING is consulted first** (`_KIND_PRECEDENCE`, separate from
 `SPACES`, which is the order a report reads best). A kind a project declares for
@@ -100,8 +155,20 @@ Node 'added' declares docs: ../NOTES.md, which resolves outside docs/ (docs_dir)
 
 ## Configuration
 
-`.beadloom/config.yml`, key `doc_roots`. Every part is optional; what a project
-does not declare keeps the shipped default.
+`.beadloom/config.yml` accepts an optional `doc_roots` block. Standalone
+projects use `.claude/development/docs/features/*/*.md` and
+`.claude/development/*.md` as their default TO-BE roots. The example
+sets only the first pattern. Explicit roots take precedence over the
+roots supplied by a workflow binding.
+
+Space names must be text. The report identifies invalid names while keeping
+valid overrides. A `roots` value is a nonempty project-relative glob or a
+list of such globs. Use forward slashes, as in `plans/**/*.md`. The reader
+rejects backslashes before discovery and classification so all supported
+Python versions interpret recursive patterns consistently.
+An empty list disables discovery under that space's own
+roots. A malformed value also clears the affected roots and produces a
+configuration finding so a typing error cannot restore an implicit path.
 
 ```yaml
 doc_roots:
@@ -163,6 +230,8 @@ cannot turn into a crashing gate that names the wrong file.
 - `resolve_doc_spaces(project_root)` / `default_doc_spaces(docs_dir)`.
 - `resolve_docs_dir(project_root)` — the documentation directory, project
   relative.
+- `valid_work_root(value)` checks the syntax of a literal planning path
+  without reading the file system.
 - `declared_doc_path.docs_relative(entry, project_root, docs_dir)` — the docs-relative
   path a `docs:` entry names, or `None` when it resolves outside the docs directory.
 - `declared_doc_path.RefusedDoc` — a refused entry (`ref_id`, `entry`, `docs_dir`,

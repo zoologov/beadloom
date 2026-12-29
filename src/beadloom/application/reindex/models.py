@@ -127,3 +127,5 @@ class _SyncPairSnapshot:
     #: read yet carries no ``doc_hash_at_last_edit``, and the rebuild needs this one to
     #: tell an unmoved document from an edited one there (BDL-UX #373).
     doc_hash_at_sync: str = ""
+    #: A displaced document must still belong to its original node on return.
+    ref_id: str = ""

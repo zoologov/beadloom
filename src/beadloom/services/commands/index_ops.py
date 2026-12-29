@@ -50,14 +50,15 @@ def reindex(*, project: Path | None, docs_dir: Path | None, full: bool) -> None:
     """
     project_root = project or Path.cwd()
 
-    if full:
-        from beadloom.application.reindex import reindex as do_reindex
+    from beadloom.application.reindex import incremental_reindex
+    from beadloom.application.reindex import reindex as do_reindex
+    from beadloom.application.reindex.indexing import ReindexConfigError
 
-        result = do_reindex(project_root, docs_dir=docs_dir)
-    else:
-        from beadloom.application.reindex import incremental_reindex
-
-        result = incremental_reindex(project_root, docs_dir=docs_dir)
+    run = do_reindex if full else incremental_reindex
+    try:
+        result = run(project_root, docs_dir=docs_dir)
+    except ReindexConfigError as exc:
+        raise click.ClickException(str(exc)) from None
 
     if result.nothing_changed:
         # Nothing changed — show current DB totals instead.
@@ -253,7 +254,7 @@ def _detect_link_label(url: str) -> str:
     return "link"
 
 
-@main.command()
+@main.command("link")
 @click.argument("ref_id")
 @click.argument("url", required=False, default=None)
 @click.option("--label", default=None, help="Link label (auto-detected if omitted).")
@@ -264,7 +265,7 @@ def _detect_link_label(url: str) -> str:
     default=None,
     help="Project root (default: current directory).",
 )
-def link(
+def link_graph_url(
     ref_id: str,
     url: str | None,
     *,

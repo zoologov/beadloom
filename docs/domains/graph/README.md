@@ -122,6 +122,15 @@ An optional **`landscape`** provenance names the *product* a satellite belongs t
 
 ### Landscape gate — `federate --fail-on` (federation, BDL-039 / F3)
 
+`beadloom ci --hub EXPORT` adds a `federate` step to the unified Gate.
+Repeat `--hub` for additional exports. The `--fail-on` selection applies
+to the federation verdicts. The [managed workflow](../application/features/ci-gate/SPEC.md#managed-workflow)
+uses a separate evidence channel supplied by the host. A passing
+`federate` step can coexist with a `workflow` error and overall exit 1
+when a project declares `work` but the channel is missing. In the JSON
+report, inspect each step by name. Omitting `--hub` removes the federation
+step and leaves the workflow requirement in force.
+
 `gate_failures(fed, fail_on) -> list[GateFailure]` is a pure function over a `FederatedGraph`: it scans every edge `EdgeVerdict` and every contract `ContractVerdict` (matched case-insensitively against the enum value) and returns deterministically-sorted `GateFailure`s (each with a `kind` edge/contract, an `identity`, the matched `verdict`, and for `BREAKING` the missing GraphQL names). `beadloom federate --fail-on <csv>` wires it as a CI gate: it writes `federated.json`/`.txt` and prints the report **first**, then exits `1` on any failure (so CI always has the artifact). A bare `--fail-on` / `default` uses `SAFE_DEFAULT_FAIL_ON` (`breaking,drift,orphaned_consumer,undeclared_producer` + the edge-level `undeclared`). No false gates (principle 3): `NEVER_FAIL_VERDICTS` (`external`/`expected`/`dead`/`unmapped`/`confirmed`/`ok`/`cleanup_candidate`) is disjoint from the default set and is rejected if passed to `--fail-on`. `gate_failure_remediation(failure) -> str | None` derives an agent-actionable "how to fix" hint per verdict (BREAKING names the missing surface; ORPHANED_CONSUMER / UNDECLARED_PRODUCER / DRIFT name the contract and the corrective action), printed as a `fix:` line under each failing verdict. See the [federation SPEC](features/federation/SPEC.md).
 
 ### Agent-actionable violations — `Violation.remediation` (rule engine, BDL-039 / F3)

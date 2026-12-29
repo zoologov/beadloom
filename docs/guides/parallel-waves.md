@@ -195,8 +195,8 @@ at all, which is why the repair was the direction and not the three parses.
 
 ### The release gate fails toward withholding
 
-`beadloom review-brief --release` prints the author's account only once a verdict is recorded on
-the bead. Two defeats were measured, and both are now closed by requiring more of the verdict:
+`beadloom review-brief BEAD --release` prints comments only after a recognised verdict on
+the requested bead. Two conditions prevent a progress note from opening the release.
 
 - The marker must carry its **colon**. `REVIEW ISSUES are still open, will fix` released the
   account, and the docstring of the function that matched it named that exact string as the case
@@ -205,19 +205,16 @@ the bead. Two defeats were measured, and both are now closed by requiring more o
   `COMPLETED: shipped it` with a verdict line beneath it opened the gate from the middle of the
   author's own progress note.
 
-The author of the verdict comment is now compared with the bead's assignee. The answer is
-**reported, not enforced**: a self-recorded verdict still releases the account, the run prints
-why its independence cannot be established *before* the account rather than after it, and it
-exits `1`.
+On ordinary work, a verdict by the assignee releases the comments with a finding and
+exit `1`. On a dedicated `role: review` bead, the assignee is the expected reviewer.
+Each verdict author must match that account and differ from every developer and tester
+on the review's explicit blocking paths. A verdict on the review bead releases only
+that bead's comments. The developer's and tester's comments stay on their own beads.
 
-**Refusing was rejected, and the reason is a measurement about this repository.** Every comment
-on every bead here carries the one tracker identity `v.zoologov`, which is also every bead's
-assignee — the dev agent, the review agent and the human all write under it. A gate that refused
-a self-recorded verdict would refuse every release in this repository, including the one that
-corrected a Major on this slice. A gate nobody can pass is bypassed rather than obeyed, and the
-bypass is one shell command away, because `bd comments` was never something this tool could
-prevent. A rule that gets worked around is worse than one that reports. On a tracker where the
-roles hold separate accounts the same code reports an independent verdict with nothing to say.
+Check the latest recorded decision separately from the verdict that ended withholding.
+Exit `0` can accompany a request for changes. The command compares tracker names and
+cannot authenticate a person or verify a revision. See the
+[review-brief examples](../services/cli.md#beadloom-review-brief).
 
 ---
 
@@ -232,7 +229,7 @@ each with a plan-time precondition that is actually checked:
 | `working-tree` | no path differs from `HEAD` that no bead in the plan owns | `git status` | BDL-UX #181, #235 |
 | `commit-gate` | the installed pre-commit hook judges the paths a commit stages | `.git/hooks/pre-commit` | BDL-UX #118 |
 | `landing-order` | every instruction of the landing lock names its holder and asks for no queue, and no bead the tracker lists as closed holds the slot | the composed flow artifacts and `bd list --all` | BDL-UX #194, #237, #354 |
-| `focus-document` | the document every route writes carries a row for each bead of the plan | the composed `/task-init` routing table and the work item's folder | BDL-UX #257 |
+| `focus-document` | the shared work document has a row for every planned assignment | the project's routing table and work-item directory | BDL-UX #257 |
 | `doc-baseline` | no doc pair is stale before the wave starts; every other verdict but `ok` is named with its count and fails nothing | the run `sync-check` takes, section requirements included | BDL-UX #182, #133, #396 |
 | `tracker-ids` | every bead's title numbers it the way the tracker did | the bead records | BDL-UX #171 |
 
@@ -257,16 +254,17 @@ edited `docs/domains/application/README.md`; one committed the file whole and th
 landed inside that commit — correct in the tree, wrong in the history. In S6 wave 4, `waves`
 derived `0 serialisations` for four beads that all write into the same `ACTIVE.md`.
 
-The second is structural rather than unlucky, which is what makes it a medium rather than a
-collision to be planned away. `/task-init` routes every work-item type through a document both
-of its flows write, so every concurrent wave this project has run shared one.
+Every assignment of one item shares its ACTIVE document. With a managed
+host, workers submit checkpoints through `beadloom flow checkpoint`.
+The host owns the tracker and document updates. Do not have workers race
+to edit the shared table.
 
-**The population is derived, not written down.** `Routing.shared_kinds` is the intersection of
-the document kinds every route of the composed `/task-init` writes — `ACTIVE` on this project —
-and the folder is the work item's own, taken from the same branch read the commit gate makes. A
-project that adds a work-item type, or moves a document between the two flows, changes what
-this medium looks at by the same act. Widening a bead's `refs:` to reach the document is the
-defect BDL-UX #232 was filed against and is not how this is answered.
+For projects that still have a composed routing table, the diagnostic
+reader derives `Routing.shared_kinds` from the document kinds common to
+all routes. In this repository that includes ACTIVE. It finds the work
+directory from the branch. Keep each assignment's `refs:` limited to its
+actual code scope. Adding a shared document to every scope would obscure
+which changes can proceed independently (BDL-UX #232).
 
 **Four confirmations in one slice, and the fourth is the one to read.** An agent acquired the
 merge slot with `--holder`, waited, and 43 lines of its `ACTIVE.md` entry still landed inside a
@@ -474,9 +472,9 @@ beadloom review-brief BEAD [--since REF] [--release] [--json] [--project DIR]
 The brief hands the reviewer the **assignment** (the bead's title and description), the
 **declared scope**, the **specification** (the graph's documents for those nodes and every
 scenario whose `@bead:` tag names the bead) and the **change** (three git questions, each path
-carrying the node that owns it). It does not hand over the bead's comments. Those are counted,
-never printed: `N author comment(s) withheld`, with the reason, the release condition and a
-notice about the defeats the command cannot see.
+carrying the node that owns it). The reachability report counts comments on the requested
+bead and lists their authors and dates. The brief withholds comment text even on a second
+read. Use `--release` after recording the verdict.
 
 The change is measured against a base the brief prints on its `Base:` line, and as `base` in
 `--json`. `--since REF` names it. Without the option it is the merge-base with the branch this
@@ -499,27 +497,12 @@ with *failed* — and says the account stays withheld.
    observation is — the brief tells the reviewer to say in its verdict if the prompt carried
    anything it did not derive itself, including the coordinator's own observation of the change
    rather than only a pasted summary.
-3. **The commit bodies on the reviewed range carry the account as well.** `review-brief`
-   withholds bead comments and does not touch `git log`, while step 3 of the review protocol
-   sends the reviewer to `git diff <base>...HEAD`. Measured on BDL-067: the `.21` and `.22`
-   commit messages were longer and more specific than any bead comment, one of them opening
-   with an explicit *FINDING for `.23`*, while the brief reported 0 comments withheld. It is
-   not reachable by prompt discipline, because the protocol itself sends the reviewer to the
-   diff and this project deliberately writes long commit bodies — the better the message, the
-   more completely the mechanism is defeated. Filed as BDL-UX #219 and undecided: either the
-   brief withholds or summarises the commit bodies on the range and says how many, or it stops
-   claiming to withhold and instead reports what is reachable so the reviewer can declare it.
-   Both reviewers who met it declared it unprompted, which is the only reason it is known.
+3. **Commit bodies can reveal the author's account.** The brief reads `git log` over the
+   reviewed range and reports subjects and non-empty body line counts. A reviewer who reads
+   the commits directly can also see their contents (BDL-UX #219).
 
-What changed is the **default**. The cheap path is now the independent one, and the withholding
-is counted and visible.
-
-The account is **released, not destroyed**. After the verdict is recorded, `--release` prints
-the comments, so the deferrals, sabotage tables and measured numbers stay available to a
-reviewer who would otherwise re-derive them or file a finding against something deferred on
-purpose. A bead that already carries a verdict releases at once, because a second pass reviews
-the author's response to a judgement already independently recorded. The hidden-profile risk is
-in the first pass.
+A verdict already on the bead lets `--release` print the comments again. This lets a reviewer
+check measurements and deliberate deferrals during a second pass.
 
 ### The first use, recorded as evidence rather than as anecdote
 

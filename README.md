@@ -94,7 +94,7 @@ Beadloom is made of several layers, each of which the industry calls something "
 | Context as code | yes | `ctx`, `prime`, `why`, the declared typed surface |
 | Coordination as code | yes | `waves`, `rooms`, `clean-room`, issue numbers handed out by exclusive file create |
 | Assurance as code | yes | `guard --liveness`, `scope-check`, `mutation`, an explicit "not checked" in every report |
-| Agentic workflow as code | yes | `flow.yml`, roles, adapters, and `config-check` over them |
+| Agentic workflow as code | yes | `beadloom flow`, role duties, guarded transitions and checkpoints |
 | Security & privacy as code | partly | the firing record keeps the command name and the files, never the command line |
 | Runtime agent governance | partly | the loop covers tools and edits in the repository, not a full authorization plane for actions |
 | Model alignment | no | Beadloom does not judge a model's goals or its honesty |
@@ -143,9 +143,9 @@ What to look at here is not `PASS` but what stands next to it. Every step names 
 
 The last lines say the same about the Gate itself. It names the machine the run happened on, the CI environments the run did not enter, and the checks it did not run at all: the tests, the linter, the type checker and the portal's FSD linter. A green verdict is about that machine and the checks the Gate ran, not about the project as a whole.
 
-One Gate stands in three places: in the pre-push hook, in CI, and in an agent's hands. It does not matter which agent provider you use, because Beadloom is universal and is part of none of them. Claude Code, Cursor, an editor that speaks MCP, a CI job, a person at a keyboard — all of them meet the same `beadloom ci`.
+The local pre-push hook, CI and an agent can all run `beadloom ci`. For an enrolled project a trusted host separately verifies evidence for the exact revision. Passing local diagnostics alone cannot authorise a merge.
 
-Some rules cannot be turned into a command. They stay as text the agent reads, and Beadloom tries not to let that text grow. Your project's rules live in a separate layer in `.beadloom/flow/`, the shipped core lives apart from it, and an upgrade changes only the core.
+Put shared instructions in `.beadloom/flow/project.md` and role additions in `.beadloom/flow/roles/`. When an agent resumes by ID, it receives the applicable rules. The trusted host checks permission on every write.
 
 ## How the Gate knows what is correct
 
@@ -171,7 +171,7 @@ On reindex, Beadloom merges three sources into one SQLite database: the graph it
 The graph on its own is just data. What makes it useful is what stands on top of it.
 
 - **[One Gate, and checks per step](#a-rule-becomes-a-command).** Every check under a single exit code. And `beadloom guard` checks one step of the process on its own and returns one of the six verdicts [described above](#a-check-that-passed-and-a-check-with-nothing-to-check-are-different-facts).
-- **[The agentic development flow](#the-agentic-development-flow)** — configurable and tool-agnostic. Five roles: explore, dev, test, review and tech-writer. The adapters for Claude Code and Cursor are equals.
+- **[The agentic development flow](#the-agentic-development-flow)** — one CLI for Claude Code, Codex, Cursor and a plain terminal. Five roles cover exploration, development, testing, review and documentation.
 - **Context on request, for people and agents alike.** `ctx` returns a node's code symbols, documentation, tests and the freshness of its documents, and its `--json` output adds the `deny` and `require` rules the node falls under. It does not list the rules of the other types yet. `why` computes the blast radius. `prime` packs an overview of the project into under two thousand tokens. `search` runs full-text over nodes and documentation.
 - **[Architecture as code](#architecture-as-code).** Boundaries and rules in YAML, checked by `beadloom lint` and blocked by the Gate.
 - **[Tests on the graph](#tests-are-bound-to-the-graph).** Every node shows which tests belong to it. Rules watch over the suite itself, and mutation testing shows whether the tests would notice a fault.
@@ -268,18 +268,28 @@ This matters because there used to be an easy way to get a green report: delete 
 
 ## The agentic development flow
 
-The same graph that answers `prime` and `ctx` also feeds the packaged multi-agent flow. What your project is, you describe once:
+In the 10.0.0 candidate, start with `beadloom flow`. This version is still unpublished.
+Check your build with `beadloom --version`. You can inspect the workflow and templates directly from the CLI without registering editor commands.
+
+```bash
+beadloom flow --json
+beadloom flow templates --document BRIEF
+beadloom flow task-init --key ORD-17 --target src/orders.py --json
+```
+
+The last command shows how to explore the scope of a sample change, `ORD-17`. On a fresh project, `enrolment: unbound` and an empty `allowed_actions` list mean you cannot create an assignment yet. You can configure project preferences separately.
 
 ```yaml
 # .beadloom/flow.yml
-tools:        [claude, cursor]   # adapters for one or both
 architecture: [ddd]              # ddd | fsd (exactly one)
 stack:        [python]           # python, fastapi, javascript, typescript, vuejs
 quality:      [clean-code, tdd]
 language:     en                 # the language the flow documents are written in
 ```
 
-`beadloom setup-agentic-flow` composes from this the protocols of five roles, the slash commands and `CLAUDE.md`, and `config-check` watches that what was composed does not drift from the graph. Your project's rules live in a separate layer in `.beadloom/flow/` and survive an upgrade: the upgrade moves the core underneath them. A core rule can be overridden only by a declaration carrying a reason and an expiry, and once it expires `config-check` reports it. Details are in the [guide to project overlays](docs/guides/project-overlays.md).
+In an enrolled project, give the next worker the assignment ID. Running `beadloom flow --task ID --json` returns the goal, decisions and permitted actions. Use `beadloom flow checkpoint` for hand-off and `beadloom flow coordinator` to check the work order. Every write requires enforced transitions, protected integration and an isolated executor together.
+
+During development Beadloom reconciles the plan in `ROADMAP.md` and the `Issues` log with task progress. Existing projects first need a [verified upgrade with a backup](docs/guides/workflow-upgrade.md). See the [handoff example](docs/guides/multi-agent-development.md).
 
 Development starts locally and CI checks the pull request. An optional AI tech-writer can propose updates in the PR branch when symbols referenced by a document change. Beadloom itself runs the hosted checks with the writer disabled.
 
@@ -372,13 +382,13 @@ The full reference is **[docs/services/cli.md](docs/services/cli.md)**: every co
 
 ## MCP, configuration, Beads
 
-`beadloom mcp-serve` gives agents **18 tools**: fourteen read and write the graph, four drive the agentic flow. It works with Claude Code, Cursor, Windsurf, Cline and any MCP-compatible tool. The whole catalog is in [docs/services/mcp.md](docs/services/mcp.md).
+`beadloom mcp-serve` provides **16 tools**. Fourteen work with the graph. The `work_inspect` and `work_apply` tools use the same workflow as the CLI. An isolated worker receives only those two operations. See the [MCP catalog](docs/services/mcp.md).
 
 ```json
 { "mcpServers": { "beadloom": { "command": "beadloom", "args": ["mcp-serve"] } } }
 ```
 
-Everything Beadloom knows about you lives in `.beadloom/` at the root of the repository: `config.yml` (where the code and the tests are, languages, document pairs and check settings), `flow.yml` (the agentic flow declaration), `flow/` (your layer of the flow), `_graph/*.yml` (the graph and the rules, under version control), `AGENTS.md` (conventions for agents). The `beadloom.db` index is generated and does not belong in git.
+The `.beadloom/` directory holds project configuration, rules, the graph and shared instructions. The generated index `beadloom.db` stays out of Git. The development directory holds the roadmap and issue log. The trusted host keeps the operation journal and credentials outside the executor's checkout.
 
 Code can be bound to a graph node with a one-line annotation:
 
@@ -388,7 +398,7 @@ def check_freshness(db: sqlite3.Connection, ref_id: str) -> SyncStatus:
     ...
 ```
 
-Beadloom complements [Beads](https://github.com/steveyegge/beads): worker agents call `get_context(ref_id)` over MCP and get a ready pack instead of searching the code from scratch. The integration is optional.
+Graph queries work without [Beads](https://github.com/steveyegge/beads). Managed work checks current assignments against the live tracker. Neither a tracker export nor a connection to the ordinary MCP server grants permission to change tasks.
 
 **Windows is unverified.** Nothing in this project has ever been run on it. The `windows-latest` CI leg was built and then withdrawn, because it became the critical path of the pipeline. Details are in the *Windows: unverified by decision* section of the [flow guards SPEC](docs/domains/application/features/flow-guards/SPEC.md).
 
@@ -398,7 +408,9 @@ Beadloom complements [Beads](https://github.com/steveyegge/beads): worker agents
 |----------|-------------|
 | [architecture.md](docs/architecture.md) | System design and component overview |
 | [getting-started.md](docs/getting-started.md) | Quick start guide |
-| [Multi-agent development](docs/guides/multi-agent-development.md) | How Beadloom's agentic flow is built |
+| [Multi-agent development](docs/guides/multi-agent-development.md) | How to transfer a task to another worker |
+| [Using the workflow](docs/guides/agentic-flow.md) | Commands, roles, approvals and checkpoints |
+| [Upgrade and recovery](docs/guides/workflow-upgrade.md) | Verify readiness, switch a project and restore a backup |
 | [Executable acceptance scenarios](docs/guides/bdd-scenarios.md) | Gherkin as the source of truth and what `scenario-coverage` reports |
 | [Parallel waves](docs/guides/parallel-waves.md) | What a wave of parallel agents guarantees and what nothing here checks |
 | [Document kinds](docs/guides/document-kinds.md) | Mandatory sections and the five writing-standard checks |

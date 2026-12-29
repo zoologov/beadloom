@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BDL-085 draft: beadloom flow read requests and their optional MCP representation",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "contract_version": {"const": 1, "default": 1},
+    "task": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"},
+    "key": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"},
+    "entry": {"enum": ["start", "task-init", "coordinator", "checkpoint", "templates"]},
+    "target": {"type": "string", "pattern": "\\S"},
+    "document": {"enum": ["PRD", "RFC", "CONTEXT", "PLAN", "BRIEF", "ACTIVE", "ROADMAP", "ISSUE", "ISSUES"]}
+  },
+  "oneOf": [
+    {
+      "required": ["entry"],
+      "properties": {"entry": {"const": "start"}, "key": false, "task": false, "target": false, "document": false}
+    },
+    {
+      "required": ["entry"],
+      "properties": {"entry": {"enum": ["task-init", "coordinator", "checkpoint"]}, "key": false, "task": false, "target": false, "document": false}
+    },
+    {
+      "not": {"required": ["entry"]},
+      "oneOf": [{"required": ["task"]}, {"required": ["key"]}],
+      "properties": {"target": false, "document": false}
+    },
+    {
+      "required": ["entry", "key"],
+      "properties": {"entry": {"const": "task-init"}, "task": false, "document": false}
+    },
+    {
+      "required": ["entry", "key"],
+      "properties": {"entry": {"const": "coordinator"}, "task": false, "target": false, "document": false}
+    },
+    {
+      "required": ["entry", "task"],
+      "properties": {"entry": {"const": "checkpoint"}, "key": false, "target": false, "document": false}
+    },
+    {
+      "required": ["entry"],
+      "properties": {"entry": {"const": "templates"}, "task": false, "key": false, "target": false}
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 """Step implementations for `onboarding/orphaned_adapters.feature` (BDL-068 S6).
 
-Thin by design: every step scaffolds a real project with the real
-``setup-agentic-flow`` command, edits ``flow.yml`` the way an adopter would, and
+Thin by design: every step scaffolds a real project with the previous release
+scaffold command, edits ``flow.yml`` the way an adopter would, and
 reads the findings the real ``check_config_drift`` returns. Nothing here builds
 a manifest by hand except the two scenarios whose subject IS the manifest, so a
 pass here is a statement about the command an adopter runs.
@@ -27,7 +27,7 @@ from pytest_bdd import given, parsers, scenarios, then, when
 from beadloom.onboarding.config_sync import check_config_drift
 from beadloom.onboarding.flow_manifest import FLOW_MANIFEST_RELPATH, digest
 from beadloom.onboarding.role_adapters import ORPHAN_MARKER
-from beadloom.services.cli import main
+from tests.support.previous_scaffold import previous_scaffold
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -51,10 +51,10 @@ def world(tmp_path: Path) -> dict[str, Any]:
 
 
 def _scaffold(world: dict[str, Any], *tools: str) -> None:
-    args = ["setup-agentic-flow", "--project", str(world["root"]), "--stack", "python"]
+    args = ["--project", str(world["root"]), "--stack", "python"]
     for tool in tools:
         args += ["--tool", tool]
-    result = CliRunner().invoke(main, args)
+    result = CliRunner().invoke(previous_scaffold, args)
     assert result.exit_code == 0, result.output
 
 

@@ -115,6 +115,32 @@ def _tmp_path_is_the_project_under_test(guard_project):
 
 
 class TestExitCodeContract:
+    def test_help_distinguishes_unresolved_guards_from_malformed_events(
+        self, tmp_path, stub_probes
+    ) -> None:
+        stub_probes()
+        args = ["--project", str(tmp_path), "--json"]
+        hook = [*args, "--hook", "claude-code"]
+        shell = _run(["guard", "no-such-guard", *args])
+        unchecked = CliRunner().invoke(main, ["guard", "no-such-guard", *hook], input="{}")
+        malformed = CliRunner().invoke(main, ["guard", "working-branch", *hook], input="{")
+        for result, outcome, code in (
+            (shell, "unresolved", 3),
+            (unchecked, "unresolved", 1),
+            (malformed, "error", 2),
+        ):
+            assert result.exit_code == code, result.output
+            assert json.loads(result.stdout)["outcome"] == outcome
+
+        help_result = _run(["guard", "--help"])
+        assert help_result.exit_code == 0
+        help_text = " ".join(help_result.output.split())
+        assert "verdict is unresolved" in help_text
+        assert "3 in a shell and 1 with --hook claude-code" in help_text
+        assert "allows the edit to proceed unchecked" in help_text
+        assert "malformed edit event" in help_text
+        assert "error (exit 2) and blocks the edit" in help_text
+
     def test_pass_exits_zero(self, tmp_path, stub_probes) -> None:
         stub_probes(beads=(ClaimedBead(id="bd-1"),))
         result = _run(["guard", "bead-claimed", "--project", str(tmp_path)])

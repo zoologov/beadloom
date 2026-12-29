@@ -33,7 +33,7 @@ Feature: the CLAUDE.md sentence for a project-info section with no fact names wh
     Then the project-info region is "- _No project facts read: Beadloom found no `pyproject.toml`, `package.json`, `Cargo.toml`, `go.mod`, `Gemfile`, `build.gradle` or `pom.xml`. The project has no `.beadloom/flow.yml` file to declare a stack._"
 
   Scenario: a flow.yml the loader refuses is named as the reason no stack was read
-    Given a project holding "a pyproject.toml declaring only click" and "a flow.yml listing a stack and no tool"
+    Given a project holding "a pyproject.toml declaring only click" and "a flow.yml listing an unknown stack"
     When beadloom setup-rules refreshes the project-info region
     Then the project-info region is "- _No project facts listed: Beadloom read `pyproject.toml`, which declares no test framework Beadloom knows, no ruff, no mypy and no version. `.beadloom/flow.yml` is not a valid flow configuration, so no stack was read from it._"
 

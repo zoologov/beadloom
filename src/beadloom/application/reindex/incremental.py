@@ -29,12 +29,16 @@ from beadloom.application.reindex.change_detection import (
 from beadloom.application.reindex.enrichment import _extract_and_store_routes
 from beadloom.application.reindex.full import _beadloom_version, reindex
 from beadloom.application.reindex.indexing import (
+    _DOCS_DIR_KEY,
+    _TO_BE_SELECTION_KEY,
     _build_doc_ref_map,
     _index_single_code_file,
     _index_single_doc,
-    _resolve_docs_dir,
+    document_sources,
     index_to_be_space,
+    planning_files,
     record_declared_docs,
+    to_be_selection,
 )
 from beadloom.application.reindex.models import (
     _IMPORT_PROVENANCE_KEY,
@@ -43,6 +47,7 @@ from beadloom.application.reindex.models import (
 )
 from beadloom.application.reindex.sync_state import (
     _build_initial_sync_state,
+    _keep_displaced,
     _snapshot_sync_baselines,
 )
 from beadloom.application.reindex.test_index import (
@@ -52,13 +57,17 @@ from beadloom.application.reindex.test_index import (
 )
 from beadloom.graph.import_manifests import manifests_changed
 from beadloom.infrastructure.db import create_schema, get_meta, open_db, set_meta
-from beadloom.infrastructure.doc_roots import SPACE_TO_BE
+from beadloom.infrastructure.doc_roots import SPACE_AS_IS, SPACE_TO_BE
 from beadloom.infrastructure.health import take_snapshot
 
 if TYPE_CHECKING:
     import sqlite3
     from collections.abc import Iterable, Sequence
     from pathlib import Path
+
+
+def _indexed_plans(conn: sqlite3.Connection) -> dict[str, str]:
+    return dict(conn.execute("SELECT path, hash FROM docs WHERE space = ?", (SPACE_TO_BE,)))
 
 
 def incremental_reindex(
@@ -69,7 +78,7 @@ def incremental_reindex(
     """Incremental reindex: only process changed files.
 
     Falls back to full reindex when:
-    - ``file_index`` is empty (first run after upgrade)
+    - The index lacks a prior file scan, or the effective docs directory changed
     - Any graph YAML file changed (safest: full reload)
 
     Parameters
@@ -85,6 +94,8 @@ def incremental_reindex(
         Summary with counts for re-indexed items.
     """
     result = ReindexResult()
+    docs_dir, spaces = document_sources(project_root, docs_dir)
+    docs_dir_rel = docs_dir.relative_to(project_root)
 
     db_path = project_root / ".beadloom" / "beadloom.db"
     db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -92,23 +103,25 @@ def incremental_reindex(
     conn = open_db(db_path)
     create_schema(conn)
 
-    if docs_dir is None:
-        docs_dir = _resolve_docs_dir(project_root)
-
     # Scan current files on disk.
     current_files = _scan_project_files(project_root, docs_dir)
 
     # Read stored hashes from previous run.
     stored_files = _get_stored_file_index(conn)
+    stored_fingerprint = _get_stored_parser_fingerprint(conn)
 
-    if not stored_files:
-        # First run — fall back to full reindex.
+    # Reference keys are relative to the effective docs directory. A move
+    # can change every key even when the scanned files are identical.
+    # A planning-only project may have no scanned files besides the parser
+    # sentinel, which a full build writes last.
+    if get_meta(conn, _DOCS_DIR_KEY) != docs_dir_rel.as_posix() or (
+        not stored_files and (current_files or stored_fingerprint is None)
+    ):
         conn.close()
         return reindex(project_root, docs_dir=docs_dir)
 
     # Check if parser availability changed (e.g. new tree-sitter grammar installed).
     current_fingerprint = _compute_parser_fingerprint()
-    stored_fingerprint = _get_stored_parser_fingerprint(conn)
     if stored_fingerprint is not None and current_fingerprint != stored_fingerprint:
         conn.close()
         return reindex(project_root, docs_dir=docs_dir)
@@ -134,6 +147,14 @@ def incremental_reindex(
         conn.close()
         return reindex(project_root, docs_dir=docs_dir)
 
+    # Single-file writes commit before file_index and search. If the previous
+    # run never marked completion, a file reverted to its old hash can still
+    # have a different committed body. The diff cannot identify those rows.
+    previous_selection = get_meta(conn, _TO_BE_SELECTION_KEY)
+    if previous_selection is None:
+        conn.close()
+        return reindex(project_root, docs_dir=docs_dir)
+
     changed, added, deleted = _diff_files(current_files, stored_files)
 
     # A go.mod, go.work or Package.swift is not a source file, and an import
@@ -142,6 +163,26 @@ def incremental_reindex(
     aliases = import_aliases(project_root)
     manifests_moved = manifests_changed(project_root, conn, aliases=aliases)
 
+    # Planning documents live outside file_index. A source edit can coincide
+    # with a plan leaving the listing, so observe both on every refresh.
+    selection = to_be_selection(spaces)
+    plans = planning_files(project_root, spaces)
+    recorded = _indexed_plans(conn)
+
+    # A prior refresh may have lost both rows at a shared key. Every surviving
+    # manual must be indexed or covered by a currently selected plan. A new
+    # manual needs a full rebuild only when replacing a plan in chapter order.
+    missing = {path for path, (_, kind) in current_files.items() if kind == "doc"}
+    if missing:
+        references = conn.execute("SELECT path FROM docs WHERE space = ?", (SPACE_AS_IS,))
+        missing.difference_update((docs_dir_rel / row[0]).as_posix() for row in references)
+        missing.difference_update((docs_dir_rel / plan).as_posix() for plan in plans)
+        if missing - added or any(
+            (docs_dir_rel / name).as_posix() in missing for name in recorded
+        ):
+            conn.close()
+            return reindex(project_root, docs_dir=docs_dir)
+
     # Test files are not in file_index (they must not become code), so a
     # test-only change is seen by comparing the test index against the disk.
     if (
@@ -149,6 +190,8 @@ def incremental_reindex(
         and not added
         and not deleted
         and not manifests_moved
+        and previous_selection == selection
+        and plans == recorded
         and is_test_index_current(project_root, conn)
     ):
         # Nothing changed — just update timestamp.
@@ -159,9 +202,9 @@ def incremental_reindex(
         result.nothing_changed = True
         return result
 
-    # --- Only docs / code changed — true incremental path ---
-
-    docs_dir_rel = docs_dir.relative_to(project_root)
+    # Document writes commit before FTS is rebuilt. Invalidate the old
+    # selection first so retries also work after a configuration revert.
+    conn.execute("DELETE FROM meta WHERE key = ?", (_TO_BE_SELECTION_KEY,))
 
     # Known ref_ids for edge creation.
     seen_ref_ids: set[str] = {
@@ -186,7 +229,7 @@ def incremental_reindex(
     # fabricated one is not promoted by the copy (BDL-UX #175). This is the same
     # snapshot the full path takes — re-deriving it here once let the two paths
     # disagree about what survives a rebuild.
-    old_symbols, old_pairs = _snapshot_sync_baselines(conn)
+    old_symbols, old_pairs = _snapshot_sync_baselines(conn, docs_dir=docs_dir_rel)
 
     # Process deleted files.
     for path in deleted:
@@ -208,16 +251,14 @@ def incremental_reindex(
                 (path,),
             )
 
-    # Process changed files (delete old data, re-index).
+    # Single-file writers commit. Keep the existing pairs for changed
+    # files until the rebuild replaces live and displaced pairs together.
+    # Otherwise an interrupted refresh loses the only durable attestation.
     for path in changed:
         kind = current_files[path][1]
         if kind == "doc":
             doc_rel = type(docs_dir_rel)(path).relative_to(docs_dir_rel).as_posix()
             conn.execute("DELETE FROM docs WHERE path = ?", (doc_rel,))
-            conn.execute(
-                "DELETE FROM sync_state WHERE doc_path = ?",
-                (doc_rel,),
-            )
             abs_path = project_root / path
             d, c = _index_single_doc(conn, abs_path, docs_dir, ref_map)
             result.docs_indexed += d
@@ -225,10 +266,6 @@ def incremental_reindex(
         elif kind == "code":
             conn.execute(
                 "DELETE FROM code_symbols WHERE file_path = ?",
-                (path,),
-            )
-            conn.execute(
-                "DELETE FROM sync_state WHERE code_path = ?",
                 (path,),
             )
             abs_path = project_root / path
@@ -298,13 +335,27 @@ def incremental_reindex(
 
     mark_test_edges(conn)
 
+    # Apply TO-BE precedence before sync pairing, as in a full build.
+    conn.execute("DELETE FROM docs WHERE space = ?", (SPACE_TO_BE,))
+    to_be = index_to_be_space(project_root, conn, spaces, selected=plans)
+    result.docs_indexed += to_be.docs_indexed
+    result.chunks_indexed += to_be.chunks_indexed
+
     # Rebuild sync_state (cheap full rebuild) using preserved baselines.
     conn.execute("DELETE FROM sync_state")
+    _keep_displaced(conn, docs_dir_rel, current_files, old_pairs, plans)
     _build_initial_sync_state(
         conn,
         preserved_symbols=old_symbols or None,
         preserved_pairs=old_pairs or None,
     )
+
+    # The document reader skips a plan that vanished after discovery. Carry
+    # the preserved sync baselines into one full build before marking the
+    # selection current, so any displaced manual returns with its chapters.
+    if _indexed_plans(conn) != plans:
+        conn.close()
+        return reindex(project_root, docs_dir=docs_dir)
 
     # Re-baseline reference-doc surface hashes, preserving existing baselines
     # (BDL-057 Layer 2; advisory). Unlike sync_state this is NOT deleted first —
@@ -313,16 +364,6 @@ def incremental_reindex(
     from beadloom.doc_sync.engine import build_reference_state
 
     build_reference_state(conn, project_root)
-
-    # Re-index the TO-BE space (BDL-061 S5). Rebuilt wholesale rather than
-    # tracked in `file_index`: the planning tree is small, and the two reindex
-    # paths disagreeing about what is in the index is a defect class this
-    # project has already paid for twice (BDL-UX #142, #146). `chunks` cascades
-    # on the doc delete.
-    conn.execute("DELETE FROM docs WHERE space = ?", (SPACE_TO_BE,))
-    to_be = index_to_be_space(project_root, conn)
-    result.docs_indexed += to_be.docs_indexed
-    result.chunks_indexed += to_be.chunks_indexed
 
     # Rebuild FTS5 search index.
     from beadloom.context_oracle.search import populate_search_index
@@ -337,6 +378,7 @@ def incremental_reindex(
     now = datetime.now(tz=timezone.utc).isoformat()
     set_meta(conn, "last_reindex_at", now)
     set_meta(conn, "beadloom_version", _beadloom_version())
+    set_meta(conn, _TO_BE_SELECTION_KEY, selection)
 
     # Health snapshot.
     take_snapshot(conn)

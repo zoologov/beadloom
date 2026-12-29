@@ -93,12 +93,15 @@ class TestAProjectDeclaringBothTools:
         assert len(gaps) == 1
         assert "`cursor`" in gaps[0].reason
         assert "project" in gaps[0].reason
-        assert gaps[0].fixable
+        assert not gaps[0].fixable
+        assert "migration" in (gaps[0].remediation or "")
 
-    def test_fix_composes_the_missing_rules(self, tmp_path: Path) -> None:
+    def test_fix_reports_missing_client_rules_without_reinstalling_them(
+        self, tmp_path: Path
+    ) -> None:
         root = _composed(tmp_path, "claude", "cursor")
         for rule in (root / ".cursor" / "rules").glob("*.mdc"):
             rule.unlink()
         apply_config_fixes(root)
-        assert (root / cursor_core_rule_relpath()).is_file()
-        assert _blocking(root) == []
+        assert not (root / cursor_core_rule_relpath()).exists()
+        assert _blocking(root)

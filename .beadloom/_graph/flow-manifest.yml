@@ -1,7 +1,7 @@
 nodes:
   - ref_id: flow-manifest
     kind: feature
-    summary: "records the sha256 of every composed artifact Beadloom writes, so a later run tells its own output (recomposable) from a hand edit (reported, never rewritten)"
+    summary: "Identify previous generated files by digest and distinguish local edits for migration review"
     source: src/beadloom/onboarding/flow_manifest.py
     docs:
       - docs/domains/onboarding/features/flow-manifest/SPEC.md

@@ -227,6 +227,21 @@ def ledger(tmp_path: Path) -> Path:
 
 
 class TestPlanChange:
+    def test_bad_flow_cannot_be_reported_as_an_empty_change(self, ledger: Path) -> None:
+        from click.testing import CliRunner
+
+        from beadloom.services.cli import main
+
+        _reindex(ledger).close()
+        _write(ledger, ".beadloom/flow.yml", "mutation: [PRIVATE_VALUE }\n")
+        result = CliRunner().invoke(
+            main, ["mutation", "--changed-since", "HEAD", "--project", str(ledger), "--json"]
+        )
+        assert result.exit_code == 2
+        assert "invalid YAML" in result.stderr
+        assert "PRIVATE_VALUE" not in result.output
+        assert not result.stdout
+
     def _plan(self, project: Path) -> ChangePlan:
         conn = _reindex(project)
         try:

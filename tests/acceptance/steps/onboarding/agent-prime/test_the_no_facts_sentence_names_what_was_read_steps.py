@@ -10,10 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from click.testing import CliRunner
 from pytest_bdd import given, parsers, scenarios, then, when
-
-from beadloom.services.cli import main
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -45,7 +42,7 @@ _MANIFESTS: dict[str, dict[str, str]] = {
 _FLOWS: dict[str, str | None] = {
     "no flow.yml": None,
     "a flow.yml declaring python": "tools:\n- claude\narchitecture:\n- ddd\nstack:\n- python\n",
-    "a flow.yml listing a stack and no tool": "architecture:\n- ddd\nstack:\n- python\n",
+    "a flow.yml listing an unknown stack": "architecture:\n- ddd\nstack:\n- unknown-stack\n",
 }
 
 
@@ -72,11 +69,9 @@ def _project(world: dict[str, Any], manifest: str, flow: str) -> None:
 
 @when("beadloom setup-rules refreshes the project-info region")
 def _refresh(world: dict[str, Any]) -> None:
-    result = CliRunner().invoke(
-        main, ["setup-rules", "--refresh", "--project", str(world["root"])]
-    )
-    assert result.exit_code == 0, result.output
-    assert "project-info" in result.output, result.output
+    from beadloom.onboarding.composed_core import refresh_core_regions
+    changed=refresh_core_regions(world["root"])
+    assert "project-info" in changed[".claude/CLAUDE.md"]
 
 
 @then(parsers.parse('the project-info region is "{expected}"'))

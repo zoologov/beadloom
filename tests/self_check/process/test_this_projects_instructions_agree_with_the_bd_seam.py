@@ -13,6 +13,8 @@ import ast
 import re
 from typing import TYPE_CHECKING
 
+from beadloom.doc_sync.scanner import DocScanner
+from beadloom.doc_sync.version_subjects import derive_version_subjects
 from beadloom.services.bd_seam import population as bd_population
 from beadloom.services.bd_seam.assumptions import (
     ASSUMPTION_ALLOCATED_ID,
@@ -26,6 +28,7 @@ from beadloom.services.bd_seam.invocations import (
     CHANNEL_PYTHON,
     SEAM_FUNCTION,
 )
+from tests.support.repository_root import REPO_ROOT
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -98,6 +101,20 @@ def test_the_ready_cap_measurement_is_stated_with_one_rig_size_across_the_tree(
         + (f" and {len(labels) - 1} more" if len(labels) > 1 else "")
         for size, labels in sorted(stated.items())
     )
+
+
+def test_the_seam_document_attributes_the_measured_version_to_bd() -> None:
+    scanner = DocScanner(derive_version_subjects(REPO_ROOT))
+    document = REPO_ROOT / "docs/services/components/bd-seam/DOC.md"
+    measurements = [
+        mention
+        for mention in scanner.scan_file(document)
+        if mention.fact_name == "version" and mention.value == BD_MEASURED_VERSION
+    ]
+    assert measurements
+    assert all(m.subject == "bd" for m in measurements), [
+        (m.line, m.subject) for m in measurements if m.subject != "bd"
+    ]
 
 
 def test_every_sentence_pinning_a_measurement_to_a_bd_release_names_the_measured_one(

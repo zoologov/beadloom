@@ -102,6 +102,10 @@ def generate_adapters(
     A preserved path is not recorded in the flow manifest either — recording a
     digest we did not write would make the next run believe the edit was ours.
     """
+    from beadloom.infrastructure.mcp_tools import declared_work
+
+    if declared_work(project_root):
+        raise ValueError("client_registration_retired")
     composed = compose_all_roles(config, project_root)
     result = AdapterResult()
     recorded: dict[str, str] = {}

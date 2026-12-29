@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd /opt/beadloom545
+tls=/etc/beadloom545/tls
+domain=beadloom.zoologov.ru
+if openssl x509 -in "$tls/fullchain.pem" -checkend 2592000 -noout >/dev/null;then exit 0;fi
+./acme certonly --webroot -w /opt/beadloom545/www -d "$domain" --agree-tos --register-unsafely-without-email --key-type ecdsa --keep-until-expiring
+live="/opt/beadloom545/certificates/live/$domain"
+openssl x509 -in "$live/fullchain.pem" -checkend 1728000 -noout
+openssl verify -verify_hostname "$domain" -untrusted "$live/chain.pem" "$live/cert.pem"
+cmp <(openssl x509 -in "$live/fullchain.pem" -pubkey -noout) <(openssl pkey -in "$live/privkey.pem" -pubout)
+for f in privkey.pem fullchain.pem; do
+ install -m 600 "$tls/$f" "$tls/$f.previous"
+ install -m 600 "$live/$f" "$tls/$f.next"
+done
+for f in privkey.pem fullchain.pem;do mv -f "$tls/$f.next" "$tls/$f";done
+if systemctl restart beadloom545-edge && sleep 2 && curl --noproxy '*' --max-time 5 --resolve "$domain:443:127.0.0.1" -fsS -o /dev/null "https://$domain/" ;then exit 0;fi
+for f in privkey.pem fullchain.pem;do mv -f "$tls/$f.previous" "$tls/$f";done
+systemctl restart beadloom545-edge
+exit 1

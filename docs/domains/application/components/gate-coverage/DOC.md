@@ -145,9 +145,9 @@ this component reports, which is still only what a gate run declared and did not
 - `beadloom ci --format rich` — a block under the verdict, beside the room lines.
 - `--format json` — `not_run: {performed, not_performed, unresolved, inspected}`.
 - `--format github` — one `::notice::` naming the duties and their commands.
-- the MCP `complete_bead` tool — `not_run`, on both the PASS and the FAIL payload. That tool
-  runs the suite itself when `run_tests=True`, and passes `performed_elsewhere=("tests",)` to
-  the gate so one run cannot report the suite as not run while that run ran it.
+
+A managed `complete` action consumes evidence for checks that the project
+ran. Inspect the Gate's own JSON for the separate coverage report.
 
 ## Tests
 

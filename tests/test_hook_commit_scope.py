@@ -73,7 +73,7 @@ class TestTheCommitGateJudgesTheCommit:
         content = _hook(_git_project(tmp_path), mode)
         assert content.index("sync-check") < content.index("ACTIVE / tracker coherence")
 
-    def test_the_hook_adds_no_path_to_the_commit_and_names_what_it_withheld(
+    def test_the_hook_only_checks_the_active_table(
         self, tmp_path: Path, mode: str
     ) -> None:
         """BDL-UX #207: the addition is not announced, it is not made.
@@ -89,8 +89,8 @@ class TestTheCommitGateJudgesTheCommit:
         content = _hook(_git_project(tmp_path), mode)
         assert "git add" not in content
         assert "ADDED these path(s) to this commit" not in content
-        assert "withheld" in content
-        assert "were NOT added to it" in content or "NOT added to it" in content
+        assert "active-sync --check" in content
+        assert "active-sync --stage" not in content
 
     def test_the_unjudged_count_reads_the_status_rather_than_the_diff(
         self, tmp_path: Path, mode: str

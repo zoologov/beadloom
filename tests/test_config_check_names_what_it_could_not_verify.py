@@ -156,6 +156,8 @@ class TestASuppressionThatSuppressesNothingSaysSo:
         # Assert
         assert [d.severity for d in expiry] == ["warn"]
         assert past in expiry[0].reason
+        assert not expiry[0].fixable
+        assert "until:" in (expiry[0].remediation or "")
 
     def test_an_event_shaped_exit_condition_is_never_reported_as_expired(
         self, tmp_path: Path
@@ -228,6 +230,14 @@ class TestASuppressionThatSuppressesNothingSaysSo:
         assert [d.severity for d in dead] == ["warn"]
         assert dead[0].file == ".beadloom/flow.yml"
         assert "delete" in (dead[0].remediation or "").lower()
+        assert not dead[0].fixable
+
+        flow = project / ".beadloom" / "flow.yml"
+        before = flow.read_bytes()
+        result = CliRunner().invoke(main, ["config-check", "--fix", "--project", str(project)])
+        assert result.exit_code == 0, result.output
+        assert "overlays.suppress" in result.output
+        assert flow.read_bytes() == before
 
 
 class TestAMissingManifestIsUnverifiedNotAbsent:
@@ -472,3 +482,34 @@ class TestTheDegradedPathIsNamedNotSilent:
         assert [d.severity for d in named] == ["error"]
         assert "hand-edited" in named[0].reason
         assert _cli_exit(project) == 1
+
+
+def test_tool_neutral_flow_still_reports_unknown_suppressions(tmp_path: Path) -> None:
+    future = (date.today() + timedelta(days=90)).isoformat()
+    raw = _suppressing("Unknown Heading That Never Existed", future)
+    config = tmp_path / ".beadloom/flow.yml"
+    config.parent.mkdir()
+    config.write_text(raw.removeprefix("tools: [claude]\n"), encoding="utf-8")
+    assert not load_flow_config(tmp_path).tools
+    assert any("stands nothing down" in d.reason for d in _drifts(tmp_path))
+
+
+@pytest.mark.parametrize("tools", ["claude", "cursor"])
+@pytest.mark.parametrize("keep_guide", [False, True])
+def test_manifest_still_accounts_for_a_completely_missing_scaffold(
+    tmp_path: Path, tools: str, keep_guide: bool
+) -> None:
+    project = _adopter(tmp_path, flow_yml=_FLOW_YML.replace("claude", tools))
+    manifest = project / FLOW_MANIFEST_RELPATH
+    original = manifest.read_bytes()
+    files = set(json.loads(original)["written"])
+    if keep_guide:
+        files.discard(".claude/CLAUDE.md")
+    assert files
+    for name in files:
+        (project / name).unlink()
+    missing = {d.file for d in _drifts(project) if d.severity == "error"}
+    assert missing == files
+    assert _cli_exit(project) == 1
+    assert manifest.read_bytes() == original
+    assert not any((project / name).exists() for name in files)

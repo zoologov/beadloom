@@ -1,7 +1,6 @@
 """Tests for the ``beadloom config-check`` CLI command (BDL-039 F3 BEAD-03).
 
-Exits 1 on drift, 0 clean; ``--fix`` regenerates via the same refresh
-path and re-checks.
+Exit 1 on blocking drift. Repair creates missing guidance and preserves client files.
 """
 
 from __future__ import annotations
@@ -67,9 +66,10 @@ class TestConfigCheckCLI:
         )
         assert result.exit_code == 1
         assert "AGENTS.md" in result.output
-        assert "setup-rules --refresh" in result.output
+        assert "preserve manual additions" in result.output
+        assert "setup-rules --refresh" not in result.output
 
-    def test_fix_regenerates_and_clears(self, tmp_path: Path) -> None:
+    def test_fix_preserves_unverified_drift_until_reviewed(self, tmp_path: Path) -> None:
         _write_rules_yml(tmp_path, domains=["graph"])
         generate_agents_md(tmp_path)
         _write_rules_yml(tmp_path, domains=["graph", "contracts"])
@@ -77,9 +77,13 @@ class TestConfigCheckCLI:
         result = CliRunner().invoke(
             main, ["config-check", "--fix", "--project", str(tmp_path)]
         )
-        assert result.exit_code == 0
-
-        # A follow-up check is clean.
+        assert result.exit_code == 1
+        assert "declined" in result.output.lower()
+        assert "contracts-needs-parent" not in (tmp_path / ".beadloom/AGENTS.md").read_text(
+            encoding="utf-8"
+        )
+        # An explicit regeneration after review clears the drift.
+        generate_agents_md(tmp_path)
         recheck = CliRunner().invoke(
             main, ["config-check", "--project", str(tmp_path)]
         )
@@ -201,7 +205,7 @@ class TestConfigCheckFlowYml:
         assert result.exit_code == 1
         assert ".claude/agents/dev.md" in result.output
 
-    def test_fix_recomposes_adapters_for_flow(self, tmp_path: Path) -> None:
+    def test_fix_reports_old_adapters_without_installing_clients(self, tmp_path: Path) -> None:
         project = _scaffolded_project(tmp_path)
         self._write_flow(
             project, "tools: [claude, cursor]\narchitecture: [fsd]\nstack: [vuejs]\n"
@@ -209,11 +213,11 @@ class TestConfigCheckFlowYml:
         result = CliRunner().invoke(
             main, ["config-check", "--fix", "--project", str(project)]
         )
-        assert result.exit_code == 0, result.output
-        # The cursor set + FSD/vuejs composition were written.
-        cursor_dev = project / ".cursor" / "agents" / "dev.md"
-        assert cursor_dev.is_file()
-        assert "Feature-Sliced Design" in cursor_dev.read_text(encoding="utf-8")
+        assert result.exit_code == 1, result.output
+        assert ".cursor/agents/dev.md" in result.output
+        assert "workflow migration" in result.output
+        assert "setup-agentic-flow" not in result.output
+        assert not (project / ".cursor").exists()
 
 
 def _write_flow_yml(project: Path, body: str) -> None:

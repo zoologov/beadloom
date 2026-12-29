@@ -193,14 +193,15 @@ class TestE2EPipeline:
 
 
 class TestMCPToolsCount:
-    """Verify all 14 MCP tools are registered."""
+    """Verify the graph and workflow tools are registered."""
 
     def test_mcp_tools_count(self) -> None:
-        """MCP server should have 18 tools registered (14 + 4 process-tools)."""
+        """MCP should expose the graph tools and one generic workflow pair."""
         from beadloom.services.mcp_server import _TOOLS
 
         tool_names = [t.name for t in _TOOLS]
-        assert len(tool_names) == 18, f"Expected 18 tools, found {len(tool_names)}: {tool_names}"
+        assert len(tool_names) == 16
+        assert tool_names[-2:] == ["work_inspect","work_apply"]
 
     def test_mcp_tool_names(self) -> None:
         """All expected MCP tool names should be present."""

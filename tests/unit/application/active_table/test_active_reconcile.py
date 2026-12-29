@@ -311,11 +311,18 @@ class TestTheShippedHookTakesNoStagingDecision:
         assert "git add" not in pre_commit_hook_body(blocking=blocking)
 
     @pytest.mark.parametrize("blocking", [True, False])
-    def test_it_prints_what_the_reconcile_withheld(self, blocking: bool) -> None:
+    def test_it_checks_active_once_and_reports_drift_without_requesting_a_write(
+        self, blocking: bool
+    ) -> None:
         body = pre_commit_hook_body(blocking=blocking)
 
-        assert "grep '^  withheld: '" in body
-        assert "were NOT added to it" in body
+        calls = [
+            line.strip() for line in body.splitlines() if '"$beadloom_bin" active-sync' in line
+        ]
+        assert len(calls) == 1
+        check, warning = calls[0].split(" || ")
+        assert check == '"$beadloom_bin" active-sync --check'
+        assert "ACTIVE drift" in warning and "workflow" in warning
 
     @pytest.mark.parametrize("blocking", [True, False])
     def test_it_does_not_borrow_the_verdict_protocol_for_this(self, blocking: bool) -> None:

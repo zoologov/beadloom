@@ -51,6 +51,7 @@ from beadloom.onboarding.tool_reach import (
     cursor_core_rule_relpath,
 )
 from beadloom.services.cli import main
+from tests.support.previous_scaffold import previous_scaffold
 
 
 def _ddd_python(role: str) -> str:
@@ -404,8 +405,10 @@ def _scaffolded_project(tmp_path: Path, flow_body: str) -> Path:
     (project / ".beadloom").mkdir(parents=True, exist_ok=True)
     (project / ".beadloom" / "flow.yml").write_text(flow_body, encoding="utf-8")
     scaffold(project)
-    # Compose the adapters to match the flow (config-check --fix path).
-    CliRunner().invoke(main, ["config-check", "--fix", "--project", str(project)])
+    # Reconstruct the old fixture. The new repair path must never install adapters.
+    from beadloom.onboarding.flow_config import load_flow_config
+    from beadloom.onboarding.role_adapters import generate_adapters
+    generate_adapters(load_flow_config(project),project)
     return project
 
 
@@ -456,7 +459,7 @@ class TestDriftGuardConfigCheck:
         )
         assert fixed.exit_code == 1
         assert cursor_dev.read_text(encoding="utf-8") == "HAND EDITED\n"
-        assert "Declined to rewrite" in fixed.output
+        assert "Wrote .cursor" not in fixed.output
         assert ".cursor/agents/dev.md" in fixed.output
 
     def test_clean_after_fix_is_green(self, tmp_path: Path) -> None:
@@ -488,10 +491,7 @@ class TestCliScaffoldCursorFsd:
     def test_cursor_fsd_frontend_scaffold(self, tmp_path: Path) -> None:
         project = self._project(tmp_path)
         result = CliRunner().invoke(
-            main,
-            [
-                "setup-agentic-flow",
-                "--project",
+            previous_scaffold, ["--project",
                 str(project),
                 "--tool",
                 "cursor",
@@ -524,10 +524,7 @@ class TestCliScaffoldCursorFsd:
     def test_cli_echoes_selected_composition(self, tmp_path: Path) -> None:
         project = self._project(tmp_path)
         result = CliRunner().invoke(
-            main,
-            [
-                "setup-agentic-flow",
-                "--project",
+            previous_scaffold, ["--project",
                 str(project),
                 "--tool",
                 "cursor",

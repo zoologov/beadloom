@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 from click.testing import CliRunner, Result
 
 from beadloom.services.cli import main
+from tests.support.previous_scaffold import previous_scaffold
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -30,8 +31,7 @@ def _composed_for_both_tools(tmp_path: Path) -> Path:
         '[project]\nname = "acme"\nversion = "0.1.0"\n', encoding="utf-8"
     )
     composed = CliRunner().invoke(
-        main,
-        ["setup-agentic-flow", "--tool", "claude", "--tool", "cursor", "--project", str(root)],
+        previous_scaffold, ["--tool", "claude", "--tool", "cursor", "--project", str(root)],
     )
     assert composed.exit_code == 0, composed.output
     return root

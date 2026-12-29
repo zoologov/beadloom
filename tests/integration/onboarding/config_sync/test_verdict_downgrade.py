@@ -30,6 +30,7 @@ from beadloom.onboarding.config_sync import (
     _state_drift,
 )
 from beadloom.onboarding.flow_manifest import ArtifactState
+from tests.support.previous_scaffold import previous_scaffold
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -101,7 +102,7 @@ class TestTheCommandReportsTheDowngrade:
         )
         assert init.exit_code == 0, init.output
         scaffold = runner.invoke(
-            main, ["setup-agentic-flow", "--project", str(project.root)]
+            previous_scaffold, ["--project", str(project.root)]
         )
         assert scaffold.exit_code == 0, scaffold.output
 

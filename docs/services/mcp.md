@@ -1,83 +1,96 @@
 # MCP Server
 
-Beadloom provides an MCP (Model Context Protocol) server with 18 tools for integration with AI agents: 14 read/write tools over the architecture graph, plus four **process-tools** (`task_init` / `bead_context` / `complete_bead` / `checkpoint`, added in BDL-048) that make the deterministic steps of Beadloom's multi-agent dev flow callable from any MCP client. See the [Agentic Dev Flow guide](../guides/agentic-flow.md).
+Beadloom's MCP server uses stdio. Its catalog includes fourteen architecture
+tools and two workflow operations. A scoped executor receives only the
+workflow pair. A project without an active binding can inspect its current
+capabilities. A transition requires a verified host. Review the
+[API changes](../guides/public-api.md#workflow-changes) and
+[upgrade procedure](../guides/workflow-upgrade.md) before switching a project.
+
+## Managed workflow
+
+If the host cannot read `.beadloom/flow.yml`, diagnose the file with
+[`beadloom config-check`](cli.md#beadloom-config-check) in the project
+root. An invalid declaration keeps the earlier task writers disabled.
+A tagged value can fail during YAML construction even when its syntax
+parses. An oversized declaration also keeps earlier writers disabled.
+A protective refusal cannot establish a valid work binding. Repair the input manually. The CLI's `--fix` option cannot
+restore that value. Verify the binding before retrying a transition.
+
+| Tool | Purpose |
+|---|---|
+| `work_inspect` | Discover the workflow, preview templates, or read a planning key or task ID without claiming work. |
+| `work_apply` | Submit a versioned action through the same authority as [the CLI](cli.md#managed-transitions). |
+
+Read the input schemas from `tools/list`. Pass the object directly as the
+`arguments` of a `tools/call` request. For example, inspect a task by ID.
+
+```json
+{
+  "name": "work_inspect",
+  "arguments": {"task": "shop-93c"}
+}
+```
+
+The [inspection schema](../../src/beadloom/application/work/work-inspect.v1.schema.json)
+defaults `contract_version` to 1. Start with `{"entry":"start"}`. Supply a bare
+`key` or `task` to inspect work, or use one of the four named entries with the
+[same selectors as the CLI](cli.md#beadloom-flow). For instance,
+`{"entry":"templates","document":"ISSUE"}` reads a template without creating a file.
+
+A managed read returns project guidance, the relevant role and command
+instructions and their sources. A retained assignment with open predecessors
+has no write receipt. For `work_apply`, complete an offered template from `requests`.
+The [transition schema](../../src/beadloom/application/work/work-apply.v1.schema.json)
+requires `contract_version` 1, `project`, `authority_epoch`, `context_receipt`,
+`request_id`, `expected_version`, `action` and `input`. Include `task` and
+`expected_claim_version` for task actions only. The server derives the command from
+`action`. Preserve the issued fields, keep the receipt private and use one request
+ID per intent. A verified retry of the same creation intent with a new
+ID returns the original assignment graph and receipt. The `dependencies`
+map uses allocated task IDs. A task inspection provides the permitted
+`document_paths` and distinguishes the original checkpoint author from
+the current owner. Checkpoint replay preserves the verified versions in
+`record_digests`. See [the CLI response fields](cli.md#managed-transitions)
+for role-specific issue, review and protected-check data.
+
+Parse the JSON in `content[0].text` and inspect `outcome`, even when the MCP call
+succeeded. The protocol returns `ok`, `refused`, `conflict`, `partial`, `invalid` or
+`unavailable`. A blocked action may include `guard` with `rule`, `coverage` and
+`enforcement_point`. A partial write names verified and pending destinations in
+`effects`. After a partial result or lost reply, inspect the task or key again and
+match `pending_request` before resuming the same request ID with fresh context.
+See the [workflow guide](../guides/agentic-flow.md) for the action sequence.
+
+The server lists the generic pair in place of `task_init`,
+`bead_context`, `complete_bead` and `checkpoint`. Calls to those names return
+`outcome=refused` and `reason=outside_workflow` in every project. A scoped
+session returns that refusal for every tool outside the pair. Workflow requests are
+routed before opening the graph cache. The architecture tools still require
+an index. A client cannot supply a different project root in a tool request.
+
+The host launcher may hand a CLI or stdio process a preconnected Unix
+socket pair. `BEADLOOM_WORK_FD` identifies an inherited descriptor. The
+launcher authenticates the principal, supplies the workspace and runs
+`application.work.protocol.serve` on its own endpoint. It keeps writer credentials out of the
+client process. No endpoint, executable or secret is loaded from a
+checkout. Without a trusted channel the commands cannot mutate work.
 
 ## Specification
 
 ### Transport
 
-The server operates via stdio transport. Launch:
-
-```bash
-beadloom mcp-serve [--project DIR]
-```
-
-Configuration for supported editors/tools:
-
-```bash
-# Claude Code (default) — writes .mcp.json
-beadloom setup-mcp
-
-# Cursor — writes .cursor/mcp.json
-beadloom setup-mcp --tool cursor
-
-# Windsurf — writes ~/.codeium/windsurf/mcp_config.json (global)
-beadloom setup-mcp --tool windsurf
-
-# Remove configuration
-beadloom setup-mcp --remove
-```
-
-Every form writes the server's command as `beadloom`, the name each clone resolves on its
-own PATH, and never the absolute path of the machine that ran it: the project files are
-committed, and a path from one machine is a server no other clone can start (BDL-UX #356).
-When `beadloom` is not on PATH where `setup-mcp` runs, it says so on stderr and writes the
-same file.
-
-Claude Code (`.mcp.json`):
-
-```json
-{
-  "mcpServers": {
-    "beadloom": {
-      "command": "beadloom",
-      "args": ["mcp-serve"]
-    }
-  }
-}
-```
-
-Cursor (`.cursor/mcp.json`):
-
-```json
-{
-  "mcpServers": {
-    "beadloom": {
-      "command": "beadloom",
-      "args": ["mcp-serve"]
-    }
-  }
-}
-```
-
-Windsurf (`~/.codeium/windsurf/mcp_config.json`):
-
-```json
-{
-  "mcpServers": {
-    "beadloom": {
-      "command": "beadloom",
-      "args": ["mcp-serve", "--project", "/path/to/project"]
-    }
-  }
-}
-```
-
-Note: Windsurf uses a global config, so the `--project` path is automatically included.
+Start `beadloom mcp-serve [--project DIR]` over stdio. A graph database
+is required for architecture requests. Discovery can start before indexing.
+Without an index an architecture call returns an in-band error asking for
+`beadloom reindex`. Configure the client separately. The server never edits a
+client's server list or settings.
 
 ### Features
 
-- **Auto-reindex**: before each tool call, checks if the index is stale by comparing file mtimes with `last_reindex_at`. If stale, runs `incremental_reindex()` transparently.
+- **Auto-reindex** checks file modification times against `last_reindex_at` before
+  architecture calls and runs `incremental_reindex()` when stale. Workflow requests
+  bypass this path.
 - **Two-level caching**: L1 in-memory `ContextCache` for `get_context` and `get_graph` (keyed by ref_id + params + file mtimes), L2 `SqliteCache` for persistence across calls. Cache is invalidated on `update_node` calls and after auto-reindex.
 
 ### Available Tools
@@ -366,83 +379,20 @@ Get architecture debt report with score, categories, and top offenders.
 
 `trend` (boolean, default false): include trend vs last snapshot. `category` (string, optional): filter to specific category -- accepts `rule_violations`, `doc_gaps`, `complexity`, `test_gaps` (or short names: `rules`, `docs`, `tests`). Returns: `debt_score` (0-100), `severity` (clean/low/medium/high/critical), `categories` list (each with `name`, `score`, `details`), `top_offenders` list (each with `ref_id`, `score`, `reasons`), `trend` (null or object with `previous_snapshot`, `previous_score`, `delta`, `category_deltas`), `layer_populations`, and `test_population` (BDL-074 C2): what the untested count was taken over, or `not counted: ...` while test files are unplaced. With `trend` the handler attaches the trend by `dataclasses.replace`, so both population keys survive; the hand-built copy it replaced dropped them.
 
-### Process-tools (BDL-048)
+### Workflow calls
 
-Four tools that expose the deterministic steps of Beadloom's multi-agent dev flow to any MCP client. They are single deterministic operations — they do **NOT** orchestrate or spawn sub-agents (orchestration stays in the harness; see the honest boundary in the [Agentic Dev Flow guide](../guides/agentic-flow.md)). The three bead-touching tools drive the `bd` (beads) CLI through a thin, mockable seam (`services/bd_seam/client.py:run_bd`); if `bd` is absent they return a structured `{"status": "ERROR", ...}`.
-
-#### task_init
-
-Scaffold a work item: create its docs folder + per-type skeletons and a valid 4-role bead DAG.
-
-```json
-{
-  "name": "task_init",
-  "arguments": {
-    "type": "feature",
-    "key": "ABC-123"
-  }
-}
-```
-
-`type` (one of `epic`, `feature`, `bug`, `task`, `chore`) selects the doc set (PRD/RFC/CONTEXT/PLAN/ACTIVE for `epic`/`feature`; BRIEF/ACTIVE otherwise) and the bead type. `key` names the `.claude/development/docs/features/<key>/` folder. The dev → test → review → tech-writer DAG is created as ONE plan in ONE `bd create --graph … --json` process, and every edge in that plan names a ROLE KEY rather than a bead id — so the tool authors no id and there is none to get wrong (BDL-UX #171), and seven `bd` processes became one (BDL-UX #165). The ids come back in bd's own answer. Returns `{ "status": "OK", "bead_ids": [...], "doc_paths": [...] }` (or `{"status": "ERROR", ...}` with the partial `doc_paths`; an answer that cannot be read is an ERROR rather than a scaffold reporting no beads).
-
-#### bead_context
-
-Return ONE structured payload for a bead: graph context + impact + doc excerpt + active rules.
-
-```json
-{
-  "name": "bead_context",
-  "arguments": {
-    "bead": "bd-42"
-  }
-}
-```
-
-Resolves the bead's graph ref from a `ref:`, `refs:` or `area:` token in the bead's design/description via `bd show`, then reuses `context_oracle` (ctx + why) and `graph/rule_engine` (active rules). Read-only and deterministic. Returns `{ "status": "OK", "bead", "ref_id", "context", "impact", "active_rules", "doc_excerpt" }` (a `CONTEXT.md`/`ACTIVE.md` excerpt when locatable, else null). Returns `{"status": "ERROR", ...}` when the ref cannot be resolved or is not in the graph.
-
-#### complete_bead
-
-The **refusing completion gate**: run `beadloom ci` (+ tests) before closing a bead.
-
-```json
-{
-  "name": "complete_bead",
-  "arguments": {
-    "bead": "bd-42",
-    "run_tests": true
-  }
-}
-```
-
-Runs every step of the `beadloom ci` gate (through `application/gate.run_ci_gate`, whose step order the [application README](../domains/application/README.md#api) lists once; the verdict names every step that ran and its result) and, when `run_tests` is true (the default), the test suite. **On PASS** it closes the bead (`bd close --suggest-next`), **confirms what that suggestion named against `bd ready --limit 0`**, best-effort flips the bead's row in the epic's `ACTIVE.md` bead-status table to `✓ done`, and returns `{ "status": "PASS", "bead", "findings": [], "room": {...}, "not_run": [...], "not_run_reason", "next": [...], "next_candidates": [...], "next_still_blocked": [...], "next_stated": "...", "active_updated": <bool> }`.
-
-The confirmation is BDL-UX #97 answered where it reaches an agent (BDL-068 S5, `beadloom-0mdo.52`). `bd close --suggest-next` names beads for which the closed issue was *a* blocker without checking whether others remain: measured over twenty-three dependency shapes in twenty-three separate rigs on bd 1.0.4 it named a still-blocked bead in sixteen of them, and `bd ready` was correct in all twenty-three. This handler previously returned `close.stdout` verbatim under `next`, so an agent finishing a bead through Beadloom's own tool was handed that list unqualified. Now `next` holds only the candidates `bd ready` confirms, `next_candidates` holds what bd suggested, `next_still_blocked` holds the difference, and `next_stated` is the sentence a client shows instead of a bare list. When `bd ready` cannot be read — a non-zero exit, an unparseable answer, or `bd` gone between the two calls — `next` is empty and `next_stated` says `not compared`: the bead is already closed by then, so a failed confirmation is not an error, it is a confirmation nobody made, and reporting it as an empty ready queue would be a measurement nobody took. `--limit 0` because `bd ready` caps at 100 rows and announces that on stderr only. **On FAIL** it does NOT close the bead and leaves the table untouched — it returns `{ "status": "FAIL", "bead", "findings": [...], "room": {...}, "not_run": [...], "not_run_reason", "owners": {...} }` so the agent must fix the findings first. Both verdicts carry `room` (BDL-068 S3.2): `{ "current", "declared", "entered", "not_entered" }` — the room the verdict was taken in and how much of the project's declared set it covers. It changes no status and adds no finding; it makes the verdict answerable rather than stronger. Both also carry `not_run` (BDL-068 S6, BDL-UX #247): the verifications this project's pipeline declares that no step of the run performed, by name. When `run_tests` is true the handler tells the gate so (`performed_elsewhere=("tests",)`), so one run cannot report the suite as not run while that run ran it; with `run_tests=false` the suite is named there, which is the whole point of the field. Both reports go through the Gate's report boundary (`gate_boundary.derive_bounded`, BDL-083 S1 fix 4, BDL-UX #318's class): a coverage report that raised leaves `not_run` empty and sets `not_run_reason` to `the coverage report raised <class>: <message>`, and `not_run_reason` is `null` whenever the report was derived, so an empty list never reads as "this run skipped nothing" on its own; a room census that raised makes `room` `{ "reason": "the room census raised <class>: <message>" }`, the shape `beadloom ci --format json` gives the same case. The room is the gate's own census, read off the result with its reason (`GateResult.room`, `GateResult.room_reason`), so one call takes one census and the tool's room cannot differ from the room the JSON report gives the same run (BDL-083 S1 fix 5, `beadloom-ba9w.18`). In both cases the status and the findings are the ones the gate and the suite produced. A gate step that raised is an `ERROR` step (BDL-083 S1e, BDL-UX #318): it fails the gate, so the tool returns `FAIL` with that step's one `error` finding among `findings`, its rule the step's name and its `why` naming the function, file and line that raised. **On FAIL it also carries `owners`** (BDL-068 S6; the rule since BDL-083 S1c, BDL-UX #329): the `ownership` payload of `beadloom ci --format json`, one verdict per finding held against the commits of the beads the tracker reports claimed while the run happened — `owned` with the bead ids whose commits (a commit carrying the trailer `Bead: <bead-id>`, BDL-083 D10) changed a file the finding is about and the finding does not hold at the commit `<base>..HEAD` begins at, `present_before` when it holds there too and no bead owns it, `not_compared` when that commit could not be read (BDL-083 S4, BDL-UX #400), `unattributed` when no claimed bead's commits did, the `rule` and the `base` it attributed by, a `comparison` `{revision, compared, reason}` naming that commit, `null` when no finding was on a claimed bead's files, `claims` with one `{bead, commits, introduced, present_before, not_compared, unread_bead_lines}` entry per claimed bead — the three counts the findings on the files its commits changed by verdict, `commits` the count bound by the trailer, `unread_bead_lines` one `{placement, stated, count, commits}` row per place a `Bead: <id>` line stands where git reads no trailer, with the commit hashes newest first and `[]` when there is none (BDL-083 S1 fix 6), so an agent whose harness appended its attribution as a paragraph of its own is told which commits carry the line rather than handed `commits: 0` and nothing else — and a `reason` when the tracker, the index or git could not answer at all. `placement` takes the vocabulary `outside_final` (the line stands outside the message's final paragraph) or `unread_final` (it stands in a final paragraph git does not read as a trailer block). `stated` is the sentence the text report prints for it, so a client matches the token rather than the sentence (S1 fix 7). The agent reading a FAIL holds one of those beads, so the distinction it needs is between a finding its own commits explain and one no claimed bead's do; before this, that sentence had to be written by a coordinator for every gate owner of two waves. It changes neither the verdict nor which findings are returned. Set `run_tests=false` for a fast gate-only check (skips the suite). This gate is **advisory-strong**, not the true enforcement point — `beadloom ci` in CI remains the single source of true enforcement.
-
-#### checkpoint
-
-Record a checkpoint: a `bd comments add` plus ACTIVE.md note + bead-status table row update.
-
-```json
-{
-  "name": "checkpoint",
-  "arguments": {
-    "bead": "bd-42",
-    "text": "CHECKPOINT: wired the parser",
-    "status": "in progress"
-  }
-}
-```
-
-Adds `text` as a bead comment (preserves history) and, best-effort: appends a timestamped progress line to the bead's ACTIVE.md AND flips the bead's row in the ACTIVE.md bead-status table to `status` (default `"in progress"`). Both ACTIVE.md updates are skipped cleanly when the file/table/row cannot be located. Returns `{ "status": "OK", "bead", "comment_added": true, "active_updated": <bool>, "table_updated": <bool> }`.
-
-The bead-status table updater (`_set_active_table_status`) is deterministic and **tolerant**: it matches the bead-id as a whole token in the row's first cell (so `…mukc.1` never collaterally matches `…mukc.10`), replaces the row's last (status) cell, and preserves every other row and the file's formatting; a missing file, no table, or no matching row is a no-op (returns `False`, file unchanged). It never raises and never corrupts the file — so it cannot fail the tool or the close.
+When the revision changes, use `work_inspect` to check the measured paths
+and results before taking another assignment. Reviewers receive these facts
+without the previous author's notes. If `allowed_actions` is empty, inspection
+does not grant a claim. See [Managed workflow](#managed-workflow) for request
+fields, refusal reasons and recovery.
 
 ## API
 
 MCP server is implemented in `src/beadloom/services/mcp_server.py`:
 
-- `create_server(project_root)` -- creates an MCP Server with registered handlers, auto-reindex, and two-level caching
+- `create_server(project_root, *, work_host=None)` creates the server. An injected
+  host or inherited workflow channel limits registration to the workflow pair.
 
 Beadloom requires **mcp >= 2.0**. The 2.0 low-level API takes its handlers as
 constructor arguments (`Server(on_list_tools=..., on_call_tool=...)`) instead of
@@ -471,33 +421,35 @@ Handler functions (sync, testable without MCP transport):
 - `handle_lint(project_root, *, severity="all")` -- architecture lint. Its `summary` carries `layer_populations[]` — the same seven keys `lint --format json` states per declared layer rule, `rule`, `edge_kind`, `evaluated`, `total`, `skipped_untagged`, `from_tests` and `excluded_tests` — so an agent reading the counts reads the population they were taken over: `357 of 365 live depends_on edge(s)`, measured on this repository on 2026-09-13, and `365 of 365` produce the same `errors`/`warnings` pair. Additive to the three keys that were there, and deliberately OUTSIDE the `severity` filter, because a population is not a finding and a finding filter must not be able to hide it (BDL-070 A4)
 - `handle_get_debt_report(conn, project_root, *, trend=False, category=None)` -- architecture debt report; the trend is attached with `dataclasses.replace`, which keeps `layer_populations` and `test_population`
 
-Process-tool handlers (BDL-048; the three bead-touching ones drive `bd` via the `services/bd_seam/client.py:run_bd` seam):
-- `handle_task_init(project_root, *, type_, key)` -- scaffold docs folder + per-type skeletons + the 4-role bead DAG (dev → test → review → tech-writer), created as one `bd_seam.creation` plan in ONE `bd create --graph` process whose edges name role keys; the ids are read from bd's JSON answer with `allocated_ids`, never scraped from `--silent` stdout. The argv is spelled as a literal at the call site rather than composed by a helper, because `bd_seam.invocations` resolves a list handed to `run_bd` and cannot follow a function call — a tidier builder would make this creation site invisible to the derivation that judges it
-- `handle_bead_context(project_root, *, bead)` -- one payload: ctx + why + CONTEXT/ACTIVE excerpt + active rules (resolves the bead's graph ref from `bd show`, through the same `application.waves.declared_refs` parser AND the same `application.waves.compose_declaration` composer `beadloom waves` reads a bead's declared scope with, so the tool and the wave planner cannot come to disagree about what a bead said -- the composer matters as much as the parser, because this tool used to join the tracker's fields with a space where both CLI callers joined them with a newline, and a dangling `refs:` header then adopted the next field's first word; the ALPHABETICALLY first declared ref is the one this tool builds a bundle for, since the parser returns them sorted)
-- `handle_complete_bead(project_root, *, bead, run_tests=True)` -- the refusing gate: `run_ci_gate` (+ tests); PASS closes the bead (`bd close --suggest-next`), confirms the suggestion against `bd ready --limit 0` through `bd_seam.answers.confirmed_suggestion`, and best-effort flips its ACTIVE.md table row to `✓ done`; FAIL returns findings and does NOT close (table untouched); both verdicts carry the room they were taken in and `not_run`, the verifications the project's pipeline declares that no step of the run performed (`("tests",)` is passed to the gate as `performed_elsewhere` when this handler runs the suite itself, so the two halves of one run cannot contradict each other); a room census or a coverage report that raises is stated by its reason (`room.reason`, `not_run_reason`), both read off the gate's result rather than derived a second time, and the verdict stands; the FAIL verdict also carries `owners`, which claimed bead's commits changed the files of each finding it is refusing to close on (`gate_ownership.ownership_payload`, the JSON report's payload) (`BdWorkTracker` is wired in from this layer, since the `bd` seam lives here and the application layer must not import it); advisory-strong (CI is the true gate)
-- The suite runner behind it (`_run_test_suite`) reads pytest's output with a stated `encoding="utf-8"`, `errors="replace"`. It keeps only the summary line, and that line carries a test id, a path or an arrow often enough that inheriting the image's locale turned "the suite failed" into an unrelated decode error on a non-UTF-8 container; `replace` because the string is shown to an agent as prose, so a visible U+FFFD beats an exception (BDL-061.42)
-- `handle_checkpoint(project_root, *, bead, text, status="in progress")` -- `bd comments add` + best-effort timestamped ACTIVE.md note + best-effort ACTIVE.md table row → `status`
-- `_set_active_table_status(active_path, bead_id, status)` -- deterministic, tolerant markdown-table row updater (whole-token bead-id match in the first cell; replaces the last cell; no-op + `False` on missing file/table/row; never raises)
-
 The `bd` seam lives in `src/beadloom/services/bd_seam/client.py`, re-exported from the package so `from beadloom.services.bd_seam import run_bd` keeps its meaning: `run_bd(args, *, cwd=None)` returns a `BdResult(returncode, stdout, stderr)` (with `.ok`), and raises `BdUnavailableError` when `bd` cannot be run **to completion** — missing from PATH, present but not executable, wedged past the 60 s timeout, or answering in bytes that cannot be decoded. The message always names the underlying class — *bd could not be run to completion (TimeoutExpired: …)* — and `FileNotFoundError` keeps its own wording because installing `bd` is the one remedy a reader can act on. A non-zero *exit* is not this case: that is `bd` answering, and it comes back as a `BdResult`. Output is decoded with an explicit `utf-8` / `surrogateescape` codec rather than the ambient locale, so one non-UTF-8 byte in a bead title cannot turn a tool call into a crash (BDL-061.37). Tests patch this seam so the process-tools run without a real `bd` binary.
 
-Setup and configuration commands are in `src/beadloom/services/commands/setup.py`. Only
-`mcp_serve` belongs to this service; the rest carry `# beadloom:domain=onboarding` and are
-specified in the [onboarding domain](../domains/onboarding/README.md). They share the module
-because they share the `setup-*` option surface, which is why a change to any of them makes
-both documents stale:
+The CLI starts the server through `mcp_serve(*, project)` in
+`src/beadloom/services/commands/setup.py`. The same module contains the following
+[onboarding commands](../domains/onboarding/README.md). Their options belong to
+the [CLI reference](cli.md).
 
-- `mcp_serve(*, project)` -- launch the MCP server over stdio; exits 1 with `Run `beadloom reindex` first` when the index is absent
-- `setup_mcp(*, remove, tool_name, project)` -- create, update or remove the MCP config for a supported editor
-- `setup_rules(*, tool_name, project, refresh, dry_run)` -- generate IDE adapter files; `--refresh` re-renders the auto-regions of `.claude/CLAUDE.md` and of the Cursor core rule `.cursor/rules/beadloom-flow.mdc` when present, and `--dry-run` previews without writing
-- `setup_ai_techwriter(*, platform, project)` -- scaffold the AI tech-writer harness for `github` or `gitlab`
-- `setup_agentic_flow(*, project, force, tools, architecture, stack)` -- compose and write the agentic dev flow; selection is flag over `flow.yml` over default
+- `setup_ai_techwriter(*, platform, project)` scaffolds an optional CI writer for
+  GitHub or GitLab.
 - `setup_branch_protection(*, repo_slug, branch, contexts, dry_run)` applies branch
   protection via `gh api`. Its default list covers eight hosted checks. The optional
   writer can be included in an explicit full list. `--dry-run` prints the payload locally.
-- `config_check(*, fix, project)` -- report agent-config drift. Warnings print `! <file>: <reason>` with a `-> <remediation>` line and **do not block**; the command exits 1 only on error-severity drift, and a clean run says `Agent-config in sync — no blocking drift` with the warning count appended when there is one and, since BDL-UX #374, `; measured by beadloom <version> from <import path>` after it; the drift verdict names the instrument the same way. Refused values of the `site:`, `activity:` and, since BDL-080 S3a, `imports:` blocks of `.beadloom/config.yml` are printed too and exit 1. Whenever the body of `.claude/CLAUDE.md` is compared it prints a `CLAUDE.md:` line naming the compared file, the flow configuration it was composed from and the project name with its source (BDL-083 S2c, BDL-UX #334). Whenever the project declares a duty it also prints which corpus the duty check read — the composition, not the role files on disk — and how many role adapters exist there, `NOTHING TO CHECK` when none do (BDL-068 S4.x, BDL-UX #241)
+- `config_check(*, fix, project)` reports configuration drift. It exits 1 on
+  blocking drift or refused site, activity or import settings. Legacy adapters can
+  be inspected for conversion. Repair can create missing project guidance and
+  leaves client files alone.
 - `init(*, bootstrap, preset, import_path, init_mode, non_interactive, force, project)` -- project initialization; also appends Beadloom's generated working set to the project's `.gitignore`, once, names the portal's output directory `/site/` there unless a line already decides it or `site/` already holds files (untracked files of the portal `docs site` wrote do not count, `beadloom-ujzb.24`), and says how many `.swift` files it did not read outside every `Package.swift` target (BDL-076). It does not scan a top-level folder holding that portal, and names the code beside a module it scanned (`Also scanned:`) and the code files it could not (`Not read:`). Since BDL-082 S2a it also names, after its `Index:` line, the code files of each language no installed parser reads (`_root._echo_unread_code`), and skips the older missing-parser warning where that line printed. Since BDL-080 S3 `--preset` accepts `fsd`, and `init` names the import aliases it wrote from a text scan of the bundler configs and the `lint:fsd` script it wrote or kept for a Feature-Sliced frontend; when only findings about the code fail the rules it wrote (layer and slice findings), its verdict says the code fails them, not the scaffold, and still exits 1. Four branches write a file under `.beadloom/_graph/` and all four end by running the Gate's `lint_step` over the tree and exit 1 when it does not pass, so no branch reports success over a graph that fails the rules on disk (BDL-067, closing BDL-UX #192; the wizard was added in `.6`, having been missed while the covering tests counted the two bindings of `bootstrap_project` rather than the three branches). The enumeration is over branches that WRITE rather than over branches that bootstrap, since `.17`. Until then `--import` and `--yes --mode import` were carved out — the first because it re-indexed nothing and told the adopter to run `beadloom reindex` next, the second because both of the verdict's headlines opened with *the graph this command just wrote*. Both reasons held only until the next `init` on the same tree: the wizard's re-init does not delete `.beadloom/`, so an `imported.yml` from an earlier run survived into a later bootstrap that wrote `domain-needs-parent` and met its unparented nodes, and the report named a writer that had not run (the review of `.16`, major 2). `--import` now re-indexes what it wrote before judging it. `--yes --mode import` still cannot meet an adopter's rules file, because `--yes` returns `skipped` over an existing `.beadloom/` and `--force` deletes it. One carve-out remains named rather than implied: the wizard's `edit` review answer, where the graph has just been handed to the user to edit by hand and nothing has re-indexed since. The wizard's `cancel` answer looked like a second carve-out and was never declared as one: `bootstrap_project` writes `services.yml` and leaves the adopter's `rules.yml` alone BEFORE the graph review is asked, so `cancel` left both files on disk, exited 0 through `sys.exit` and reported nothing — BDL-UX #192's sixth instance, on the branch a human adopter meets first (the review of `.20`, major 2). Since `.21` a run that wrote a graph file is judged however it ends: `init` contains no `sys.exit`, and the verdict itself declines to lint when nothing under `.beadloom/_graph/` changed during the run, which is what keeps the OTHER cancelled answer — the re-init prompt, asked before any writer runs — correctly unjudged. `--yes --mode both` is judged — its reindex was moved to the end of `non_interactive_init` in `.14`, because from inside the bootstrap block it produced an index that predated the `imported.yml` the same run went on to write, and `init` reported clean over it while the adopter's next `lint --strict` exited 1; since BDL-083 S2e it refuses a project root below the git root with exit 1, before any writer runs (BDL-UX #325)
 
 ## Testing
 
-Tests in `tests/integration/services/mcp_server/test_mcp_server.py` and `tests/integration/services/mcp_server/test_mcp_new_tools.py` verify each read/write handler directly (without MCP transport). `TestMcpProtocolHandlers` additionally drives the registered `tools/list` and `tools/call` entries the way the runner does — including the unknown-tool in-band error — so a protocol-layer change cannot pass on `create_server` merely returning an object. The process-tools are tested in `tests/integration/services/mcp_server/test_mcp_process_tools.py` (with the `bd` seam + gate mocked — `complete_bead` is asserted to REFUSE on a red gate and to close on green) and the seam itself in `tests/integration/services/bd_seam/test_bd_seam.py`. The package's other half — the derived population of `bd` call sites the seam is the boundary of — is in `tests/unit/services/bd_seam/test_bd_call_sites.py`, and what each answer that came back actually covers is in `tests/unit/services/bd_seam/test_bd_answers.py`; both are described in [the bd Seam DOC](components/bd-seam/DOC.md). Their pins over this repository's own call sites are self-checks, in `tests/self_check/process/test_bd_call_sites.py` and `tests/self_check/process/test_bd_answers.py`.
+The tests under `tests/integration/services/mcp_server/` exercise architecture
+handlers, protocol errors and refusal of retired operations. Some historical tests
+call internal Python helpers directly. The registered workflow surface is covered
+in `tests/integration/services/commands/`.
+
+- `test_work_protocol.py` compares schemas and unbound reads with CLI responses.
+- `test_work_refusals.py` checks scoped access, malformed requests, revocation
+  and recovery after a lost reply.
+- `test_work_processes.py` drives separate CLI and stdio MCP sessions.
+
+See the [bd seam](components/bd-seam/DOC.md) for tracker transport tests and
+coverage of tracker call sites.

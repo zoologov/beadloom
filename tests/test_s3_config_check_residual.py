@@ -420,7 +420,8 @@ class TestOverlaySurvivesAnUpgradeOfTheCoreUnderneathIt:
         # Assert — recomposable, NOT 'hand-edited': the adopter changed nothing
         assert [(d.file, d.severity) for d in drifts] == [(".claude/CLAUDE.md", "error")]
         assert "hand-edited" not in drifts[0].reason
-        assert "setup-agentic-flow" in (drifts[0].remediation or "")
+        assert "migration" in (drifts[0].remediation or "")
+        assert not drifts[0].fixable
 
     def test_recomposing_adopts_the_new_core_and_keeps_the_overlay(
         self, tmp_path: Path, upgradable: Path
@@ -757,3 +758,37 @@ class TestAMalformedSuppressionIsALoudConfigError:
         # Assert
         assert suppression.expired() is False
         assert "EXPIRED" not in suppression.describe()
+
+
+def test_missing_tools_keeps_managed_command_drift_blocking(tmp_path: Path) -> None:
+    project = _adopter(tmp_path)
+    (project / ".beadloom/flow.yml").write_text(
+        "architecture: ddd\nstack: python\n", encoding="utf-8"
+    )
+    assert _cli_exit(project) == 0
+    target = ".claude/commands/coordinator.md"
+    _hand_edit(project / target)
+    assert (target, "error") in [(d.file, d.severity) for d in _drifts(project)]
+    assert _cli_exit(project) == 1
+
+
+def test_missing_tools_keeps_managed_cursor_commands_blocking(tmp_path: Path) -> None:
+    from beadloom.onboarding.tool_reach import cursor_command_rule_relpath
+
+    project = _adopter(tmp_path, flow_yml=_FLOW_YML.replace("claude", "cursor"))
+    (project / ".beadloom/flow.yml").write_text(
+        "architecture: ddd\nstack: python\n", encoding="utf-8"
+    )
+    target = cursor_command_rule_relpath("coordinator")
+    _hand_edit(project / target)
+    assert (str(target), "error") in [(d.file, d.severity) for d in _drifts(project)]
+
+
+def test_missing_tools_keeps_recorded_role_edits_blocking(tmp_path: Path) -> None:
+    project = _adopter(tmp_path)
+    (project / ".beadloom/flow.yml").write_text(
+        "architecture: ddd\nstack: python\n", encoding="utf-8"
+    )
+    target = ".claude/agents/dev.md"
+    _hand_edit(project / target)
+    assert (target, "error") in [(d.file, d.severity) for d in _drifts(project)]

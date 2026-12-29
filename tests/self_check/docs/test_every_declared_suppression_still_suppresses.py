@@ -8,13 +8,15 @@ Everything here asserts on this repository's own tree, so it carries the
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from beadloom.doc_sync.audit import (
     IgnoreRule,
     _load_ignore_from_config,
 )
-from beadloom.doc_sync.scanner import DocScanner
+from beadloom.doc_sync.scanner import DocScanner, Mention
 from tests.support.repository_root import REPO_ROOT
 from tests.support.retired_facts import (
     RETIRED_FACT,
@@ -24,7 +26,7 @@ from tests.support.retired_facts import (
 
 
 @pytest.fixture(scope="module")
-def repo_mentions() -> list[object]:
+def repo_mentions() -> list[Mention]:
     """Every fact mention in this repository's own documentation surface.
 
     Module-scoped because the scan reads 59 documents and the three tests below
@@ -47,12 +49,12 @@ class TestEverySuppressionStillSuppresses:
     41 mentions, every triple matching at least one.
     """
 
-    def test_the_corpus_under_test_is_not_empty(self, repo_mentions: list[object]) -> None:
+    def test_the_corpus_under_test_is_not_empty(self, repo_mentions: list[Mention]) -> None:
         """A sweep over zero documents would call every suppression inert."""
         assert len(repo_mentions) > 0
 
     def test_every_declared_triple_matches_at_least_one_mention(
-        self, repo_mentions: list[object]
+        self, repo_mentions: list[Mention]
     ) -> None:
         rules = _load_ignore_from_config(REPO_ROOT)
         assert rules, "this repository declares suppressions; the loader read none"
@@ -60,13 +62,28 @@ class TestEverySuppressionStillSuppresses:
         inert = [
             f"{rule.path} {rule.fact}={rule.value}"
             for rule in rules
-            if not any(rule.matches(m) for m in repo_mentions)  # type: ignore[arg-type]
+            if not any(rule.matches(m) for m in repo_mentions)
         ]
 
         assert inert == [], (
             "these suppressions match no mention in this repository — they "
             "silence nothing and read as coverage they do not have: " + str(inert)
         )
+
+    def test_prior_release_exceptions_only_match_reviewed_passages(
+        self, repo_mentions: list[Mention]
+    ) -> None:
+        rules = _load_ignore_from_config(REPO_ROOT)
+        history = [r for r in rules if r.fact == "version"]
+        assert history
+        for rule in history:
+            assert rule.contexts, rule.path
+            for excerpt in rule.contexts:
+                scoped = replace(rule, contexts=(excerpt,))
+                matches = [m for m in repo_mentions if scoped.matches(m)]
+                assert len(matches) == 1, (rule.path, excerpt)
+                stale = replace(matches[0], context=f"The current version is {rule.value}.")
+                assert not any(r.matches(stale) for r in rules), (rule.path, excerpt)
 
     def test_the_sweep_would_notice_a_triple_that_matches_nothing(self) -> None:
         """The guard's own bite, without editing the config it guards."""

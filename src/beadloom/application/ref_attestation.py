@@ -238,8 +238,8 @@ class CheckPopulation:
 
     BDL-UX #412. ``--ref`` and ``--staged`` narrow the rows the closing line counts and not the
     reach the untracked check read, so a narrowed line names its rows in its lead and the reach
-    as the project's, and ``--json`` names them under ``summary.scope``. One object answers the
-    lead and the token, so the words and the field cannot name two populations.
+    as the project's, and ``--json`` names them under ``summary.scope``. The lead and the
+    two JSON fields describe the same population.
     *staged* is a narrowing that happened: a ``--staged`` run git could not answer kept every
     row, and its population is the project's (or the ref's).
     """
@@ -277,12 +277,9 @@ class CheckPopulation:
         return f"{CHECK_LEAD}{self.of_clause}"
 
     @property
-    def scope(self) -> str:
-        """The ``--json`` token: ``project``, ``ref:<id>``, ``staged`` or ``ref:<id>+staged``."""
-        tokens = [f"ref:{self.ref_id}"] if self.ref_id is not None else []
-        if self.staged:
-            tokens.append("staged")
-        return "+".join(tokens) or "project"
+    def scope(self) -> dict[str, str | bool | None]:
+        """Return the filters actually applied to the rows counted by ``summary.total``."""
+        return {"ref": self.ref_id, "staged": self.staged}
 
     def references_of(
         self, rows: Collection[Mapping[str, Any]], references: Sequence[Mapping[str, Any]]

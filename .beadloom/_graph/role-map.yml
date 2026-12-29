@@ -1,7 +1,7 @@
 nodes:
   - ref_id: role-map
     kind: feature
-    summary: "role_map_report — every role this flow composes, checked in both directions against the map each DECLARED TOOL's reader opens"
+    summary: "Compare previously composed roles with the maps presented by earlier clients"
     source: src/beadloom/onboarding/role_map.py
     docs:
       - docs/domains/onboarding/features/role-map/SPEC.md

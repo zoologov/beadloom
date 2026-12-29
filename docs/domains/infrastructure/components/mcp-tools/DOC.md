@@ -15,11 +15,23 @@ count can never drift from the registered count. Lives in `infrastructure` (the
 lowest layer) so both `services` and `onboarding` may depend on it without
 violating the layering rules.
 
+### Guarding an existing project
+
+`declared_work` protects earlier write paths. If the declaration is
+unreadable, including a failure to construct a built-in YAML value,
+the guard treats the path as protected. The same applies when the
+file exceeds the size limit. A protected path does not imply
+a valid or active workflow. Repair the input through the project owner.
+
 ## Public surface
 
 - `MCP_TOOL_CATALOG` — the canonical ordered tuple of `McpToolDoc` entries
-  (currently 18 tools, each a `(name, description)` pair).
-- `mcp_tool_names()` — the tuple of tool names derived from the catalog.
+  (currently 16 tools, each a `(name, description)` pair).
+- `GRAPH_TOOLS` and `WORK_TOOLS` supply the full catalog. A scoped
+  session receives only the latter pair. The previous process names are
+  rejected before dispatch, including on an unconverted checkout.
+- `mcp_tool_names()` returns the ordered names used to generate project
+  instructions. No editor discovery is involved.
 - `McpToolDoc` — a `NamedTuple` of `(name, description)` for one tool.
 
 ## Collaborators

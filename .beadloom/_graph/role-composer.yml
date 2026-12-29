@@ -1,7 +1,7 @@
 nodes:
   - ref_id: role-composer
     kind: feature
-    summary: "compose_role — assembles a role file from CORE + one architecture overlay (ddd/fsd) + stack overlays (python/fastapi/js/ts/vue), deterministically ordered"
+    summary: "Compose previous role templates for inventory and configuration checks"
     source: src/beadloom/onboarding/role_composer.py
     docs:
       - docs/domains/onboarding/features/role-composer/SPEC.md

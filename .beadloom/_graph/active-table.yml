@@ -1,7 +1,7 @@
 nodes:
   - ref_id: active-table
     kind: component
-    summary: "The ACTIVE.md bead-status table: the id a row names, the reconcile against bd, and what a reconcile may stage (tolerant, fail-safe)"
+    summary: "Read ACTIVE.md assignments, compare them with tracker state and report drift without staging changes"
     source: src/beadloom/application/active_table/
     docs:
       - docs/domains/application/components/active-table/DOC.md

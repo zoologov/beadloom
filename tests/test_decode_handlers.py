@@ -344,16 +344,6 @@ JUDGED_NARROW_DECODES: dict[str, NarrowDecode] = {
         ),
         until=_JUDGED_BY_67,
     ),
-    "application/guards/config.py::load_guards_config#1": NarrowDecode(
-        reads=".beadloom/flow.yml, read on every guard invocation",
-        catches="yaml.YAMLError",
-        reason=(
-            "raises GuardConfigError('invalid YAML'), a message the agent can act on; the caught "
-            "set omits OSError too, so this row is narrow in two directions and a decode failure "
-            "reaches the agent's hook as a bare traceback"
-        ),
-        until=_JUDGED_BY_67,
-    ),
     "doc_sync/audit.py::FactRegistry::_parse_version#1": NarrowDecode(
         reads="a version-bearing manifest (pyproject.toml, package.json, Cargo.toml)",
         catches="OSError",
@@ -391,15 +381,6 @@ JUDGED_NARROW_DECODES: dict[str, NarrowDecode] = {
     # The row is removed rather than repointed, because this test fails on a row
     # with no block behind it — a list of exclusions that outlives the code it
     # excused reads as approval for something nobody checked.
-    "doc_sync/surface.py::flow_signature#1": NarrowDecode(
-        reads=".beadloom/flow.yml, canonicalised and hashed into the surface signature",
-        catches="OSError, yaml.YAMLError",
-        reason=(
-            "answers the empty digest, which downstream reads as 'no flow configured'; a decode "
-            "failure escapes instead, so surface drift cannot be computed at all"
-        ),
-        until=_JUDGED_BY_67,
-    ),
     "doc_sync/surface_ledger.py::read_ledger#1": NarrowDecode(
         reads="the surface ledger JSON beadloom writes under .beadloom/",
         catches="OSError, json.JSONDecodeError",
@@ -443,16 +424,6 @@ JUDGED_NARROW_DECODES: dict[str, NarrowDecode] = {
         reason=(
             "answers None, 'no drift', again; ownership is decided from a marker inside text "
             "nobody could read, so this site could not answer honestly even if it caught"
-        ),
-        until=_JUDGED_BY_67,
-    ),
-    "onboarding/flow_config.py::load_flow_config#1": NarrowDecode(
-        reads=".beadloom/flow.yml, on the configuration path rather than the guard path",
-        catches="yaml.YAMLError",
-        reason=(
-            "raises FlowConfigError('invalid YAML'), which the CLI renders as a message; the "
-            "caught set omits OSError here too, and a decode failure arrives as an unnamed "
-            "traceback out of config loading"
         ),
         until=_JUDGED_BY_67,
     ),

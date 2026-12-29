@@ -126,3 +126,20 @@ Feature: an issue number is allocated from the log, never read off the end of it
     Then the check exits with code 1
     And the Gate's issue-log step on the same project fails
     And the check prints the reason the Gate's issue-log step gives
+
+  @bead:beadloom-hdbo
+  Scenario Outline: Local allocation requires proof that the workflow does not own the log
+    Given an issue log whose highest number is 261
+    And the project has <declaration>
+    When the CLI attempts to allocate an issue number
+    Then both output formats refuse safely without creating the legacy ledger
+
+    Examples:
+      | declaration                       |
+      | a workflow binding                |
+      | conflicting workflow bindings     |
+      | an oversized flow file            |
+      | a binding inside a YAML sequence  |
+      | invalid workflow syntax           |
+      | an invalid timestamp value        |
+      | a number that overflows on import |

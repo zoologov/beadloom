@@ -92,21 +92,21 @@ export function routeIndexOf(routes) {
     },
     /**
      * How far from `tip` the nearest route crosses the axis-aligned run from
-     * `tip` to `from`, or meets it from the side, as a line that runs along the
-     * run and turns off it does: anything nearer the tip than `beyond` is the
-     * tip's own border. Infinity when none does.
+     * `tip` to `from`, or turns within `shared` of it. A crossing less than
+     * `shared` from the tip itself belongs to the tip's own border.
+     * Infinity when no route meets the run.
      */
-    nearestCrossing(tip, from, beyond = ON_ROUTE) {
+    nearestCrossing(tip, from, shared = ON_ROUTE) {
       const vertical = Math.abs(tip.x - from.x) < ON_ROUTE;
       if (!vertical && Math.abs(tip.y - from.y) >= ON_ROUTE) return Infinity;
       const [fixed, moving] = vertical ? ["x", "y"] : ["y", "x"];
       const lo = Math.min(tip[moving], from[moving]);
       const hi = Math.max(tip[moving], from[moving]);
       let nearest = Infinity;
-      // A route that turns off the run ends on it, to within the precision routes are drawn to.
-      index.along(vertical ? "horizontal" : "vertical", (lo + hi) / 2, (hi - lo) / 2, tip[fixed] - ON_ROUTE, tip[fixed] + ON_ROUTE, (route, a, b) => {
+      // Include turns onto every parallel run that nearestBeside treats as shared.
+      index.along(vertical ? "horizontal" : "vertical", (lo + hi) / 2, (hi - lo) / 2, tip[fixed] - shared, tip[fixed] + shared, (route, a, b) => {
         const away = Math.abs(a[moving] - tip[moving]);
-        if (away < beyond) return;
+        if (away < shared) return;
         nearest = Math.min(nearest, away);
       });
       return nearest;

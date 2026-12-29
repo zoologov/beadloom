@@ -4,7 +4,7 @@ BDL-083 S4, BDL-UX #412, ``beadloom-vb4b``, the standing wording rule (#181, #18
 applied it: a line states the population it ran over. ``sync-check --ref`` and ``--staged``
 narrow the rows the closing line counts and not the reach the untracked check read, so a
 narrowed line names its rows in its lead and the reach as the project's. One object answers both
-the lead and the JSON token, so the two cannot name different populations.
+the lead and the JSON fields (BDL-UX #439).
 """
 
 from __future__ import annotations
@@ -13,15 +13,20 @@ import pytest
 
 from beadloom.application.ref_attestation import CheckPopulation
 
-#: Every population a run can count, with the lead and the scope token it is named by.
+#: Every population a run can count, with its lead and JSON scope.
 POPULATIONS = [
-    (CheckPopulation(), "Sync check", "project", False),
-    (CheckPopulation(ref_id="gone"), "Sync check of gone", "ref:gone", True),
-    (CheckPopulation(staged=True), "Sync check of the staged pairs", "staged", True),
+    (CheckPopulation(), "Sync check", {"ref": None, "staged": False}, False),
+    (CheckPopulation(ref_id="gone"), "Sync check of gone", {"ref": "gone", "staged": False}, True),
+    (
+        CheckPopulation(staged=True),
+        "Sync check of the staged pairs",
+        {"ref": None, "staged": True},
+        True,
+    ),
     (
         CheckPopulation(ref_id="moved", staged=True),
         "Sync check of the staged pairs of moved",
-        "ref:moved+staged",
+        {"ref": "moved", "staged": True},
         True,
     ),
 ]
@@ -29,10 +34,11 @@ POPULATIONS = [
 
 @pytest.mark.parametrize(("population", "lead", "scope", "narrowed"), POPULATIONS)
 def test_a_population_names_its_rows_by_one_lead_and_one_scope(
-    population: CheckPopulation, lead: str, scope: str, narrowed: bool
+    population: CheckPopulation, lead: str, scope: dict[str, object], narrowed: bool
 ) -> None:
     assert population.lead == lead
     assert population.scope == scope
+    assert population.scope["staged"] is population.staged
     assert population.narrowed is narrowed
 
 

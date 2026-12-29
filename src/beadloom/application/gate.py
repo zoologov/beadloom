@@ -44,8 +44,10 @@ from beadloom.application.gate_ownership import (
     derive_gate_ownership,
 )
 from beadloom.application.gate_step import Finding, GateStep, gate_step_line
+from beadloom.application.gate_workflow import workflow_step
 from beadloom.application.instrument import Instrument, measure_instrument
 from beadloom.application.rooms import RoomCensus, take_census
+from beadloom.application.work.policy import workflow_state
 from beadloom.doc_sync.declared_docs import count_declared_docs
 from beadloom.doc_sync.doc_shape import (
     REASON_MISSING_SECTIONS,
@@ -68,7 +70,7 @@ from beadloom.doc_sync.engine import (
 from beadloom.doc_sync.surface_ledger import SurfaceVerdict, compare_surface, read_ledger
 from beadloom.infrastructure.git_activity import activity_history_note
 from beadloom.infrastructure.repository import StaleCount
-from beadloom.onboarding.flow_config import FLOW_CONFIG_RELPATH
+from beadloom.onboarding.flow_config import FLOW_CONFIG_RELPATH, FlowReadError
 
 if TYPE_CHECKING:
     import sqlite3
@@ -77,6 +79,7 @@ if TYPE_CHECKING:
 
     from beadloom.application.doctor import Check
     from beadloom.application.guards.contract import WorkTracker
+    from beadloom.application.work.acceptance import GateSource
     from beadloom.doc_sync.audit import AuditFinding, AuditResult
     from beadloom.doc_sync.declarations import Refusal
     from beadloom.doc_sync.doc_quality import QualityFinding
@@ -242,6 +245,7 @@ def run_ci_gate(
     no_reindex: bool,
     performed_elsewhere: tuple[str, ...] = (),
     tracker: WorkTracker | None = None,
+    workflow: GateSource | None = None,
 ) -> GateResult:
     """Run every gate step in order, collecting all findings; never short-circuit.
 
@@ -260,6 +264,9 @@ def run_ci_gate(
     suite itself, and one run must not report the suite as not run while that
     run ran it.
 
+    *workflow* is the host-supplied evidence channel. It forces verification
+    even when a proposed change removes the local declaration.
+
     *tracker* is the read port over the work tracker, supplied by the service
     that runs the gate — the concrete ``bd`` adapter lives in the services layer,
     which this layer must not import. Without it the run makes no ownership claim
@@ -268,6 +275,19 @@ def run_ci_gate(
     steps = _gate_steps(
         project_root, fail_on=fail_on, hub_exports=hub_exports, no_reindex=no_reindex
     )
+    state = workflow_state(project_root)
+    if workflow is not None or state == "required":
+        steps.append(
+            run_bounded("workflow", lambda: workflow_step(project_root.resolve(), workflow))
+        )
+    elif state == "migration_required":
+        steps.append(
+            GateStep(
+                name="workflow",
+                skipped=True,
+                summary="migration_required — local diagnostics only, no workflow acceptance",
+            )
+        )
     performed = tuple(step.name for step in steps) + performed_elsewhere
     # The three reports below describe the finished run and are derived under the
     # boundary too: one that raises is absent with a reason, and the steps' verdict
@@ -1063,7 +1083,17 @@ def _step_config_check(project_root: Path) -> GateStep:
     # tree whether or not the index was built, and dropping it on a missing
     # database would make the finding disappear exactly when it is least likely
     # to be noticed.
-    scope = [_mutation_scope_finding(f) for f in check_mutation_scope(project_root)]
+    try:
+        scope_findings = check_mutation_scope(project_root)
+    except FlowReadError as exc:
+        file = FLOW_CONFIG_RELPATH.as_posix()
+        return GateStep(
+            "config-check",
+            passed=False,
+            findings=[_config_finding(file, exc.reason, line=exc.line)],
+            summary=f"Cannot read {file}",
+        )
+    scope = [_mutation_scope_finding(f) for f in scope_findings]
 
     db_path = project_root / ".beadloom" / "beadloom.db"
     if not db_path.exists():
@@ -1420,6 +1450,8 @@ def _config_finding(
     reason: str,
     severity: str = "error",
     remediation: str | None = None,
+    *,
+    line: int | None = None,
 ) -> Finding:
     """Project an AgentConfigAsCode drift onto the shared finding shape.
 
@@ -1429,6 +1461,8 @@ def _config_finding(
     an adopter switch the whole check off.
     """
     locations: list[Finding] = [{"file": file}] if file else []
+    if locations and line is not None:
+        locations[0]["line"] = line
     return {
         "kind": "config-check",
         "rule": "config-drift",
@@ -1436,7 +1470,10 @@ def _config_finding(
         "locations": locations,
         "why": reason,
         "remediation": remediation
-        or "run `beadloom setup-rules --refresh` (or `config-check --fix`)",
+        or (
+            "Correct the reported setting manually, then run "
+            "`beadloom config-check` from the project root."
+        ),
     }
 
 

@@ -57,16 +57,12 @@ tests:
     pytest: ["test_*.py", "*_test.py"]
     playwright: ["*.spec.js", "*.test.js"]
 docs_audit:
-  # Targeted false-positive suppressions (BDL-057.6). Each {path, fact, value}
-  # triple silences exactly one keyword-proximity false match — it does NOT mask
-  # genuine stale facts of the same type elsewhere (those stay flagged). Confirmed
-  # false positives by review (BDL-057.4):
-  #  - "14 graph read/write tools" is the graph subset of the 18 MCP tools
-  #    (the full 18 is stated in the same sentence) — not a stale total.
-  #  - README "20 ms" is a latency figure, not the node_count.
-  #  - agentic-flow "(was 14)" is a deliberate historical reference.
-  #  - SECURITY "14 graph tools" / "12 read tools" are subsets of the 18 MCP tools
-  #    (the full 18 is stated alongside), not stale totals.
+  # Document, fact and value identify a false positive (BDL-057.6).
+  # Every version exception here also requires reviewed wording. The
+  # self-checks reject unused excerpts and probe a stale claim for each.
+  # Earlier releases grouped graph operations with client-specific workflow
+  # tools. The current guide states the full catalog separately. The security
+  # policy still names the subset of read operations.
   # Retired by BDL-061.44 (token-boundary extraction): the vitepress "404"
   # and the ai-techwriter "3.10-3.13" entries suppressed mentions the scanner
   # no longer produces, and a suppression that matches nothing reads as coverage
@@ -95,6 +91,146 @@ docs_audit:
   # all and the triple named a fact that no longer exists. Measured: 0
   # framework-family mentions over 58 documents repo-wide afterwards.
   ignore:
+    # The 10.0.0 audit found dated measurements, old behaviour and API
+    # comparisons (#301). Each excerpt matches one reviewed passage.
+    # A new current-version claim in the same file must still fail.
+    - path: README.md
+      fact: version
+      value: "9.0.0"
+      contexts:
+        - "9.0.0 release, on 10 October 2026"
+    - path: README.ru.md
+      fact: version
+      value: "9.0.0"
+      contexts:
+        - "при выпуске версии 9.0.0, 10 октября 2026 года"
+    - path: docs/architecture.md
+      fact: version
+      value: "9.0.0"
+      contexts:
+        - "at its top. `init` 9.0.0"
+    - path: docs/domains/application/README.md
+      fact: version
+      value: "9.0.0"
+      contexts:
+        - "BDL-UX #331, measured on 9.0.0"
+    - path: docs/domains/application/components/declared-scope/DOC.md
+      fact: version
+      value: "9.0.0"
+      contexts:
+        - "measured on 9.0.0 on an outside monorepo"
+    - path: docs/domains/application/components/gate-coverage/DOC.md
+      fact: version
+      value: "9.0.0"
+      contexts:
+        - "block named nothing on 9.0.0"
+    - path: docs/domains/application/components/gate-ownership/DOC.md
+      fact: version
+      value: "9.0.0"
+      contexts:
+        - "twice on 9.0.0 (BDL-UX #400 and #457)"
+    - path: docs/domains/application/components/landing-slot/DOC.md
+      fact: version
+      value: "9.0.0"
+      contexts:
+        - "composed instruction of 9.0.0"
+    - path: docs/domains/application/components/verdict-room/DOC.md
+      fact: version
+      value: "9.0.0"
+      contexts:
+        - "(BDL-083 S2a, BDL-UX #332). On 9.0.0"
+    - path: docs/domains/context-oracle/README.md
+      fact: version
+      value: "9.0.0"
+      contexts:
+        - "where 9.0.0 printed `0 of 0 declared room(s)`"
+    - path: docs/domains/onboarding/README.md
+      fact: version
+      value: "9.0.0"
+      contexts:
+        - "Up to 9.0.0 the core"
+    - path: docs/domains/onboarding/components/project-name/DOC.md
+      fact: version
+      value: "9.0.0"
+      contexts:
+        - "On 9.0.0 the name came from"
+    - path: docs/getting-started.md
+      fact: version
+      value: "9.0.0"
+      contexts:
+        - "where 9.0.0 exited 0 in silence"
+        - "portal written by 9.0.0 into an empty directory"
+    - path: docs/guides/ci-setup.md
+      fact: version
+      value: "9.0.0"
+      contexts:
+        - "`-- run by <path>`. Through 9.0.0"
+        - "Through 9.0.0 that push went through"
+        - "9.0.0 that case exited 0 in silence"
+    - path: docs/guides/parallel-waves.md
+      fact: version
+      value: "9.0.0"
+      contexts:
+        - "after the 9.0.0 order"
+        - "9.0.0 pushed it with exit 0"
+        - "9.0.0 built no environment"
+        - "9.0.0 refused the old path"
+    - path: docs/guides/public-api.md
+      fact: version
+      value: "9.0.0"
+      contexts:
+        - "Added in 9.0.0 (BDL-080 S3c)"
+        - "9.0.0 accepted by ignoring it"
+        - "exit code does not move against 9.0.0"
+        - "where 9.0.0 read `[ok]"
+        - "Keys added in 9.0.0 (BDL-080 S4d)"
+        - "Key added in 9.0.0 (BDL-080 S3a)"
+        - "the change log of 9.0.0 lists it"
+        - "9.0.0 does so for four places"
+        - "the 9.0.0 tool did not return"
+        - "where 9.0.0 counted every pair"
+        - "the 9.0.0 tool returned"
+        - "Key added in 9.0.0 (BDL-080 S4c)"
+        - "Keys added in 9.0.0 (BDL-080 S4a)"
+        - "log of 9.0.0 lists the 42 theme files"
+        - "Added in 9.0.0 (BDL-080 S3)"
+        - "where 9.0.0 wrote nine"
+        - "initialised by 9.0.0 keeps the file"
+    - path: docs/services/cli.md
+      fact: version
+      value: "9.0.0"
+      contexts:
+        - "where 9.0.0 exited 0 and wrote"
+        - "9.0.0 read such a table"
+        - "exit code is 0 in 9.0.0 and in this release"
+        - "9.0.0 exited 0 there"
+        - "on 9.0.0 and on the branch before the fix"
+        - "Under 9.0.0 that push"
+        - "Through 9.0.0 both hooks"
+        - "portal written by 9.0.0 into an empty directory"
+        - "where 9.0.0 exited 0. Measured"
+        - "with 9.0.0: no environment was built"
+        - "9.0.0 exits 2 with `file_missing`"
+        - "where 9.0.0 exited `2` with"
+        - "9.0.0 derived 0 rooms"
+        - "On 9.0.0 the two disagreed"
+    - path: docs/services/components/cli-commands/DOC.md
+      fact: version
+      value: "9.0.0"
+      contexts:
+        - "where 9.0.0 printed `0 of 0 declared"
+        - "on a push 9.0.0 let through"
+    - path: docs/services/mcp.md
+      fact: version
+      value: "9.0.0"
+      contexts:
+        - "`sync-check --json` already gave it. In 9.0.0"
+        - "added after 9.0.0 (BDL-UX #348, #375)"
+    - path: docs/services/vitepress-site.md
+      fact: version
+      value: "9.0.0"
+      contexts:
+        - "The portal as 9.0.0 drew it failed"
     # A dated measurement, not a running total (BDL-083 S4, `beadloom-kela`):
     # "85 of this repository's 130 nodes read `cold`" is what BDL-078 measured
     # before the relative activity levels, the count of that day. The 10%
@@ -109,22 +245,14 @@ docs_audit:
     # that mcp_tool_count=14 covered went when the MCP section became a link to
     # docs/services/mcp.md. `TestEverySuppressionStillSuppresses` caught both in
     # CI the moment they went inert, which is what that test exists for (#200).
-    - path: docs/architecture.md
-      fact: mcp_tool_count
-      value: 14
-    - path: docs/guides/agentic-flow.md
-      fact: mcp_tool_count
-      value: 14
-    - path: docs/services/mcp.md
-      fact: mcp_tool_count
-      value: 14
+    # BDL-085 removed the architecture, agentic-flow and MCP exceptions for
+    # the graph subset. None of those pages still produces that match.
     - path: SECURITY.md
       fact: mcp_tool_count
       value: 12
     # Retired 2026-08-27 (BDL-064, multi-agent-development rewrite), measured
     # with a real DocScanner: 0 matching mentions in either file, and 1 mention
-    # total across the pair (`mcp_tool_count=18`, which is correct and stays
-    # checked). The two triples covered the guide's `version=2.0.0` sentences --
+    # total across the pair (the then-current `mcp_tool_count=18`). The two triples covered the guide's `version=2.0.0` sentences --
     # "since 2.0.0 the orchestrator lives in the package", "since 2.0.0 the
     # packaged workflow is not tied to one tool", "in 2.0.0 Beadloom applied its
     # own thesis to itself". All three were release archaeology addressed to a
@@ -132,69 +260,30 @@ docs_audit:
     # than which release it moved in, so the sentences are gone rather than
     # reworded. `TestEverySuppressionStillSuppresses` caught both the moment
     # they went inert, which is what that test exists for (#200).
-    # cli.md's `docs audit` reference: the token `v2.2.0` is the EXAMPLE of a
-    # token the claim extractor must not read as a claim, printed inside the
-    # sentence that states the rule. `_extract_versions` does not share that
-    # tokenizer — it matches every `\bv?\d+\.\d+\.\d+\b` outside a pin — so
-    # the sentence explaining the rule is the one the rule cannot survive
-    # (BDL-UX #190, open). Suppressed by triple rather than reworded, because
-    # the illustration is the point of the sentence. It becomes inert the day
-    # #190 lands, and an inert rule is reported.
+    # CLI token example (#190) and historical behaviour (#205).
     - path: docs/services/cli.md
       fact: version
       value: "v2.2.0"
-    # architecture-model guide: "the alternative shipped in 3.0.0 was worse"
-    # names the behaviour a PRIOR release had, in a passage explaining why
-    # `graph-summary-facts` ships at `error`. The sentence is permanently true
-    # and can only ever be read as stale, because `_extract_versions` matches
-    # every `\bv?\d+\.\d+\.\d+\b` and has no notion of a past tense
-    # (BDL-UX #205, the general form). Same shape and same justification as the
-    # two multi-agent-development triples above. It goes inert only if that
-    # passage is deleted, and `TestEverySuppressionStillSuppresses` reports it
-    # the day it does.
+      contexts: ["`BDL-061.33`, `v2.2.0`, `utf-8`"]
     - path: docs/guides/architecture-model.md
       fact: version
       value: "3.0.0"
-    # BDL-071, the 5.0.0 release (`beadloom-2716`) and the 6.0.0 release
-    # (`beadloom-h784`) - the same three triples on both. Three sentences record
-    # a MEASUREMENT taken on 4.0.0, and each stays true after the bump: "measured
-    # on the published 4.0.0 wheel" twice (BDL-UX #214, in graph-loader and in
-    # the onboarding README), and "Measured on this repository on 2026-09-11,
-    # against `4.0.0`" over the `version-surface` sample in cli.md. Measured on
-    # the bump: these three and nothing else were the audit's stale findings,
-    # each `version` = 4.0.0 against the new version, and the Gate failed on
-    # them. Same shape and same justification as the architecture-model triple
-    # above (BDL-UX #205): the extractor has no notion of a dated past tense.
-    # Not reworded, because fitting a true measurement to the attribution
-    # vocabulary would game the instrument. Not raised, because a statement
-    # about 4.0.0 would become a false statement about a later release. A
-    # triple only silences 4.0.0 in its own file, so a current claim left at
-    # 4.0.0 anywhere else still fails.
+      contexts: ["3.0.0 was worse"]
+    # The published wheel and the version census measured by BDL-071.
+    # Limit these to the original wording so a second claim in the same
+    # document still reaches the Gate (#301).
     - path: docs/domains/graph/components/graph-loader/DOC.md
       fact: version
       value: "4.0.0"
+      contexts: ["measured on the published 4.0.0 wheel"]
     - path: docs/domains/onboarding/README.md
       fact: version
       value: "4.0.0"
-    # THE cli.md TRIPLE HIDES MORE THAN ITS SENTENCE (BDL-071 R3 review, minor
-    # 2). An ignore rule matches {path, fact, value} and no line
-    # (`doc_sync/audit.py`, `IgnoreRule`), so it silences EVERY `4.0.0` in
-    # cli.md, including the current-release example at cli.md:821 if that line
-    # ever regressed to 4.0.0. Mitigated WITHOUT a code change, by a test that
-    # already exists. Measured 2026-09-14 with cli.md:821 put back to 4.0.0
-    # under a 6.0.0 manifest: `beadloom docs audit` exited 0 with "No stale
-    # mentions found" and 17 verified mentions where it had 18, and
-    # `tests/self_check/config/test_version_surface.py`, test
-    # `test_each_of_the_nine_is_found_with_its_checker[docs/services/cli.md-...]`,
-    # failed, because no line of cli.md stated the current version under the
-    # `docs-audit` checker any more. That test catches the regression only
-    # while cli.md:821 is the one audit-checked line of cli.md that states the
-    # current version. If a second such line is added, the regression hides
-    # again. The remedy then is a line-scoped suppression, which is a code
-    # change this release does not make.
+      contexts: ["measured on the published 4.0.0 wheel"]
     - path: docs/services/cli.md
       fact: version
       value: "4.0.0"
+      contexts: ["on 2026-09-11, against `4.0.0`"]
     # RETIRED 2026-09-09 by `beadloom-0mdo.63` (BDL-UX #253), which replaced
     # ten version triples with a rule about the token beside the number: a
     # version is attributed to the nearest subject NAME to its left inside its

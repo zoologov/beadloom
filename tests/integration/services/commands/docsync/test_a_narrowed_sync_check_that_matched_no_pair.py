@@ -9,7 +9,7 @@ hold what must not move with it, each against the output the tree at ``73564924`
 - the plain output of a narrowed run that matched pairs, over both fixtures;
 - the plain output of an empty narrowed run over the reference-bearing project, which already
   printed the counted lead;
-- ``--json`` over empty and non-empty narrowed runs, ``scope`` included.
+- ``--json`` over empty and non-empty narrowed runs, updated for #455 and #439.
 """
 
 from __future__ import annotations
@@ -153,27 +153,29 @@ def _json(summary: dict[str, Any], *, pairs: list[Any], references: list[Any]) -
 _EVERY = {"untracked_check": _reach(6, 7), "declared_docs": 7}
 _REFERENCE = {"untracked_check": _reach(1, 1), "surface_drift": 1, "declared_docs": 1}
 _STAGED_NOTHING = {"not_checked_outside_commit": 0, "commit_scope": "narrowed"}
+_NOPE = {"ref": "NOPE", "staged": False}
+_STAGED_NOPE = {"ref": "NOPE", "staged": True}
+_STEADY = {"ref": "steady", "staged": False}
 
-#: ``--json`` at ``73564924`` without its ``instrument`` key, keyed by (project, arguments), with
-#: the two keys BDL-UX #455 added: ``summary.refused_docs`` and ``declared_without_row``.
-JSON_BEFORE: dict[tuple[str, str], dict[str, Any]] = {
-    ("every", "--ref NOPE"): _json(_summary(scope="ref:NOPE", **_EVERY), pairs=[], references=[]),
+#: Baseline at ``73564924`` without the instrument, plus #455's two keys and #439's scope.
+EXPECTED_JSON: dict[tuple[str, str], dict[str, Any]] = {
+    ("every", "--ref NOPE"): _json(_summary(scope=_NOPE, **_EVERY), pairs=[], references=[]),
     ("every", "--ref NOPE --staged"): _json(
-        _summary(scope="ref:NOPE+staged", **_STAGED_NOTHING, **_EVERY), pairs=[], references=[]
+        _summary(scope=_STAGED_NOPE, **_STAGED_NOTHING, **_EVERY), pairs=[], references=[]
     ),
     ("every", "--ref steady"): _json(
-        _summary(total=1, ok=1, scope="ref:steady", **_EVERY), pairs=[STEADY_PAIR], references=[]
+        _summary(total=1, ok=1, scope=_STEADY, **_EVERY), pairs=[STEADY_PAIR], references=[]
     ),
     ("reference", "--ref NOPE"): _json(
-        _summary(scope="ref:NOPE", **_REFERENCE), pairs=[], references=REFERENCES
+        _summary(scope=_NOPE, **_REFERENCE), pairs=[], references=REFERENCES
     ),
     ("reference", "--ref NOPE --staged"): _json(
-        _summary(scope="ref:NOPE+staged", **_STAGED_NOTHING, **_REFERENCE),
+        _summary(scope=_STAGED_NOPE, **_STAGED_NOTHING, **_REFERENCE),
         pairs=[],
         references=REFERENCES,
     ),
     ("reference", "--ref steady"): _json(
-        _summary(total=1, ok=1, scope="ref:steady", **_REFERENCE),
+        _summary(total=1, ok=1, scope=_STEADY, **_REFERENCE),
         pairs=[STEADY_PAIR],
         references=REFERENCES,
     ),
@@ -207,12 +209,29 @@ def test_the_plain_output_of_a_narrowed_run_is_the_one_printed_before(
     assert "\n".join(lines) == PLAIN_BEFORE[(project, arguments)]
 
 
-@pytest.mark.parametrize(("project", "arguments"), sorted(JSON_BEFORE))
-def test_the_json_of_a_narrowed_run_is_the_one_printed_before(
+@pytest.mark.parametrize(("project", "arguments"), sorted(EXPECTED_JSON))
+def test_the_json_of_a_narrowed_run_preserves_the_full_summary_and_rows(
     projects: dict[str, Path], project: str, arguments: str
 ) -> None:
     data = json.loads(_sync_check(projects[project], arguments, "--json"))
     data.pop("instrument")
     assert json.dumps(data, ensure_ascii=False) == json.dumps(
-        JSON_BEFORE[(project, arguments)], ensure_ascii=False
+        EXPECTED_JSON[(project, arguments)], ensure_ascii=False
     )
+
+
+def test_porcelain_scope_describes_commit_counts_only_when_staged(
+    projects: dict[str, Path],
+) -> None:
+    root = projects["every"]
+    ref_only = _sync_check(root, "--ref NOPE", "--porcelain")
+    assert not any(line.startswith("scope\t") for line in ref_only.splitlines())
+    staged = _sync_check(root, "--ref NOPE --staged", "--porcelain")
+    assert staged.splitlines()[0].split("\t") == [
+        "scope",
+        "",
+        "",
+        "",
+        "Scoped to the commit: 0 pair(s) checked, 0 pair(s) outside this commit were not checked "
+        "— the pre-push Gate judges the whole tree.",
+    ]

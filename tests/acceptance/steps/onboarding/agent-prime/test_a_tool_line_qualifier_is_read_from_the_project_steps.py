@@ -99,8 +99,8 @@ def _configured_project(
 
 @when("beadloom setup-rules refreshes CLAUDE.md and doctor runs over the configured project")
 def _refresh_and_doctor(world: dict[str, Any]) -> None:
-    refresh = _cli(world["root"], "setup-rules", "--refresh")
-    assert refresh.exit_code == 0, refresh.output
+    from beadloom.onboarding.composed_core import refresh_core_regions
+    refresh_core_regions(world["root"])
     world["result"] = _cli(world["root"], "doctor")
     assert world["result"].exit_code == 0, world["result"].output
 

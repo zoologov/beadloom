@@ -54,6 +54,11 @@
 
 | No | Date | Severity | What | Bead |
 |---|---|---|---|---|
+| 556 | 2026-12-17 | high | Old project self-checks and relative links survive a literal migration scan | `beadloom-sa7s` |
+| 549 | 2026-12-17 | medium | docs audit assigns Node.js runtime numbers to the project version or graph size | `beadloom-c37j` |
+| 548 | 2026-12-17 | medium | The review release header names the initial verdict without distinguishing the latest decision | `beadloom-z99a` |
+| 547 | 2026-12-17 | medium | External · bd create and bd dep add put the new issue on opposite sides of a blocks edge | `beadloom-z99a` |
+| 545 | 2026-12-16 | high | Exclusive integration active, live journal acceptance remains at conversion | `beadloom-sa7s` |
 | 544 | 2026-12-15 | medium | The overview return-to-position test lacks an offset box at fit | `beadloom-3ql5` |
 | 543 | 2026-12-15 | medium | Two hover tests find no usable edge on the project graph | `beadloom-kkzj` |
 | 542 | 2026-12-15 | high | The S4 change scores below the 88 percent mutation floor on the measured selection | `beadloom-gkru` |
@@ -123,7 +128,6 @@
 | 444 | 2026-10-25 | low | `POPULATION_STATUSES` and `VERDICTS_WORST_FIRST` are two copies of the seven-verdict list in two orders; `_unchecked_line` imports inside the function for a monkeypatch; one tuple derived from the other, the import at module level; d5i5 pass 2 Minor 3 + Nitpick 5; S5 | `beadloom-81s8` |
 | 443 | 2026-10-25 | low | `sync-update <ref> --check` over a not-checked node prints the closing line alone and drops the `[warn] … (not checked: …)` row `sync-check --ref` prints; the check mode prints the ref's unchecked rows through `_unchecked_line`; d5i5 pass 2 Minor 2; S5 | `beadloom-11i1` |
 | 441 | 2026-10-25 | low | README.ru.md's 'отметка свежести' undersells the badge, which since S4 reads stale, incomplete, not checked, code missing; the Russian sentence names the badge's verdicts, README.md follows; the owner's ruling; S5 tech-writer, after #438 | `beadloom-ngt9` |
-| 439 | 2026-10-25 | low | `sync-check --json`'s `scope` is a string the consumer splits (`ref:<id>+staged`); while unreleased it becomes an object `{ref, staged}`; the owner's ruling on #412 calls 1–2; S5, before the next release | `beadloom-hux5` |
 | 438 | 2026-10-25 | medium | the site badge calls a document whose node declares no source path `reference` while `sync-check` prints 'not checked: the node declares no source path' — a false word (#409 call 5); the badge prints sync-check's sentence through one path; S4-ranked, placed first after `ze7s` by the owner | `beadloom-uoyf` |
 | 437 | 2026-10-25 | medium | `sync-update <ref> --check` exits 0 over a missing or stale pair where `sync-check` exits 2 (Q2); the check mode returns sync-check's codes; the owner's ruling; S5 | `beadloom-5x5o` |
 | 436 | 2026-10-25 | medium | a pair whose document and code both changed reads `[ok]` after a check and a reindex with no attestation (Q1, 597t call 3); the reindex keeps the code baseline when the code also moved, so the pair stays stale until attested; the owner's ruling; S5 | `beadloom-5umo` |
@@ -184,7 +188,6 @@
 | 309 | 2026-10-10 | low | the reference-parser self-check hands gherkin's `TokenScanner` a path where it takes text, so it breaks on gherkin >= 30 | `beadloom-ba9w.3` |
 | 308 | 2026-10-08 | medium | active-sync reconciles the bead table and leaves ACTIVE.md's header, 'Current bead' and checklist stale when the work item ships | `beadloom-cnty` |
 | 302 | 2026-09-14 | medium | `review-brief` and `waves` take their subject from the checkout | `beadloom-ohu6` |
-| 301 | 2026-09-14 | medium | a release's own "verified on the published wheel" sentences fail the Gate on the next version bump, and the suppression that excuses them is file-wide | `beadloom-y3qu` |
 | 299 | 2026-09-13 | low | `issue-number allocate` accepts an empty holder and writes a claim that names nobody, and `check` reports it clean | `beadloom-l5jb` |
 | 297 | 2026-09-13 | medium | `beadloom review-brief --release` keeps withholding when the verdict lives on a separate review bead, and `bd show` defeats the withholding anyway | `beadloom-6rfz` |
 | 295 | 2026-09-12 | low | a node whose `extra.tags` is a truthy non-iterable fails every tag question in the run, and the indexer wrote it without complaint | `beadloom-efcb` |
@@ -251,6 +254,117 @@
 
 ### Entries
 
+556. [2026-12-17] [HIGH] Literal path coverage misses client-dependent checks and relative links
+
+    The BDL-085 conversion projection broke 69 previously working Markdown
+    references across 11 planning files. Four of 242 focused tests still
+    expected the previous ledger or version carrier. In six additional
+    process modules, 131 tests passed before conversion and 130 failed
+    on the projection. Several checks assemble paths from separate strings.
+    Preserve evidence about the previous installation as isolated fixture
+    tests. Verify the new contract against the actual candidate, including
+    the absence of retired registrations. Check links and run both suites
+    before the switch. Follow the [conversion plan](docs/features/BDL-085/TRANSITION-PLAN.md#4-prepare-one-conversion).
+
+    **18 December recheck.** The copy preserved the issue numbers and
+    exposed a missing metadata directory in the temporary project used
+    by active-sync. Four regression cases cover the failure. Reconcile
+    unresolved rows and repeat both checks at freeze. Keep this open.
+
+    **measured_on:** 2026-12-17, local 10.0.0 candidate, files only.
+
+549. [2026-12-17] [MEDIUM] Runtime versions trigger unrelated project fact checks
+
+    **Command:** `beadloom docs audit --json --stale-only` and `beadloom ci`.
+    **Context:** documenting a portal build with the current dependency lock.
+    **Issue:** the words “or Node 24” in the runtime advice caused a
+    `node_count` finding against the 150 graph nodes. The same advice with
+    the exact version “Node.js 22.18.0” caused a `version` finding against
+    the package version 9.0.0. Both affected getting-started and the
+    VitePress guide. The local Gate refused both drafts.
+    **Expected:** distinguish an explicitly named runtime from the package
+    release or the size of its architecture graph.
+    **Workaround:** the verified minor line “Node.js 22.18” preserved the
+    operator instruction and passed the audit. No exception was added.
+    **measured_on:** 2026-12-17, local BDL-085 candidate, Darwin arm64,
+    CPython 3.13.7. The portal passed strict installation, lint and build
+    with Node.js 22.18.0 and the unmodified lockfile.
+
+548. [2026-12-17] [MEDIUM] The review release header is ambiguous after a second verdict
+
+    **Command:** `beadloom review-brief beadloom-z99a --release`.
+    **Context:** after the original refusal and the follow-up decision on new bytes.
+    **Issue:** the command exits 0. Its first line reports release based on
+    `REVIEW ISSUES`, while the last reviewer comment records `REVIEW PASSED`.
+    A coordinator reading just the header could incorrectly repeat a fix cycle.
+    **Expected:** distinguish the verdict that ended withholding from the
+    most recent independent decision, including the candidate it reviewed.
+    **Workaround:** read all released decisions, verify the author and
+    compare the latest candidate digest with the checkout before advancing.
+    **measured_on:** 2026-12-17, local 9.0.0 candidate, decisions at 04:12:31 UTC
+    and 10:02:08 UTC, rechecked in [BEAD-11](docs/features/BDL-085/REVIEW.md).
+
+    **Local follow-up, 2026-12-22.** The CLI separates the most recent
+    recorded verdict from the one that ended withholding. A tie or an
+    unresolved review assignment cannot establish independence.
+    Candidate authentication still belongs to the protected workflow.
+
+547. [2026-12-17] [MEDIUM] External · direction of a dependency on creation
+
+    **Command:** `bd create --type task --title Verify --deps blocks:<Draft>`.
+    **Context:** linking the follow-up work for [BDL-085](docs/features/BDL-085/REVIEW.md).
+    **Issue:** when the first issue was Draft, that command made Draft wait
+    for Verify and returned only Verify as ready. The same positional order in
+    `bd dep add <Verify> <Draft>` makes Verify wait for Draft. The difference
+    can schedule a test before its fix. This is a calling convention of Beads.
+    **Workaround:** create the tasks, read the allocated IDs and use
+    `bd dep add <dependent> <prerequisite>`. Read the echoed titles, inspect
+    the tree and confirm the ready set. The four new follow-up edges were
+    corrected and checked before any implementation task was claimed.
+    **measured_on:** 2026-12-17, Beads 1.0.4, disposable embedded tracker
+    with Draft `shop-bi4` and Verify `shop-bxg`. No client hooks.
+
+545. [2026-12-16] [HIGH] Managed workflow admission needs independent verification at integration
+
+    **Severity:** high. This blocks activation of the protected workflow.
+    **Command:** read `repos/zoologov/beadloom/branches/main/protection` through
+    the GitHub REST API. Inspect the required checks by name and App ID.
+    **Context:** the BDL-085 host needs independent evidence that the approved
+    verifier must report a result on the protected candidate.
+    **Issue:** the API returned eight required checks. The `gate` check had
+    `app_id: null`. The new provider returned `check_issuer_unpinned`. Both
+    locale checks had an explicit app ID. A read of one of them confirmed the
+    positive path and the observed branch head. It cannot replace the Gate.
+    **Expected:** the owner verifies the independent producer and explicitly
+    binds the required check before activation. Preserve every other rule.
+    Check the [protection API](https://docs.github.com/en/rest/branches/branch-protection)
+    and remeasure the live rule before acting.
+    **Workaround:** keep managed dispatch blocked for this target. No policy
+    was changed by the probe.
+    **Recheck:** BEAD-07 used two GET requests on 2026-12-16. The same
+    protected head still required eight jobs. Only the two locale jobs had
+    App ID 15368. Gate, four Python jobs and the site build each had a null
+    ID. The host now retains all eight contexts. It refuses admission without
+    the pinned workflow check and refuses final completion on any unverified
+    required issuer. No GitHub rules changed. This activation issue stays open.
+    **Bead:** `beadloom-kc5g` verifies refusal and acceptance. The provider in
+    `beadloom-zv7s` detected the gap during [BDL-085](docs/features/BDL-085/PLAN.md).
+    **measured_on:** 2026-12-16, main at `2f71bfa4`, read-only GitHub calls.
+
+    **Follow-up, 2026-12-17 to 2026-12-22.** Preserve all eight Actions
+    checks and the separate Beadloom workflow result. Require current
+    sources and attempts on the exact candidate. Only Beadloom Merge may
+    update main. Before conversion, a workflow approval and a merge order
+    are separate. See [integration](../../ops/github_app_vps/INTEGRATION.md).
+    Local checks now cover completion after a protected squash, expiry,
+    replacement authority and a single effect after a lost response.
+    Verify the journal, isolation, service limits and exclusive writer
+    on the [independent host](docs/features/BDL-085/TRANSITION-PLAN.md#independent-workhost-placement).
+    The [operator profile](../../ops/workhost_vps/README.md) now checks the
+    four definitions on a single commit, the approved rule, enrolment and
+    writer identity. Local checks covered changes during observation.
+    Keep the issue open until the trusted services are actually connected.
+
 544. [2026-12-15] [MEDIUM] The overview return-to-position test lacks an offset box at fit
 
     **Severity:** medium
@@ -315,7 +429,26 @@
     documents and checkpoint. Retrying partial creation must not duplicate tasks.
     **Workaround:** adding `epic: TEST-002` and `refs: probe-order` in the example restored
     context and the note. The new ACTIVE skeleton still had no row to update.
-    **Bead:** `beadloom-6wn4`. Plan this with the cross-client hand-off.
+    **Bead:** `beadloom-6wn4`. Covered by [BDL-085](docs/features/BDL-085/PLAN.md).
+    **Reproduced:** 2026-12-16 on `2f71bfa4`, Python 3.13.7 and Beads 1.0.4,
+    using a fresh local tracker and separate MCP sessions. The retry created
+    four more tasks for the same key. See the [baseline](docs/features/BDL-085/tracker-evidence.md#implementation-baseline).
+    **Retested:** the [BEAD-05 host exercise](docs/features/BDL-085/tracker-evidence.md#recovering-a-live-assignment)
+    recovered the original graph by assignment ID and a partial checkpoint
+    after two lost responses.
+    **BEAD-08 recheck:** the [installed CLI and MCP test](docs/features/BDL-085/tracker-evidence.md#installed-wheel-and-issue-540)
+    created four tasks with embedded Beads. Fresh processes resolved the Dev
+    assignment and D1, checkpointed it and replayed the same request. The four
+    IDs, one comment and one ACTIVE note agreed. The managed route required
+    no manual repair. Keep the issue open through the one-time conversion
+    and client verification. The existing installation still uses the earlier handlers.
+    **BEAD-10 recheck, 2026-12-17.** Both [installed journeys](docs/features/BDL-085/acceptance-evidence.md)
+    kept the four original IDs through rejection, repair and identical completion
+    retries. Fresh Claude Code, Codex and Cursor CLI sessions read the synthetic
+    assignments through a restricted launcher. No production cutover took place.
+    **18 December plan.** Create the [live task](docs/features/BDL-085/TRANSITION-PLAN.md#7-accept-the-live-workflow-on-a-new-task)
+    by managed MCP only after conversion. Check recovery by ID from new
+    sessions and verify that replay records a single effect.
     **measured_on:** 2026-12-15 at `a2f7a5ec`, Darwin arm64, CPython 3.13.7, fresh local tracker.
 
 535. [2026-11-22] [LOW] `waves` reports the S3 parallel override as expired but still applies it
@@ -525,6 +658,7 @@
     **Expected:** rule first (the dev's call recorded for the owner): `config-check` compares each manifest entry's recorded hash against the file on disk and against the template's composition and reports an entry matching neither as drift (`<path>: the manifest records a hash the file does not have — recomposed without the manifest, or hand-edited`; `--fix` recomposes and re-records); a Gate leg or the pre-commit hook names a staged composed file whose manifest entry is not staged beside it; red first with `dgaq`'s shape (template and composed file edited, manifest untouched); the flow-manifest SPEC and the config-check SPEC; this repository's `config-check` quoted before and after; CHANGELOG Fixed line.
     **Workaround:** run `setup-agentic-flow` after any commit that touches a composed file and its template, and commit the manifest with it — `dx3h` does so for the `coordinator.md` entry (option A, the foreign line named in its commit body).
     **Bead:** `beadloom-wrst` (filed by the coordinator on 2026-10-28 from the `dx3h` dev agent's F1; S5 by the freeze; the S5 queue after the S4 merge; wave shape by `waves`)
+    **BDL-085 recheck (2026-12-16):** An offline check now compares every manifest digest with the file, including the normalised core fingerprint and the original bytes. A disputed role stopped publication. The older repair path is retired. See the [rehearsal](docs/features/BDL-085/tracker-evidence.md#offline-conversion-and-recovery).
     **measured_on:** 2026-10-28 9.0.0 (`de48701e`)
 
 514. [2026-10-28] [LOW] the docs-audit leg prints `CLI surface unavailable — command count not audited` to stdout when its reader is called from a plain Python process
@@ -934,17 +1068,6 @@
     **Workaround:** none; a positioning gap.
     **Bead:** `beadloom-ngt9` (filed by the coordinator on 2026-10-25 on the owner's ruling; S5 tech-writer)
     **measured_on:** 2026-10-25 9.0.0 (the S4 code at `cd214c6d`; read, not run)
-
-439. [2026-10-25] [LOW] `--json`'s `scope` is a string the consumer has to parse
-
-    **Severity:** low (an unreleased key; cheap now, Breaking after a release)
-    **Command:** `beadloom sync-check --json --ref steady --staged --project <fixture>` → `"scope": "ref:steady+staged"`
-    **Context:** #412 judgement calls 1–2 (`vb4b`, 2026-10-25): the coordinator proposed the string form and on 2026-10-25 called it a mistake — a mini-grammar (`:`, `+`) on the reader's side; the owner agreed.
-    **Issue:** four string shapes (`project`, `ref:<id>`, `staged`, `ref:<id>+staged`) encode two facts a consumer wants as fields.
-    **Expected:** `"scope": {"ref": "<id>" | null, "staged": true | false}` rendered by one `CheckPopulation` method; the #412 tests and scenarios move to the object; `--porcelain`'s `scope` record read and aligned or named as a different record; `--since` still carries none; public-api.md's key list, SPEC, ref-attestation DOC and the #412 CHANGELOG Added entry rewritten (nothing was released in between); lands before any release bead.
-    **Workaround:** split on `+` and `:`.
-    **Bead:** `beadloom-hux5` (filed by the coordinator on 2026-10-25 on the owner's ruling; S5, before the next release)
-    **measured_on:** 2026-10-25 9.0.0 (the S4 code at `cd214c6d`)
 
 438. [2026-10-25] [MEDIUM] the badge calls a document 'reference' where `sync-check` says 'not checked'
 
@@ -1433,6 +1556,11 @@
     **Expected:** `install-hooks` reads `core.hooksPath` and installs where git looks (chaining to an existing hook of bd's if one is there), or refuses by name with the setting and the two paths; `doctor` names a `core.hooksPath` that points away from the installed hooks; the pre-push liveness is measurable (a test over a repository whose `core.hooksPath` points elsewhere). Placed 2026-10-19 by the coordinator in BDL-083 as `beadloom-ba9w.23`, to be placed by S3's result.
     **Workaround:** `git config core.hooksPath .git/hooks` after `bd init`, or copy the hooks into `.beads/hooks`.
     **Bead:** `beadloom-ba9w.23` (re-measured live on 2026-10-20 by BDL-083 S3a, `beadloom-k6f1`)
+    **BDL-085 recheck, 2026-12-17.** The candidate now refuses an unsupported
+    custom hooks path explicitly and preserves a foreign hook. Installation
+    probes exercised a default checkout and a linked worktree. This prevents
+    false success. Installing alongside a third-party hook manager remains
+    a separate question for the original assignment. No live hooks changed.
     **measured_on:** 2026-10-20 9.0.0
 
 356. [2026-10-19] [HIGH] `setup-agentic-flow --tool cursor` writes the five role files and a 17-line rules stub and no core, no project layer and no commands, so an agent on Cursor runs the flow with no DoD, no tracker discipline and no epic-closure duties; `setup-mcp` writes one machine's absolute path
@@ -1688,21 +1816,6 @@
     **Bead:** `beadloom-ohu6` (re-measured live on 2026-10-20 by BDL-083 S3f, `beadloom-3jlv`)
     **measured_on:** 2026-10-20 9.0.0
 
-301. [2026-09-14] [MEDIUM] a release's own "verified on the published wheel" sentences fail the Gate on the next version bump, and the suppression that excuses them is file-wide
-
-    **Severity:** medium (no wrong release shipped; what is wrong is that the release flow requires a verification to name the release it was taken on, the audit reads that true sentence as a stale current-version claim, and the only remedy silences more than the sentence)
-    **Command:** `beadloom docs audit`, and `beadloom ci` on a version-bump commit
-    **Context:** BDL-071, 2026-09-13: R1 (`beadloom-2716`, 5.0.0) and R5 (`beadloom-h784`, 6.0.0). The width of the suppression was found by R3's review (`beadloom-u7jp`, minor 2).
-    **What happened.** Measured before planning: bumping only the true current-version places left `beadloom ci` at rc 1, and the audit's stale findings were exactly three `version` mentions of 4.0.0. Two say "measured on the published 4.0.0 wheel", in `docs/domains/graph/components/graph-loader/DOC.md` and `docs/domains/onboarding/README.md`. The third says "Measured on this repository on 2026-09-11, against `4.0.0`", in `docs/services/cli.md`. Each stays true after the bump. Each got a `{path, fact, value}` triple in `.beadloom/config.yml`, on `release/5.0.0` and again on `main` for 6.0.0.
-    **The suppression is wider than its sentence.** An ignore rule matches path, fact and value, and no line (`IgnoreRule`, `doc_sync/audit.py`), so the cli.md triple silences every 4.0.0 in cli.md. The config records the measurement, taken 2026-09-14: with cli.md:821, the current-release example, put back to 4.0.0 under a 6.0.0 manifest, `beadloom docs audit` exited 0 with "No stale mentions found" and 17 verified mentions where it had 18. What caught the regression was `tests/test_version_surface.py`, and it catches it only while cli.md:821 is the single audit-checked line of cli.md that states the current version.
-    **Why it recurs.** `_extract_versions` matches every `\bv?\d+\.\d+\.\d+\b` outside a pin and has no notion of a dated past tense — #205 is that general form, and still open. What this entry adds is that the project's own release discipline now produces the sentence: a verification must name the release it measured, so every release that records one in a scanned document plants a finding for the next bump. BDL-071 avoided planting new ones only by a rule in its CONTEXT, that verification records go to `ROADMAP.md` and the issue log and never into a scanned document.
-    **Expected:** a version beside a dated or attributed measurement ("measured on", "published", a date in the same clause) is read as history, not as a claim about the current version. Or a suppression can be scoped to a line or a sentence, so a triple excuses what it names and nothing else.
-    **What is NOT established:** how an adopter's documents fare. Only this repository's three sentences were measured, and no count was taken of dated version sentences on another project.
-    **Tracker:** not filed as a bead. The number is held by `beadloom-tmgp`, which recorded it.
-    **Related:** #205 (the past tense, the general form, open), #253 (a dependency's version, resolved by attribution to a subject name), #190 (a version mentioned as an example).
-    **Bead:** `beadloom-y3qu` (re-measured live on 2026-10-20 by BDL-083 S3a, `beadloom-k6f1`)
-    **measured_on:** 2026-10-20 9.0.0
-
 299. [2026-09-13] [LOW] `issue-number allocate` accepts an empty holder and writes a claim that names nobody, and `check` reports it clean
 
     **Severity:** low (the number is still unique and still written; what breaks is the property the ledger exists for — that every allocated number is HELD by a named work item)
@@ -1862,6 +1975,7 @@
     **Not fixed in `.84`, deliberately:** the fix is a behaviour change to the scaffold, whose write policy `beadloom-0mdo.67` settled eight days ago for a different question, and a bead about a CHECK's population should not also decide a WRITER's.
     **Related:** #277 (the same population as a constant, in the orphan check), #252 (the class the role-map check exists to close), #191 (the last time one command answered one question two ways).
     **Bead:** `beadloom-nxiy` (re-measured live on 2026-10-20 by BDL-083 S3d, `beadloom-d9te`)
+    **BDL-085 recheck (2026-12-16):** The previous wheel reproduced this on a disposable Cursor-only project. The installed candidate has no client setup commands. Fresh and converted trees both remained free of regenerated bindings after config repair. See the [rehearsal](docs/features/BDL-085/tracker-evidence.md#offline-conversion-and-recovery).
     **measured_on:** 2026-10-20 9.0.0
 
 277. [2026-09-09] [LOW] the orphan check's role population is the manifest and its tool population is a constant, and only the first is stated
@@ -1875,6 +1989,7 @@
     **Held by:** `tests/unit/application/waves/test_the_populations_the_last_four_beads_report_over.py` (the path corrected 2026-10-26; the entry first named it at the tests root), `FINDING BDL-068.S6-9`, `xfail(strict=True)`, with the silence pinned beside it — the file on disk, the manifest row present, zero orphans. Verified by mutation: deriving the tool from the row's directory turns it red as XPASS.
     **Related:** #191 (one command answering one hand edit two ways), #268-#273 (this bead's other findings).
     **Bead:** `beadloom-94ow` (re-measured live on 2026-10-20 by BDL-083 S3d, `beadloom-d9te`)
+    **BDL-085 recheck (2026-12-16):** The converter examines every manifest row. A .windsurf/agents entry outside the recognised set blocked conversion with an explicit finding. The converter never deleted the disputed file. See the [rehearsal](docs/features/BDL-085/tracker-evidence.md#offline-conversion-and-recovery).
     **measured_on:** 2026-10-20 9.0.0
 
 273. [2026-09-09] [MEDIUM] a clean room states the CAUSE of its missing freshness baseline and never the population, and about forty verdicts in one epic were read as green over it
@@ -2834,6 +2949,11 @@
 > (262 and higher), and numbers the shared media of `beadloom waves` cite as evidence. The
 > text of each is in `archive/BDL-UX-Issues-closed.md`.
 
+555. ~~[2026-12-17] [MEDIUM] invalid YAML in flow.yml produces a traceback during config-check~~ **CLOSED** (BDL-085, `beadloom-sa7s.11`, verified locally)
+554. ~~[2026-12-17] [MEDIUM] the Gate recommends a retired command for invalid flow configuration~~ **CLOSED** (BDL-085, `beadloom-sa7s.10`, verified locally)
+553. ~~[2026-12-17] [MEDIUM] the migration inventory hides manual advice for invalid or expired suppressions~~ **CLOSED** (BDL-085, `beadloom-sa7s.8`, verified locally)
+552. ~~[2026-12-17] [HIGH] the sdist includes internal workflow state~~ **CLOSED** (BDL-085, `beadloom-sa7s.7`, verified locally 2026-12-17, publication pending)
+546. ~~[2026-12-17] [CRITICAL] incomplete role and resolution evidence can pass the detached Gate~~ **CLOSED** (BDL-085, `beadloom-sa7s.3`, verified on the local candidate)
 539. ~~[2026-12-16] [HIGH] a UTC suffix prevents federation on Python 3.10~~ **CLOSED** (BDL-083 S4, `beadloom-ba9w.34`, `39f98966`)
 538. ~~[2026-12-15] [HIGH] the S4 ownership fixture needs the machine's Git identity~~ **CLOSED** (BDL-083 S4, `beadloom-ba9w.33`, `297335eb`)
 537. ~~[2026-12-15] [MEDIUM] physical lines and interpolated Ruby heredocs in a Gemfile~~ **CLOSED** (BDL-083 S4, `beadloom-ba9w.32`, `4d2a015a`, `57e37117`)
@@ -2878,6 +2998,7 @@
 445. ~~[2026-10-25] [MEDIUM] a narrowed report says 'All documentation of steady is up to date' while it lists steady's own document as drifted~~ **CLOSED** (BDL-083 S4, `beadloom-f4ij`, `e0ded298`)
 442. ~~[2026-10-25] [MEDIUM] a narrowed report says 'All documentation is up to date' about one ref while the project is red~~ **CLOSED** (BDL-083 S4, `beadloom-i72n`, `9b11e922`)
 440. ~~[2026-10-25] [LOW] an empty `--report` withholds its verdict and says nothing in its place~~ **CLOSED** (BDL-083 S4, `beadloom-tek4`, `f82c16e8`)
+439. ~~[2026-10-25] [LOW] the consumer has to parse a string scope~~ **CLOSED** (BDL-083 S5, `beadloom-hux5`, locally verified 2026-12-17, delivery pending)
 426. ~~[2026-10-25] [HIGH] the shipped GitHub action's sync-check step dies at exit 2 before it records the code, so `fail-on-stale: false` and the report comment are false words~~ **CLOSED** (BDL-083 S4, `beadloom-7sdl`, `775441b4`)
 425. ~~[2026-10-25] [MEDIUM] `sync-check --report` never shows the reference-document rows, so 'up to date' can print beside a drifted reference document~~ **CLOSED** (BDL-083 S4, `beadloom-rrx9`, `73564924`)
 424. ~~[2026-10-25] [MEDIUM] the CI guide's exit-code bullets for `sync-check` say 0 is 'all documentation is up to date' and 2 is 'stale documentation found'~~ **CLOSED** (BDL-083 S4, `beadloom-p6d4`, `28554b5b`)
@@ -2948,6 +3069,7 @@
 305. ~~[2026-10-07] [MEDIUM] `Rule findings: none` on a node card is indistinguishable from "lint never ran", and the 36 findings bound to no node are shown nowhere on the portal~~ **CLOSED** (BDL-080, PR #98)
 304. ~~[2026-09-29] [HIGH] a replacement for a heuristic was proven "no worse than main" one ecosystem at a time, so the review found the same regression three times~~ **CLOSED**
 303. ~~[2026-09-19] [HIGH] the nightly mutation job is killed by its runner at 93-100 minutes, so the declared scope has had no aggregate score since 2026-09-09 even now that the run works~~ **CLOSED**
+301. ~~[2026-09-14] [MEDIUM] a past release measurement requires a file-wide exception~~ **CLOSED** (BDL-085, `beadloom-sa7s.8`, verified locally 2026-12-17, #205 remains with `beadloom-y3qu`)
 300. ~~[2026-09-13] [HIGH] `scope-check` never runs in CI: Actions checks a pull request out on a detached HEAD, so no branch names a work item and the step skips on every pull request~~ **CLOSED** (BDL-083 S3, verified 2026-10-20)
 298. ~~[2026-09-13] [MEDIUM] a vacuity guard added in BDL-070 reads the live index while other tests in the same run rebuild it, and saw 57 edges of 365~~ **CLOSED**
 296. ~~[2026-09-13] [MEDIUM] a layer rule reports an error and is counted inert in the same run, because liveness still reads own tags~~ **CLOSED**
@@ -2978,6 +3100,8 @@
 165. ~~[2026-08-22] [LOW] External (steveyegge/beads): `bd create` costs one process per bead, so building a DAG of ~50 beads stalls~~ **CLOSED**
 133. ~~[2026-06-15] [LOW] Per-worktree `beadloom.db` baseline causes mass false re-baseline when integrating parallel worktree waves~~ **CLOSED**
 118. ~~[2026-06-02] recorded in the chronology only (BDL-041 F4.4); cited as evidence by the commit-gate medium~~ **CLOSED**
+551. ~~[2026-12-17] [HIGH] Tracker coverage omitted non-closed rows~~ **CLOSED** (BDL-085, `beadloom-sa7s.14`, verified on copies)
+550. ~~[2026-12-17] [HIGH] Legacy embedded tracker lacks verified project identity~~ **CLOSED** (BDL-085, `beadloom-sa7s.14`, verified on copies)
 
 ## Retired numbers
 

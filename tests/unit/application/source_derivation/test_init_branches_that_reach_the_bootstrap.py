@@ -54,7 +54,7 @@ Known limits, stated rather than discovered later:
   is asserted to contain the names that actually matter. `.15` widened the scan
   from `beadloom.onboarding` to the whole `beadloom` package, which removes the
   older limit that a branch reaching a writer through another package would not
-  be seen — `link` and `update_node_in_yaml` are writers outside onboarding —
+  be seen — `link_graph_url` and `update_node_in_yaml` are writers outside onboarding —
   and it was measured not to change the bootstrap-seeded call sites.
 - A verdict call anywhere in a following statement counts, including inside an
   `if` whose condition is some unrelated path. The enumerator answers "could
@@ -112,7 +112,7 @@ THE_WRITERS_THE_SWEEP_FOUND = frozenset(
         "generate_rules",  # rules.yml — no nodes
         "update_node_in_yaml",  # patches summary/source on an existing node
         "_patch_docs_field",  # adds `docs:` to an existing node
-        "link",  # adds/removes `links:` on an existing node
+        "link_graph_url",  # adds/removes `links:` on an existing node
     }
 )
 

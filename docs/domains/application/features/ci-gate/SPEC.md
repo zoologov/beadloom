@@ -16,10 +16,47 @@ whether Claude Code, Cursor, or a human. `run_ci_gate` runs every step in order
 and never short-circuits, so a later failure is never hidden by an earlier one —
 and a step that raises reads `ERROR` while the steps after it still run.
 
+### Managed workflow
+
+For an enrolled target, the trusted runner injects a read-only `GateSource`
+into `run_ci_gate`. The `workflow` step in `gate_workflow.py` compares the
+observed project, authority epoch, issuer, sequence, approved plan, policy,
+base, candidate, change scope, records and review evidence. A checkout with
+Git metadata must also resolve the same HEAD and changed paths.
+The verification service pins the expected publication outside the PR.
+It must check provenance, freshness, revocation and evidence availability.
+A submitted file cannot establish these facts.
+
+The independent target pins two additional digests in `Requirements`.
+One binds the approved plan, allowed paths, contributors, assignment graph,
+confirmed claims and outstanding review obligations for this candidate and
+round. The writer derives the ordered finding IDs for each review task from
+earlier rejections. An approval must account for exactly those IDs with a
+verified resolution on the current head. Removing both the references and
+their proof, or attributing them to another review task, fails the comparison.
+
+The other digest binds the checks required by that plan and
+the reference for each passing run on this candidate. The Gate recomputes
+both from the evidence. Dropping one of several Dev assignments, replacing a
+test or changing an owner therefore fails even under a new outer fingerprint.
+An approved single-assignment BRIEF needs only its own assignments.
+
+A local work declaration requires this step. A host binding also requires
+it if the candidate deletes the declaration. Missing mandatory evidence
+produces ERROR. A contradictory observation produces FAIL. Both block
+the run. The step needs neither live Beads nor the private journal.
+It does not wait for the result of its own job. The coordinator separately
+requires every protected check on the final revision before item completion.
+An unbound checkout with legacy `tools` in `.beadloom/flow.yml` reports
+`SKIP` with `migration_required`. Local diagnostics can still finish.
+That skip cannot grant workflow acceptance. With a trusted binding the
+same condition blocks the Gate. Other unbound projects without a work
+declaration retain the existing steps.
+
 ### Steps
 
 `run_ci_gate(project_root, *, fail_on, hub_exports, no_reindex, performed_elsewhere=(),
-tracker=None)` runs, in order:
+tracker=None, workflow=None)` runs, in order:
 
 1. **reindex** (unless `--no-reindex`) — rebuild the index, incrementally (`up to date` or
    `reindexed`). When the incremental run falls back to a full rebuild, as on a fresh checkout
@@ -438,6 +475,27 @@ as the code's health (BDL-UX #174/#175):
 
 ### A remediation the gate prints can be followed
 
+If the mutation scope reader cannot read `.beadloom/flow.yml`, the
+`config-check` step reports `FAIL` with a blocking `config-drift` finding.
+The location includes the file and, when available, the parser's line.
+The reason gives the column alongside the line without quoting the
+configuration. Later steps still run. An unexpected exception in a
+checker continues to produce `ERROR`.
+
+For a `config-drift` finding, the Gate preserves the checker's specific
+repair advice and severity. If the checker supplies no advice, review
+the reported setting, correct it manually and run `beadloom config-check`
+from the project root. For example, an incomplete `flow.yml` can require
+the owner to choose the project's architecture. The Gate cannot infer
+that decision. The finding still blocks until the error is resolved.
+
+An incomplete workflow conversion has its own instructions. Preserve
+the manifest and ask the migration operator to verify the conversion
+state in the [original vault](../../../../guides/workflow-upgrade.md#recover-an-interruption).
+The [configuration scenarios](../../../../../tests/acceptance/application/ci-gate/configuration_remediation.feature)
+cover both cases. Correcting a legacy declaration can clear `config-check`
+while the workflow step still reports `SKIP migration_required`.
+
 The sync-check findings are where an adopter meets the gate first, and until
 BDL-069 one of their remediations could not be followed. Every stale pair printed
 "run `beadloom sync-update <ref>` to review and re-attest". Measured on a
@@ -619,10 +677,16 @@ pre-push hook finds the verdict by a pattern that ends on `gate blocked`. A `Cra
 each crashed step with its exception, under the verdict and apart from the findings, because a
 crashed step is a check that did not happen rather than a finding about the project. The JSON
 report carries `error` on every step (`null` when the step returned) and a top-level `crashed`
-list of step names. The GitHub format adds one `::notice::` with the same clause. The MCP
-`complete_bead` tool returns `FAIL` with the crashed step's finding among its findings.
+list of step names. The GitHub format adds one `::notice::` with the same clause.
 
 ### The pre-push hook refuses a push it cannot judge
+
+The installer asks Git for the effective hook location in this worktree.
+It refuses custom paths, configured commands and foreign hooks before
+changing the selected files.
+It reports a verified path only after a separate `git hook run` invocation
+returns the expected probe token. This tests invocation without running the
+project's checks. Protected integration still verifies the actual candidate.
 
 `beadloom install-hooks` writes a pre-push hook that runs this gate, and until BDL-083 S1a it
 let through two pushes nobody judged (BDL-UX #326). Without `beadloom` on the `PATH` git runs
@@ -794,14 +858,13 @@ Module `src/beadloom/application/gate.py`:
 - `ROOM_REPORT`, `COVERAGE_REPORT`, `OWNERSHIP_REPORT` — the names those three reports are
   stated under in that sentence: `room census`, `coverage report`, `ownership report`.
 - `run_ci_gate(project_root, *, fail_on, hub_exports, no_reindex,
-  performed_elsewhere=(), tracker=None) -> GateResult` — run every gate step and
-  aggregate the result. `performed_elsewhere` names verifications the CALLER runs
-  beside the gate, in the vocabulary a step would use: the MCP `complete_bead`
-  tool runs the suite itself and passes `("tests",)`, so one run cannot report
-  the suite as not run while that run ran it. `tracker` is the read port over the
-  work tracker, supplied by the service that runs the gate because the `bd` seam
-  lives in the services layer this one must not import; a run given none makes no
-  ownership claim rather than reporting every finding as owned by nobody.
+  performed_elsewhere=(), tracker=None, workflow=None) -> GateResult` aggregates the
+  steps. `performed_elsewhere` identifies checks the caller ran separately.
+  `tracker` is the optional read port used to attribute findings. The
+  service supplies that port. Without it, ownership remains unknown.
+  A trusted `workflow` provider requires verification even if a proposed
+  checkout removes its local declaration. An enrolled project without
+  the required provider cannot receive a successful workflow verdict.
 
 Module `src/beadloom/application/gate_base_run.py`:
 
@@ -831,8 +894,8 @@ Module `src/beadloom/application/gate_ownership.py`:
   could not be read. `finding_key(finding)` is what matches a finding across the two runs.
 - `ownership_sentences(ownership) -> list[str]` — the sentences every surface prints, the
   rule first; `gate_ownership_lines(ownership)` is the rich block built from them.
-- `ownership_payload(ownership) -> dict` — the JSON report's `ownership`, and the MCP
-  `complete_bead` tool's `owners`. `comparison` is `{revision, compared, reason}`, or `null`
+- `ownership_payload(ownership) -> dict` returns the JSON report's
+  `ownership` object. `comparison` is `{revision, compared, reason}`, or `null`
   when no finding was on a claimed bead's files. Each `claims` entry is
   `{bead, commits, introduced, present_before, not_compared, unread_bead_lines}`: the three
   counts are the findings on the files its commits changed, by verdict; `commits` counts the

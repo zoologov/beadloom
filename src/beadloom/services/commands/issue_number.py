@@ -67,7 +67,15 @@ def issue_number() -> None:
 @click.option("--json", "as_json", is_flag=True, help="Structured JSON output.")
 def allocate(holder: str, project: Path, *, as_json: bool) -> None:
     """Take the next issue number and hold it with a claim file."""
+    from beadloom.infrastructure.doc_roots import work_features
+
     try:
+        if work_features(project) is not None:
+            _refuse(
+                "The workflow writer assigns numbers from checkpoint observations.",
+                as_json=as_json,
+            )
+            return
         claim = allocate_number(project, holder=holder)
     except ValueError as exc:
         _refuse(str(exc), as_json=as_json)

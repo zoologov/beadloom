@@ -30,12 +30,24 @@ Beadloom stores index data locally in:
 ### MCP Server Security
 
 - The MCP server runs over **stdio** transport only (no network exposure)
-- It exposes 18 tools: 14 over the architecture graph (read and write) plus four process tools that drive the multi-agent development flow:
+- The full catalog exposes 16 tools. Fourteen operate on the architecture graph.
   - **Graph read operations** (12 tools): `get_context`, `get_graph`, `list_nodes`, `sync_check`, `get_status`, `search`, `generate_docs`, `prime`, `why`, `diff`, `lint`, `get_debt_report`
   - **Graph write operations** (2 tools): `update_node` (modifies node summary/source in YAML and SQLite), `mark_synced` (updates sync state)
-  - **Process tools** (4 tools): `task_init`, `bead_context`, `complete_bead`, `checkpoint` — deterministic single steps that read or append to local development state, never spawning subprocesses
-- Write operations modify local files only (YAML graph + SQLite index)
+  - **Workflow**. `work_inspect` is read-only. `work_apply` requires an authenticated context and verified controls. A scoped executor has access only to this pair.
+- The launcher must keep the database, tracker, signing key and writer credentials outside the worker environment. The privileged service verifies the actual workspace, scope and protected target before advancing.
 - The server opens the SQLite database in WAL mode
+
+### Managed workflow
+
+The project guide and client settings are inputs to review. Write access
+requires an authenticated host, a protected integration target and verified
+isolation. Keep the journal and recovery vault outside the worker's reach.
+Treat context receipts as private session data. Use the current owner and
+revision from a fresh read before requesting a transition.
+
+When a required issuer or isolation check is unavailable, stop and restore
+the missing control. Follow the [operator procedure](docs/guides/workflow-upgrade.md)
+for retirement, recovery and activation. Keep the previous writer fenced.
 
 ### Code Indexer Security
 
@@ -70,14 +82,14 @@ All dependencies are pinned in `pyproject.toml` and regularly updated.
 1. **Don't index secrets** — Never put API keys, passwords, or credentials in files that beadloom indexes
 2. **Review graph YAML** — Check `.beadloom/_graph/` files before committing sensitive project details
 3. **Use private repos** — If your documentation contains proprietary information, use private git repositories
-4. **Regular updates** — Keep beadloom updated: `uv tool install beadloom --upgrade`
+4. **Regular updates** — Check breaking changes and test recovery before replacing an installation that owns managed work.
 
 ## Known Limitations
 
 - Beadloom is designed for **development/internal use**, not production secret management
 - Index data is stored in plain text (SQLite and YAML)
-- No built-in encryption or access control (relies on filesystem permissions)
-- No audit logging beyond git history
+- Filesystem permissions protect local index data. A managed host must provide separate access controls.
+- A managed journal records workflow effects and receipts. Protect it separately from Git history and retain it with the recovery material.
 
 For sensitive workflows, consider using beadloom only for non-sensitive documentation tracking.
 

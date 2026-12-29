@@ -432,6 +432,68 @@ test("a node's bus leaves its side in one channel when an edge of its own child 
   expect(collinearPairs(routes)).toEqual([]);
 });
 
+function facingBusesDrawing() {
+  const box = (x, y) => ({ x1: x - 50, x2: x + 50, y1: y, y2: y + 50 });
+  const boxes = { upper: box(100, -50), lower: box(-200, 250), left: box(-500, -50), far: box(-800, -50), right: box(350, 250) };
+  const nodes = Object.keys(boxes).map((id) => ({ id }));
+  const edges = [];
+  const paths = {};
+  // The lower bus wins the shared edge and turns it 60 units below the upper
+  // border. The upper bus's only other turn is further out, at 100.
+  for (const [source, target, x, y, lane] of [
+    ["upper", "lower", 80, 50, -180],
+    ["left", "lower", -500, 50, -200],
+    ["far", "lower", -800, 60, -220],
+    ["upper", "right", 120, 100, 350],
+  ]) {
+    const id = source + "-" + target;
+    edges.push({ id, source, target });
+    paths[id] = [{ x, y: 0 }, { x, y }, { x: lane, y }, { x: lane, y: 250 }];
+  }
+  return { nodes, edges, boxes, paths };
+}
+
+async function bundledPaths(page, input) {
+  await openThemeModules(page);
+  return page.evaluate(async (drawing) => {
+    const { bundleRoutes } = await import("/shared/bundling/bundles.js");
+    return bundleRoutes(drawing).paths;
+  }, input);
+}
+
+test("facing buses keep one channel each when the busier node already claimed the nearer turn", async ({ page }) => {
+  const drawing = facingBusesDrawing();
+  const { edges, boxes } = drawing;
+  const bundled = await bundledPaths(page, drawing);
+  const routes = edges.map((edge) => ({ ...edge, points: bundled[edge.id] }));
+  const upper = channelsOf(routes, "upper", boxes.upper).get("bottom/out");
+  const lower = channelsOf(routes, "lower", boxes.lower).get("top/in");
+  expect(upper.size).toBe(1);
+  expect(lower.size).toBe(1);
+  expect([...upper][0]).toBeLessThan([...lower][0]);
+  expect(edgesThroughTheirEnds(routes, boxes)).toEqual([]);
+  expect(collinearPairs(routes)).toEqual([]);
+});
+
+test("a facing bus already in the first channel leaves the arrivals their straight runs", async ({ page }) => {
+  const drawing = facingBusesDrawing();
+  // Reverse the traffic. The first possible channel now holds the lower
+  // bus. Inserting a nearer one would cut the arrivals short.
+  const depth = 10;
+  for (const edge of drawing.edges) {
+    [edge.source, edge.target] = [edge.target, edge.source];
+    const points = drawing.paths[edge.id].reverse();
+    points[1].y = points[2].y = depth;
+  }
+  const bundled = await bundledPaths(page, drawing);
+  for (const { id, target } of drawing.edges) {
+    if (target !== "upper") continue;
+    const [bend, tip] = bundled[id].slice(-2);
+    expect(bend.x).toBe(tip.x);
+    expect(bend.y - tip.y).toBeGreaterThanOrEqual(depth);
+  }
+});
+
 /**
  * Two nodes one above the other with an edge each way between them, in one
  * gap 20 units deep, and a second edge into the lower one. ELK lays the two

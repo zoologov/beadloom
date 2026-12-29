@@ -21,7 +21,7 @@
 #   load_graph          reduces to one and NAMES both nodes and the consequence
 #   compute_diff        reduces to one and carries the same report on the diff
 #   update_node_in_yaml does not reduce — it answers about one ref_id, not a set
-#   link                does not reduce — same shape
+#   link_graph_url      does not reduce — same shape
 #   read_declared_docs  does not reduce — both nodes' documents come back
 #   _scan_project_files reads bytes; a file that will not parse still has bytes
 #   _graph_files_now    reads bytes, same reason

@@ -15,15 +15,28 @@ worth different things and used to be indistinguishable (BDL-UX #175).
 
 from __future__ import annotations
 
+import json
 import sqlite3
+from dataclasses import asdict
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING
 
+from beadloom.application.reindex.indexing import _DOCS_DIR_KEY
 from beadloom.application.reindex.models import _SyncPairSnapshot
-from beadloom.infrastructure.db import is_missing_table_error
+from beadloom.infrastructure.db import get_meta, is_missing_table_error
+from beadloom.infrastructure.doc_roots import SPACE_TO_BE
+
+if TYPE_CHECKING:
+    from collections.abc import Collection
+    from pathlib import PurePath
+
+_DISPLACED = "displaced_sync_pairs"
 
 
 def _snapshot_sync_baselines(
     conn: sqlite3.Connection,
+    *,
+    docs_dir: PurePath | None = None,
 ) -> tuple[dict[str, str], dict[tuple[str, str], _SyncPairSnapshot]]:
     """Snapshot sync_state data before table drop.
 
@@ -36,6 +49,11 @@ def _snapshot_sync_baselines(
           preserving two-phase sync data across reindex
     """
     try:
+        # A live pair stores only the path relative to the old documentation
+        # directory. Check its identity before a rebuild can relabel the pair
+        # under the new directory, even when a plan hides it on that first run.
+        if docs_dir is not None and get_meta(conn, _DOCS_DIR_KEY) != docs_dir.as_posix():
+            return {}, {}
         rows = conn.execute("SELECT * FROM sync_state").fetchall()
     except sqlite3.OperationalError as exc:  # sync_state may not exist on first run
         if is_missing_table_error(exc):
@@ -44,6 +62,11 @@ def _snapshot_sync_baselines(
 
     symbols: dict[str, str] = {}
     pairs: dict[tuple[str, str], _SyncPairSnapshot] = {}
+    if docs_dir is not None and (saved := get_meta(conn, _DISPLACED)):
+        root, hidden = json.loads(saved)
+        if root == docs_dir.as_posix():
+            for doc, code, snapshot in hidden:
+                pairs[doc, code] = _SyncPairSnapshot(**snapshot)
     for row in rows:
         sym_hash: str = row["symbols_hash"] or ""
         if sym_hash:
@@ -67,6 +90,7 @@ def _snapshot_sync_baselines(
             file_symbols=(row["file_symbols"] or "") if "file_symbols" in columns else "",
             symbols_hash=sym_hash,
             doc_hash_at_sync=row["doc_hash_at_sync"] or "",
+            ref_id=row["ref_id"],
         )
     return symbols, pairs
 
@@ -159,6 +183,34 @@ def _file_facts(
     )
 
 
+def _keep_displaced(
+    conn: sqlite3.Connection,
+    docs_dir: PurePath,
+    files: dict[str, tuple[str, str]],
+    snapshots: dict[tuple[str, str], _SyncPairSnapshot],
+    plans: Collection[str] | None = None,
+) -> None:
+    """Keep hidden manuals out of live sync results without losing their attestations.
+
+    A plan can also disappear between discovery and indexing. In that case
+    neither document owns the key until the next rebuild restores the manual.
+    Retain only surviving files, in the same transaction as the live pairs.
+    """
+    if plans is None:
+        plans = {r[0] for r in conn.execute("SELECT path FROM docs WHERE space=?", (SPACE_TO_BE,))}
+    hidden = [
+        (doc, code, asdict(snapshot))
+        for (doc, code), snapshot in snapshots.items()
+        if doc in plans and (docs_dir / doc).as_posix() in files and code in files
+    ]
+    conn.execute("DELETE FROM meta WHERE key=?", (_DISPLACED,))
+    if hidden:
+        conn.execute(
+            "INSERT INTO meta(key,value) VALUES (?,?)",
+            (_DISPLACED, json.dumps((docs_dir.as_posix(), hidden))),
+        )
+
+
 def _build_initial_sync_state(
     conn: sqlite3.Connection,
     *,
@@ -195,6 +247,8 @@ def _build_initial_sync_state(
     for pair in pairs:
         pair_key = (pair.doc_path, pair.code_path)
         snapshot = (preserved_pairs or {}).get(pair_key)
+        if snapshot and snapshot.ref_id and snapshot.ref_id != pair.ref_id:
+            snapshot = None
 
         # Two-phase sync: a document unchanged since the baseline was recorded keeps
         # the old code baseline, so check_sync can detect code drift since then.

@@ -12,13 +12,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from beadloom.doc_sync.audit import (
     Fact,
     IgnoreRule,
     _load_ignore_from_config,
     compare_facts,
 )
-from beadloom.doc_sync.scanner import Mention
+from beadloom.doc_sync.scanner import DocScanner, Mention
 
 
 def _mention(path: str, fact: str, value: object, line: int = 1) -> Mention:
@@ -92,6 +94,42 @@ class TestLoadIgnoreFromConfig:
 
     def test_missing_config_returns_empty(self, tmp_path: Path) -> None:
         assert _load_ignore_from_config(tmp_path) == []
+
+    def test_only_the_reviewed_version_context_is_ignored(self, tmp_path: Path) -> None:
+        self._write(
+            tmp_path,
+            "docs_audit:\n  ignore:\n    - path: docs/guide.md\n      fact: version\n"
+            "      value: '2.4.0'\n      contexts: ['Measured on 2.4.0', '2.4.0 wrote']\n",
+        )
+        page = tmp_path / "docs" / "guide.md"
+        page.parent.mkdir()
+        page.write_text(
+            "Measured on 2.4.0 in July.\n"
+            "Version 2.4.0 wrote three files.\n"
+            "The current version is 2.4.0.\n"
+            "Measured on 2.4.0, now running 2.4.0.\n"
+            "Measured on 2.5.0 in July.\n",
+            encoding="utf-8",
+        )
+        result = compare_facts(
+            {"version": Fact(name="version", value="3.0.0", source="pyproject.toml")},
+            DocScanner().scan([page]),
+            ignore=_load_ignore_from_config(tmp_path),
+        )
+        assert [f.mention.line for f in result.findings if f.status == "stale"] == [3, 4, 4, 5]
+
+    @pytest.mark.parametrize(
+        "contexts", ["null", "[]", "false", "'2.4.0'", "['']", "['2.4.0']", "['unrelated']"]
+    )
+    def test_invalid_contexts_never_fall_back_to_file_wide_ignore(
+        self, tmp_path: Path, contexts: str
+    ) -> None:
+        self._write(
+            tmp_path,
+            "docs_audit:\n  ignore:\n    - path: docs/guide.md\n      fact: version\n"
+            f"      value: '2.4.0'\n      contexts: {contexts}\n",
+        )
+        assert not _load_ignore_from_config(tmp_path)
 
     def test_loads_targeted_rules(self, tmp_path: Path) -> None:
         self._write(

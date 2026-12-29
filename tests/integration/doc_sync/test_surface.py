@@ -6,9 +6,12 @@ the `<!-- beadloom:watches=... -->` annotation parser, and the aggregate hash.
 
 from __future__ import annotations
 
+import hashlib
 from typing import TYPE_CHECKING
+from unittest.mock import patch
 
 import pytest
+import yaml
 
 from beadloom.doc_sync.surface import (
     VALID_SURFACES,
@@ -167,6 +170,90 @@ def test_flow_signature_empty_when_absent(tmp_path: Path) -> None:
     assert flow_signature(tmp_path) == ""
 
 
+def test_flow_signature_handles_denied_stat_before_reading(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
+) -> None:
+    flow = tmp_path / ".beadloom/flow.yml"
+    flow.parent.mkdir()
+    flow.write_bytes(b"stack: python\n")
+    denied = PermissionError("private-fixture-value")
+    with (
+        patch.object(type(flow), "stat", autospec=True, side_effect=denied) as stat,
+        patch.object(type(flow), "read_text") as read,
+    ):
+        signature = flow_signature(tmp_path)
+    stat.assert_called_once()
+    assert stat.call_args.args[0] == flow
+    read.assert_not_called()
+    assert signature == ""
+    assert capsys.readouterr() == ("", "")
+    assert "private-fixture-value" not in caplog.text
+    assert flow_signature(tmp_path) == hashlib.sha256(b"stack: python\n").hexdigest()
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"key: [",
+        b"value: \xff",
+        b"date: 2001-13-45",
+        b"tools: !!bool private-fixture",
+        b"tools: !!timestamp private-fixture",
+        b"tools: !!timestamp {=: PRIVATE}",
+        pytest.param(b"tools: " + b"1:" * 175 + b"1.0", id="sexagesimal-float-overflow"),
+        b"tools: !!int ''",
+        b"tools: !!float ''",
+    ],
+)
+def test_unreadable_flow_has_no_signature(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+    data: bytes,
+) -> None:
+    flow = tmp_path / ".beadloom/flow.yml"
+    flow.parent.mkdir()
+    flow.write_bytes(data)
+    assert flow_signature(tmp_path) == ""
+    assert flow.read_bytes() == data
+    assert capsys.readouterr() == ("", "")
+    assert not caplog.text
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        yaml.YAMLError,
+        ValueError,
+        RecursionError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        TypeError,
+        OverflowError,
+    ],
+)
+def test_flow_signature_handles_dump_failure_after_parsing(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+    error: type[Exception],
+) -> None:
+    flow = tmp_path / ".beadloom/flow.yml"
+    flow.parent.mkdir()
+    data = b"stack: [private-fixture-value]\n"
+    flow.write_bytes(data)
+    # The depth at which dumping fails after a successful read varies by interpreter.
+    with patch.object(yaml, "safe_dump", side_effect=error("private-fixture-value")) as dump:
+        assert flow_signature(tmp_path) == ""
+    dump.assert_called_once_with(
+        {"stack": ["private-fixture-value"]}, sort_keys=True, default_flow_style=False
+    )
+    assert flow.read_bytes() == data
+    assert capsys.readouterr() == ("", "")
+    assert "private-fixture-value" not in caplog.text
+
+
 def test_flow_signature_deterministic(tmp_path: Path) -> None:
     (tmp_path / ".beadloom").mkdir()
     (tmp_path / ".beadloom" / "flow.yml").write_text("methodology: ddd\nstack: python\n")
@@ -178,6 +265,7 @@ def test_flow_signature_canonical_ignores_key_order(tmp_path: Path) -> None:
     flow = tmp_path / ".beadloom" / "flow.yml"
     flow.write_text("methodology: ddd\nstack: python\n")
     sig1 = flow_signature(tmp_path)
+    assert sig1 == hashlib.sha256(b"methodology: ddd\nstack: python\n").hexdigest()
     flow.write_text("stack: python\nmethodology: ddd\n")
     assert flow_signature(tmp_path) == sig1
 

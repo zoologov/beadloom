@@ -37,3 +37,10 @@ Feature: the audit reports facts about the project it audits, and names what it 
     Then the report states how many of the declared facts were verified
     And it names version among the facts declared but unverified
     And the three populations share no fact between them
+
+  @bead:beadloom-sa7s.8
+  Scenario: A historical measurement leaves a stale version claim visible on the same page
+    Given a Python project that is not Beadloom
+    And its guide cites a reviewed measurement and claims that old version is current
+    When the audit runs over that project's documents
+    Then only the current version claim is reported as stale

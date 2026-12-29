@@ -31,6 +31,8 @@ this bead (:mod:`~beadloom.application.active_table.staging`).
 from __future__ import annotations
 
 import logging
+import os
+import stat
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
@@ -116,23 +118,79 @@ class ReconcileResult:
         return dict(Counter(row.shape for row in self.unresolved_rows))
 
 
-_FEATURES_GLOB = ".claude/development/docs/features/*/ACTIVE.md"
+def _plain_mode(path: Path) -> int:
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return 0
+    if stat.S_ISLNK(info.st_mode) or (
+        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    ):
+        raise ValueError("unsafe_active_path")
+    return info.st_mode
 
 
 def discover_active_files(project_root: Path, epic: str | None) -> list[Path]:
-    """Return the ACTIVE.md files to reconcile (one epic, or scan the flow dir)."""
-    if epic is not None:
-        candidate = (
-            project_root
-            / ".claude"
-            / "development"
-            / "docs"
-            / "features"
-            / epic
-            / "ACTIVE.md"
-        )
-        return [candidate] if candidate.is_file() else []
-    return sorted(project_root.glob(_FEATURES_GLOB))
+    """Inspect one planning tree, without traversing legacy or managed links."""
+    from beadloom.infrastructure.doc_roots import work_features
+
+    folder = project_root
+    planning = work_features(project_root) or ".claude/development/docs/features"
+    if epic is not None and (not epic or "/" in epic or "\\" in epic or epic in {".", ".."}):
+        raise ValueError("invalid_work_key")
+    for segment in planning.split("/"):
+        folder /= segment
+        if not stat.S_ISDIR(_plain_mode(folder)):
+            return []
+    entries = [folder / epic] if epic is not None else sorted(folder.iterdir())
+    tables = []
+    for entry in entries:
+        if not stat.S_ISDIR(_plain_mode(entry)):
+            continue
+        path = entry / "ACTIVE.md"
+        mode = _plain_mode(path)
+        if mode and not stat.S_ISREG(mode):
+            raise ValueError("unsafe_active_file")
+        if mode:
+            tables.append(path)
+    return tables
+
+
+def read_active_table(project_root: Path, path: Path) -> bytes:
+    """Open only the selected regular file, even if discovery raced a rename."""
+    from contextlib import ExitStack
+
+    expected = path.lstat()
+    if not stat.S_ISREG(expected.st_mode):
+        raise ValueError("unsafe_active_file")
+    parts = path.relative_to(project_root).parts
+    if ".." in parts:
+        raise ValueError("unsafe_active_path")
+    with ExitStack() as stack:
+        if os.open in os.supports_dir_fd and hasattr(os, "O_NOFOLLOW"):
+            flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+            parent = os.open(project_root, flags)
+            stack.callback(os.close, parent)
+            for name in parts[:-1]:
+                parent = os.open(name, flags, dir_fd=parent)
+                stack.callback(os.close, parent)
+            fd = os.open(
+                parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent
+            )
+            stream = stack.enter_context(os.fdopen(fd, "rb"))
+        else:
+            stream = stack.enter_context(path.open("rb"))
+        if not os.path.samestat(expected, os.fstat(stream.fileno())):
+            raise ValueError("unsafe_active_file")
+        # Also validate every component on platforms without directory handles.
+        current = project_root
+        for name in parts:
+            current /= name
+            if not _plain_mode(current):
+                raise ValueError("unsafe_active_path")
+        if not os.path.samestat(expected, path.lstat()):
+            raise ValueError("unsafe_active_path")
+        return stream.read()
 
 
 def _beads_of_epic(bd_statuses: Mapping[str, str], prefix: str) -> list[str]:

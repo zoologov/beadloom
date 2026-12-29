@@ -16,8 +16,6 @@ from beadloom.onboarding.ignore_block import (
 )
 from beadloom.onboarding.scanner.agents_md import (
     generate_agents_md,
-    setup_mcp_auto,
-    setup_rules_auto,
 )
 from beadloom.onboarding.scanner.alias_scan import scan_bundler_aliases
 from beadloom.onboarding.scanner.constants import _sanitize_ref_id
@@ -81,8 +79,11 @@ def bootstrap_project(
 
     Returns summary dict with generated file counts.
     """
+    from beadloom.infrastructure.mcp_tools import declared_work
     from beadloom.onboarding.presets import FSD, PRESETS, detect_preset
 
+    if declared_work(project_root):
+        raise ValueError("A bound workflow cannot be replaced by bootstrap.")
     beadloom_dir = project_root / ".beadloom"
     graph_dir = beadloom_dir / "_graph"
     graph_dir.mkdir(parents=True, exist_ok=True)
@@ -465,12 +466,6 @@ def bootstrap_project(
     # Generate AGENTS.md.
     generate_agents_md(project_root)
 
-    # Auto-configure MCP for detected editor.
-    mcp_editor = setup_mcp_auto(project_root)
-
-    # Auto-create IDE rules files.
-    rules_created = setup_rules_auto(project_root)
-
     # Name the derived state this directory now holds, so the adopter does not
     # inherit untracked churn from the first reindex or the first guarded edit.
     # Bootstrap owns it because bootstrap is what creates the working set.
@@ -487,8 +482,8 @@ def bootstrap_project(
         "preset": preset.name,
         "config_created": True,
         "agents_md_created": True,
-        "mcp_editor": mcp_editor,
-        "rules_files": rules_created,
+        "mcp_editor": None,
+        "rules_files": [],
         "scan": scan,
         "nodes": nodes,
         "edges": edges,

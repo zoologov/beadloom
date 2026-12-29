@@ -96,11 +96,12 @@ class TestProjectOverlayComposes:
         assert ".claude/CLAUDE.md" not in _drift_files(project)
 
     def test_role_overlay_is_appended_and_not_drift(self, tmp_path: Path) -> None:
-        from beadloom.onboarding.config_sync import refresh_composed_adapters
+        from beadloom.onboarding.flow_config import load_flow_config
+        from beadloom.onboarding.role_adapters import generate_adapters
 
         project = _make_project(tmp_path, flow_yml=self._FLOW)
         self._overlay(project, "roles", "dev", "\n## Acme: mutation testing\n")
-        refresh_composed_adapters(project)
+        generate_adapters(load_flow_config(project),project)
         body = (project / ".claude" / "agents" / "dev.md").read_text(encoding="utf-8")
         assert "Acme: mutation testing" in body
         assert ".claude/agents/dev.md" not in _drift_files(project)

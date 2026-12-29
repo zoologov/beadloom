@@ -56,6 +56,7 @@ from typing import TYPE_CHECKING, NoReturn
 
 import click
 
+from beadloom.onboarding.flow_config import FlowReadError
 from beadloom.services.commands._root import main
 
 if TYPE_CHECKING:
@@ -190,7 +191,10 @@ def mutation(
         else None
     )
     judged_only = change.mutated_files if change is not None else (only or None)
-    report = report_mutation_score(project_root, run, only=judged_only)
+    try:
+        report = report_mutation_score(project_root, run, only=judged_only)
+    except FlowReadError as exc:
+        _unanswerable(str(exc))
     extras = _Extras(
         change=change,
         survivors=_read_survivors(project_root, survivors) if survivors else None,
@@ -247,7 +251,10 @@ def _read_change(project_root: Path, base: str) -> ChangePlan:
     except MutationChangeError as error:
         _unanswerable(f"--changed-since {base}: {error}")
     with closing(_index(project_root, "--changed-since")) as conn:
-        return plan_change(project_root, conn, diff, base=base)
+        try:
+            return plan_change(project_root, conn, diff, base=base)
+        except FlowReadError as exc:
+            _unanswerable(str(exc))
 
 
 def _read_survivors(

@@ -31,12 +31,12 @@ to a tool by an adapter that contains no logic of its own.
 | `remediation` | the command that resolves a `warn` / `block` |
 | `context` | the evaluation context echoed back |
 
-Exit codes carry the outcome, so a shell adapter needs no parsing: `0` for
-`pass`/`skip`, `1` for `warn`, `2` for `block`. `3` is reserved for an
-`unresolved` verdict reported to a **shell** caller — deliberately not `2`, which
-is Click's own usage code and would otherwise be indistinguishable from a genuine
-block. An invocation that names a harness (`--hook`) reports that same class at
-`1`, because there the exit code answers one question only.
+The [CLI exit table](../../../../services/cli.md#beadloom-guard) applies to
+standalone guard calls and existing hook integrations. A shell receives
+`0` for `pass` or `skip`, `1` for `warn`, `2` for `block` or `error` and
+`3` for `unresolved`. The hook receives `1` for `unresolved` so it can
+allow an edit that repairs the guard. A managed transition still needs
+all mandatory controls to be verifiable.
 
 **Two outcomes mean "the guard did not answer", and the difference between them
 is what it could not answer about.** That one question decides whether an edit
@@ -53,6 +53,13 @@ stops, and it is not how severe the failure looks.
   crashed, exited or was interrupted. The guard has no answer about anything.
   That is an `unresolved` verdict: it **warns and permits**, at `1` under a
   harness and `3` from a shell.
+
+An absent `.beadloom/flow.yml` selects the shipped guard defaults.
+If the [flow reader](../../../onboarding/features/flow-config/SPEC.md#reading-the-shared-file)
+cannot decode or parse the file, `load_guards_config` raises
+`GuardConfigError` with the safe location and reason. The operator can
+run `beadloom config-check` to identify the blocking input. This
+diagnostic does not grant a managed transition or enable earlier writers.
 
 **Why the second class permits (BDL-UX #254).** Every inability in it is repaired
 by a **file write**, and the guard is bound to every tool that makes one —

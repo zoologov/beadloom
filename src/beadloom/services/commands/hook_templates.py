@@ -121,43 +121,12 @@ else
 fi
 """
 
-#: The coherence block, and the decision it no longer takes for the committer.
-#:
-#: `active-sync --stage` used to ADD paths to a commit already in flight, and the
-#: block below used to announce the addition after the fact. BDL-UX #207 is what
-#: that cost: an agent unstaged `.beads/issues.jsonl` deliberately, because it was
-#: ANOTHER agent's tracker export, and this hook put it back. The project's own
-#: instruction -- commit only your own files, by explicit path -- cannot survive a
-#: tool that stages after the decision was taken, so the instruction was never the
-#: thing to strengthen.
-#:
-#: Now `--stage` re-stages only the corrected content of paths the commit ALREADY
-#: carries and names what it withheld, which is what this block prints. There is
-#: no `git add` here and no addition to detect: the promise is asserted in the
-#: suite, over the shipped hook text and over the staging decision itself, rather
-#: than by a second check in the hook that would be a second thing to keep in step.
-#:
-#: The withheld lines are selected with `grep` and printed whole, deliberately not
-#: with the `sed -n 's/^# //p'` shape the two porcelain legs above use. That shape
-#: is this project's verdict/payload split and means something; borrowing its
-#: spelling for an unrelated extraction is how one protocol acquires a second
-#: meaning, and `test_the_two_halves_of_the_split_are_paired_in_every_template`
-#: said so the first time this block was written.
+#: Only the workflow writer can reconcile ACTIVE. A hook reports drift
+#: without making a tracker export or adding files to a pending commit.
 _HOOK_COHERENCE = """\
 # --- ACTIVE / tracker coherence ---
-# Guarded no-op: only runs when BOTH `bd` and `beadloom` are installed. In any
-# repo without `bd` (or without ACTIVE tables) this block does nothing and never
-# blocks the commit. It reconciles the bead-status tables against the tracker and
-# refreshes the tracked issues.jsonl, then re-stages ONLY those of them this
-# commit already stages. A correction to a path you did not stage is named here
-# and left in the working tree for you to decide about.
 if command -v bd >/dev/null 2>&1 && command -v "$beadloom_bin" >/dev/null 2>&1; then
-  withheld=$("$beadloom_bin" active-sync --stage 2>/dev/null | grep '^  withheld: ')
-  if [ -n "$withheld" ]; then
-    echo "beadloom active-sync corrected path(s) this commit does not stage."
-    echo "They were NOT added to it:"
-    echo "$withheld"
-  fi
+  "$beadloom_bin" active-sync --check || echo "ACTIVE drift. Inspect the workflow before landing."
 fi
 """
 
@@ -461,8 +430,16 @@ fi
 """
 
 
-HOOK_TEMPLATE_WARN = """\
-#!/bin/sh
+# Git passes zero arguments to pre-commit and two to pre-push. A third
+# argument distinguishes the installer's invocation from either event.
+_PROBE = r"""#!/bin/sh
+if [ "$#" = 3 ] && [ "$1" = beadloom-install-probe ]; then
+  printf '%s %s\n' "$2" "$3"
+  exit $?
+fi
+"""
+
+HOOK_TEMPLATE_WARN = _PROBE + """\
 # pre-commit hook managed by beadloom
 """ + HOOK_COMMIT_SCOPE + HOOK_BEADLOOM + _HOOK_PRE_COMMIT_INSTRUMENT + _hook_ruff_check(
     blocking=False
@@ -491,8 +468,7 @@ echo "the pre-push Gate (beadloom ci) judges the whole tree."
 """ + _HOOK_COHERENCE
 
 
-HOOK_TEMPLATE_BLOCK = """\
-#!/bin/sh
+HOOK_TEMPLATE_BLOCK = _PROBE + """\
 # pre-commit hook managed by beadloom
 failed=0
 """ + HOOK_COMMIT_SCOPE + HOOK_BEADLOOM + _HOOK_PRE_COMMIT_INSTRUMENT + _hook_ruff_check(
@@ -531,11 +507,9 @@ fi
 #: expression the pre-push hook greps for and a test holds against the renderer.
 GATE_VERDICT_PATTERN = "^(PASS|FAIL) .*gate (clean|blocked)$"
 
-#: The pre-push hook: the AUTHORITATIVE blocking Beadloom Gate. It runs the full
-#: `beadloom ci` and exits non-zero to block the push on red. Idempotent: re-running
-#: `install-hooks` overwrites it. `--no-verify` is the documented escape hatch. The
+#: The pre-push hook runs the full local Gate and can block a push.
 #: pre-commit hook judges the commit; the whole tree is judged here, once per push.
-HOOK_TEMPLATE_PRE_PUSH = r"""#!/bin/sh
+HOOK_TEMPLATE_PRE_PUSH = _PROBE + r"""
 # pre-push hook managed by beadloom -- the blocking Beadloom Gate.
 __BEADLOOM__
 # Without a beadloom -- neither the project's own environment's nor one on the PATH git

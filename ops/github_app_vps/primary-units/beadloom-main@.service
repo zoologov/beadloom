@@ -1,0 +1,42 @@
+[Unit]
+Description=Beadloom workflow verification (%i)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=10
+
+[Service]
+Type=simple
+Environment=BEADLOOM_APP_PROFILE=primary
+DynamicUser=yes
+User=bdlm-%i
+Group=bdlm-ipc
+Slice=beadloom-main.slice
+StateDirectory=beadloom-main-%i
+StateDirectoryMode=0700
+RuntimeDirectory=beadloom-main-%i
+RuntimeDirectoryMode=0750
+WorkingDirectory=/opt/beadloom-main/current
+LoadCredential=config.json:/etc/beadloom-main/private/%i.json
+ExecStart=/usr/bin/python3 -IBu -c 'import sys; sys.path[:0]=["/opt/beadloom-main/current","/opt/beadloom-main/lib/site"]; from ops.github_app_vps.server import main; from ops.github_app_vps.events import PRIMARY; PRIMARY or sys.exit(1); main()'
+Restart=always
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+TasksMax=32
+MemoryMax=512M
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

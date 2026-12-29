@@ -1,7 +1,7 @@
 nodes:
   - ref_id: tool-reach
     kind: feature
-    summary: "where each declared tool reads the composed core, commands and roles (Claude's .claude/, Cursor's alwaysApply rules), and the layers one tool reads that another does not"
+    summary: "Detect missing layers in client files from the previous installation"
     source: src/beadloom/onboarding/tool_reach.py
     docs:
       - docs/domains/onboarding/features/tool-reach/SPEC.md

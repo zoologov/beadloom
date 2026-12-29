@@ -1,0 +1,14 @@
+[Unit]
+Description=Renew only the Beadloom sandbox hostname certificate
+After=network-online.target
+[Service]
+Type=oneshot
+Slice=beadloom545.slice
+UMask=0077
+ExecStart=/opt/beadloom545/renew
+TimeoutStartSec=240
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/beadloom545 /etc/beadloom545/tls

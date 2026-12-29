@@ -120,7 +120,7 @@ Feature: the reconcile reads the id a row names and stages nothing the commit di
     Scenario: The installed pre-commit hook stages nothing of its own
       Given the pre-commit hook this project installs
       Then it runs no git add of its own
-      And it reports the paths the reconcile withheld
+      And the hook checks ACTIVE without writing or staging
 
   # BDL-068 S5 fix wave, from the S5 review's Major 1. The report above named a bead as
   # having no row while the SAME run reported the row that names it, under
@@ -160,3 +160,14 @@ Feature: the reconcile reads the id a row names and stages nothing the commit di
       When the tables are reconciled
       Then 1 row resolved
       And the bead .1 is reported in neither population
+
+  @bead:beadloom-2am1
+  Scenario Outline: Activation and diagnostics agree on a tracking parent
+    Given the managed writer has activated a new <kind>
+    When I check the writer's ACTIVE table against the allocation
+    Then the tracking row agrees and an actual child drift is still detected
+
+    Examples:
+      | kind    |
+      | feature |
+      | epic    |

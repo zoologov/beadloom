@@ -343,8 +343,10 @@ class TestTheEmittedAdapterIsTrueAboutWhatItCanReturn:
         if not (Path(sys.executable).parent / "beadloom").exists():
             pytest.skip("beadloom console script not installed in this environment")
         (tmp_path / ".beadloom").mkdir(exist_ok=True)
-        (tmp_path / ".beadloom" / "flow.yml").write_text(flow, encoding="utf-8")
+        # A previously installed hook must permit repair after a malformed edit.
+        # An unreadable policy must never allow new legacy hook installation.
         scaffold_guard_hooks(tmp_path, guard_names=["bead-claimed"])
+        (tmp_path / ".beadloom" / "flow.yml").write_text(flow, encoding="utf-8")
         payload = json.dumps(
             {
                 "hook_event_name": "PreToolUse",

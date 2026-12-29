@@ -1,21 +1,22 @@
 # Role Adapters
 
-Generates per-tool role adapters from composed roles (BDL-052 S3).
+Legacy Python helpers for per-tool role files (BDL-052 S3).
 
 **Source:** `src/beadloom/onboarding/role_adapters.py`
-
----
 
 ## Specification
 
 ### Purpose
 
-The role configurator's output stage: given a `FlowConfig`, compose each role
-once and write a **per-tool adapter set** for every configured tool. Every
-adapter body is exactly `compose_role(...)` for the repo's `flow.yml` **plus its
-project layer** (`.beadloom/flow/roles/<role>.md`), so this is the single writer
-the drift-guard verifies against — and a project extension is part of the
-expected result rather than drift (BDL-UX #139, #152).
+The former setup command installed client adapters. For an unbound fixture,
+`generate_adapters()` composes each role once from the selected architecture,
+stack and project fragment, then writes the sets below. A declared workflow
+raises `ValueError("client_registration_retired")` before composition.
+`config-check` inventories older files before conversion and never installs them.
+
+For the shared workflow, see [project overlays](../../../../guides/project-overlays.md).
+The [offline inventory](../../../../guides/workflow-upgrade.md) must resolve any
+unknown manifest row.
 
 ### Tool adapter sets
 
@@ -62,34 +63,20 @@ Stated limit: provenance comes from the manifest, so a project whose
 ### Modules
 
 - **role_adapters.py** — `generate_adapters(config, project_root, preserve=…)`,
-  `AdapterResult`, `TOOL_AGENT_DIRS`, `cursor_rules_relpath()`,
-  `cursor_rules_body()`, `orphaned_adapters()`, `OrphanedAdapter`,
-  `ORPHAN_MARKER`.
+  `AdapterResult`, `TOOL_AGENT_DIRS`, `orphaned_adapters()`, `OrphanedAdapter`
+  and `ORPHAN_MARKER`.
 
 ### Invariants
 
-- Idempotent: the bytes depend only on `config` + the overlay sources, so
-  re-running with the same config rewrites identical files.
-- A hand-edit of any adapter, or a CORE/overlay change without regenerating,
-  makes the on-disk file differ from the recomputed composition and is flagged
-  by `config-check`. Which of the two it is, is decided by the flow manifest:
-  every write records the body's sha256, so a file Beadloom wrote and nobody
-  touched is recomposed while a hand-edited one is reported and left alone.
-- **Who owns a body is the caller's judgement, not this module's — and both
-  callers now make the same judgement.** Each passes the paths it cannot prove
-  Beadloom wrote in `preserve`, derived from
-  `config_sync.declined_adapter_rewrites()`, and those paths are neither written
-  nor recorded: recording a digest we did not write would make the next run
-  believe the edit was ours (BDL-UX #186). `config-check --fix` has done this
-  since BDL-061 `.59`; `setup-agentic-flow` did not until BDL-068 `.67`, on the
-  reading that a scaffold is an explicit instruction to compose. See
-  [the agentic-flow-setup SPEC](../agentic-flow-setup/SPEC.md#one-policy-for-every-artifact-the-command-writes)
-  for why that reading was retired (BDL-UX #191).
-- The exception this list used to carry, the Cursor pointer rewritten
-  unconditionally, is gone with the pointer (BDL-083 S2h). The rules that replaced
-  it are written by the scaffold under the same policy as every other composed file.
-- Beadloom's own `.claude/agents/*` reproduce exactly from
-  `compose_role(ddd, python)`.
+- The fixture writer records a digest for every adapter it writes.
+- Paths passed in `preserve` are neither written nor recorded. The caller must
+  supply that set. An omitted path can be overwritten even if the body contains
+  a local edit.
+- The former setup and repair commands shared `declined_adapter_rewrites()`
+  after BDL-UX #186 and #191. Current repair only reports declines.
+  See [historical setup](../agentic-flow-setup/SPEC.md#one-policy-for-every-artifact-the-command-writes).
+- The old Cursor pointer is outside this writer. The fixture scaffolder handles
+  its replacement core and command rules (BDL-083 S2h).
 
 ## API
 
@@ -100,8 +87,6 @@ Module `src/beadloom/onboarding/role_adapters.py`:
 - `AdapterResult` — `agents: dict[str, list[str]]`, `extra: list[str]`,
   `preserved: list[str]`
 - `TOOL_AGENT_DIRS` — `{claude: .claude/agents, cursor: .cursor/agents}`
-- `cursor_rules_relpath()` → `Path`
-- `cursor_rules_body()` → `str`
 - `orphaned_adapters(project_root, config)` → `tuple[OrphanedAdapter, ...]` — the
   manifest-recorded role adapters that sit under a tool `config.tools` does not
   name, sorted by path; empty when every recorded tool is declared

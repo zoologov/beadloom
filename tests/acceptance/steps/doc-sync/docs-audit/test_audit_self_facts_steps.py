@@ -89,6 +89,29 @@ def _adopter(world: dict[str, Any], tmp_path: Path) -> None:
     world["db"] = _adopter_db(root)
 
 
+@given("its guide cites a reviewed measurement and claims that old version is current")
+def _historical_mention(world: dict[str, Any]) -> None:
+    root = world["root"]
+    (root / "README.md").write_text(
+        "Measured on 2.4.0 in a clean checkout.\nThe current version is 2.4.0.\n",
+        encoding="utf-8",
+    )
+    (root / ".beadloom").mkdir(exist_ok=True)
+    (root / ".beadloom/config.yml").write_text(
+        "docs_audit:\n  ignore:\n    - path: README.md\n      fact: version\n"
+        "      value: '2.4.0'\n      contexts: ['Measured on 2.4.0']\n",
+        encoding="utf-8",
+    )
+
+
+@then("only the current version claim is reported as stale")
+def _current_version_only(world: dict[str, Any]) -> None:
+    findings = _result(world).findings
+    assert [(f.mention.line, f.mention.value, f.status) for f in findings] == [
+        (2, "2.4.0", "stale")
+    ]
+
+
 @when("the audit collects that project's facts")
 def _collect(world: dict[str, Any]) -> None:
     world["fact_set"] = FactRegistry().collect_set(world["root"], world["db"])

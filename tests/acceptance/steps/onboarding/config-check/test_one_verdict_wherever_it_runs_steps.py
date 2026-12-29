@@ -1,7 +1,7 @@
 """Steps for `onboarding/config-check/one_verdict_wherever_it_runs.feature`.
 
 BDL-083 S2c (RFC D7, BDL-UX #334). The monorepo fixture is copied from the checkout
-the package under test ships from, composed with the real ``setup-agentic-flow``
+the package under test ships from, composed with the previous release scaffold
 command and committed. ``config-check`` then runs in that checkout, in a real
 ``git worktree`` of HEAD and in a real clean room built by
 :func:`~beadloom.application.waves.clean_room.build_room`, and each step reads the
@@ -27,6 +27,7 @@ from beadloom.application.waves.clean_room import build_room
 from beadloom.onboarding.project_name import PROJECT_HEADING_PREFIX, PROJECT_NAME_KEY
 from beadloom.services.cli import main
 from tests.support.package_under_test import SHIPPED_FROM
+from tests.support.previous_scaffold import previous_scaffold
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -69,7 +70,7 @@ def _composed_and_committed(world: dict[str, Any], name: str) -> None:
     _git(root, "init", "-q", "-b", "main")
     _git(root, "config", "user.email", "t@example.invalid")
     _git(root, "config", "user.name", "T")
-    composed = CliRunner().invoke(main, ["setup-agentic-flow", "--project", str(root)])
+    composed = CliRunner().invoke(previous_scaffold, ["--project", str(root)])
     assert composed.exit_code == 0, composed.output
     _git(root, "add", "-A")
     _git(root, "commit", "-q", "-m", "the flow composed")
