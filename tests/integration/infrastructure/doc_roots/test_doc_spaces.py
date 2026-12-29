@@ -880,3 +880,27 @@ def test_overlapping_globs_classify_and_index_the_same_document(
     assert spaces.space_of(rel) == winner
     assert spaces.documents_in(tmp_path, winner) == [tmp_path / rel]
     assert _indexed_intent(tmp_path) == ({rel} if winner == SPACE_TO_BE else set())
+
+
+def test_recursive_tail_finds_documents_even_on_directory_only_glob(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pathlib import Path
+
+    _config(tmp_path, {"to_be": {"roots": ["plans/**"]}})
+    paths = ["plans/notes.md", "plans/sub/BRIEF.md"]
+    for path in paths:
+        _write(tmp_path, path, "# Project\n")
+    glob = Path.glob
+
+    def legacy_glob(root: Path, pattern: str):
+        # Before Python 3.13 a final ** only enumerated directories.
+        for item in glob(root, pattern):
+            if not pattern.endswith("**") or item.is_dir():
+                yield item
+
+    monkeypatch.setattr(Path, "glob", legacy_glob)
+    spaces = resolve_doc_spaces(tmp_path)
+    assert all(spaces.space_of(path) == SPACE_TO_BE for path in paths)
+    assert spaces.documents_in(tmp_path, SPACE_TO_BE) == [tmp_path / p for p in paths]
+    assert _indexed_intent(tmp_path) == set(paths)

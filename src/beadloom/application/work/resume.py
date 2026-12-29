@@ -7,17 +7,16 @@ from __future__ import annotations
 import re
 from dataclasses import asdict
 from pathlib import PureWindowsPath
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeVar
 
 from beadloom.application.work.catalog import DUTIES
 from beadloom.application.work.plan_model import complete_criteria
 from beadloom.application.work.policy import read_policy
 from beadloom.application.work.records import BindingError
 from beadloom.application.work.snapshot import item_view, resolve_item
-from beadloom.application.work.tracker import TrackerError
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
     from pathlib import Path
 
     from beadloom.application.work.authority import Access, Evidence, Handoff, ReadChannel
@@ -54,8 +53,19 @@ def _check_access(
         raise BindingError("candidate_changed")
 
 
+_T = TypeVar("_T")
+
+
+def _read(provider: Callable[[], _T], reason: str = "read_unavailable") -> _T:
+    """A provider exception can contain private text, even in a known error type."""
+    try:
+        return provider()
+    except Exception as exc:
+        raise ReadUnavailableError(reason) from exc
+
+
 def _require_current(channel: ReadChannel) -> None:
-    if channel.current() != channel.access:
+    if _read(channel.current) != channel.access:
         raise BindingError("stale_read")
 
 
@@ -190,10 +200,7 @@ def _check_recipient(access: Access, task: Assignment, data: Handoff) -> None:
 
 def _live_assignments(channel: ReadChannel) -> dict[str, Assignment]:
     stamp = channel.access.revision
-    try:
-        rows = channel.tracker()
-    except TrackerError as exc:
-        raise ReadUnavailableError("tracker_offline") from exc
+    rows = _read(channel.tracker, "tracker_offline")
     if rows is None:
         raise ReadUnavailableError("tracker_offline")
     key, items = resolve_item(rows, stamp.project, stamp.key, stamp.task)
@@ -215,7 +222,7 @@ def confirmed_snapshot(
     _require_current(channel)
     assignments = _live_assignments(channel)
     selected = assignments[stamp.task]
-    data = channel.load()
+    data = _read(channel.load)
     if data is None:
         raise ReadUnavailableError("checkpoint_unavailable")
     if data.revision != stamp:

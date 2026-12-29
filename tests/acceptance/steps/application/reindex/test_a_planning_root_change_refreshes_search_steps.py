@@ -109,7 +109,12 @@ def _shared_key(tmp_path: Path) -> None:
     _with_source(tmp_path)
     guide = tmp_path / "docs" / _PLAN
     guide.parent.mkdir(parents=True)
-    guide.write_text("# Reference\n\nKettles in `app.py` use `brew`.\n", encoding="utf-8")
+    # A work-only binding keeps the service template's required sections.
+    guide.write_text(
+        "# Reference\n\n## Source\n\nKettles in `app.py` use `brew`.\n\n"
+        "## Dependencies\n\nNone.\n",
+        encoding="utf-8",
+    )
     graph = tmp_path / ".beadloom/_graph/tea.yml"
     graph.parent.mkdir(exist_ok=True)
     graph.write_text(

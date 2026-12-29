@@ -552,3 +552,28 @@ def test_interrupted_incremental_displacement_keeps_the_attestation(
     incremental_reindex(project)
     with readonly_connection(index_path(project)) as conn:
         assert tuple(conn.execute(query, (_NEW,)).fetchone()) == original
+
+
+def test_reverted_manual_is_recovered_after_a_partial_commit(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manual = project / "docs/DOC.md"
+    manual.write_text("# Manual\n\nDurabletea.\n", encoding="utf-8")
+    reindex(project)
+    baseline = _check_index(project, _OLD)
+    manual.write_text("# Manual\n\nCancelledtea.\n", encoding="utf-8")
+
+    def interrupt(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("interrupted")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("beadloom.application.reindex.incremental._refresh_imports", interrupt)
+        with pytest.raises(RuntimeError, match="interrupted"):
+            incremental_reindex(project)
+    manual.write_text("# Manual\n\nDurabletea.\n", encoding="utf-8")
+    assert not incremental_reindex(project).nothing_changed
+    assert incremental_reindex(project).nothing_changed
+    with readonly_connection(index_path(project)) as conn:
+        assert not search_fts5(conn, "cancelledtea")
+        assert search_fts5(conn, "durabletea")
+    assert _check_index(project, _OLD) == baseline

@@ -607,6 +607,13 @@ def _declared_tools(project_root: Path) -> tuple[str, ...]:
         return ("claude",)
 
 
+def _cursor_rule_files() -> tuple[str, ...]:
+    return (
+        str(cursor_core_rule_relpath()),
+        *(str(cursor_command_rule_relpath(name)) for name in COMMAND_FILES),
+    )
+
+
 def _canonical_flow_files(tools: tuple[str, ...]) -> tuple[str, ...]:
     """Every flow file the scaffold writes for ``tools``, project-relative.
 
@@ -621,8 +628,7 @@ def _canonical_flow_files(tools: tuple[str, ...]) -> tuple[str, ...]:
     files = [str(TOOL_AGENT_DIRS[tool] / f"{name}.md") for tool in tools for name in AGENT_FILES]
     files.extend(f".claude/commands/{name}.md" for name in COMMAND_FILES)
     if "cursor" in tools:
-        files.append(str(cursor_core_rule_relpath()))
-        files.extend(str(cursor_command_rule_relpath(name)) for name in COMMAND_FILES)
+        files.extend(_cursor_rule_files())
     return tuple(files)
 
 
@@ -652,7 +658,14 @@ def _flow_scaffold(project_root: Path, manifest: dict[str, str]) -> _FlowScaffol
     """
     present: list[str] = []
     missing: list[str] = []
-    for relpath in _canonical_flow_files(_declared_tools(project_root)):
+    tools = _declared_tools(project_root)
+    files = _canonical_flow_files(tools)
+    if not tools:
+        # A missing selection leaves existing manifest entries in the
+        # inventory. Never infer a new adapter selection for the writer.
+        managed = _canonical_flow_files(tuple(TOOL_AGENT_DIRS))
+        files += tuple(path for path in managed if path not in files and path in manifest)
+    for relpath in files:
         target = present if (project_root / relpath).is_file() else missing
         target.append(relpath)
     adopted = (
@@ -775,7 +788,7 @@ def _agentic_flow_drifts(project_root: Path) -> list[ConfigDrift]:
         if drift is not None:
             drifts.append(drift)
 
-    if "cursor" in config.tools:
+    if any(path in scaffold_state.present for path in _cursor_rule_files()):
         drifts.extend(
             _cursor_rule_drifts(
                 project_root, config, scaffold_state, manifest, manifest_usable=manifest_usable
@@ -841,7 +854,7 @@ def _cursor_rule_drifts(
     expected = cursor_rules(config, project_root)
     core = str(cursor_core_rule_relpath())
     drifts: list[ConfigDrift] = []
-    if core not in scaffold_state.missing:
+    if core in scaffold_state.present:
         # The core rule is a carrier of the composed core: its rendered sections
         # are blanked here and named by :func:`_core_region_drifts`, as they are
         # for CLAUDE.md, so a release is not reported as a composition that moved.
@@ -856,7 +869,7 @@ def _cursor_rule_drifts(
             drifts.append(drift)
     for name in COMMAND_FILES:
         relpath = str(cursor_command_rule_relpath(name))
-        if relpath in scaffold_state.missing:
+        if relpath not in scaffold_state.present:
             continue  # already reported as missing; there is nothing to diff
         state = state_of(
             project_root,
@@ -1264,10 +1277,12 @@ def _adapter_states(project_root: Path) -> list[tuple[str, str, ArtifactState]]:
     shipped_only = compose_all_roles(config)
     manifest, manifest_usable = read_manifest(project_root)
     states: list[tuple[str, str, ArtifactState]] = []
-    for tool in config.tools:
+    for tool in config.tools or tuple(TOOL_AGENT_DIRS):
         agent_dir = TOOL_AGENT_DIRS[tool]
         for role in ROLE_NAMES:
             rel = str(agent_dir / f"{role}.md")
+            if not config.tools and rel not in manifest:
+                continue
             if not (project_root / rel).is_file():
                 continue
             state = state_of(
@@ -1429,6 +1444,9 @@ def check_config_drift(
     from beadloom.infrastructure.mcp_tools import declared_work
 
     if declared_work(project_root):
+        flow = _flow_config_drift(project_root)
+        if flow is not None:
+            drifts.append(flow)
         if (project_root / ".beadloom/flow-manifest.json").exists():
             drifts.append(
                 ConfigDrift(

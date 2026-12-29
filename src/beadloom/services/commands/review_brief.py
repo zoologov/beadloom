@@ -193,7 +193,11 @@ def _bead_fields(bead_id: str, project_root: Path) -> dict[str, Any]:
     """
     from beadloom.services.bd_seam import run_bd
 
-    result = run_bd(["show", bead_id, "--json", "--readonly", "--sandbox"], cwd=str(project_root))
+    result = run_bd(
+        ["show", bead_id, "--json", "--readonly", "--sandbox"],
+        cwd=str(project_root),
+        project_only=True,
+    )
     if not result.ok or not result.stdout.strip():
         msg = f"the tracker has no bead {bead_id!r} ({result.stderr.strip()})"
         raise LookupError(msg)
@@ -213,6 +217,7 @@ def _linked_assignments(keys: tuple[str, ...], project_root: Path) -> list[dict[
     result = run_bd(
         ["list", "--id", ids, "--all", "--limit", "0", "--readonly", "--sandbox", "--json"],
         cwd=str(project_root),
+        project_only=True,
     )
     if not result.ok:
         raise LookupError(f"the tracker could not read assignments {ids!r}")
@@ -268,7 +273,9 @@ def _author_notes(bead_id: str, project_root: Path) -> tuple[AuthorNote, ...]:
     from beadloom.services.bd_seam import run_bd
 
     result = run_bd(
-        ["comments", bead_id, "--json", "--readonly", "--sandbox"], cwd=str(project_root)
+        ["comments", bead_id, "--json", "--readonly", "--sandbox"],
+        cwd=str(project_root),
+        project_only=True,
     )
     if not result.ok:
         msg = f"the tracker would not list comments for {bead_id!r} ({result.stderr.strip()})"

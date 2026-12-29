@@ -104,7 +104,8 @@ def test_changed_inputs_invalidate_an_earlier_plan(tmp_path: Path, changed: str)
         new = replace(old, outcome="different")
     else:
         new = replace(
-            old, documents=tuple((n, b"modified" if n == changed else b) for n, b in old.documents)
+            old,
+            documents=tuple((n, b + b"modified" if n == changed else b) for n, b in old.documents),
         )
     fixture.artifacts[name] = new
     with pytest.raises(PlanningError, match="approval_changed"):
@@ -350,3 +351,94 @@ def test_test_only_predecessor_cannot_supply_a_review_author(tmp_path):
     rig.artifacts["brief"] = replace(rig.artifacts["brief"], graph=graph)
     with pytest.raises(PlanningError, match="invalid_graph"):
         service.digest("brief")
+
+
+def test_brief_graph_must_cover_every_scope_ref(tmp_path):
+    rig = planning_rig(tmp_path)
+    for name in ("scope", "brief"):
+        rig.artifacts[name] = replace(rig.artifacts[name], refs=("orders", "search"))
+    service = rig.service()
+    service.apply(rig.draft(service, "scope", "submit"))
+    service.apply(rig.approve(service, "scope", "approve"))
+    brief = rig.artifacts["brief"]
+    rig.artifacts["brief"] = replace(brief, graph=brief.graph[:1])
+    with pytest.raises(PlanningError, match="invalid_graph"):
+        service.digest("brief")
+    assert service.inspect().version == 2 and not service.inspect().draft
+
+
+@pytest.mark.parametrize(
+    ("stage", "name", "title"),
+    [
+        ("brief", "BRIEF", "Problem"),
+        ("brief", "BRIEF", "Solution"),
+        ("brief", "BRIEF", "Beads"),
+        ("brief", "BRIEF", "Acceptance Criteria"),
+        ("brief", "BRIEF", "Project links"),
+        ("prd", "PRD", "Impact"),
+        ("rfc", "RFC", "Risks"),
+        ("context_plan", "CONTEXT", "Goal"),
+        ("context_plan", "PLAN", "Bead Details"),
+    ],
+)
+def test_missing_template_section_cannot_be_faked_by_an_example(tmp_path, stage, name, title):
+    from beadloom.application.work.plan_model import route
+
+    kind = "task" if stage == "brief" else "feature"
+    rig = planning_rig(tmp_path, kind)
+    service = rig.service()
+    for parent in route(kind):
+        if parent == stage:
+            break
+        service.apply(rig.draft(service, parent, "submit-" + parent))
+        service.apply(rig.approve(service, parent, "approve-" + parent))
+    old = rig.artifacts[stage]
+    heading = f"## {title}".encode()
+    example = b"```markdown\n" + heading + b"\n```\n\n> " + heading
+    assert heading in dict(old.documents)[name]
+    docs = tuple(
+        (doc, body.replace(heading, example) if doc == name else body)
+        for doc, body in old.documents
+    )
+    rig.artifacts[stage] = replace(old, documents=docs)
+    with pytest.raises(PlanningError, match="incomplete_documents"):
+        service.digest(stage)
+    assert not service.inspect().draft
+
+
+def test_brief_requires_project_sections_in_the_effective_preview(tmp_path):
+    from tests.support.transfer_authority import prepared
+
+    from beadloom.application.work.activation import activate
+    from beadloom.application.work.policy import read_policy
+
+    project = prepared(tmp_path, approve=False)
+    rig = project.rig
+    controls = rig.controls
+    folder = controls.root / ".beadloom/flow/templates"
+    folder.mkdir(parents=True)
+    (controls.root / ".beadloom/flow.yml").write_text("language: ru\n", encoding="utf-8")
+    addition = "## Риски\n\nDescribe risks.\n\n```\n## Пример\n```\n"
+    (folder / "BRIEF.md").write_text(addition, encoding="utf-8")
+    policy = read_policy(controls.root)
+    assert addition in policy.documents["BRIEF"]
+    controls.binding = replace(controls.binding, policy=policy.digest)
+    for attr in ("transitions", "integration", "isolation"):
+        provider = getattr(controls, attr)
+        observed = replace(provider.observation, subject=controls.binding)
+        setattr(controls, attr, replace(provider, observation=observed))
+    service = rig.service()
+    service.apply(rig.draft(service, "scope", "start"))
+    service.apply(rig.approve(service, "scope", "approved"))
+    brief = rig.artifacts["brief"]
+    with pytest.raises(PlanningError, match="incomplete_documents"):
+        service.digest("brief")
+    body = brief.documents[0][1] + "\n## Риски\n\nRepeated IDs.\n".encode()
+    rig.artifacts["brief"] = replace(brief, documents=(("BRIEF", body),))
+    service.apply(rig.draft(service, "brief", "new"))
+    approved = service.apply(rig.approve(service, "brief", "ok"))
+    view = service.inspect()
+    rig.artifacts["brief"] = brief
+    with pytest.raises(PlanningError, match="approval_changed"):
+        activate(service, view, approved.digest, "allocate", project.ports())
+    assert not project.tracker.events and "create" not in service.inspect().actions

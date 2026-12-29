@@ -5,9 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from beadloom.application.work.catalog import templates
 from beadloom.application.work.plan_model import (
     Artifact,
     DecisionProof,
+    Delivery,
     PlanNode,
     PlanRequest,
     Ruling,
@@ -87,6 +89,14 @@ def planning_rig(root: Path, kind: str = "task", *, issue_log: bool = False) -> 
         PlanNode(role, role, ("orders",), (roles[i - 1],) if i else ())
         for i, role in enumerate(roles)
     )
+    delivery = Delivery(
+        goal="Count all orders.",
+        acceptance=("Keep repeated IDs.",),
+        constraints=(),
+        allowed_paths=("src/orders.py",),
+        required_checks=("regression",),
+    )
+    specs = templates()
     artifacts = {
         name: Artifact(
             key="ORD-17",
@@ -95,8 +105,9 @@ def planning_rig(root: Path, kind: str = "task", *, issue_log: bool = False) -> 
             outcome="accurate-order-counts",
             refs=("orders",),
             issues=(42,),
-            documents=tuple((doc, f"{doc} original".encode()) for doc in docs),
+            documents=tuple((doc, specs.get(doc, "SCOPE original").encode()) for doc in docs),
             graph=graph if name in ("brief", "context_plan") else (),
+            delivery=delivery if name in ("brief", "context_plan") else None,
         )
         for name, docs in stages.items()
     }

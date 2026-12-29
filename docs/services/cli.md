@@ -78,6 +78,16 @@ by guessing from a branch.
 Conflicting bindings or a scope mismatch exit 1. An unavailable tracker
 exits 2. If a valid local export exists, the response can still identify
 the item and its documents with `source=export` and `reason=tracker_offline`.
+An ID missing from that export still means the tracker is offline.
+Only the live tracker can confirm that a task is missing.
+On a version conflict, a managed response can include the version
+observed during the authorised check. Inspect again before retrying.
+
+Planning inspection exposes the last recorded rejection in `last_rejection`.
+The assigned work must cover every approved graph reference. Supply the
+required sections from the effective template. If inspection reports a
+`delivery_error`, correct the missing or invalid fields before creation.
+In particular, `required_checks` must contain distinct, nonempty names.
 Check `source`, `missing` and `allowed_actions`
 even after a successful read.
 
@@ -1115,7 +1125,9 @@ ownership conflict before retrying.
 beadloom active-sync --check [--epic KEY] [--json] [--project DIR]
 ```
 
-Compare ACTIVE rows against the tracker on a private copy. A declared
+Compare ACTIVE rows against the tracker on a private copy. Only the
+selected ACTIVE files enter this copy. A linked epic directory or table
+stops the check before it reads the tracker. A declared
 workflow selects the feature root once, even if a legacy tree remains.
 The coordinator parent of a managed epic or feature uses `tracking`
 when open and unblocked and retains that cell after closure. Inspect
@@ -2632,6 +2644,15 @@ a request and what `interpreter.extras` records is the answer, and the two can d
 ### beadloom review-brief
 
 Read the assignment, specification and change before seeing the author's comments.
+
+This command and `active-sync --check` ignore inherited `BEADS_DIR`,
+`BEADS_DB` and `BD_DB` when selecting the project's tracker.
+For embedded Dolt, read-only diagnostics run with a private export
+directory so a pending automatic export cannot stage files in this checkout.
+A linked, redirected or ambiguous store is unavailable. These local
+reads require an embedded store and directory link support.
+A standalone role declaration ignores surrounding Unicode whitespace.
+Conflicting roles still prevent a clean independence result.
 
 ```bash
 beadloom review-brief BEAD [--since REF] [--release] [--json] [--project DIR]

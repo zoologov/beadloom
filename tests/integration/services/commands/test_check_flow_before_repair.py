@@ -187,3 +187,32 @@ def test_repair_creates_guidance(tmp_path: Path, config: str, flow: str) -> None
     assert repaired.exit_code == 0, repaired.output
     assert (folder / "AGENTS.md").is_file()
     assert not (tmp_path / ".claude").exists()
+
+
+@pytest.mark.parametrize("binding", ["config", "flow"])
+def test_bound_document_defaults_keep_both_section_checks(tmp_path: Path, binding: str) -> None:
+    from beadloom.application.doc_shape import document_section_requirements, section_requirements
+    from beadloom.onboarding.doc_generator import generate_skeletons
+
+    folder = tmp_path / ".beadloom"
+    folder.mkdir()
+    expected = (section_requirements(tmp_path), document_section_requirements(tmp_path))
+    assert all(expected)
+    (folder / "flow.yml").write_text("mutation: {targets: []}\n", encoding="utf-8")
+    (folder / f"{binding}.yml").write_text(_WORK, encoding="utf-8")
+    result = CliRunner().invoke(main, ["config-check", "--fix", "--project", str(tmp_path)])
+    assert result.exit_code == 0, result.output
+    assert generate_skeletons(tmp_path)["files_created"]
+    assert (section_requirements(tmp_path), document_section_requirements(tmp_path)) == expected
+
+
+@pytest.mark.parametrize("bad", ["architecture: []", "stack: null", "stack: unknown"])
+def test_bound_document_invalid_settings_block_before_repair(tmp_path: Path, bad: str) -> None:
+    folder = tmp_path / ".beadloom"
+    folder.mkdir()
+    (folder / "flow.yml").write_text(_WORK + bad, encoding="utf-8")
+    for args in (["--fix"], []):
+        result = CliRunner().invoke(main, ["config-check", *args, "--project", str(tmp_path)])
+        assert result.exit_code == 1 and bad.partition(":")[0] in result.output
+        assert not (folder / "AGENTS.md").exists()
+        assert not (folder / "beadloom.db").exists()

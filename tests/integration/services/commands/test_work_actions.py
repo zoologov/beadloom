@@ -888,3 +888,154 @@ def test_missing_delivery_still_allows_a_corrected_submission(tmp_path):
     _roundtrip(host, key, "submit_plan", "resubmit", corrected)
     assert service.inspect().draft.artifact_id == "fixed"
     assert not project.tracker.events
+
+
+def test_rejected_scope_survives_restart_replay_and_resubmission(tmp_path):
+    project = prepared(tmp_path, approve=False)
+    rig = project.rig
+    service = rig.service()
+    service.apply(rig.draft(service, "scope", "start"))
+    veto = rig.approve(service, "scope", "decision-1", "request_changes")
+    receipt = service.apply(veto)
+    assert rig.service().apply(veto) == receipt
+    host = WorkHost(
+        rig.journal, rig.controls.channel(), project.ports(), b"k" * 32, planner=rig.service()
+    )
+    key = {"key": "ORD-17"}
+    view = cli(rig.controls.root, key, host)
+    assert view == mcp(rig.controls.root, key, replace(host, planner=rig.service()))
+    assert not view["approvals"] and view["draft"] is None
+    assert view["version"] == 2 and view["allowed_actions"] == ["submit_plan"]
+    assert view["last_rejection"] == {
+        "stage": "scope",
+        "digest": receipt.digest,
+        "decision": "request_changes",
+        "decision_id": "decision-1",
+    }
+    rig.artifacts["scope"] = replace(rig.artifacts["scope"], outcome="new")
+    service.apply(rig.draft(service, "scope", "amended"))
+    fresh = cli(rig.controls.root, key, replace(host, planner=rig.service()))
+    assert fresh["last_rejection"] == view["last_rejection"]
+    assert fresh["draft"]["digest"] != receipt.digest
+    assert not project.tracker.events
+
+
+@pytest.mark.parametrize(
+    ("checks", "reason"),
+    [
+        ((), "delivery_missing"),
+        (("suite", "suite"), "duplicate_test"),
+        (("suite ",), "invalid_test_evidence"),
+    ],
+)
+def test_required_checks_block_creation_until_corrected_and_approved(tmp_path, checks, reason):
+    _assert_delivery_gap(tmp_path, "required_checks", checks, reason)
+
+
+@pytest.mark.parametrize(
+    ("paths", "reason"),
+    [
+        (("src/A.py", "src/a.py"), "unsafe_path"),
+        ((".git/config",), "unsafe_path"),
+        (tuple(f"src/{i}.py" for i in range(4097)), "too_many_paths"),
+    ],
+)
+def test_paths_block_creation_until_corrected_and_approved(tmp_path, paths, reason):
+    _assert_delivery_gap(tmp_path, "allowed_paths", paths, reason)
+
+
+def _assert_delivery_gap(tmp_path, field, values, reason):
+    from beadloom.application.work.tracker import TrackerError
+
+    project = prepared(tmp_path, approve=False)
+    rig = project.rig
+    service = rig.service()
+    complete = rig.artifacts["brief"]
+    rig.artifacts["brief"] = replace(
+        complete, delivery=replace(complete.delivery, **{field: values})
+    )
+    for stage in ("scope", "brief"):
+        service.apply(rig.draft(service, stage, "submit-" + stage))
+        service.apply(rig.approve(service, stage, "approve-" + stage))
+    host = WorkHost(
+        rig.journal, rig.controls.channel(), project.ports(), b"k" * 32, planner=rig.service()
+    )
+    key = {"key": "ORD-17"}
+    view = cli(rig.controls.root, key, host)
+    assert view == mcp(rig.controls.root, key, host)
+    assert view["allowed_actions"] == ["submit_plan"] and "create" not in view["requests"]
+    assert view["missing"] == [field] and view["delivery_error"] == reason
+    assert service.inspect().actions == ("submit_plan",)
+    assert view["next_stage"] == "brief" and "approved_input" not in view
+    with pytest.raises(TrackerError, match=reason):
+        project.activate()
+    assert not project.tracker.events and not project.folder.exists()
+    rig.artifacts["corrected"] = complete
+    corrected = dict(
+        **key, stage="brief", artifact_id="corrected", digest=service.digest("corrected")
+    )
+    _roundtrip(host, key, "submit_plan", "resubmit", corrected)
+    assert "create" not in cli(rig.controls.root, key, host)["allowed_actions"]
+    service.apply(rig.approve(service, "brief", "fixed"))
+    assert "create" in mcp(rig.controls.root, key, host)["requests"]
+    assert not project.tracker.events
+
+
+def test_split_brief_keeps_every_ref_on_inspection_and_claim(tmp_path):
+    import sqlite3
+    from contextlib import closing
+
+    from tests.support.in_memory_graph import add_node
+
+    project = prepared(tmp_path, issues=(), approve=False)
+    rig = project.rig
+    root = rig.controls.root
+    database = root / ".beadloom/beadloom.db"
+    with closing(sqlite3.connect(database)) as db:
+        add_node(db, "search", "feature")
+        db.commit()
+    refs = ("orders", "search")
+    rig.artifacts["scope"] = replace(rig.artifacts["scope"], refs=refs)
+    brief = rig.artifacts["brief"]
+    body = brief.documents[0][1].replace(
+        b"\n\n## Intent",
+        b"\n| branches | search | observed | none | yes | approved |\n\n## Intent",
+    )
+    graph = (brief.graph[0], replace(brief.graph[1], refs=("search",)))
+    rig.artifacts["brief"] = replace(brief, refs=refs, graph=graph, documents=(("BRIEF", body),))
+    service = rig.service()
+    for stage in ("scope", "brief"):
+        service.apply(rig.draft(service, stage, "submit-" + stage))
+        service.apply(rig.approve(service, stage, "approve-" + stage))
+    s = Scenario(tmp_path, project=project)
+    host = _host(s, "dev")
+    task = {"task": s.ids["dev"]}
+    view = mcp(root, task, host)
+    assert view["refs"] == list(refs)
+    claim = _request(view, "claim", "take", {"candidate": view["candidate"]})
+    with closing(sqlite3.connect(database)) as db:
+        db.execute("DELETE FROM nodes WHERE ref_id = 'search'")
+        db.commit()
+    refused = cli(root, task, host)
+    assert refused["reason"] == "unresolved_refs" and not refused["allowed_actions"]
+    assert "unresolved_refs" not in refused  # Only the other assignment names search.
+    assert mcp(root, claim, host, write=True)["reason"] == "unresolved_refs"
+    assert project.tracker.events == ["allocate"]
+
+
+def test_stale_dev_checkpoint_requires_measurements_for_the_new_candidate(tmp_path, monkeypatch):
+    s = Scenario(tmp_path, extra=True)
+    s.take("dev", principal="first", at=B)
+    s.take("second", principal="other", at=C)
+    host = _host(s, "dev", principal="first")
+    root, task = s.rig.controls.root, {"task": s.ids["dev"]}
+    view = cli(root, task, host)
+    assert view == mcp(root, task, host)
+    assert view["candidate"] == C and "checkpoint" in view["allowed_actions"]
+    assert "checkpoint" not in view and view["changed_paths"] == ["src/orders.py"]
+    assert view["evidence"] and {e["candidate"] for e in view["evidence"]} == {C}
+    assert view["pending"] == {}
+    monkeypatch.setattr(s.rooms, "verify", lambda *_: None)
+    refused = mcp(root, task, host)
+    assert refused["reason"] == "candidate_unavailable" and not refused["allowed_actions"]
+    assert "context_receipt" not in refused

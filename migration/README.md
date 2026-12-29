@@ -134,6 +134,19 @@ files in the same consumers. A link to an unchanged file can stay in place.
 In a roadmap moving from `.claude/development` to `development`, a separate
 link to `../../Feedback/0002.md` becomes `../Feedback/0002.md`. It still
 points to the independent file at the project root.
+
+For an open or reopened issue, include the original log or reservation in
+`rewrite` if its relative Markdown links need to move. The converter resolves
+each target from the file containing the link before combining the issue and
+its reservation in `Issues/<number>.md`. A missing target or an unreviewed
+change blocks the preview. If an active issue uses a reference definition
+outside its own entry, `shared_issue_reference` blocks the preview. Resolve the
+reference within the entry on the reviewed copy before repeating the preview.
+The converter checks the combined entry against both rewritten sources.
+If combining them adds, removes or redirects a link, `changed_issue_links`
+blocks the preview. Use distinct reference labels for distinct targets.
+The archived log keeps its original bytes.
+
 Check other forms of relative links on the staged copy. Moved regular files retain their
 read, write and execute permissions. Special privilege bits are never
 propagated to a new file. Retiring the only `tools` setting leaves a

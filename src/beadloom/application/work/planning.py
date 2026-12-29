@@ -17,6 +17,7 @@ from beadloom.application.work.plan_model import (
     Artifact,
     Chain,
     DecisionProof,
+    DeliveryGap,
     Endorsement,
     PlanningError,
     PlanReceipt,
@@ -25,11 +26,14 @@ from beadloom.application.work.plan_model import (
     Ruling,
     Submission,
     canonical,
+    check_sections,
+    delivery_gap,
     digest_of,
     route,
 )
 from beadloom.application.work.policy import read_policy
 from beadloom.application.work.protection import assess
+from beadloom.application.work.tracker import TrackerError
 from beadloom.infrastructure.work_host.journal import JournalError, Request
 
 if TYPE_CHECKING:
@@ -64,6 +68,7 @@ class Planner:
         self._decision = decision
         self._permissions = permissions
         self._secret = secrets.token_bytes(32)
+        self._checked_sections: dict[str, str] = {}
 
     def _authenticate(self) -> None:
         b = self._binding
@@ -88,6 +93,7 @@ class Planner:
         policy = read_policy(self._binding.root)
         if policy.digest != self._binding.policy or policy.project != self._binding.project:
             raise PlanningError("policy_changed")
+        self._templates = policy.documents
 
     def _proof(self, ruling: Ruling) -> None:
         if ruling.decision not in {"approve", "request_changes"} or not ruling.decision_id.strip():
@@ -120,7 +126,13 @@ class Planner:
                 or artifact.issues != scope.issues
             ):
                 raise PlanningError("scope_changed")
-        return digest_of(self._binding, artifact, parents)
+        digest = digest_of(self._binding, artifact, parents)
+        # Re-hash the exact bytes at every guard. Reuse the Markdown parse only for
+        # an identical digest (including policy) in this authenticated session.
+        if self._checked_sections.get(artifact.stage) != digest:
+            check_sections(artifact, self._templates)
+            self._checked_sections[artifact.stage] = digest
+        return digest
 
     def _current_chain(self, stored: Chain) -> Chain:
         """Retain the verified prefix. Changed inputs invalidate all dependent approvals."""
@@ -129,7 +141,7 @@ class Planner:
             for parent in stored.approvals:
                 source = self._resolve(parent.artifact_id)
                 if parent.stage != source.stage or parent.digest != self._digest(source, prior):
-                    return Chain(prior)
+                    return Chain(prior, last_rejection=stored.last_rejection)
                 self._proof(Ruling(parent.stage, parent.digest, "approve", parent.decision_id))
                 prior = (*prior, parent)
             if stored.draft:
@@ -138,9 +150,9 @@ class Planner:
                     doc.stage != stored.draft.stage
                     or self._digest(doc, prior) != stored.draft.digest
                 ):
-                    return Chain(prior)
+                    return Chain(prior, last_rejection=stored.last_rejection)
         except PlanningError:
-            return Chain(prior)
+            return Chain(prior, last_rejection=stored.last_rejection)
         return stored
 
     def _next(self, state: Chain) -> str | None:
@@ -149,14 +161,17 @@ class Planner:
         stages = route(self._resolve(state.approvals[0].artifact_id).kind)
         return stages[len(state.approvals)] if len(state.approvals) < len(stages) else None
 
-    def _actions(self, state: Chain) -> tuple[str, ...]:
+    def _actions(self, state: Chain) -> tuple[tuple[str, ...], DeliveryGap | None]:
         permitted = self._permissions(self._binding)
         actions = ["submit_plan"]
         if state.draft:
             actions.append("decide_plan")
-        if self._next(state) is None:
-            actions.append("create")
-        return tuple(a for a in actions if a in permitted)
+        gap = None
+        if "create" in permitted and self._next(state) is None:
+            gap = delivery_gap(self._resolve(state.approvals[-1].artifact_id).delivery)
+            if not gap:
+                actions.append("create")
+        return tuple(a for a in actions if a in permitted), gap
 
     def _sign(self, version: int, state: Chain, actions: tuple[str, ...], expiry: int) -> str:
         b = self._binding
@@ -179,7 +194,9 @@ class Planner:
         return f"{expiry}.{digest}"
 
     def _context(self, version: int, state: Chain, token: str, action: str) -> int:
-        actions = self._actions(state)
+        actions, gap = self._actions(state)
+        if action == "create" and gap:
+            raise TrackerError(gap.reason)
         if action not in actions:
             raise PlanningError("action_not_allowed")
         raw = token.partition(".")[0]
@@ -210,7 +227,7 @@ class Planner:
                 raise PlanningError("item_busy")
             if "work" in json.loads(current.payload):
                 return PlanView(key, current.version, state.approvals, None, None, (), "", None)
-            actions = self._actions(state)
+            actions, gap = self._actions(state)
             self._guard()
             token = self._sign(
                 current.version, state, actions, math.ceil(self._controls.clock() + 300)
@@ -220,10 +237,12 @@ class Planner:
                 current.version,
                 state.approvals,
                 state.draft,
-                self._next(state),
+                state.approvals[-1].stage if gap else self._next(state),
                 actions,
                 token,
                 pending.request.id if pending else None,
+                state.last_rejection,
+                gap,
             )
 
     def _parents(self, chain: Chain, stage: str) -> tuple[Endorsement, ...]:
@@ -249,15 +268,15 @@ class Planner:
             artifact = self._resolve(body.artifact_id)
             if artifact.stage != body.stage or body.digest != self._digest(artifact, parents):
                 raise PlanningError("artifact_changed")
-            return Chain(parents, body)
+            return Chain(parents, body, state.last_rejection)
         draft = state.draft
         if not draft or draft.stage != body.stage or draft.digest != body.digest:
             raise PlanningError("decision_mismatch")
         self._proof(body)
         if body.decision == "request_changes":
-            return Chain(state.approvals)
+            return Chain(state.approvals, last_rejection=body)
         new = Endorsement(body.stage, draft.artifact_id, draft.digest, body.decision_id)
-        return Chain((*state.approvals, new))
+        return Chain((*state.approvals, new), last_rejection=state.last_rejection)
 
     def bound_to(self, store: Journal, controls: ControlChannel) -> bool:
         return self._journal == store and self._binding == controls.binding

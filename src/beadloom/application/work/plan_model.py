@@ -10,8 +10,11 @@ import re
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING
 
+from markdown_it import MarkdownIt
+
 from beadloom.application.waves.scope import declared_refs
 from beadloom.application.work.authority import Decision
+from beadloom.infrastructure.work_host.tree import TreeError, validate_paths
 
 if TYPE_CHECKING:
     from beadloom.application.work.protection import HostBinding
@@ -140,18 +143,27 @@ class PlanReceipt:
 class Chain:
     approvals: tuple[Endorsement, ...] = ()
     draft: Submission | None = None
+    last_rejection: Ruling | None = None
 
     @classmethod
     def unpack(cls, text: str) -> Chain:
         try:
             data = json.loads(text)
             draft = data.get("draft")
+            rejection = data.get("last_rejection")
             return cls(
                 tuple(Endorsement(**a) for a in data.get("approvals", ())),
                 Submission(**draft) if draft is not None else None,
+                Ruling(**rejection) if rejection is not None else None,
             )
         except (TypeError, ValueError, AttributeError) as exc:
             raise PlanningError("invalid_journal_state") from exc
+
+
+@dataclass(frozen=True)
+class DeliveryGap:
+    field: str
+    reason: str
 
 
 @dataclass(frozen=True)
@@ -164,6 +176,8 @@ class PlanView:
     actions: tuple[str, ...]
     context_receipt: str
     pending_request: str | None
+    last_rejection: Ruling | None = None
+    delivery_gap: DeliveryGap | None = None
 
 
 def _wire_list(values: tuple[str, ...]) -> bool:
@@ -184,6 +198,53 @@ def complete_criteria(acceptance: tuple[str, ...], decisions: tuple[Decision, ..
             for decision in decisions
         )
     )
+
+
+def delivery_gap(delivery: Delivery | None) -> DeliveryGap | None:
+    """Return one stable reason for both creation previews and actual allocation."""
+    if (
+        not delivery
+        or not delivery.goal.strip()
+        or not delivery.acceptance
+        or not delivery.allowed_paths
+    ):
+        return DeliveryGap("delivery", "delivery_missing")
+    checks = delivery.required_checks
+    if not checks:
+        return DeliveryGap("required_checks", "delivery_missing")
+    if any(not isinstance(name, str) or not name or name != name.strip() for name in checks):
+        return DeliveryGap("required_checks", "invalid_test_evidence")
+    if len(set(checks)) != len(checks):
+        return DeliveryGap("required_checks", "duplicate_test")
+    try:
+        validate_paths(delivery.allowed_paths)
+    except TreeError as exc:
+        reason = "too_many_paths" if str(exc) == "too_many_paths" else "unsafe_path"
+        return DeliveryGap("allowed_paths", reason)
+    return None
+
+
+def _sections(text: str) -> set[str]:
+    """Only document-level Markdown sections count, excluding fenced and quoted examples."""
+    tokens = MarkdownIt("commonmark").disable("inline").parse(text)
+    return {
+        tokens[index + 1].content.strip().casefold()
+        for index, token in enumerate(tokens)
+        if token.type == "heading_open" and token.tag == "h2" and token.level == 0
+    }
+
+
+def check_sections(artifact: Artifact, templates: dict[str, str]) -> None:
+    """Compare published specifications with their effective preview, including extensions."""
+    for name, body in artifact.documents:
+        if name == "SCOPE":
+            continue
+        try:
+            sections = _sections(body.decode("utf-8"))
+        except UnicodeDecodeError as exc:
+            raise PlanningError("incomplete_documents") from exc
+        if not _sections(templates[name]) <= sections:
+            raise PlanningError("incomplete_documents")
 
 
 def _validate_graph(artifact: Artifact) -> None:
@@ -209,6 +270,9 @@ def _validate_graph(artifact: Artifact) -> None:
             raise PlanningError("invalid_graph")
         ready.update(new)
     if artifact.stage == "brief":
+        # A BRIEF has no parent assignment to retain otherwise unallocated refs.
+        if {ref for node in graph for ref in node.refs} != set(artifact.refs):
+            raise PlanningError("invalid_graph")
         earlier: set[str] = set()
         for role in ("dev", "test", "review", "tech-writer"):
             group = [n for n in graph if n.role == role]

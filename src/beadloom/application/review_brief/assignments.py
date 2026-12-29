@@ -36,13 +36,12 @@ def _role(row: Mapping[str, object]) -> str:
     description = row.get("description", "")
     if not isinstance(description, str):
         raise _UnresolvedError("assignment description must be text")
+    # Match whitespace within one declaration. In particular a Unicode space
+    # cannot hide a role, and a bare "role" cannot borrow the next line.
     roles = {
-        role.strip().casefold()
-        for role in re.findall(
-            r"^[ \t]*role[ \t]*:(.*)$",
-            description,
-            re.IGNORECASE | re.MULTILINE,
-        )
+        match.group(1).strip().casefold()
+        for line in description.splitlines()
+        if (match := re.fullmatch(r"\s*role\s*:(.*)", line, re.IGNORECASE))
     }
     metadata = _metadata(row)
     if "beadloom_role" in metadata:

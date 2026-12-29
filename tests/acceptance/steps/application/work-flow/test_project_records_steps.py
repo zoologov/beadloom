@@ -18,6 +18,7 @@ from tests.support.role_authority import B, C, Scenario, green, publication
 from tests.support.transfer_authority import Fixture, prepared
 from tests.support.work_protocol import cli, mcp, role_host
 
+from beadloom.application.work.catalog import templates
 from beadloom.application.work.item import Item
 from beadloom.application.work.plan_model import Artifact, Delivery, PlanningError, PlanNode
 from beadloom.application.work.policy import read_policy
@@ -166,13 +167,15 @@ def _setup(initial):
         for i, role in enumerate(model.roles)
     )
     axes = (
-        f"# {model.goal}\n\n## Axes\n\n"
         "| Axis | Node | Sites | Owns unread | In scope | Why |\n"
         "|---|---|---|---|---|---|\n"
         + "".join(
             f"| branches | {ref} | observed | none | yes | approved |\n" for ref in model.refs
         )
     )
+    specs = templates()
+    for name in ("RFC", "BRIEF"):
+        specs[name] = specs[name].replace("## Axes\n\n", "## Axes\n\n" + axes + "\n")
     delivery = Delivery(
         goal=model.goal,
         acceptance=(model.acceptance,),
@@ -196,8 +199,7 @@ def _setup(initial):
             refs=model.refs,
             issues=(),
             documents=tuple(
-                (name, (axes if name in ("RFC", "BRIEF") else model.goal).encode())
-                for name in names
+                (name, (model.goal + "\n\n" + specs.get(name, "")).encode()) for name in names
             ),
             graph=graph if terminal else (),
             delivery=delivery if terminal else None,

@@ -7,11 +7,13 @@ import posixpath
 import re
 from dataclasses import asdict, dataclass, field, replace
 from typing import TYPE_CHECKING, Any
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 from uuid import UUID
 
 import yaml
 
+from beadloom.application.site.markdown_positions import normalise
+from beadloom.application.site.markdown_source import Edit, apply_edits, read_markdown
 from beadloom.application.work.catalog import DUTIES, ENTRIES, templates
 from beadloom.application.work.plan_model import PlanningError, route
 from beadloom.application.work.project_documents import render
@@ -280,6 +282,7 @@ class _Inventory:
         self.moves: dict[str, str] = {}
         self.hashes: dict[str, str] = {}
         self.images: dict[str, bytes] = {}
+        self.issue_targets: set[str] = set()
         self.book = Book("", "", list(recipe.outcomes))
 
     def gap(self, path: str, reason: str) -> None:
@@ -487,7 +490,13 @@ class _Inventory:
         if old not in self.files or not self.files[old].startswith("d:"):
             raise MigrationError("missing_development_root")
         history, special = import_history(
-            self.source, self.files, old, config, recipe.supplements, recipe.issue_pairs
+            self.source,
+            self.files,
+            old,
+            config,
+            recipe.supplements,
+            recipe.issue_pairs,
+            project=self._issue_text,
         )
         self.book.restore(tuple(history))
         for path, tail in special.items():
@@ -576,6 +585,13 @@ class _Inventory:
             )
             self.image(dest, content, replace=old == home and consumed)
 
+        # A source directory can exist yet have no files moved to it.
+        for target in sorted(self.issue_targets):
+            if target in self.images or (target in self.files and target not in self.moves):
+                continue
+            if not any(path.startswith(target + "/") for path in self.images):
+                self.gap(target, "unresolved_issue_link")
+
         # Translate legacy references once, before writing the new binding.
         # In place, the old log and the new index may have the same name.
         before = self._relink_yaml(raw_config, special)
@@ -600,6 +616,49 @@ class _Inventory:
             raise MigrationError("configuration_mismatch")
         self.image(CONFIG, rendered, replace=True)
         return special
+
+    def _issue_text(self, body: str, origin: str, special: dict[str, str]) -> str:
+        """Resolve active Markdown against its own source before embedding it in Issues/."""
+        text = normalise(body)
+        source = read_markdown(text, front_matter=False)
+        old, home = self.recipe.old_home, self.recipe.home
+        parent = f"{home}/Issues"
+        edits = []
+        spans = [link.destination for link in source.links if link.destination is not None]
+        spans.extend(definition.destination for definition in source.definitions)
+        for start, end in spans:
+            if text[start:end].startswith("<"):
+                start, end = start + 1, end - 1
+            url = text[start:end]
+            if re.match(r"(?:[a-zA-Z][a-zA-Z0-9+.-]*:|/)", url):
+                continue
+            path = re.split("[?#]", url, maxsplit=1)[0]
+            if not path:
+                continue
+            decoded = unquote(path, errors="strict")
+            original = posixpath.normpath(posixpath.join(posixpath.dirname(origin), decoded))
+            if original != "." and original not in self.files:
+                raise MigrationError("unresolved_issue_link")
+            if original in special:
+                target = f"{home}/{special[original]}" if special[original] else parent
+            elif original == old or original.startswith(old + "/"):
+                target = home + original[len(old) :]
+            else:
+                target = self.moves.get(original, original)
+            if not target:
+                raise MigrationError("unresolved_issue_link")
+            if target != ".":
+                self.issue_targets.add(target)
+            if posixpath.normpath(posixpath.join(parent, decoded)) != target:
+                destination = quote(posixpath.relpath(target, parent))
+                edits.append(Edit(start, start + len(path), destination))
+        if not edits:
+            return body
+        if origin not in self.recipe.rewrite:
+            if Gap(origin, "unreviewed_reference") not in self.blockers:
+                self.gap(origin, "unreviewed_reference")
+            return body
+        return apply_edits(text, edits)
 
     def _relink_yaml(self, raw: str, special: dict[str, str]) -> str:
         """Rewrite complete scalar tokens, including keys, without touching comments."""

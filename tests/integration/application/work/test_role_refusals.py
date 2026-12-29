@@ -621,3 +621,136 @@ def test_completion_grant_is_bound_revocable_and_spent_before_an_uncertain_reply
         replacement.consume(b, "end", lambda: None, send)
     assert not replacement.consume(b, "end", lambda: None, send)
     assert seen == ["sent"]
+
+
+@pytest.mark.parametrize("damage", ["result", "head", "merge"])
+def test_direct_completion_rechecks_protection_after_settlement(tmp_path, damage):
+    s = Scenario(tmp_path)
+    cert = s.through_docs()
+    s.channel = publication(cert)
+    s.remote = green(cert)
+    actor = s.coordinator()
+    assert actor.controls.readback is None and not actor.controls.integration().requires_merge
+    view = actor.inspect()
+    events = list(s.project.tracker.events)
+    settled = actor.ports.settled
+    integration = actor.controls.integration
+    waited = False
+
+    def settle(token):
+        nonlocal waited
+        waited = True
+        if damage == "result":
+            workflow, suite = s.remote.checks
+            s.remote = replace(s.remote, checks=(workflow, replace(suite, outcome="failure")))
+        elif damage == "head":
+            s.remote = replace(s.remote, candidate=C)
+        else:
+            actor.controls = replace(
+                actor.controls, integration=lambda: replace(integration(), requires_merge=True)
+            )
+        return settled(token)
+
+    actor.ports = replace(actor.ports, settled=settle)
+    with pytest.raises(PartialOperationError):
+        actor.apply(view, Complete(B), "end")
+    assert waited and s.project.tracker.events == events
+    with actor.store.locked() as tx:
+        assert tx.read(view.key).version == view.version
+        assert tx.pending(view.key).effects == (("completion", None),)
+    s.remote = green(cert)
+    fresh = s.coordinator()
+    done = fresh.retry_pending()
+    assert done.action == "complete" and done.version == view.version + 1
+    assert actor.apply(view, Complete(B), "end") == done
+    assert s.project.tracker.events == [*events, "comment"]
+
+
+def test_direct_completion_observes_late_marker_during_last_remote_read(tmp_path):
+    s = Scenario(tmp_path)
+    cert = s.through_docs()
+    s.channel = publication(cert)
+    actor = s.coordinator()
+    view = actor.inspect()
+    tracker = s.project.tracker
+    events = list(tracker.events)
+    pending = None
+    samples = []
+
+    def settle(token):
+        nonlocal pending
+        pending = token
+        return True
+
+    def remote():
+        samples.append(pending)
+        if pending and samples.count(pending) == 1:
+            tracker.comment(
+                view.finished[-1], f"WORK COMPLETE [flow:{pending}] ORD-17 {cert.candidate}"
+            )
+        return green(cert)
+
+    actor.ports = replace(actor.ports, settled=settle)
+    actor.remote = remote
+    done = actor.apply(view, Complete(B), "end")
+    assert pending and samples == [None] * 3 + [pending] * 3
+    assert done.action == "complete" and tracker.events == [*events, "comment"]
+
+
+@pytest.mark.parametrize("during", ["remote", "marker", "renew"])
+def test_direct_completion_keeps_integration_fresh_through_dispatch(tmp_path, monkeypatch, during):
+    s = Scenario(tmp_path)
+    cert = s.through_docs()
+    s.channel = publication(cert)
+    s.remote = green(cert)
+    actor = s.coordinator()
+    view = actor.inspect()
+    waiting = False
+    elapsed = False
+    now = actor.controls.clock()
+    integration = actor.controls.integration()
+    settled = actor.ports.settled
+    tracker = s.project.tracker
+    original = tracker.comments
+    events = list(tracker.events)
+    confirm = actor._confirm_access
+
+    def settle(token):
+        nonlocal waiting
+        waiting = True
+        return settled(token)
+
+    def remote():
+        nonlocal elapsed
+        if waiting and during in {"remote", "renew"}:
+            elapsed = True
+        return s.remote
+
+    def marker(task):
+        nonlocal elapsed
+        result = original(task)
+        elapsed = True
+        return result
+
+    def checked(*args, **kwargs):
+        confirm(*args, **kwargs)
+        if waiting and during == "marker":
+            monkeypatch.setattr(tracker, "comments", marker)
+
+    def proof():
+        if elapsed and during == "renew":
+            return integration
+        return replace(
+            integration, observation=replace(integration.observation, expires_at=now + 1)
+        )
+
+    actor.controls = replace(actor.controls, integration=proof, clock=lambda: now + int(elapsed))
+    actor.ports = replace(actor.ports, settled=settle)
+    actor.remote = remote
+    monkeypatch.setattr(actor, "_confirm_access", checked)
+    with pytest.raises(PartialOperationError):
+        actor.apply(view, Complete(B), "end")
+    assert elapsed and tracker.events == events
+    monkeypatch.setattr(tracker, "comments", original)
+    assert s.coordinator().retry_pending().action == "complete"
+    assert tracker.events == [*events, "comment"]

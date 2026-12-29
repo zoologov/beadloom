@@ -26,6 +26,14 @@ class TrackerError(RuntimeError):
     """A live answer could not be obtained or disagreed with the approved work."""
 
 
+class SnapshotConflictError(TrackerError):
+    """Report only the version of an already authorised, consistent snapshot."""
+
+    def __init__(self, reason: str, version: int) -> None:
+        super().__init__(reason)
+        self.version = version
+
+
 class UnresolvedRefsError(TrackerError):
     """Only indexed gaps from the authenticated task specification may be reported."""
 
@@ -42,11 +50,11 @@ class CheckpointDueError(TrackerError):
         self.elapsed = elapsed
 
 
-class AcceptedElsewhereError(TrackerError):
+class AcceptedElsewhereError(SnapshotConflictError):
     """A competing session of the designated recipient acquired the same task."""
 
-    def __init__(self, owner: str) -> None:
-        super().__init__("stale_claim")
+    def __init__(self, owner: str, version: int) -> None:
+        super().__init__("stale_claim", version)
         self.owner = owner
 
 

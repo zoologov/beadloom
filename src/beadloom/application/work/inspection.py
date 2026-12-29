@@ -241,6 +241,13 @@ def inspect_work(
     try:
         snapshot = public_snapshot(root, policy, rows, key=selection.key, task=selection.task)
     except BindingError as exc:
+        if offline and str(exc) in {"task_not_found", "item_not_found"}:
+            result["source"] = "export"
+            return result | refusal(
+                "tracker_offline",
+                "The export cannot establish absence. Reconnect to the live tracker.",
+                outcome="unavailable",
+            )
         return result | refusal(
             str(exc), "Resolve the item binding before continuing.", outcome="conflict"
         )

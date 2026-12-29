@@ -147,6 +147,14 @@ def incremental_reindex(
         conn.close()
         return reindex(project_root, docs_dir=docs_dir)
 
+    # Single-file writes commit before file_index and search. If the previous
+    # run never marked completion, a file reverted to its old hash can still
+    # have a different committed body. The diff cannot identify those rows.
+    previous_selection = get_meta(conn, _TO_BE_SELECTION_KEY)
+    if previous_selection is None:
+        conn.close()
+        return reindex(project_root, docs_dir=docs_dir)
+
     changed, added, deleted = _diff_files(current_files, stored_files)
 
     # A go.mod, go.work or Package.swift is not a source file, and an import
@@ -182,7 +190,7 @@ def incremental_reindex(
         and not added
         and not deleted
         and not manifests_moved
-        and get_meta(conn, _TO_BE_SELECTION_KEY) == selection
+        and previous_selection == selection
         and plans == recorded
         and is_test_index_current(project_root, conn)
     ):

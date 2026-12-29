@@ -116,7 +116,9 @@ class _FakeBd:
         self.record = record
         self.comments = comments
 
-    def __call__(self, args: list[str], *, cwd: str | None = None) -> Any:
+    def __call__(
+        self, args: list[str], *, cwd: str | None = None, project_only: bool = False
+    ) -> Any:
         from beadloom.services.bd_seam import BdResult
 
         if args[0] == "comments":
@@ -663,7 +665,9 @@ class TestReleaseRounds:
         tracker = _FakeBd(record, [_comment(_AUTHOR_TEXT)])
         calls: list[tuple[str, str]] = []
 
-        def read(args: list[str], *, cwd: str | None = None) -> Any:
+        def read(
+            args: list[str], *, cwd: str | None = None, project_only: bool = False
+        ) -> Any:
             calls.append((args[0], args[1]))
             return tracker(args, cwd=cwd)
 
@@ -954,3 +958,38 @@ class TestAReviewBeadThatDeclaresNoScope:
         output = self._brief(self._work_item_with_axes(tmp_path), bd)
 
         assert "DECLARED SCOPE: none declared" in output
+
+
+@pytest.mark.parametrize("space", ["\u00a0", "\u2003", "\u202f"])
+@pytest.mark.parametrize("conflict", [False, True])
+def test_review_role_whitespace_never_releases_the_developers_own_verdict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, space: str, conflict: bool
+) -> None:
+    from beadloom.services.bd_seam import BdResult
+
+    role = f"Task\n{space}Role{space}:{space}review{space}\nMore details"
+    record = _record(assignee="Lee", description=role)
+    if conflict:
+        record["metadata"] = {"beadloom_role": "dev"}
+    record["dependencies"] = [{"id": "d", "dependency_type": "blocks"}]
+    dev = _record(bead="d", assignee="Alice", description="role: dev")
+    calls = []
+
+    def read(args: list[str], **_options: object) -> BdResult:
+        calls.append(args[0])
+        response = {
+            "show": record,
+            "list": dev,
+            "comments": _comment("REVIEW PASSED: own work", "Alice"),
+        }[args[0]]
+        return BdResult(0, json.dumps([response]), "")
+
+    monkeypatch.setattr("beadloom.services.bd_seam.run_bd", read)
+    result = CliRunner().invoke(
+        main, ["review-brief", "a", "--release", "--json", "--project", str(tmp_path)]
+    )
+    assert result.exit_code == _EXIT_FINDINGS, result.output
+    data = json.loads(result.stdout)
+    assert data["independence_note"]
+    assert ("list" in calls) is not conflict
+    assert data["latest_verdict_author"] == "Alice"

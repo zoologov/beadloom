@@ -132,6 +132,15 @@ class FlowConfig:
     suppressions: tuple[FlowSuppression, ...] = field(default_factory=tuple)
 
 
+#: The selection a project that has not (yet) recorded one is composed from.
+#: Beadloom's own defaults, and stated here rather than inlined at each call
+#: site so a generator, a checker and a test cannot disagree about what an
+#: unconfigured project's documents are supposed to look like.
+DEFAULT_DOC_CONFIG = FlowConfig(
+    tools=("claude",), architecture="ddd", stack=("python",)
+)
+
+
 def _as_str_list(value: object, *, key: str) -> list[str]:
     """Coerce a YAML scalar/sequence into a list of strings (or raise)."""
     if value is None:
@@ -272,9 +281,8 @@ def build_flow_config(data: object) -> FlowConfig:
     )
 
 
-def read_flow_yaml(project_root: Path) -> object:
-    """Read the shared YAML before applying any client or mutation schema."""
-    path = project_root / FLOW_CONFIG_RELPATH
+def _read_mapping(path: Path) -> dict[str, object]:
+    """Read a bounded YAML mapping without following a symbolic link."""
     try:
         if path.parent.is_symlink():
             raise FlowReadError("expected a regular file without symbolic links")
@@ -307,6 +315,13 @@ def read_flow_yaml(project_root: Path) -> object:
         ) from None
     if not isinstance(data, dict) or not all(isinstance(key, str) for key in data):
         raise FlowReadError("top-level content must be a mapping with text keys")
+    return data
+
+
+def read_flow_yaml(project_root: Path) -> dict[str, object]:
+    """Read the shared YAML before applying any client or mutation schema."""
+    path = project_root / FLOW_CONFIG_RELPATH
+    data = _read_mapping(path)
     if "tools" in data and (
         "work" in data or work_file_is_protected(path.with_name("config.yml"))
     ):
@@ -321,7 +336,22 @@ def load_flow_config(project_root: Path) -> FlowConfig:
     :class:`FlowConfigError` if it is malformed. Callers that want a default
     when the file is absent should use :func:`load_flow_config_or_default`.
     """
-    return build_flow_config(read_flow_yaml(project_root))
+    data = read_flow_yaml(project_root)
+    if "architecture" not in data or "stack" not in data:
+        # Either file can carry the binding. The policy reader validates it
+        # separately. Only absent document settings inherit the usual defaults.
+        bound = "work" in data
+        if not bound and "tools" not in data:
+            try:
+                bound = "work" in _read_mapping(project_root / ".beadloom/config.yml")
+            except FileNotFoundError:
+                pass
+            except FlowReadError:
+                raise FlowConfigError("Cannot verify work in .beadloom/config.yml.") from None
+        if bound:
+            data.setdefault("architecture", DEFAULT_DOC_CONFIG.architecture)
+            data.setdefault("stack", list(DEFAULT_DOC_CONFIG.stack))
+    return build_flow_config(data)
 
 
 def load_flow_config_or_default(
@@ -435,7 +465,7 @@ def resolve_flow_config(
 
     resolved = build_flow_config(
         {
-            "tools": list(eff_tools),
+            **({"tools": list(eff_tools)} if eff_tools else {}),
             "architecture": [eff_arch],
             "stack": list(eff_stack),
             "quality": list(eff_quality),

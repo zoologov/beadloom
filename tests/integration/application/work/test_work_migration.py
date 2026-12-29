@@ -2507,3 +2507,156 @@ def test_claim_check_detects_held_task_inside_active_item(tmp_path, held_index):
         assert tx.read(task).version == 0
         with pytest.raises(AssertionError, match="held task claimed"):
             assert_held_records_unclaimed(tx, run, rows)
+
+
+@pytest.mark.parametrize("status", ["Open", "Reopened"])
+def test_retirement_conflicts_with_a_live_issue_without_an_archive_entry(tmp_path, status):
+    run = session(tmp_path)
+    write(
+        run.source,
+        ".claude/development/Feedback.md",
+        f"## {status}\n2. Count refunds\n## Retired numbers\n#2 — duplicate.\n",
+    )
+    plan = run.preview()
+    assert "conflicting_issue_disposition" in {gap.reason for gap in plan.blockers}
+    assert not run.vault.exists()
+
+
+def test_projected_issue_resolves_links_from_each_source(tmp_path):
+    run = session(tmp_path)
+    old = run.recipe.old_home
+    path = f"{old}/Feedback.md"
+    brief = "docs/features/ORD-17/BRIEF.md"
+    original = (
+        f"## Open\n2. Review\n    [brief]({brief}?all#intro)\n"
+        "    [web](https://example.invalid/path?to=Feedback.md)\n"
+        "    [history](archive/Feedback-closed.md#one)\n"
+        "    `[example](missing.md)`\n\n"
+        "    [related]: ./ROADMAP.md\n"
+    )
+    write(run.source, path, original)
+    claim = f"{old}/Feedback/0002.md"
+    write(run.source, claim, "# 2\n[code](../../../orders.py)\n")
+    run = replace(run, recipe=replace(run.recipe, rewrite=(path, claim)))
+    plan = run.preview()
+    assert not plan.blockers
+    assert plan.images["development/archive/Issues-source.md"] == original.encode()
+    body = plan.images["development/Issues/0002.md"].decode()
+    assert f"[brief](../{brief}?all#intro)" in body
+    assert "[web](https://example.invalid/path?to=Feedback.md)" in body
+    assert "[history](../archive/Issues-history.md#one)" in body
+    assert "`[example](missing.md)`" in body
+    assert "[related]: ../ROADMAP.md" in body
+    assert "[code](../../orders.py)" in body
+    root = run.apply(plan.digest).root
+    issue = root / "development/Issues/0002.md"
+    assert issue.read_text(encoding="utf-8") == body
+    targets = (f"../{brief}", "../archive/Issues-history.md", "../ROADMAP.md", "../../orders.py")
+    assert all((issue.parent / target).is_file() for target in targets)
+
+
+def test_projected_issue_cannot_silently_keep_a_missing_target(tmp_path):
+    run = session(tmp_path)
+    path = f"{run.recipe.old_home}/Feedback.md"
+    write(run.source, path, "## Open\n2. Refund\n    [missing](docs/absent.md)\n")
+    run = replace(run, recipe=replace(run.recipe, rewrite=(path,)))
+    assert "unresolved_issue_link" in {gap.reason for gap in run.preview().blockers}
+
+
+def test_projected_issue_requires_review_before_moving_a_link(tmp_path):
+    run = session(tmp_path)
+    path = f"{run.recipe.old_home}/Feedback.md"
+    write(run.source, path, "## Open\n2. Refund\n    [plan](ROADMAP.md)\n")
+    assert (path, "unreviewed_reference") in {(g.path, g.reason) for g in run.preview().blockers}
+
+
+def test_projected_issue_cannot_link_to_an_empty_directory_left_at_the_source(tmp_path):
+    run = session(tmp_path)
+    path = f"{run.recipe.old_home}/Feedback.md"
+    (run.source / run.recipe.old_home / "unused").mkdir()
+    write(run.source, path, "## Open\n2. Refund\n    [old](unused/)\n")
+    run = replace(run, recipe=replace(run.recipe, rewrite=(path,)))
+    assert "unresolved_issue_link" in {gap.reason for gap in run.preview().blockers}
+
+
+@pytest.mark.parametrize(
+    ("prefix", "usage", "suffix"),
+    [
+        ("[plan]: ROADMAP.md\n\n", "[See plan][plan]", ""),
+        ("", "[PLAN][]", "\n## Notes\n[plan]: ROADMAP.md\n"),
+        ("[plan]: ROADMAP.md\n\n", "[plan]", "\n    [plan]: Feedback.md\n"),
+        ("[plan]: ROADMAP.md\n\n", "![image][plan]", ""),
+    ],
+)
+def test_projected_issue_reference_cannot_lose_its_shared_definition(
+    tmp_path, prefix, usage, suffix
+):
+    run = session(tmp_path)
+    path = f"{run.recipe.old_home}/Feedback.md"
+    raw = f"{prefix}## Open\n2. Refund\n    {usage}\n{suffix}".replace("\n", "\r\n").encode()
+    (run.source / path).write_bytes(raw)
+    run = replace(run, recipe=replace(run.recipe, rewrite=(path,)))
+    plan = run.preview()
+    assert "shared_issue_reference" in {gap.reason for gap in plan.blockers}
+    with pytest.raises(MigrationError, match="preview_blocked"):
+        run.apply(plan.digest)
+    assert (run.source / path).read_bytes() == raw and not run.vault.exists()
+
+
+def test_projected_issue_reference_keeps_its_own_definition_and_ignores_code(tmp_path):
+    run = session(tmp_path)
+    path = f"{run.recipe.old_home}/Feedback.md"
+    raw = (
+        "[other]: Feedback.md\n\n## Open\n2. Refund\n"
+        "    [See plan][plan] and `[unrelated][other]`\n\n    [plan]: ROADMAP.md\n"
+    )
+    write(run.source, path, raw)
+    run = replace(run, recipe=replace(run.recipe, rewrite=(path,)))
+    plan = run.preview()
+    assert not plan.blockers
+    assert plan.images["development/archive/Issues-source.md"] == raw.encode()
+    body = plan.images["development/Issues/0002.md"].decode()
+    assert "[See plan][plan]" in body and "[plan]: ../ROADMAP.md" in body
+    assert "`[unrelated][other]`" in body
+
+
+@pytest.mark.parametrize(
+    ("issue", "claim"),
+    [
+        ("[plan][ref]\n\n    [ref]: ROADMAP.md", "[code][Ref]\n\n[ref]: ../../../orders.py"),
+        ("[ref]", "[code][ref]\n\n[ref]: ../../../orders.py"),
+        ("[plan][ref]\n\n    [ref]: ROADMAP.md", "[REF]"),
+    ],
+)
+def test_projected_issue_merge_blocks_a_changed_target_or_a_new_link(tmp_path, issue, claim):
+    run = session(tmp_path)
+    log = f"{run.recipe.old_home}/Feedback.md"
+    reservation = f"{run.recipe.old_home}/Feedback/0002.md"
+    write(run.source, log, f"## Open\n2. Refund\n    {issue}\n")
+    write(run.source, reservation, f"# 2\n{claim}\n")
+    run = replace(run, recipe=replace(run.recipe, rewrite=(log, reservation)))
+    plan = run.preview()
+    assert "changed_issue_links" in {gap.reason for gap in plan.blockers}
+    with pytest.raises(MigrationError, match="preview_blocked"):
+        run.apply(plan.digest)
+    assert not run.vault.exists()
+
+
+@pytest.mark.parametrize(
+    ("key", "relative", "expected"),
+    [("code", "../../../orders.py", "../../orders.py"), ("ref", "../ROADMAP.md", "../ROADMAP.md")],
+)
+def test_projected_issue_merge_keeps_independent_or_equivalent_links(
+    tmp_path, key, relative, expected
+):
+    run = session(tmp_path)
+    log = f"{run.recipe.old_home}/Feedback.md"
+    reservation = f"{run.recipe.old_home}/Feedback/0002.md"
+    write(run.source, log, "## Open\n2. Refund\n    [plan][ref]\n\n    [ref]: ROADMAP.md\n")
+    write(run.source, reservation, f"# 2\n[more][{key}] and `[ref]`\n\n[{key}]: {relative}\n")
+    run = replace(run, recipe=replace(run.recipe, rewrite=(log, reservation)))
+    plan = run.preview()
+    assert not plan.blockers
+    body = plan.images["development/Issues/0002.md"].decode()
+    assert "[plan][ref]" in body and "[ref]: ../ROADMAP.md" in body
+    assert f"[more][{key}]" in body and f"[{key}]: {expected}" in body

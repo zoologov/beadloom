@@ -309,7 +309,9 @@ def test_check_mode_does_not_export(tmp_path: Path) -> None:
     beads = [{"id": "demo-a.1", "status": "closed", "dependencies": []}]
     calls: list[list[str]] = []
 
-    def fake_run_bd(args: list[str], *, cwd: str | None = None) -> BdResult:
+    def fake_run_bd(
+        args: list[str], *, cwd: str | None = None, project_only: bool = False
+    ) -> BdResult:
         calls.append(args)
         return _result_ok(_bd_list_json(beads))
 

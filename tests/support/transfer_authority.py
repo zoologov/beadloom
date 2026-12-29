@@ -182,7 +182,6 @@ def prepared(
         add_node(db, "orders", "feature")
         db.commit()
     axes = (
-        b"# Orders\n\n## Axes\n\n"
         b"| Axis | Node | Sites | Owns unread | In scope | Why |\n"
         b"|---|---|---|---|---|---|\n"
         b"| branches | orders | observed | none | yes | approved |\n"
@@ -190,7 +189,10 @@ def prepared(
     )
     terminal = "brief" if kind == "task" else "context_plan"
     stage = "brief" if kind == "task" else "rfc"
-    rig.artifacts[stage] = replace(rig.artifacts[stage], documents=((stage.upper(), axes),))
+    spec = rig.artifacts[stage]
+    name, template = spec.documents[0]
+    body = template.replace(b"## Axes\n\n", b"## Axes\n\n" + axes)
+    rig.artifacts[stage] = replace(spec, documents=((name, body),))
     rig.artifacts[terminal] = replace(
         rig.artifacts[terminal],
         delivery=Delivery(

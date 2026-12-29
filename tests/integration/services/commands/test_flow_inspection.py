@@ -499,3 +499,23 @@ def test_public_work_reads_ignore_ambient_tracker_selectors(
     assert view == mcp(roots[0], {"key": "ORD-17"})
     assert view["source"] == "tracker" and view["tasks"] == [ids[0]]
     assert view["refs"] == ["shop-local"] and view["allowed_actions"] == []
+
+
+@pytest.mark.parametrize(("flag", "value"), [("--task", "shop-b"), ("--key", "ORD-18")])
+def test_export_cannot_prove_absence(shop: Path, flag: str, value: str) -> None:
+    exported = shop / ".beads/issues.jsonl"
+    row = _record("shop-a", "dev")
+    exported.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    with patch(
+        "beadloom.services.bd_seam.work.run_bd", side_effect=BdUnavailableError("no tracker")
+    ):
+        args = ["flow", "--project", str(shop), flag, value, "--json"]
+        result = CliRunner().invoke(main, args)
+    assert result.exit_code == 2, result.stdout
+    report = json.loads(result.stdout)
+    assert report["source"] == "export"
+    assert report["outcome"] == "unavailable" and report["reason"] == "tracker_offline"
+    assert not report["allowed_actions"] and not report["may_close"]
+    assert "context_receipt" not in report and "key" not in report
+    live = _inspect(shop, [row], flag, value, code=1)
+    assert live["reason"] == ("task_not_found" if flag == "--task" else "item_not_found")

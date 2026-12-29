@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import math
 import secrets
 from contextlib import contextmanager
 from dataclasses import asdict, replace
@@ -54,7 +55,12 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
     from beadloom.application.work.acceptance import Certificate, GateSource, ProtectedHead
-    from beadloom.application.work.protection import ControlChannel, HostBinding, Squash
+    from beadloom.application.work.protection import (
+        ControlChannel,
+        HostBinding,
+        Observation,
+        Squash,
+    )
     from beadloom.application.work.role_model import Command
     from beadloom.application.work.tracker import Tracker, WorkflowPorts
     from beadloom.application.work.transfer_model import Workspaces
@@ -460,9 +466,22 @@ class Coordinator:
                 raise TrackerError("journal_changed")
             yield snapshot, seal
 
+    @staticmethod
+    def _check_window(samples: tuple[Observation, ...], now: float) -> None:
+        for sample in samples:
+            if (
+                not sample.reference.strip()
+                or not all(
+                    type(t) in (float, int) and math.isfinite(t)
+                    for t in (sample.observed_at, now, sample.expires_at)
+                )
+                or not sample.observed_at <= now < sample.expires_at
+            ):
+                raise TrackerError("protection_changed")
+
     def _complete(
         self, d: Destinations, phase: ControlChannel | None, reads: ClosureReads
-    ) -> tuple[str, Squash | None]:
+    ) -> tuple[str, Squash | None, tuple[Observation, ...]]:
         cert = self._certificate(d, reads)
         if not self.gate or verify_publication(self.b.root, self.gate) != cert:
             raise TrackerError("publication_required")
@@ -471,7 +490,7 @@ class Coordinator:
             if not squash or squash.certificate != cert:
                 raise TrackerError("publication_changed")
             check_squash(d.tx, d.item, squash, d.ports.tracker)
-            return squash.decision, squash
+            return squash.decision, squash, ()
         integration = self.controls.integration()
         if (
             not integration
@@ -488,11 +507,16 @@ class Coordinator:
         latest = self.controls.integration()
         if (
             not latest
-            or latest.required != integration.required
+            or latest.observation.subject != self.b
             or latest.observation.reference != integration.observation.reference
+            or replace(latest, observation=integration.observation) != integration
         ):
             raise TrackerError("protection_changed")
-        return cert.fingerprint, None
+        # A newer matching observation cannot renew the one that authorised
+        # the remote read. Keep both windows until this effect is dispatched.
+        samples = (integration.observation, latest.observation)
+        self._check_window(samples, self.controls.clock())
+        return cert.fingerprint, None, samples
 
     def _evaluate(
         self,
@@ -503,7 +527,7 @@ class Coordinator:
         reads: ClosureReads,
         phase: ControlChannel | None = None,
         reserved: bool = False,
-    ) -> tuple[Decision, str, Squash | None]:
+    ) -> tuple[Decision, str, Squash | None, tuple[Observation, ...]]:
         item = d.item
         b = self.b
         candidate = verify_candidate(
@@ -522,13 +546,13 @@ class Coordinator:
             reserved=reserved,
         )
         if isinstance(cmd, Complete):
-            publication, proof = self._complete(d, phase, reads)
-            return event, publication, proof
+            publication, proof, samples = self._complete(d, phase, reads)
+            return event, publication, proof, samples
         if event.action == "approve" or (
             event.action == "finish_role" and b.role in {"review", "tech-writer"}
         ):
             d.ports.records.verify_closure(d.tx, b.key, item.candidate)
-        return event, "", None
+        return event, "", None, ()
 
     def apply(
         self,
@@ -600,7 +624,7 @@ class Coordinator:
                 d.check_active()
             # Only the matching pending intent can resume without a new checkpoint.
             reserved = earlier is not None and action in {"finish_role", "review"}
-            event, publication, _ = self._evaluate(
+            event, publication, _, _ = self._evaluate(
                 d, cmd, request_id, reads=initial, reserved=reserved
             )
             # The historical intent describes who performed the external
@@ -622,7 +646,10 @@ class Coordinator:
             )
             req = Request(request_id, b.key, b.principal, view.version, canonical(intent))
 
+            direct_samples: tuple[Observation, ...] = ()
+
             def check() -> bool:
+                nonlocal direct_samples
                 if self.controls.readback is None:
                     guard(self.store, self.controls)
                 if self.controls.clock() >= expires:
@@ -633,7 +660,7 @@ class Coordinator:
                 reads = closure_reads(d.ports.records, self.controls, opening)
                 if reads.opening.report(tx, b.key) != report:
                     raise TrackerError("records_changed")
-                decision, observed, proof = self._evaluate(
+                decision, observed, proof, direct_samples = self._evaluate(
                     d,
                     cmd,
                     request_id,
@@ -654,7 +681,11 @@ class Coordinator:
                     proof = latest
                 if proof:
                     self._confirm_access(d.item, earlier, proof, certify=True)
-                return self.controls.current() == b and self.controls.clock() < expires
+                if self.controls.current() != b:
+                    return False
+                now = self.controls.clock()
+                self._check_window(direct_samples, now)
+                return now < expires
 
             def before_completion_write(
                 absent: Callable[[], bool],
@@ -678,6 +709,7 @@ class Coordinator:
                     if self.controls.current() != b:
                         raise TrackerError("stale_context")
                     now = self.controls.clock()
+                    self._check_window(direct_samples, now)
                     if not now < expires or (
                         proof
                         and not (
@@ -712,6 +744,7 @@ class Coordinator:
                     req,
                     check,
                     observe_only=retired is not None,
+                    direct_completion=isinstance(cmd, Complete) and self.controls.readback is None,
                     before_write=before_completion_write if isinstance(cmd, Complete) else None,
                 )
                 d.check_scope(completion_guard(self.store, self.controls)[0])

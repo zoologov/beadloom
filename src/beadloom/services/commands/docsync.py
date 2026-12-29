@@ -1145,7 +1145,7 @@ def _bd_statuses_from_list(beads: list[dict[str, object]]) -> dict[str, str]:
 #: 41 of 709 beads with every closed one missing, so the reconcile could never
 #: write ``✓ done`` — the correction BDL-061.84 was filed for — and resolved every
 #: short id against a view most of the tracker was absent from.
-_BD_LIST_ARGV: list[str] = ["list", "--all", "--json", "-n", "0"]
+_BD_LIST_ARGV: list[str] = ["list", "--all", "--json", "-n", "0", "--readonly", "--sandbox"]
 
 #: The epic key an epic bead's title carries, in this flow's title convention:
 #: ``[BDL-061] Enforced agentic flow``. It is the name of the epic's document
@@ -1188,7 +1188,7 @@ def _query_bd_beads(project_root: Path) -> list[dict[str, object]] | None:
     from beadloom.services.bd_seam import BdUnavailableError, run_bd
 
     try:
-        result = run_bd(_BD_LIST_ARGV, cwd=str(project_root))
+        result = run_bd(_BD_LIST_ARGV, cwd=str(project_root), project_only=True)
     except BdUnavailableError:
         return None
     if not result.ok:
@@ -1358,20 +1358,7 @@ def active_sync(
 
     project_root = project or Path.cwd()
 
-    if not _has_active_table(project_root, epic):
-        click.echo("active-sync: no ACTIVE.md bead tables — nothing to reconcile (skipped).")
-        return
-
-    beads = _query_bd_beads(project_root)
-    if beads is None:
-        click.echo("active-sync: bd unavailable — skipped.")
-        return
-    bd_statuses = _bd_statuses_from_list(beads)
-    prefixes = _bd_epic_prefixes(beads)
-
-    _active_sync_check(
-        project_root, bd_statuses, epic=epic, output_json=output_json, epic_prefixes=prefixes
-    )
+    _active_sync_check(project_root, epic=epic, output_json=output_json)
 
 
 # beadloom:component=active-table
@@ -1394,37 +1381,42 @@ def _has_active_table(project_root: Path, epic: str | None) -> bool:
 
 # beadloom:component=active-table
 def _active_sync_check(
-    project_root: Path,
-    bd_statuses: dict[str, str],
-    *,
-    epic: str | None,
-    output_json: bool,
-    epic_prefixes: dict[str, str] | None = None,
+    project_root: Path, *, epic: str | None, output_json: bool
 ) -> None:
-    """``--check`` mode: detect drift on a throwaway copy, never write; exit 1 on drift."""
-    import shutil
+    """Reconcile only a private snapshot of the requested ACTIVE files."""
     import tempfile
+
+    from beadloom.application.active_table import discover_active_files, reconcile_active_tables
+    from beadloom.application.active_table.reconcile import read_active_table
 
     with tempfile.TemporaryDirectory() as tmp:
         sandbox = Path(tmp) / "proj"
-        from beadloom.infrastructure.doc_roots import work_features
-
-        planning = work_features(project_root)
-        folder = planning or ".claude/development/docs/features"
-        if planning:
-            (sandbox / ".beadloom").mkdir(parents=True)
-            (sandbox / ".beadloom/config.yml").write_text(
-                json.dumps({"work": {"version": 1, "root": planning}}), encoding="utf-8"
-            )
-        src = project_root / folder
-        if src.is_dir():
-            shutil.copytree(src, sandbox / folder)
-        from beadloom.application.active_table import reconcile_active_tables
-
+        originals: dict[Path, Path] = {}
+        try:
+            # Use a fixed local layout. Never copy a configuration or an epic directory.
+            for path in discover_active_files(project_root, epic):
+                target = sandbox / ".claude/development/docs/features" / path.parent.name
+                target.mkdir(parents=True, exist_ok=True)
+                copy = target / "ACTIVE.md"
+                copy.write_bytes(read_active_table(project_root, path))
+                originals[copy] = path
+            present = _has_active_table(sandbox, epic)
+        except (OSError, ValueError) as exc:
+            raise click.ClickException(
+                "Unreadable or unsafe ACTIVE path or configuration."
+            ) from exc
+        if not present:
+            click.echo("active-sync: no ACTIVE.md bead tables — nothing to reconcile (skipped).")
+            return
+        beads = _query_bd_beads(project_root)
+        if beads is None:
+            click.echo("active-sync: bd unavailable — skipped.")
+            return
+        bd_statuses = _bd_statuses_from_list(beads)
+        epic_prefixes = _bd_epic_prefixes(beads)
         result = _rebased(
             reconcile_active_tables(sandbox, bd_statuses, epic=epic, epic_prefixes=epic_prefixes),
-            sandbox,
-            project_root,
+            originals,
         )
     _emit_active_sync(result, output_json=output_json, check=True)
     if result.drifted_rows or result.is_inert:
@@ -1438,7 +1430,7 @@ def _active_sync_check(
 
 
 # beadloom:component=active-table
-def _rebased(result: ReconcileResult, sandbox: Path, project_root: Path) -> ReconcileResult:
+def _rebased(result: ReconcileResult, originals: dict[Path, Path]) -> ReconcileResult:
     """Name the real files, not the throwaway copy `--check` reconciled.
 
     `--check` runs over a temporary tree so it can never write, and every path in
@@ -1449,10 +1441,7 @@ def _rebased(result: ReconcileResult, sandbox: Path, project_root: Path) -> Reco
     from beadloom.application.active_table import ReconcileResult, UnresolvedRow
 
     def rebase(path: Path) -> Path:
-        try:
-            return project_root / path.relative_to(sandbox)
-        except ValueError:
-            return path
+        return originals[path]
 
     return ReconcileResult(
         changed_files=[rebase(p) for p in result.changed_files],

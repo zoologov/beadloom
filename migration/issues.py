@@ -3,17 +3,21 @@
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
 from dataclasses import dataclass
+from itertools import accumulate
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
+from beadloom.application.site.markdown_positions import normalise
+from beadloom.application.site.markdown_source import Autolink, read_markdown
 from beadloom.application.work.project_model import OPEN, Historical
 from beadloom.doc_sync.issue_numbers import read_log_numbers
 
 from .storage import MigrationError, relative, sha
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
     from pathlib import Path
 
 
@@ -147,6 +151,70 @@ def _issue_pairs(entries: tuple[tuple[int, str, str], ...]) -> dict[int, tuple[s
     return pairs
 
 
+def _check_issue_references(lines: list[str], active: list[tuple[int, int]]) -> None:
+    """A reference that depends on another part of the log cannot move by itself."""
+    if not active or not any("]:" in line for line in lines):
+        return
+    # Match the parser's character offsets even for CRLF logs. Keep the
+    # original bytes for the archive and all source evidence.
+    text = normalise("".join(lines))
+    offsets = list(accumulate((len(normalise(line)) for line in lines), initial=0))
+    spans = [(offsets[start], offsets[end]) for start, end in active]
+    document = read_markdown(text, front_matter=False)
+    definitions: dict[str, tuple[int, int]] = {}
+    for definition in document.definitions:
+        # Markdown resolves the first definition, including when a second
+        # definition inside the record would silently take over after a split.
+        definitions.setdefault(definition.reference, definition.lines)
+    for link in document.links:
+        if link.reference is None:
+            continue
+        position = link.opener[0]
+        index = bisect_right(spans, position, key=lambda span: span[0]) - 1
+        if index < 0 or position >= spans[index][1]:
+            continue
+        start, end = spans[index]
+        definition_span = definitions.get(link.reference)
+        if definition_span is None or not (
+            start <= definition_span[0] < definition_span[1] <= end
+        ):
+            raise MigrationError("shared_issue_reference")
+
+
+def _issue_links(text: str, offset: int = 0) -> dict[int, tuple[int, str, str]]:
+    """Bind each rendered link to its exact position and effective destination."""
+    document = read_markdown(text, front_matter=False)
+    definitions: dict[str, tuple[int, int]] = {}
+    for definition in document.definitions:
+        definitions.setdefault(definition.reference, definition.destination)
+    links = {}
+    for link in document.links:
+        destination = link.destination
+        if destination is None:
+            destination = definitions.get(link.reference or "")
+        if destination is None:
+            raise MigrationError("unresolved_issue_link")
+        start, end = destination
+        target = text[start:end]
+        if target.startswith("<") and target.endswith(">"):
+            target = target[1:-1]
+        kind = "image" if link.image else "link"
+        links[offset + link.opener[0]] = (offset + link.tail[-1][1], kind, target)
+    for part in document.parts:
+        if isinstance(part, Autolink):
+            links[offset + part.start] = (offset + part.end, "autolink", part.destination)
+    return links
+
+
+def _check_merged_links(body: str, claim: str) -> None:
+    """The reservation must neither capture a label nor turn plain text into a link."""
+    prefix = normalise(body + "\n")
+    expected = _issue_links(normalise(body))
+    expected.update(_issue_links(normalise(claim), offset=len(prefix)))
+    if _issue_links(prefix + normalise(claim)) != expected:
+        raise MigrationError("changed_issue_links")
+
+
 def _bodies(text: str, default: str) -> dict[int, _Record]:
     # Reuse the shipped fence-aware reader for both historical list styles.
     lines = text.splitlines(keepends=True)
@@ -157,6 +225,7 @@ def _bodies(text: str, default: str) -> dict[int, _Record]:
     )
     numbers = read_log_numbers(parsed)
     result: dict[int, _Record] = {}
+    active: list[tuple[int, int]] = []
     heading = ""
     cursor = 0
     for i, entry in enumerate(numbers.entries):
@@ -191,6 +260,8 @@ def _bodies(text: str, default: str) -> dict[int, _Record]:
                 raise MigrationError("duplicate_number")
             body = prior.body + "\n" + body
             status = "excluded"
+        if status in OPEN:
+            active.append((start, end))
         result[entry.number] = _Record(
             title,
             severity[1].lower() if severity else "unspecified",
@@ -198,6 +269,7 @@ def _bodies(text: str, default: str) -> dict[int, _Record]:
             body,
             heading,
         )
+    _check_issue_references(lines, active)
     return result
 
 
@@ -208,6 +280,8 @@ def import_history(
     config: dict[str, object],
     supplements: tuple[tuple[int, int, int, str], ...] = (),
     issue_pairs: tuple[tuple[int, str, str], ...] = (),
+    *,
+    project: Callable[[str, str, dict[str, str]], str],
 ) -> tuple[list[Historical], dict[str, str]]:
     pairs = _issue_pairs(issue_pairs)
     declaration = config.get("issue_log")
@@ -255,7 +329,7 @@ def import_history(
         header = re.search(r"^#\s+(\d+)\b", text, re.M)
         if not text.strip() or (header and int(header[1]) != number):
             raise MigrationError("reservation_conflict")
-        claims[number] = text
+        claims[number] = (name, text)
         destinations[name] = f"Issues/{number:04d}.md"
     reserved = _retired_numbers(raw)
     # Dated summaries may describe retired numbers without defining a
@@ -281,6 +355,8 @@ def import_history(
     records = []
     for number in sorted(opened.keys() | closed.keys()):
         record = opened.get(number) or closed[number]
+        if number in reserved and record.status in OPEN:
+            raise MigrationError("conflicting_issue_disposition")
         body = record.body
         if number in closed and number in opened:
             # The section heading determines status but is outside the saved body.
@@ -291,8 +367,17 @@ def import_history(
                 raise MigrationError("conflicting_issue_description")
             if _text(archived.body) != _text(body):
                 body += "\n" + archived.body
+        # Only the active projection moves links. Compare descriptions and
+        # verify source pins above on the original bytes. The allocation may
+        # have a different base directory from the issue that embeds it.
+        if record.status in OPEN:
+            body = project(body, path if number in opened else archive, destinations)
         if number in claims:
-            body += "\n" + claims[number]
+            origin, claim = claims[number]
+            if record.status in OPEN:
+                claim = project(claim, origin, destinations)
+                _check_merged_links(body, claim)
+            body += "\n" + claim
         records.append(Historical(number, record.title, record.severity, record.status, body))
     if pairs:
         raise MigrationError("unused_issue_pair")

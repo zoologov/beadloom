@@ -208,8 +208,10 @@ def test_specification_limit_counts_source_bytes_and_allows_exactly_eight_mib(tm
         planner.apply(rig.approve(planner, stage, "approve-" + stage))
 
     plan = rig.artifacts["context_plan"]
-    context, _ = plan.documents
-    body = "Я".encode() * 4_194_304
+    context, (_, template) = plan.documents
+    prefix = template.ljust(len(template) + len(template) % 2, b" ")
+    body = prefix + "Я".encode() * ((8_388_608 - len(prefix)) // 2)
+    assert len(body) == 8_388_608
     rig.artifacts["context_plan"] = replace(plan, documents=(context, ("PLAN", body + b"!")))
     with pytest.raises(PlanningError, match="oversized_document"):
         planner.digest("context_plan")

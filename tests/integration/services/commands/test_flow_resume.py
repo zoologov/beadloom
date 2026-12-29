@@ -381,3 +381,27 @@ def test_confirmed_read_matches_the_approved_parent_as_well_as_blockers(tmp_path
     view = _cli(root, reader, "--task", task, code=1)
     assert view["reason"] == "assignment_changed"
     assert "trust" not in view and "goal" not in view
+
+
+@pytest.mark.parametrize(
+    ("source", "lost_on"), [("current", 1), ("current", 2), ("load", 1), ("tracker", 2)]
+)
+def test_read_channel_failure_never_falls_back_or_exposes_data(
+    tmp_path: Path, source: str, lost_on: int
+) -> None:
+    channel = order_host(tmp_path).channel()
+    provider = Mock(
+        side_effect=[getattr(channel, source)()] * (lost_on - 1) + [RuntimeError("PRIVATE")]
+    )
+    reader = replace(channel, **{source: provider})
+    with (
+        patch("beadloom.services.bd_seam.work.run_bd") as local,
+        patch("beadloom.application.work.inspection.read_export") as exported,
+    ):
+        report = _cli(tmp_path, reader, "--task", "shop-93c", code=2)
+    assert provider.call_count == lost_on
+    local.assert_not_called()
+    exported.assert_not_called()
+    assert report["outcome"] == "unavailable"
+    assert report["reason"] == ("tracker_offline" if source == "tracker" else "read_unavailable")
+    assert "goal" not in report and "trust" not in report and "PRIVATE" not in str(report)

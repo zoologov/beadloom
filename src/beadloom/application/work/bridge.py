@@ -27,6 +27,7 @@ from beadloom.application.work.snapshot import resolve_item
 from beadloom.application.work.tracker import (
     AcceptedElsewhereError,
     PartialOperationError,
+    SnapshotConflictError,
     TrackerError,
 )
 from beadloom.application.work.transfer import Transfers, completion_guard
@@ -180,17 +181,19 @@ class WorkHost:
             next_stage=plan.next_stage,
             draft=asdict(plan.draft) if plan.draft else None,
             approvals=[asdict(v) for v in plan.approvals],
+            last_rejection=asdict(plan.last_rejection) if plan.last_rejection else None,
         )
         if view.recovery:
             if view.recovery["action"] != "create":
                 raise TrackerError("item_busy")
             return ("create",)
+        if plan.delivery_gap:
+            view.data.update(
+                missing=[plan.delivery_gap.field], delivery_error=plan.delivery_gap.reason
+            )
         if "create" in plan.actions:
             approved = plan.approvals[-1].digest
             source = planner.authorise_creation(plan, approved)
-            if source.delivery is None:
-                view.data.update(missing=["delivery"], next_stage=source.stage)
-                return tuple(action for action in plan.actions if action != "create")
             view.data["approved_input"] = creation_body(
                 source, self.controls.binding.base, approved
             )
@@ -583,7 +586,7 @@ class WorkHost:
             verified_graph(self.ports.tracker, b.project, item)
             self._guard(b.root)
             if self._permitted("accept"):
-                raise AcceptedElsewhereError(b.principal)
+                raise AcceptedElsewhereError(b.principal, state.version)
 
     def _protected_checks(
         self, candidate: str, verified: Squash | None = None
@@ -743,10 +746,11 @@ class WorkHost:
         view = self._snapshot(selector, first)
         if view.recovery and body["request_id"] != view.recovery["request_id"]:
             raise TrackerError("item_busy")
-        if body["expected_version"] != view.data["version"]:
-            raise TrackerError("stale_version")
+        version = view.data["version"]
+        if body["expected_version"] != version:
+            raise SnapshotConflictError("stale_version", version)
         if body.get("expected_claim_version") != view.data.get("claim_version"):
-            raise TrackerError("stale_claim")
+            raise SnapshotConflictError("stale_claim", version)
         if name not in view.data["allowed_actions"]:
             raise TrackerError("action_not_allowed")
         token = body["context_receipt"]
@@ -757,7 +761,7 @@ class WorkHost:
             or int(raw) <= self.controls.clock()
             or not hmac.compare_digest(token, self._ticket(view, int(raw)))
         ):
-            raise TrackerError("stale_context")
+            raise SnapshotConflictError("stale_context", version)
         try:
             self._execute(view, body, int(raw))
         except PartialOperationError:

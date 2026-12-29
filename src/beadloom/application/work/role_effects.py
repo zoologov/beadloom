@@ -64,6 +64,7 @@ def reconcile(
     check: Callable[[], bool],
     *,
     observe_only: bool = False,
+    direct_completion: bool = False,
     before_write: Callable[
         [Callable[[], bool], Callable[[], bool] | None, Callable[[], None]], None
     ]
@@ -88,13 +89,26 @@ def reconcile(
             return completion_marker(tracker, before, token)
         return token if name.removeprefix("task/") in confirmed else ABSENT
 
+    def settle(token: str) -> None:
+        if d.ports.settled(token) is not True:
+            raise TrackerError("earlier_writer_unknown")
+
+    def observe_pending(token: str, name: str) -> str | Absent:
+        seen = observe(token, name)
+        # Direct completion checks the remote head and required results in
+        # recover's write authorisation. Wait before that check, then look
+        # again for a late effect in write(). Squash has its own final probe.
+        if seen is ABSENT and direct_completion:
+            settle(token)
+        return seen
+
     def write(token: str, name: str) -> None:
         if observe_only:
             raise TrackerError("completion_unconfirmed")
 
         def absent() -> bool:
-            if d.ports.settled(token) is not True:
-                raise TrackerError("earlier_writer_unknown")
+            if not direct_completion:
+                settle(token)
             return observe(token, name) is ABSENT
 
         def missing_marker() -> bool:
@@ -120,7 +134,7 @@ def reconcile(
         else:
             publish()
 
-    operation = d.tx.recover(req, steps, authorise=check, observe=observe, write=write)
+    operation = d.tx.recover(req, steps, authorise=check, observe=observe_pending, write=write)
     after = advance_role(before, event, operation.token)
     for name, proof in operation.effects:
         if observe(operation.token, name) != proof:

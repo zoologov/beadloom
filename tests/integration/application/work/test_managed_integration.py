@@ -601,7 +601,10 @@ def test_uncertain_reply_fences_other_writers_and_never_blindly_retries(tmp_path
 def test_nine_successes_on_an_open_pr_cannot_complete_managed_work(tmp_path):
     case = ChangingTarget(tmp_path)
     case.ready.remote = case.state["verifier"]().complete(run_id=79)
-    assert case.apply()["outcome"] != "ok"
+    controls = case._host(case.controls).controls
+    assert controls.readback is None and controls.integration().requires_merge
+    report = case.apply()
+    assert report["outcome"] == "refused" and report["reason"] == "protection_unavailable"
     assert case.journal_state() == (18, False, 0)
     assert case.forge.calls == 0
 

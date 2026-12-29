@@ -297,6 +297,7 @@ class Transfers:
                 and not measured
                 and (
                     recovery
+                    or (state.checkpoint and state.revision != d.item.candidate)
                     or (
                         d.item.candidate != d.item.base
                         and (not state.owner or not state.checkpoint)

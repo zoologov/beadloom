@@ -758,3 +758,37 @@ class TestAMalformedSuppressionIsALoudConfigError:
         # Assert
         assert suppression.expired() is False
         assert "EXPIRED" not in suppression.describe()
+
+
+def test_missing_tools_keeps_managed_command_drift_blocking(tmp_path: Path) -> None:
+    project = _adopter(tmp_path)
+    (project / ".beadloom/flow.yml").write_text(
+        "architecture: ddd\nstack: python\n", encoding="utf-8"
+    )
+    assert _cli_exit(project) == 0
+    target = ".claude/commands/coordinator.md"
+    _hand_edit(project / target)
+    assert (target, "error") in [(d.file, d.severity) for d in _drifts(project)]
+    assert _cli_exit(project) == 1
+
+
+def test_missing_tools_keeps_managed_cursor_commands_blocking(tmp_path: Path) -> None:
+    from beadloom.onboarding.tool_reach import cursor_command_rule_relpath
+
+    project = _adopter(tmp_path, flow_yml=_FLOW_YML.replace("claude", "cursor"))
+    (project / ".beadloom/flow.yml").write_text(
+        "architecture: ddd\nstack: python\n", encoding="utf-8"
+    )
+    target = cursor_command_rule_relpath("coordinator")
+    _hand_edit(project / target)
+    assert (str(target), "error") in [(d.file, d.severity) for d in _drifts(project)]
+
+
+def test_missing_tools_keeps_recorded_role_edits_blocking(tmp_path: Path) -> None:
+    project = _adopter(tmp_path)
+    (project / ".beadloom/flow.yml").write_text(
+        "architecture: ddd\nstack: python\n", encoding="utf-8"
+    )
+    target = ".claude/agents/dev.md"
+    _hand_edit(project / target)
+    assert (target, "error") in [(d.file, d.severity) for d in _drifts(project)]

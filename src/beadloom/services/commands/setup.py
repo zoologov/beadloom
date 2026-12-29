@@ -226,7 +226,8 @@ def config_check(*, fix: bool, project: Path | None) -> None:
 
     # The old writer also refuses unreadable input. Only a validated declaration
     # can opt out of the legacy composition checks.
-    if declared_work(project_root):
+    bound = declared_work(project_root)
+    if bound:
         try:
             policy = read_policy(project_root)
         except (InvalidPolicyError, OSError, UnicodeError):
@@ -235,7 +236,7 @@ def config_check(*, fix: bool, project: Path | None) -> None:
             ) from None
         if policy.project is None:
             raise click.ClickException("Cannot verify the workflow binding.")
-    elif fix and (project_root / FLOW_CONFIG_RELPATH).is_file():
+    if (fix or bound) and (project_root / FLOW_CONFIG_RELPATH).is_file():
         try:
             load_flow_config(project_root)
         except FlowConfigError as exc:

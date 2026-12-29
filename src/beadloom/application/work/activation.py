@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from beadloom.application.work.allocation import Allocation, related
 from beadloom.application.work.authority import Approval, AssignmentSpec
 from beadloom.application.work.item import Claim, Creation, Item
-from beadloom.application.work.plan_model import canonical
+from beadloom.application.work.plan_model import canonical, delivery_gap
 from beadloom.application.work.policy import read_policy
 from beadloom.application.work.projection import WorkingFiles, active, digest
 from beadloom.application.work.records import check_graph
@@ -19,7 +19,6 @@ from beadloom.application.work.tracker import EFFECT_FAILURES, ProjectChange, Tr
 from beadloom.application.work.wire import recovery_wire
 from beadloom.doc_sync.axes_section import read_axes_section
 from beadloom.infrastructure.work_host.journal import Request
-from beadloom.infrastructure.work_host.tree import validate_paths
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -32,21 +31,9 @@ if TYPE_CHECKING:
 
 
 def _validate(binding: HostBinding, plan: Artifact, documents: dict[str, bytes]) -> None:
-    delivery = plan.delivery
-    if (
-        not delivery
-        or not delivery.goal.strip()
-        or not delivery.acceptance
-        or not delivery.allowed_paths
-        or not delivery.required_checks
-    ):
-        raise TrackerError("delivery_missing")
-    checks = delivery.required_checks
-    if any(not isinstance(name, str) or not name or name != name.strip() for name in checks):
-        raise TrackerError("invalid_test_evidence")
-    if len(set(checks)) != len(checks):
-        raise TrackerError("duplicate_test")
-    validate_paths(delivery.allowed_paths)
+    gap = delivery_gap(plan.delivery)
+    if gap:
+        raise TrackerError(gap.reason)
     for body in documents.values():
         body.decode("utf-8")
     section = read_axes_section(

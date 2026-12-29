@@ -120,7 +120,9 @@ def test_noop_untracked_jsonl_no_export_attempted(tmp_path: Path) -> None:
     beads: list[dict[str, object]] = [{"id": "demo-a.1", "status": "closed", "dependencies": []}]
     calls: list[list[str]] = []
 
-    def fake(args: list[str], *, cwd: str | None = None) -> BdResult:
+    def fake(
+        args: list[str], *, cwd: str | None = None, project_only: bool = False
+    ) -> BdResult:
         calls.append(args)
         return _ok(_bd_json(beads))
 
@@ -408,7 +410,9 @@ def test_even_a_tracked_export_is_never_rewritten(tmp_path: Path) -> None:
     beads: list[dict[str, object]] = [{"id": "demo-a.1", "status": "closed", "dependencies": []}]
     export_calls: list[list[str]] = []
 
-    def fake(args: list[str], *, cwd: str | None = None) -> BdResult:
+    def fake(
+        args: list[str], *, cwd: str | None = None, project_only: bool = False
+    ) -> BdResult:
         if args[:1] == ["export"]:
             export_calls.append(args)
             return _ok("")
@@ -425,7 +429,9 @@ def test_drift_cannot_trigger_an_export(tmp_path: Path) -> None:
     _tracked_jsonl(tmp_path)
     beads: list[dict[str, object]] = [{"id": "demo-a.1", "status": "closed", "dependencies": []}]
 
-    def fake(args: list[str], *, cwd: str | None = None) -> BdResult:
+    def fake(
+        args: list[str], *, cwd: str | None = None, project_only: bool = False
+    ) -> BdResult:
         if args[:1] == ["export"]:
             raise BdUnavailableError("bd vanished mid-run")
         return _ok(_bd_json(beads))
@@ -606,3 +612,149 @@ def test_hook_noop_when_beadloom_present_but_bd_absent(tmp_path: Path) -> None:
     assert completed.returncode == 0, completed.stderr + completed.stdout
     # The tripwire beadloom was NEVER invoked (bd guard short-circuited first).
     assert active.read_text(encoding="utf-8") == active_before
+
+
+@pytest.mark.parametrize("location", ["epic", "file", "ancestor"])
+@pytest.mark.parametrize("explicit", [True, False])
+def test_active_diagnostics_reject_linked_tables_before_reading_bd(
+    tmp_path: Path, location: str, explicit: bool
+) -> None:
+    project = tmp_path / "chosen"
+    target = tmp_path / "external"
+    target.mkdir()
+    external = target / "ACTIVE.md"
+    external.write_text(_ACTIVE_TABLE, encoding="utf-8")
+    config = project / ".beadloom"
+    config.mkdir(parents=True)
+    (config / "config.yml").write_text(
+        "work: {version: 1, root: planning/work}\n", encoding="utf-8"
+    )
+    folder = project / "planning" / "work"
+    folder.mkdir(parents=True)
+    if location == "epic":
+        (folder / "OLD").symlink_to(target, target_is_directory=True)
+    elif location == "ancestor":
+        folder.rmdir()
+        folder.symlink_to(target, target_is_directory=True)
+        (target / "OLD").mkdir()
+        external.rename(target / "OLD" / "ACTIVE.md")
+    else:
+        (folder / "OLD").mkdir()
+        (folder / "OLD" / "ACTIVE.md").symlink_to(external)
+    args = ["active-sync", "--check", "--project", str(project)]
+    with patch("beadloom.services.bd_seam.run_bd", return_value=_ok("[]")) as bd:
+        result = CliRunner().invoke(main, args + (["--epic", "OLD"] if explicit else []))
+    assert result.exit_code == 1
+    assert "unsafe" in result.output.lower()
+    assert "demo-a" not in result.output
+    bd.assert_not_called()
+
+
+def test_active_check_ignores_unrelated_files_in_selected_epic(tmp_path: Path) -> None:
+    path = _write_active(tmp_path, "DEMO")
+    (path.parent / "notes").symlink_to(tmp_path / "absent")
+    beads = [{"id": "demo-a.1", "status": "closed", "dependencies": []}]
+    with patch("beadloom.services.bd_seam.run_bd", return_value=_ok(_bd_json(beads))):
+        result = CliRunner().invoke(
+            main, ["active-sync", "--check", "--json", "--project", str(tmp_path)]
+        )
+    assert result.exit_code == 1
+    assert json.loads(result.stdout)["rows_resolved"] == 1
+
+
+def test_each_diagnostic_read_uses_its_own_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from beadloom.services.commands.docsync import _query_bd_beads
+    from beadloom.services.commands.review_brief import (
+        _author_notes,
+        _bead_fields,
+        _linked_assignments,
+    )
+
+    seen = []
+
+    def read(args: list[str], *, cwd: str, project_only: bool = False) -> BdResult:
+        assert cwd == str(tmp_path)
+        seen.append((args[0], project_only, "--sandbox" in args, "--readonly" in args))
+        return _ok("[]" if args[0] == "comments" else '[{"id":"demo-a"}]')
+
+    monkeypatch.setattr("beadloom.services.bd_seam.run_bd", read)
+    _query_bd_beads(tmp_path)
+    _bead_fields("demo-a", tmp_path)
+    _linked_assignments(("demo-a",), tmp_path)
+    _author_notes("demo-a", tmp_path)
+    assert seen == [(name, True, True, True) for name in ("list", "show", "list", "comments")]
+
+
+def test_pending_bd_export_and_git_index_are_isolated_from_active_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pathlib import Path
+
+    root = tmp_path / "chosen"
+    active = _write_active(root, "DEMO")
+    directory = root / ".beads"
+    store = directory / "embeddeddolt"
+    (store / "example" / ".dolt").mkdir(parents=True)
+    (directory / "metadata.json").write_text(
+        '{"backend":"dolt","dolt_mode":"embedded","dolt_database":"example"}', encoding="utf-8"
+    )
+    export = directory / "issues.jsonl"
+    export.write_bytes(b"unstaged draft")
+    index = tmp_path / "staging"
+    index.write_bytes(b"original")
+    monkeypatch.setenv("GIT_INDEX_FILE", str(index))
+    monkeypatch.setenv("BEADS_DIR", str(tmp_path / "elsewhere"))
+    seen = []
+
+    def delayed_export(args, *, cwd, env, **kwargs):
+        assert args[:2] == ["bd", "list"] and "--readonly" in args and "--sandbox" in args
+        private = Path(env["BEADS_DIR"])
+        assert "GIT_INDEX_FILE" not in env
+        assert private.parent == Path(cwd)
+        assert private != directory and (private / "embeddeddolt").resolve() == store.resolve()
+        assert "export.auto: false" in (private / "config.yaml").read_text(encoding="utf-8")
+        assert json.loads((private / "metadata.json").read_bytes())["dolt_database"] == "example"
+        (private / "issues.jsonl").write_bytes(b"automatic export")
+        seen.append(private)
+        return subprocess.CompletedProcess(args, 0, '[{"id":"demo-a.1","status":"closed"}]', "")
+
+    before = active.read_bytes()
+    monkeypatch.setattr("beadloom.services.bd_seam.client.subprocess.run", delayed_export)
+    result = CliRunner().invoke(main, ["active-sync", "--check", "--json", "--project", str(root)])
+    assert result.exit_code == 1 and json.loads(result.stdout)["rows_resolved"] == 1
+    assert len(seen) == 1 and not seen[0].exists()
+    assert active.read_bytes() == before
+    assert export.read_bytes() == b"unstaged draft" and index.read_bytes() == b"original"
+
+
+@pytest.mark.parametrize(
+    "kind", ["ambiguous", "redirect", "linked", "missing", "server", "foreign", "foreign-named"]
+)
+def test_project_read_cannot_guess_or_create_a_dolt_store(tmp_path: Path, kind: str) -> None:
+    from beadloom.services.commands.docsync import _query_bd_beads
+
+    directory = tmp_path / ".beads"
+    store = directory / "embeddeddolt"
+    (store / "one" / ".dolt").mkdir(parents=True)
+    config = {}
+    if kind == "ambiguous":
+        (store / "two" / ".dolt").mkdir(parents=True)
+    elif kind == "redirect":
+        (directory / "redirect").write_bytes(b"../elsewhere")
+    elif kind == "linked":
+        (store / "other").symlink_to(store / "one", target_is_directory=True)
+        config["dolt_database"] = "other"
+    elif kind == "server":
+        config["dolt_mode"] = "server"
+    elif kind in {"foreign", "foreign-named"}:
+        config["backend"] = "sqlite"
+        if kind == "foreign-named":
+            config["dolt_database"] = "one"
+    else:
+        config["dolt_database"] = "other"
+    (directory / "metadata.json").write_text(json.dumps(config), encoding="utf-8")
+    with patch("beadloom.services.bd_seam.client.subprocess.run") as run:
+        assert _query_bd_beads(tmp_path) is None
+        run.assert_not_called()

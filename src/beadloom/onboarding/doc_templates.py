@@ -32,6 +32,9 @@ from typing import TYPE_CHECKING
 
 from beadloom.onboarding.composer import compose
 from beadloom.onboarding.flow_config import (
+    DEFAULT_DOC_CONFIG as DEFAULT_DOC_CONFIG,
+)
+from beadloom.onboarding.flow_config import (
     FlowConfig,
     FlowConfigError,
     load_flow_config_or_default,
@@ -274,15 +277,6 @@ def required_sections_by_document_kind(
         ).items()
         if (titles := section_titles(skeleton))
     }
-
-
-#: The selection a project that has not (yet) recorded one is composed from.
-#: Beadloom's own defaults, and stated here rather than inlined at each call
-#: site so a generator, a checker and a test cannot disagree about what an
-#: unconfigured project's documents are supposed to look like.
-DEFAULT_DOC_CONFIG = FlowConfig(
-    tools=("claude",), architecture="ddd", stack=("python",)
-)
 
 
 def doc_flow_config(project_root: Path) -> FlowConfig:

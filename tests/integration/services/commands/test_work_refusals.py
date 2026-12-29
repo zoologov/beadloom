@@ -301,6 +301,7 @@ def test_only_the_other_valid_recipient_session_can_see_the_confirmed_owner(tmp_
     result = mcp(root, req, b, write=True)
     assert result["outcome"] == "conflict" and result["ownership_verified"]
     assert result["owner"] == "next" and "context_receipt" not in result
+    assert result["version"] == win["expected_version"] + 1
     revoked = replace(b, controls=replace(b.controls, current=lambda: None))
     stranger = role_host(s, "dev", principal="stranger", lease="other")
     for caller, altered in (
@@ -740,3 +741,70 @@ def test_lost_host_reply_after_checkpoint_is_an_uncertain_write(fresh, client, w
         assert client(root, point, write=True)["outcome"] == "unavailable"
     assert committed == [client(root, point, role_host(s, "dev"), write=True)]
     assert len(s.project.tracker.comments(req["task"])) == 1
+
+
+@pytest.mark.parametrize("reason", ["stale_version", "stale_claim", "stale_context"])
+def test_conflict_reports_the_authorised_version_on_both_transports(fresh, reason):
+    s, root, host, req = fresh
+    expected = req["expected_version"]
+    changes = {
+        "stale_version": {"expected_version": expected - 1},
+        "stale_claim": {"expected_claim_version": req["expected_claim_version"] + 1},
+        "stale_context": {"context_receipt": "expired"},
+    }
+    request = req | changes[reason]
+    report = cli(root, request, host, write=True)
+    assert report == mcp(root, request, host, write=True)
+    assert report["outcome"] == "conflict" and report["reason"] == reason
+    assert report["version"] == expected
+    assert report["next"] == [f"beadloom flow --task {req['task']} --json"]
+    assert not report["effects"] and not report["allowed_actions"]
+    assert "context_receipt" not in report and "goal" not in report
+    unauthorized = mcp(root, dict(request, project="other"), host, write=True)
+    assert unauthorized["reason"] == "authority_mismatch" and "version" not in unauthorized
+    assert s.project.tracker.events == ["allocate"]
+    with host.journal.locked() as tx:
+        assert tx.read("ORD-17").version == expected and tx.pending("ORD-17") is None
+
+
+def test_connected_cli_and_mcp_share_the_compact_body_limit(tmp_path, monkeypatch):
+    import socket
+    from concurrent.futures import ThreadPoolExecutor
+
+    from beadloom.application.work.plan_model import canonical
+    from beadloom.application.work.protocol import MAX_BODY, serve
+
+    s = Scenario(tmp_path)
+    s.take("dev")
+    root = s.rig.controls.root
+    selector = {"task": s.ids["dev"]}
+    host = role_host(s, "dev")
+    offer = cli(root, selector, host)["requests"]["offer"]
+    offer.update(request_id="offer", input={"checkpoint": 1, "recipient": "gone"})
+    assert cli(root, offer, host, write=True)["outcome"] == "ok"
+    host = role_host(s, "dev", lease="renewed")
+    withdraw = cli(root, selector, host)["requests"]["withdraw"]
+    withdraw.update(request_id="withdraw", input={"checkpoint": 1, "reason": ""})
+    withdraw["input"]["reason"] = "x" * (MAX_BODY - len(canonical(withdraw).encode()))
+    body = canonical(withdraw).encode()
+    assert len(body) == MAX_BODY == 1_048_576
+    workspace = host.controls.binding.workspace
+    args = ["flow", "--project", str(workspace), "checkpoint", "--request", "-", "--json"]
+    server, caller = socket.socketpair()
+    with server, ThreadPoolExecutor(max_workers=1) as pool, caller:
+        worker = pool.submit(serve, server, host)
+        monkeypatch.setenv("BEADLOOM_WORK_FD", str(caller.fileno()))
+        oversized = body.replace(b"xxx", b"xxxx", 1)
+        assert len(oversized) == MAX_BODY + 1
+        refused = CliRunner().invoke(main, args, input=oversized)
+        assert refused.exit_code == 2
+        invalid = mcp(workspace, json.loads(oversized), write=True)
+        assert invalid == json.loads(refused.stdout) and invalid["reason"] == "invalid_request"
+        accepted = mcp(workspace, withdraw, write=True)
+        result = CliRunner().invoke(main, args, input=body)
+        assert result.exit_code == 0, result.stdout
+        assert accepted == json.loads(result.stdout)
+        assert accepted["outcome"] == "ok" and accepted["claim_version"] == 2
+    worker.result()
+    with host.journal.locked() as tx:
+        assert tx.read("ORD-17").version == withdraw["expected_version"] + 1

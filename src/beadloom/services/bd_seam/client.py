@@ -20,9 +20,13 @@ exit is not that case: it is bd answering, and it is returned as a
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
+import tempfile
+from contextlib import ExitStack
 from dataclasses import dataclass
+from pathlib import Path
 
 # services -> application is the sanctioned direction; this is the ONE definition
 # of "an exception as a readable clause that names its class" (BDL-061.36), and a
@@ -86,6 +90,81 @@ class BdResult:
         return self.returncode == 0
 
 
+def _read_directory(
+    cwd: str | None, args: list[str], stack: ExitStack
+) -> tuple[str, dict[str, str]]:
+    """Expose just this embedded store, never the project's export or Git index.
+
+    bd 1.0.4 may flush a pending export on exit even for a sandboxed,
+    read-only list. Give that process a private configuration and working
+    directory. Only its embedded database points at the selected project.
+    """
+    if (
+        not cwd
+        or not args
+        or args[0] not in {"list", "comments", "show"}
+        or not {"--readonly", "--sandbox"}.issubset(args)
+    ):
+        raise ValueError("project tracker reads require read-only sandbox mode")
+    project = Path(cwd).resolve(strict=True)
+    local = project / ".beads"
+    store = local / "embeddeddolt"
+    metadata = local / "metadata.json"
+    redirect = local / "redirect"
+    if (
+        local.is_symlink()
+        or store.is_symlink()
+        or not store.is_dir()
+        or metadata.is_symlink()
+        or redirect.exists()
+        or redirect.is_symlink()
+    ):
+        raise ValueError("unbound project tracker")
+    config = json.loads(metadata.read_bytes())
+    if (
+        not isinstance(config, dict)
+        or config.get("backend", "dolt") != "dolt"
+        or config.get("dolt_mode", "embedded") != "embedded"
+    ):
+        raise ValueError("unbound project tracker")
+    if "dolt_database" in config:
+        name = config["dolt_database"]
+    else:
+        # Legacy metadata can predate the embedded store name. Never guess
+        # between stores or let bd create a new, empty database.
+        names = [p.name for p in store.iterdir() if not p.is_symlink() and (p / ".dolt").is_dir()]
+        if len(names) != 1:
+            raise ValueError("ambiguous project tracker")
+        name = names[0]
+    if not isinstance(name, str) or not name or Path(name).name != name or name in {".", ".."}:
+        raise ValueError("invalid project tracker")
+    for path in (store / name, store / name / ".dolt"):
+        if path.is_symlink() or not path.is_dir():
+            raise ValueError("unbound project tracker")
+    private = Path(stack.enter_context(tempfile.TemporaryDirectory())).resolve()
+    directory = private / ".beads"
+    directory.mkdir(mode=0o700)
+    (directory / "config.yaml").write_bytes(b"export.auto: false\nexport.git-add: false\n")
+    (directory / "metadata.json").write_text(
+        json.dumps(
+            {"database": "dolt", "backend": "dolt", "dolt_mode": "embedded", "dolt_database": name}
+        ),
+        encoding="utf-8",
+    )
+    (directory / "embeddeddolt").symlink_to(store, target_is_directory=True)
+    env = {
+        name: value
+        for name, value in os.environ.items()
+        if not name.startswith(("BEADS_", "BD_", "GIT_"))
+    }
+    env.update(
+        BEADS_DIR=str(directory),
+        BD_NON_INTERACTIVE="1",
+        GIT_CEILING_DIRECTORIES=str(private.parent),
+    )
+    return str(private), env
+
+
 def run_bd(args: list[str], *, cwd: str | None = None, project_only: bool = False) -> BdResult:
     """Invoke ``bd`` with *args* and capture its output.
 
@@ -97,7 +176,7 @@ def run_bd(args: list[str], *, cwd: str | None = None, project_only: bool = Fals
     cwd:
         Optional working directory for the invocation.
     project_only:
-        Ignore inherited tracker selectors when reading the given project.
+        Read the selected embedded tracker in an isolated export directory.
 
     Returns
     -------
@@ -112,24 +191,21 @@ def run_bd(args: list[str], *, cwd: str | None = None, project_only: bool = Fals
         that is bd answering, and it comes back as a :class:`BdResult`.
     """
     try:
-        env = None
-        if project_only:
-            env = {
-                name: value
-                for name, value in os.environ.items()
-                if name not in {"BEADS_DIR", "BEADS_DB", "BD_DB"}
-            }
-        # `bd` is resolved from PATH by design; argv is fixed (no shell, no user-built path).
-        completed = subprocess.run(  # noqa: S603
-            ["bd", *args],  # noqa: S607
-            cwd=cwd,
-            env=env,
-            capture_output=True,
-            encoding=_BD_ENCODING,
-            errors=_BD_DECODE_ERRORS,
-            timeout=_BD_TIMEOUT_S,
-            check=False,
-        )
+        with ExitStack() as stack:
+            env = None
+            if project_only:
+                cwd, env = _read_directory(cwd, args, stack)
+            # `bd` is resolved from PATH by design; argv is fixed (no shell, no user-built path).
+            completed = subprocess.run(  # noqa: S603
+                ["bd", *args],  # noqa: S607
+                cwd=cwd,
+                env=env,
+                capture_output=True,
+                encoding=_BD_ENCODING,
+                errors=_BD_DECODE_ERRORS,
+                timeout=_BD_TIMEOUT_S,
+                check=False,
+            )
     except FileNotFoundError as exc:
         # Kept separate from the clause below because it is the one failure with
         # a remedy the reader can act on: install bd.

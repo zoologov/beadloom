@@ -76,7 +76,9 @@ def call(
                 raise ValueError("invalid_channel")
             peer.settimeout(120)
             body = (
-                raw.decode("utf-8") if isinstance(raw, bytes) else json.dumps(raw, allow_nan=False)
+                raw.decode("utf-8")
+                if isinstance(raw, bytes)
+                else json.dumps(raw, allow_nan=False, separators=(",", ":"))
             )
             exchange = secrets.token_hex(16)
             packet = {

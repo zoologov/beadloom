@@ -279,7 +279,9 @@ class DocSpaces:
         found: dict[Path, str] = {}
         for space in _ROOT_PRECEDENCE:
             for pattern in self.roots.get(space, ()):
-                for path in project_root.glob(pattern):
+                if pattern.endswith("/"):
+                    continue
+                for path in project_root.glob("/".join(_pattern_parts(pattern))):
                     if path.is_file():
                         found.setdefault(path, space)
         for path, by_root in sorted(found.items()):
@@ -343,7 +345,10 @@ def _relative(path: Path, project_root: Path) -> str:
 @lru_cache(maxsize=256)
 def _pattern_parts(pattern: str) -> tuple[str, ...]:
     """Normalise redundant dots and separators as Path.glob does."""
-    return PurePosixPath(pattern).parts
+    parts = PurePosixPath(pattern).parts
+    # Before Python 3.13 a terminal ** enumerates only directories. Require
+    # the final file component explicitly for both discovery and matching.
+    return (*parts, "*") if parts and parts[-1] == "**" else parts
 
 
 def path_matches(posix: str, pattern: str) -> bool:

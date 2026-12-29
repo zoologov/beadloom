@@ -20,6 +20,7 @@ from beadloom.application.work.tracker import (
     AcceptedElsewhereError,
     CheckpointDueError,
     PartialOperationError,
+    SnapshotConflictError,
     TrackerError,
     UnresolvedRefsError,
 )
@@ -211,6 +212,8 @@ def _failure(exc: Exception, body: dict[str, Any]) -> dict[str, object]:
     }
     message = messages.get(reason, "Refresh the authorised context and check prerequisites.")
     details: dict[str, object] = {"missing": [reason], "effects": [], "next": ["inspect"]}
+    if isinstance(exc, SnapshotConflictError):
+        details["version"] = exc.version
     if isinstance(exc, UnresolvedRefsError) and "action" not in body and exc.refs:
         details["unresolved_refs"] = list(exc.refs)
         message += " Missing graph nodes include " + ", ".join(exc.refs) + "."
