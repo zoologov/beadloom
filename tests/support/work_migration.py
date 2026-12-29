@@ -218,3 +218,68 @@ def reconnect(run, scenario):
     scenario.project.tracker.rows = [json.loads(row) for row in rows.splitlines()]
     with scenario.rig.journal.locked() as tx:
         return Item.unpack(tx.read("ORD-17").payload)
+
+
+def held_conversion(tmp_path):
+    """Prepare a real assignment plus held epic, returned task and free queue."""
+    from migration import Hold
+    from migration.storage import fingerprint
+
+    from tests.support.role_authority import Scenario
+
+    rows = [
+        dict(
+            id="shop-a",
+            issue_type="epic",
+            status="in_progress",
+            assignee="owner",
+            metadata=dict(
+                beadloom_project="shop",
+                beadloom_item="PAUSED-5",
+                beadloom_format="1",
+                beadloom_assignment="parent",
+                beadloom_role="coordinator",
+            ),
+        ),
+        dict(id="shop-b", issue_type="task", status="open", started_at="2026-01-02T03:04:05Z"),
+        dict(
+            id="shop-merge-slot",
+            issue_type="task",
+            status="open",
+            metadata={"waiters": ["a", "b"]},
+        ),
+    ]
+    holds = tuple(
+        Hold(row["id"], fingerprint(row), kind, f"decision-{i}")
+        for i, (row, kind) in enumerate(zip(rows, ("epic", "returned", "queue"), strict=True))
+    )
+    run = assigned(tmp_path, Scenario(tmp_path / "source").project)
+    with (run.source / ".beads/issues.jsonl").open("a", encoding="utf-8") as export:
+        export.writelines(json.dumps(row) + "\n" for row in rows)
+    return replace(run, recipe=replace(run.recipe, holds=holds)), rows
+
+
+def convert_held_copy(case):
+    """Verify all hold decisions and convert the disposable installation."""
+    run, _ = case
+    decisions = set(run.recipe.holds)
+    run = replace(run, operator=replace(run.operator, check_hold=decisions.__contains__))
+    plan = run.preview()
+    assert not plan.blockers and plan.report()["holds"] == 3
+    return run.apply(plan.digest)
+
+
+def assert_held_records_unclaimed(tx, run, rows):
+    """Read claims by the real work key, including every held tracker ID."""
+    from beadloom.application.work.item import Item
+
+    held = {r["id"] for r in rows}
+    for row in rows:
+        key = row.get("metadata", {}).get("beadloom_item")
+        if key:
+            assert tx.read(key).version == 0
+    for original in run.recipe.items:
+        current = Item.unpack(tx.read(original.created.key).payload)
+        assert current and current.created.key == original.created.key
+        assert held.isdisjoint(current.claims), "held task claimed"
+        assert current.claims.keys() == original.claims.keys()

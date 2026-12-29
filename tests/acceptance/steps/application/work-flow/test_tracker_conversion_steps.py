@@ -7,13 +7,16 @@ from dataclasses import replace
 
 import pytest
 from migration import MigrationError
-from migration.storage import fingerprint
 from pytest_bdd import given, scenarios, then, when
-from tests.support.role_authority import Scenario
-from tests.support.work_migration import assigned, session, write
+from tests.support.work_migration import (
+    assert_held_records_unclaimed,
+    convert_held_copy,
+    held_conversion,
+    session,
+    write,
+)
 
-from beadloom.application.work.item import Claim, Item
-from beadloom.infrastructure.work_host.journal import Journal, Request
+from beadloom.infrastructure.work_host.journal import Journal
 
 scenarios("../../../application/work-flow/tracker_conversion.feature")
 
@@ -22,38 +25,7 @@ scenarios("../../../application/work-flow/tracker_conversion.feature")
     "a claimed epic, a returned task and a free queue with waiting users", target_fixture="case"
 )
 def _holds(tmp_path):
-    from migration import Hold
-
-    rows = [
-        dict(
-            id="shop-a",
-            issue_type="epic",
-            status="in_progress",
-            assignee="owner",
-            metadata=dict(
-                beadloom_project="shop",
-                beadloom_item="PAUSED-5",
-                beadloom_format="1",
-                beadloom_assignment="parent",
-                beadloom_role="coordinator",
-            ),
-        ),
-        dict(id="shop-b", issue_type="task", status="open", started_at="2026-01-02T03:04:05Z"),
-        dict(
-            id="shop-merge-slot",
-            issue_type="task",
-            status="open",
-            metadata={"waiters": ["a", "b"]},
-        ),
-    ]
-    holds = tuple(
-        Hold(row["id"], fingerprint(row), kind, f"decision-{i}")
-        for i, (row, kind) in enumerate(zip(rows, ("epic", "returned", "queue"), strict=True))
-    )
-    run = assigned(tmp_path, Scenario(tmp_path / "source").project)
-    with (run.source / ".beads/issues.jsonl").open("a", encoding="utf-8") as export:
-        export.writelines(json.dumps(row) + "\n" for row in rows)
-    return replace(run, recipe=replace(run.recipe, holds=holds)), rows
+    return held_conversion(tmp_path)
 
 
 @when(
@@ -61,25 +33,7 @@ def _holds(tmp_path):
     target_fixture="result",
 )
 def _switch(case):
-    run, _ = case
-    decisions = set(run.recipe.holds)
-    run = replace(run, operator=replace(run.operator, check_hold=decisions.__contains__))
-    plan = run.preview()
-    assert not plan.blockers and plan.report()["holds"] == 3
-    return run.apply(plan.digest)
-
-
-def _check_claims(tx, run, rows):
-    held = {r["id"] for r in rows}
-    for row in rows:
-        key = row.get("metadata", {}).get("beadloom_item")
-        if key:
-            assert tx.read(key).version == 0
-    for original in run.recipe.items:
-        current = Item.unpack(tx.read(original.created.key).payload)
-        assert current and current.created.key == original.created.key
-        assert held.isdisjoint(current.claims), "held task claimed"
-        assert current.claims.keys() == original.claims.keys()
+    return convert_held_copy(case)
 
 
 @then("every row is unchanged and no held record is assigned work")
@@ -91,27 +45,9 @@ def _preserved(case, result):
     assert all(row in converted for row in rows)
     journal = Journal(run.vault / "authority", "shop", result.epoch)
     with journal.locked() as tx:
-        _check_claims(tx, run, rows)
+        assert_held_records_unclaimed(tx, run, rows)
     roadmap = (result.root / "development/ROADMAP.md").read_text(encoding="utf-8")
     assert all(r["id"] not in roadmap for r in rows)
-
-
-def test_claim_check_detects_held_task_inside_active_item(tmp_path):
-    run, rows = _holds(tmp_path)
-    result = _switch((run, rows))
-    journal = Journal(run.vault / "authority", "shop", result.epoch)
-    with journal.locked() as tx:
-        _check_claims(tx, run, rows)
-        key = run.recipe.items[0].created.key
-        state = tx.read(key)
-        item = Item.unpack(state.payload)
-        task = rows[1]["id"]
-        changed = replace(item, claims={**item.claims, task: Claim(owner="unexpected")})
-        request = Request("negative-control", key, "test", state.version, "unexpected")
-        tx.publish(request, changed.pack(state.payload), "injected")
-        assert tx.read(task).version == 0
-        with pytest.raises(AssertionError, match="held task claimed"):
-            _check_claims(tx, run, rows)
 
 
 @when("another user joins the queue after the review")

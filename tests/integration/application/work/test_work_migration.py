@@ -2479,3 +2479,31 @@ def test_created_documents_rebind_together_for_a_different_target_root(tmp_path)
     }
     view = mcp(installed.root, {"task": scenario.ids["dev"]}, role_host(scenario, "dev"))
     assert view["outcome"] == "ok" and view["task"] == scenario.ids["dev"]
+
+
+@pytest.mark.parametrize("held_index", [0, 1, 2], ids=["epic", "returned", "queue"])
+def test_claim_check_detects_held_task_inside_active_item(tmp_path, held_index):
+    from tests.support.work_migration import (
+        assert_held_records_unclaimed,
+        convert_held_copy,
+        held_conversion,
+    )
+
+    from beadloom.application.work.item import Claim, Item
+    from beadloom.infrastructure.work_host.journal import Journal, Request
+
+    run, rows = held_conversion(tmp_path)
+    result = convert_held_copy((run, rows))
+    journal = Journal(run.vault / "authority", "shop", result.epoch)
+    with journal.locked() as tx:
+        assert_held_records_unclaimed(tx, run, rows)
+        key = run.recipe.items[0].created.key
+        state = tx.read(key)
+        item = Item.unpack(state.payload)
+        task = rows[held_index]["id"]
+        changed = replace(item, claims={**item.claims, task: Claim(owner="unexpected")})
+        request = Request("negative-control", key, "test", state.version, "unexpected")
+        tx.publish(request, changed.pack(state.payload), "injected")
+        assert tx.read(task).version == 0
+        with pytest.raises(AssertionError, match="held task claimed"):
+            assert_held_records_unclaimed(tx, run, rows)
