@@ -3,6 +3,7 @@
 # beadloom:feature=ci-gate
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -302,3 +303,231 @@ def test_ignore_local_graph_cache_but_reject_its_inclusion(repo: Path) -> None:
     for revision in (None, commit_project(repo)):
         with pytest.raises(ValueError, match="database"):
             _check(repo, revision)
+
+
+def _install_test_decision(pin, measured):
+    decision = {
+        "manifest_sha256": measured["manifest_sha256"],
+        "owner_decision": hashlib.sha256(b"fixture scope decision").hexdigest(),
+        "independent_review": hashlib.sha256(b"independent fixture review").hexdigest(),
+        "dispositions": {
+            name: hashlib.sha256(("reviewed " + name).encode()).hexdigest()
+            for name in (measured["unowned"] + [item["path"] for item in measured["raw_findings"]])
+        },
+    }
+    pin.write_text(json.dumps(decision), encoding="utf-8")
+    pin.chmod(0o400)
+    return decision
+
+
+def _release_fixture(repo, tmp_path, monkeypatch):
+    """Use a real two-parent tree and the original graph, without granting live authority."""
+    from ops.delivery import check_release_scope as release
+
+    for key in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{key}_NAME", "Fixture")
+        monkeypatch.setenv(f"GIT_{key}_EMAIL", "fixture@example.invalid")
+    paths = (
+        "src/beadloom/application/reindex/full.py",
+        "src/beadloom/site_scaffold/e2e/support/hoverGraph.js",
+    )
+    for name in paths:
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_bytes(b"fixture")
+    (repo / "unowned.md").write_bytes(b"review me")
+    head = commit_project(repo)
+    tree = git(repo, "rev-parse", head + "^{tree}")
+    merge = git(repo, "commit-tree", tree, "-p", delivery.BASE, "-p", head, "-m", "temporary")
+    pin = tmp_path / "trusted" / "approved-scope.json"
+    pin.parent.mkdir(mode=0o700)
+    monkeypatch.setattr(release, "APPROVAL", pin)
+    monkeypatch.setattr(release, "LINEAGE", head)
+    # Substitute only the supplemental byte commitment for the two synthetic paths.
+    expected = [
+        [
+            paths[0],
+            "reindex",
+            "application",
+            "100644",
+            None,
+            hashlib.sha256(b"fixture").hexdigest(),
+        ],
+        [
+            paths[1],
+            "vitepress-site",
+            "vitepress-site",
+            "100644",
+            None,
+            hashlib.sha256(b"fixture").hexdigest(),
+        ],
+    ]
+    monkeypatch.setattr(release, "SUPPLEMENT_SHA", delivery._digest(expected))
+    return (
+        release,
+        pin,
+        {
+            "reference": SHIPPED_FROM,
+            "repo": repo,
+            "base": delivery.BASE,
+            "head": head,
+            "run": 51,
+            "attempt": 2,
+            "merge": merge,
+        },
+    )
+
+
+def test_release_scope_preserves_the_original_refusal(repo, tmp_path, monkeypatch):
+    release, pin, inputs = _release_fixture(repo, tmp_path, monkeypatch)
+    before = _check(repo, inputs["head"])
+    assert before["status"] == "blocked" and len(before["remaining_findings"]) == 2
+    measured = release.check(**inputs, inspect=True)
+    assert measured["status"] == "review_required" and measured["blocked"]
+    assert measured["raw_report"] == before
+    assert measured["unowned"] == ["unowned.md"]
+    with pytest.raises((OSError, ValueError)):
+        release.check(**inputs)
+    decision = _install_test_decision(pin, measured)
+    assert "unowned.md" in decision["dispositions"]
+    final = release.check(**inputs)
+    assert final["status"] == "scope_pass" and not final["blocked"]
+    assert measured["inputs"] == final["inputs"]
+    assert len(final["inputs"]["installation_sources"]) == 64
+    assert not final["remaining_findings"] and not final["publication_authorized"]
+    assert len(final["raw_findings"]) == 4 and len(final["verified_deltas"]) == 2
+    assert len(final["verified_supplements"]) == 2
+    assert final["raw_report"] == _check(repo, inputs["head"]) == before
+    assert release.check(**inputs, inspect=True)["blocked"]
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "new-head",
+        "lineage",
+        "install",
+        "baseline",
+        "original-pair",
+        "merge",
+        "run",
+        "attempt",
+        "approval",
+        "symlink",
+        "local",
+        "base",
+        "preview",
+        "unowned",
+        "extra",
+        "missing",
+        "self",
+        "duplicate",
+        "owner",
+        "empty",
+        "mode",
+        "zero",
+        "bool",
+    ],
+)
+def test_release_cannot_reuse_a_scope_decision(repo, tmp_path, monkeypatch, fault):
+    release, pin, inputs = _release_fixture(repo, tmp_path, monkeypatch)
+    measured = release.check(**inputs, inspect=True)
+    decision = _install_test_decision(pin, measured)
+    pin.chmod(0o600)
+    if fault == "new-head":
+        git(repo, "commit", "--allow-empty", "-qm", "identical tree")
+        inputs["head"] = git(repo, "rev-parse", "HEAD")
+        inputs["merge"] = git(
+            repo,
+            "commit-tree",
+            git(repo, "rev-parse", "HEAD^{tree}"),
+            "-p",
+            delivery.BASE,
+            "-p",
+            inputs["head"],
+            "-m",
+            "changed",
+        )
+    elif fault in ("attempt", "run"):
+        inputs[fault] += 1
+    elif fault == "merge":
+        inputs["merge"] = inputs["head"]
+    elif fault in ("unowned", "extra", "missing", "self", "owner", "empty"):
+        if fault == "unowned":
+            decision["dispositions"].pop("unowned.md")
+        if fault == "missing":
+            decision["dispositions"].pop("src/beadloom/application/reindex/full.py")
+        if fault == "extra":
+            decision["dispositions"]["additional.py"] = "untested"
+        if fault == "self":
+            decision["independent_review"] = decision["owner_decision"]
+        if fault == "owner":
+            decision["owner_decision"] = " "
+        if fault == "empty":
+            decision["dispositions"]["unowned.md"] = ""
+        pin.write_text(json.dumps(decision), encoding="utf-8")
+    elif fault == "duplicate":
+        pin.write_text('{"manifest_sha256": "wrong",' + json.dumps(decision)[1:], encoding="utf-8")
+    elif fault == "mode":
+        pin.chmod(0o666)
+    elif fault == "zero":
+        inputs["attempt"] = 0
+    elif fault == "bool":
+        inputs["attempt"] = True
+    elif fault == "install":
+        monkeypatch.setattr(release, "_installation", lambda: "1" * 64)
+    elif fault == "baseline":
+        monkeypatch.setattr(release, "BASELINE_SHA", "1" * 64)
+    elif fault == "original-pair":
+        decision["dispositions"].pop(SURFACE)
+        pin.write_text(json.dumps(decision), encoding="utf-8")
+    elif fault == "lineage":
+        monkeypatch.setattr(release, "LINEAGE", inputs["merge"])
+    elif fault == "approval":
+        pin.write_text("0" * 64 + "\n", encoding="ascii")
+    elif fault == "symlink":
+        copy = pin.rename(pin.with_suffix(".prior"))
+        pin.symlink_to(copy)
+    elif fault == "local":
+        monkeypatch.setattr(release, "APPROVAL", pin.rename(repo / "forged"))
+    elif fault == "base":
+        inputs["base"] = inputs["head"]
+    else:
+        inputs["head"] = None
+    if fault not in ("mode", "local", "symlink"):
+        pin.chmod(0o400)
+    with pytest.raises(ValueError):
+        release.check(**inputs)
+
+
+@pytest.mark.parametrize("fault", ["bytes", "mode", "extra", "deleted", "pair", "graph"])
+def test_changed_boundary_is_rejected_even_during_release_inspection(
+    repo, tmp_path, monkeypatch, fault
+):
+    release, _, inputs = _release_fixture(repo, tmp_path, monkeypatch)
+    target = repo / "src/beadloom/application/reindex/full.py"
+    if fault == "extra":
+        target.with_name("another.py").write_bytes(b"unapproved")
+    elif fault == "deleted":
+        target.unlink()
+    elif fault == "mode":
+        target.chmod(0o755)
+    elif fault == "graph":
+        (repo / GRAPH_NODE).write_bytes(b"tampered")
+    elif fault == "pair":
+        (repo / SURFACE).write_bytes(b"tampered")
+    else:
+        target.write_bytes(b"not the approved bytes")
+    inputs["head"] = commit_project(repo)
+    inputs["merge"] = git(
+        repo,
+        "commit-tree",
+        git(repo, "rev-parse", "HEAD^{tree}"),
+        "-p",
+        delivery.BASE,
+        "-p",
+        inputs["head"],
+        "-m",
+        "changed",
+    )
+    with pytest.raises(ValueError):
+        release.check(**inputs, inspect=True)

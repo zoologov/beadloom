@@ -146,45 +146,114 @@ add the two owners to the allowed nodes or apply the same exception to
 other work. A different base or either changed file requires a new
 decision.
 
-Before accepting the delivery scope, verify the release checker and
-reference independently. Use an operator-held copy of
-[the checker](../../../../../ops/delivery/check_delivery_scope.py),
-the agreed RFC, approved graph, ownership inputs and a trusted
-installation, all outside the proposed checkout. Match the reviewer’s
-manifest first. Never execute the submitted copy of the checker or
-import application code from a proposed revision. Use the same
-independently reviewed commit for the scope and archive comparisons.
-Run from an empty private directory with the evidence directory outside
-both trees. Use full commit IDs. Keep credentialed services out of this
-check.
+Before accepting scope, compare the checker, RFC, graph, ownership
+inputs and installation with the independent reviewer's manifest.
+Use a trusted installation outside the proposed checkout. Never execute
+a submitted checker or import the candidate's application code for
+this decision. Run from an empty private directory with no credentials.
+Use full commit IDs. Check the same independently reviewed head for
+scope and archive acceptance.
+
+#### Baseline and final decision
+
+Keep the original [two-file checker](../../../../../ops/delivery/check_delivery_scope.py)
+and its raw JSON. It still applies the exact pair and the original Axes
+to every other change. A preview is diagnostic only. The original
+pair-only delivery requires exit 0, the two original findings, both
+verified deltas and no outstanding findings. A pair-only report
+cannot qualify the extended PR 114 delivery.
+
+For PR 114 use the [release scope checker](../../../../../ops/delivery/check_release_scope.py)
+in addition. It recomputes the original comparison on immutable Git
+objects. The original report remains under `raw_report`, including
+`blocked` and all residuals. The final gate requires its own exit 0
+and `scope_pass`. A separate technical comparison, an earlier approval,
+or the permission to request independent review cannot give this result.
+
+1. Obtain the current head, protected base, GitHub test merge, Actions
+   run and attempt from an authenticated observation for this PR.
+   Transfer the exact Git objects, including the test merge, to an
+   isolated full-history copy. Require ordered parents base and head
+   and the same tree for head and test merge. Stop on any change.
+2. Install both independently verified scripts together in the
+   operator's protected tool directory. Compare their hashes before
+   use. Keep the approved reference and evidence outside the candidate.
+   Retain the source inventory, interpreter hash and installation records
+   in the independent manifest. Compare the report’s `inputs` against
+   it, including the checker digests, graph, ownership and targets.
+3. Retain the original command, exit code and immutable JSON first.
+   The following commands apply only to the extended scope. An exit
+   code alone cannot establish an expected refusal.
 
 ```bash
 set -euo pipefail
 base=2f71bfa4f1698535730fe825291e951f68be3d03
-checker="$REFERENCE/ops/delivery/check_delivery_scope.py"
 test "$(git -C "$CANDIDATE" rev-parse HEAD)" = "$REVIEWED_SHA"
-"$TRUSTED_PYTHON" -I -B "$checker" \
-    --reference "$REFERENCE" --repo "$CANDIDATE" \
-    --base "$base" --head "$REVIEWED_SHA" > "$EVIDENCE/scope.json"
+args=(--reference "$REFERENCE" --repo "$CANDIDATE" --base "$base" --head "$REVIEWED_SHA")
+rc=0
+"$TRUSTED_PYTHON" -I -B "$TOOLS/check_delivery_scope.py" "${args[@]}" \
+    > "$EVIDENCE/raw.json" || rc=$?
+test "$rc" = 1
+args+=(--merge "$TEST_MERGE" --run "$RUN" --attempt "$ATTEMPT")
+rc=0
+"$TRUSTED_PYTHON" -I -B "$TOOLS/check_release_scope.py" "${args[@]}" --inspect \
+    > "$EVIDENCE/proposal.json" || rc=$?
+test "$rc" = 2
+```
+
+4. Require the exact `review_required` status and the complete original
+   report under `raw_report`. Compare it field for field with `raw.json`.
+   Require zero errors, all 19 raw findings, the original two verified
+   deltas and exactly 17 remaining supplemental paths. Inspect the
+   twelve portal paths against RFC-PORTAL.md and RFC-ADOPTER.md,
+   including the latter's final routing and arrowhead corrections.
+   Inspect the five indexing paths against RFC-REINDEX.md and
+   RFC-PR114.md, including N14 and R114-118. Obtain the actual decisions
+   and prior revision records from the operator-held reference. Verify
+   the complete parent chain, changes and test evidence. The checker
+   binds the resulting set to the content measured at `19652d88`.
+   This is a byte boundary only. It grants no carry-forward authority.
+   The digest covers sorted arrays of path, owner, domain, regular Git
+   mode, base SHA-256 (null for an addition) and candidate SHA-256.
+   The graph, original pair, exclusions and all other paths remain
+   subject to the original rules.
+5. The independent reviewer must reconcile the full inventory, including
+   every path without a graph owner and each raw finding. Obtain an
+   explicit scope decision on the exact manifest from the owner.
+   Confirm the actual identities, separation and evidence out of band.
+   Prior review-only decisions remain limited to their original purpose.
+   No approval for a later candidate is implied here.
+
+#### Operator record and verification
+
+Only after these checks may the operator install a private, regular
+`approved-scope.json` beside the trusted scripts, owned by the operator
+with mode 0400. Never ship this file or copy it from a candidate. The
+authenticated tool directory and record are trust inputs. The checker
+does not authenticate human identities or sign decisions.
+
+The record has four required fields. `manifest_sha256` binds the exact
+proposal. `owner_decision` and `independent_review` are distinct SHA-256
+digests of authenticated records for that proposal. `dispositions` maps
+each unowned path and each of the 19 raw finding paths to the SHA-256
+of its independently verified disposition. Use lowercase hexadecimal.
+Compare the referenced artifacts and their hashes with the retained
+evidence. Missing or unverified evidence stops delivery. Inspection
+does not create an approval file.
+
+```bash
+"$TRUSTED_PYTHON" -I -B "$TOOLS/check_release_scope.py" "${args[@]}" --verify \
+    > "$EVIDENCE/release-scope.json"
 test "$(git -C "$CANDIDATE" rev-parse HEAD)" = "$REVIEWED_SHA"
 ```
 
-The immutable check reads the named Git objects. Require exit 0,
-`scope_pass`, both expected paths in `verified_deltas`, the original
-two `raw_findings`, no `remaining_findings` and an independently
-reviewed disposition for every unowned path. Reconcile this inventory
-against the complete delivery diff. An incomplete report, a different
-revision or a new finding stops delivery. Confirm the protected base
-and head again immediately before integration. Keep the nine original
-checks. A successful scope report grants no write, approval or
-publication capability.
-
-For an inspection before a commit, replace `--head "$REVIEWED_SHA"`
-with `--preview` and record that diagnostic separately. A successful
-preview intentionally returns 2. Require the structured preview status
-to distinguish it from invalid command arguments. It inspects the working
-files and does not attest staged bytes. Never use a preview to pass the
-immutable check.
+Require exit 0, `scope_pass`, an unchanged manifest and original report,
+both original verified deltas, all 17 exact `verified_supplements` and
+zero final `remaining_findings`. A different input, new exclusion,
+missing disposition or earlier attempt invalidates the decision.
+Recheck the live PR, run, attempt and protected sources immediately
+before integration. Retain all nine required checks. Scope alone
+cannot sign, merge, switch or publish anything.
 
 ## 3. Establish the control boundary
 
@@ -343,6 +412,16 @@ remain open.
   calls, revalidation after enrolment and a marker arriving during
   authorisation. An original writer must refrain from a second write.
   A replacement may only confirm a settled, matching effect.
+  Before enabling a host writer, connect `RoleSource.completion_grant`
+  to the authority that controls both `certify` and `complete`. Issue
+  one local grant for the exact binding and request under the authority's
+  policy lock. Revoke all outstanding grants synchronously on loss of
+  either permission or the session, even on an immediate regrant.
+  The host must fence an old writer before a restart. Keep binding and
+  clock reads local. Do not acquire a policy lock from inside the tracker
+  append. A missing provider blocks new completion writes. A permit
+  callback alone cannot protect the final marker read. Verify a withdrawal
+  during that read and a lost acknowledgement with the intended provider.
 
 ## 4. Prepare one conversion
 
@@ -413,10 +492,10 @@ beadloom active-sync --check --json
 beadloom ci --format json
 ```
 
-Repeat [the exact pair verification](#exact-scope-for-the-private-1000-delivery)
+Repeat [the complete scope verification](#exact-scope-for-the-private-1000-delivery)
 on the independently reviewed full-history head before accepting either
-archive. Include its raw findings, both verified deltas and the complete
-unowned inventory. A branch warning, a working preview or a skipped CI
+archive. Include its raw findings, both verified deltas, the exact
+supplemental set and the complete unowned inventory. A branch warning, a working preview or a skipped CI
 step cannot establish this result. A new revision requires a new report.
 
 Record the interpreter, executable and current Git hash. Review the

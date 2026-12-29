@@ -9,11 +9,11 @@ import os
 import stat
 import tempfile
 import time
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from . import primary as p
-from .integration import Boundary, Merger, _revision, consent
+from .integration import Boundary, Merger, WorkflowDisputeError, _revision, consent
 
 APP = 6275306
 INSTALLATION = 194275884
@@ -242,6 +242,9 @@ def nine(get, intent, proof):
     )
     jobs = get(f"/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
     checks = get(f"/commits/{head}/check-runs?filter=latest&per_page=100")
+    rows = p.page(checks, "check_runs")
+    if p.contradicts(rows, head, proof.get("workflow_check_id"), proof["receipt"]):
+        raise WorkflowDisputeError(next(row for row in rows if row["name"] == p.CHECK))
     p.require(p.results(number, head, base, run, jobs, checks) == proof["jobs"], "jobs_changed")
     p.workflow_result(head, checks, proof.get("workflow_check_id"), proof["receipt"])
     p.final_attempt(get, scope, jobs, checks, proof["jobs"])
@@ -361,8 +364,6 @@ def main_merge(client, home, cfg, packet):
     number = intent["number"]
     attest = signed["proof"].get("policy") == config.TRANSITION
     issuer = cfg.get("receipt_public") if attest else None
-    if attest:
-        p.require(issuer and signed.get("receipt_public") == issuer, "receipt_key_mismatch")
 
     def complete(result):
         if attest:
@@ -392,28 +393,39 @@ def main_merge(client, home, cfg, packet):
         )
         if landed:
             return complete(landed)
-        fresh()
-        if attest:
-            _receipt_key(home, cfg)
+        # Authenticate the claims before allowing their fingerprint to be spent.
+        # All live authorization follows reservation under the sole writer lock.
+        consent(packet, signed, cfg["owner"], now=int(time.time()))
 
         def authorize():
             return fresh() and nine(get, intent, signed["proof"]) and fresh()
 
         def confirm_reservation():
-            # The destination read and durable reservation follow the full source sample.
+            # The destination read follows the full source sample.
             # Recheck all nine identities on the read lease before entering transport.
             nine(get, intent, signed["proof"])
             if attest:
                 _receipt_key(home, cfg)
             return fresh()
 
-        authorize()
-        with client.lease(WRITE) as writer:
+        with ExitStack() as stack:
 
-            def send(number, head):
-                return client.squash(writer, number, head, signed["proof"]["work"])
+            def open_sender():
+                fresh()
+                if attest:
+                    p.require(
+                        issuer and signed.get("receipt_public") == issuer, "receipt_key_mismatch"
+                    )
+                    _receipt_key(home, cfg)
+                authorize()
+                writer = stack.enter_context(client.lease(WRITE))
 
-            merger = Merger(home, b, get, send, pinned)
+                def send(number, head):
+                    return client.squash(writer, number, head, signed["proof"]["work"])
+
+                return send
+
+            merger = Merger(home, b, get, _disabled, pinned)
             result = merger.apply(
                 intent,
                 authorize,
@@ -422,6 +434,7 @@ def main_merge(client, home, cfg, packet):
                 confirm_reservation=confirm_reservation,
                 order=packet,
                 receipt_public=issuer,
+                open_sender=open_sender,
             )
         return complete(result)
 

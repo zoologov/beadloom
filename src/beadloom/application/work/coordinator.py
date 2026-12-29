@@ -25,7 +25,15 @@ from beadloom.application.work.role_effects import (
     verify_completion,
 )
 from beadloom.application.work.role_graph import released, verified_graph
-from beadloom.application.work.role_model import NAMES, Complete, Decision, Result, Review, Wave
+from beadloom.application.work.role_model import (
+    NAMES,
+    Complete,
+    CompletionGrant,
+    Decision,
+    Result,
+    Review,
+    Wave,
+)
 from beadloom.application.work.role_rules import (
     advance_role,
     decide,
@@ -336,11 +344,15 @@ class Coordinator:
                     or intent.get("role_action") not in allowed
                 ):
                     raise TrackerError("item_busy")
-                self._retired_completion(item, pending)
+                retired = self._retired_completion(item, pending)
                 allowed = (intent["role_action"],)
+                if "complete" in allowed and not retired and self.source.completion_grant is None:
+                    raise TrackerError("not_authorised")
                 ready: tuple[str, ...] = ()
                 owner = item.gate_owner
             else:
+                if "complete" in allowed and self.source.completion_grant is None:
+                    raise TrackerError("not_authorised")
                 verified_graph(self.ports.tracker, b.project, item)
                 d.check_active()
                 ready, owner = released(self.ports.tracker, item, self.source)
@@ -518,7 +530,15 @@ class Coordinator:
             d.ports.records.verify_closure(d.tx, b.key, item.candidate)
         return event, "", None
 
-    def apply(self, view: Wave, cmd: Command, request_id: str, *, wire: str = "") -> Result:
+    def apply(
+        self,
+        view: Wave,
+        cmd: Command,
+        request_id: str,
+        *,
+        wire: str = "",
+        client_expiry: int | None = None,
+    ) -> Result:
         b = self.b
         if type(cmd) not in NAMES or view.key != b.key or not request_id.strip():
             raise TrackerError("invalid_request")
@@ -553,6 +573,8 @@ class Coordinator:
                     return Result(**json.loads(earlier.receipt))
             if tx.pending(b.key) and not earlier:
                 raise TrackerError("item_busy")
+            if isinstance(cmd, Complete) and not retired and self.source.completion_grant is None:
+                raise TrackerError("not_authorised")
             if (
                 view.version != tx.read(b.key).version
                 or view.candidate != d.item.candidate
@@ -570,6 +592,9 @@ class Coordinator:
                 self._seal(view.version, view.actions, report.digest, expires), token
             ):
                 raise TrackerError("stale_context")
+            # Verify the original native ticket before restricting its lifetime.
+            if client_expiry is not None:
+                expires = min(expires, client_expiry)
             if not earlier:
                 verified_graph(self.ports.tracker, b.project, d.item)
                 d.check_active()
@@ -585,9 +610,14 @@ class Coordinator:
                 if retired
                 else event
             )
+            # Fresh tickets above and the publication certificate always cover
+            # the full book. Only an unsealed role operation is item-scoped.
+            records = report.item_digest or report.digest
+            if isinstance(cmd, Complete) or (earlier and saved.get("records") == report.digest):
+                records = report.digest
             intent.update(
                 evidence=digest(canonical(asdict(historical)).encode()),
-                records=report.digest,
+                records=records,
                 publication=publication,
             )
             req = Request(request_id, b.key, b.principal, view.version, canonical(intent))
@@ -626,7 +656,11 @@ class Coordinator:
                     self._confirm_access(d.item, earlier, proof, certify=True)
                 return self.controls.current() == b and self.controls.clock() < expires
 
-            def before_completion_write(absent: Callable[[], bool]) -> bool:
+            def before_completion_write(
+                absent: Callable[[], bool],
+                missing_marker: Callable[[], bool] | None,
+                publish: Callable[[], None],
+            ) -> None:
                 # Only a new effect reaches this point. Settlement can span
                 # expiry or a target change. Check absence again after the
                 # network read so a late reply never causes a second write.
@@ -637,11 +671,39 @@ class Coordinator:
                         raise TrackerError("protection_changed")
                     check_squash(tx, d.item, proof, d.ports.tracker)
                     if not absent():
-                        return False
+                        return
                 self._confirm_access(d.item, earlier, proof, certify=True)
-                if self.controls.current() != b or not self.controls.clock() < expires:
-                    raise TrackerError("stale_context")
-                return True
+
+                def live() -> None:
+                    if self.controls.current() != b:
+                        raise TrackerError("stale_context")
+                    now = self.controls.clock()
+                    if not now < expires or (
+                        proof
+                        and not (
+                            proof.observation.observed_at <= now < proof.observation.expires_at
+                        )
+                    ):
+                        raise TrackerError("stale_context")
+
+                if missing_marker is None:
+                    live()
+                    publish()
+                    return
+                if not missing_marker():
+                    return
+                self._completion_access(d.item, None, certify=True)
+                issue = self.source.completion_grant
+                grant = issue(b, req.id) if issue else None
+                if type(grant) is not CompletionGrant:
+                    raise TrackerError("not_authorised")
+                # The last remote permission call may reveal an old reply.
+                # A withdrawal during this lookup invalidates the grant. Use
+                # only the local binding, clock and grant at dispatch.
+                if not missing_marker():
+                    return
+                if not grant.consume(b, req.id, live, publish):
+                    raise TrackerError("not_authorised")
 
             try:
                 after = reconcile(

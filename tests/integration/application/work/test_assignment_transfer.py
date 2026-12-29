@@ -584,6 +584,87 @@ def test_no_tracker_mutation_when_grant_lapses_while_waiting(work, action):
     assert not fixture.tracker.comments(task)
 
 
+@pytest.mark.parametrize(
+    ("delay", "reason"), [(0, "stale_context"), (100, "stale_context"), (0, "not_authorised")]
+)
+def test_checkpoint_expires_during_final_candidate_read(tmp_path, monkeypatch, delay, reason):
+    from tests.support.role_authority import Scenario
+    from tests.support.work_protocol import role_host
+
+    s = Scenario(tmp_path)
+    s.take("dev")
+    # Keep every control live beyond both the client and the native receipt.
+    for name in ("transitions", "integration", "isolation"):
+        proof = getattr(s.rig.controls, name)
+        setattr(
+            s.rig.controls,
+            name,
+            replace(proof, observation=replace(proof.observation, expires_at=900)),
+        )
+    host = role_host(s, "dev")
+    now = host.controls.clock()
+    waiting = False
+
+    def settled(_):
+        nonlocal waiting
+        waiting = True
+        return True
+
+    verify = s.rooms.verify
+
+    def slow_candidate(*args):
+        nonlocal now
+        if waiting:
+            if reason == "not_authorised":
+                s.denied.add("checkpoint")
+            else:
+                now = expiry
+        return verify(*args)
+
+    root = s.rig.controls.root
+    task = s.ids["dev"]
+    host = replace(
+        host,
+        controls=replace(host.controls, clock=lambda: now),
+        ports=replace(host.ports, settled=settled),
+    )
+    view = host.inspect(root, Selection(task=task))
+    expiry = int(view["context_receipt"].partition(".")[0])
+    command = dict(
+        view["requests"]["checkpoint"],
+        request_id="save",
+        input=dict(
+            candidate=s.revision,
+            previous=1,
+            done=["Rechecked"],
+            decisions=["D1"],
+            questions=[],
+            blockers=[],
+            issues=[],
+            next_action="Verify the next role",
+        ),
+    )
+    now += delay  # The host may issue its internal receipt later than the client's.
+    monkeypatch.setattr(s.rooms, "verify", slow_candidate)
+    before = list(s.project.tracker.events)
+    active = s.project.folder / "ACTIVE.md"
+    image = active.read_bytes()
+    with pytest.raises(PartialOperationError) as error:
+        host.apply(root, command)
+    assert str(error.value.__cause__) == reason
+    if reason == "not_authorised":
+        s.denied.remove("checkpoint")
+        waiting = False
+        monkeypatch.setattr(s.rooms, "verify", verify)
+    else:
+        assert now == expiry
+    assert s.project.tracker.events == before
+    assert active.read_bytes() == image
+    fresh = host.inspect(root, Selection(task=task))["requests"]["checkpoint"]
+    assert host.apply(root, fresh)["checkpoint"] == 2
+    assert s.project.tracker.events == [*before, "comment"]
+
+
 def test_lost_comment_response_can_be_reconciled_by_one_replacement(work):
     fixture, task, rooms, first, base = work
     first.apply(first.inspect(), Take(base), "take")

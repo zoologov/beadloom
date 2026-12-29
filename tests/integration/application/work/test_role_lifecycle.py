@@ -73,6 +73,64 @@ def test_role_closure_survives_lost_response(tmp_path):
     assert s.coordinator().inspect().ready == (s.ids["test"],)
 
 
+@pytest.mark.parametrize("relation", ["unrelated", "shared", "duplicate"])
+def test_pending_finish_role_tracks_only_relevant_project_records(tmp_path, relation):
+    from dataclasses import replace
+
+    from tests.support.project_records import book, problem
+
+    from beadloom.application.work.project_model import Resolution
+    from beadloom.application.work.tracker import ProjectChange
+
+    s = Scenario(tmp_path)
+    actor = s.take("dev", at=B)
+    other = book(s.rig, "ORD-18")
+    notice = ProjectChange(
+        "shop", "ORD-17", "accurate-order-counts", (), "intake", observations=(problem(),)
+    )
+    s.records.intake("first", notice)
+    second = replace(notice, key="ORD-18", outcome="delivery")
+    if relation == "shared":
+        second = replace(second, issues=(1,), observations=(problem(1),))
+    else:
+        second = replace(second, observations=(replace(problem(), summary="Delivery delay"),))
+    other.intake("second", second)
+    if relation == "duplicate":
+        s.records.decide(
+            "duplicate",
+            Resolution(
+                1, "duplicate", "Same inputs", "owner", "verified-match", B, duplicate_of=2
+            ),
+        )
+
+    view = actor.inspect()
+    s.project.tracker.lose_after = "close"
+    with pytest.raises(PartialOperationError):
+        actor.apply(view, Finish(B), "finish")
+    before = s.records.check("ORD-17")
+    updated = replace(
+        second.observations[0], number=1 if relation == "shared" else 2, observed="Late"
+    )
+    other.intake("new", replace(second, observations=(updated,)))
+    after = s.records.check("ORD-17")
+    assert before.digest != after.digest
+    assert before.blocking == after.blocking
+    with pytest.raises(TrackerError, match="stale_context"):
+        actor.apply(view, Finish(B), "finish")
+    fresh = s.coordinator("dev")
+    if relation == "unrelated":
+        result = fresh.retry_pending()
+        assert result == actor.apply(view, Finish(B), "finish")
+        assert s.coordinator().inspect().ready == (s.ids["test"],)
+    else:
+        with pytest.raises(PartialOperationError) as error:
+            fresh.retry_pending()
+        assert str(error.value.__cause__) == "intent_mismatch"
+        assert fresh.inspect().pending == "finish"
+    assert s.project.tracker.events.count("close") == 1
+    assert s.records.check("ORD-17") == after
+
+
 def test_review_requires_a_distinct_identity_and_isolated_view(tmp_path):
     s = Scenario(tmp_path)
     s.through_test()

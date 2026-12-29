@@ -178,7 +178,7 @@ class Planner:
         digest = hmac.digest(self._secret, canonical(fields).encode(), "sha256").hex()
         return f"{expiry}.{digest}"
 
-    def _context(self, version: int, state: Chain, token: str, action: str) -> None:
+    def _context(self, version: int, state: Chain, token: str, action: str) -> int:
         actions = self._actions(state)
         if action not in actions:
             raise PlanningError("action_not_allowed")
@@ -188,6 +188,13 @@ class Planner:
         expiry = int(raw)
         expected = self._sign(version, state, actions, expiry)
         if self._controls.clock() >= expiry or not hmac.compare_digest(expected, token):
+            raise PlanningError("stale_context")
+        return expiry
+
+    def _live(self, expiry: int, client_expiry: int | None) -> None:
+        # A fresh native plan cannot renew an older public receipt.
+        deadline = expiry if client_expiry is None else min(expiry, client_expiry)
+        if not self._controls.clock() < deadline:
             raise PlanningError("stale_context")
 
     def inspect(self) -> PlanView:
@@ -259,7 +266,9 @@ class Planner:
         self._guard()
         return action in self._permissions(self._binding)
 
-    def apply(self, call: PlanRequest, *, wire: str = "") -> PlanReceipt:
+    def apply(
+        self, call: PlanRequest, *, wire: str = "", client_expiry: int | None = None
+    ) -> PlanReceipt:
         """Replay immutable receipts before comparing versions. Never replay their effects."""
         b = self._binding
         self._authenticate()
@@ -283,10 +292,15 @@ class Planner:
             previous = tx.find(request)
             if previous and previous.receipt:
                 return PlanReceipt(**json.loads(previous.receipt))
-            return self._apply_new(tx, request, call, action)
+            return self._apply_new(tx, request, call, action, client_expiry)
 
     def _apply_new(
-        self, tx: Operations, request: Request, call: PlanRequest, action: str
+        self,
+        tx: Operations,
+        request: Request,
+        call: PlanRequest,
+        action: str,
+        client_expiry: int | None,
     ) -> PlanReceipt:
         self._guard()
         current = tx.read(request.key)
@@ -308,8 +322,9 @@ class Planner:
         self._guard()
         if self._current_chain(updated) != updated:
             raise PlanningError("approval_changed")
-        self._context(current.version, state, call.context_receipt, action)
+        expiry = self._context(current.version, state, call.context_receipt, action)
         self._guard()
+        self._live(expiry, client_expiry)
         tx.publish(request, canonical(asdict(updated)), canonical(asdict(receipt)))
         return receipt
 
@@ -324,7 +339,13 @@ class Planner:
             yield self._binding, tx
 
     def approved_inputs(
-        self, tx: Operations, view: PlanView, digest: str, request_id: str | None = None
+        self,
+        tx: Operations,
+        view: PlanView,
+        digest: str,
+        request_id: str | None = None,
+        *,
+        client_expiry: int | None = None,
     ) -> tuple[Artifact, ...]:
         """Resolve and verify the complete chain under the caller's creation lock."""
         self._guard()
@@ -353,14 +374,17 @@ class Planner:
             or digest != state.approvals[-1].digest
         ):
             raise PlanningError("approval_changed")
-        self._context(current.version, state, view.context_receipt, "create")
+        expiry = self._context(current.version, state, view.context_receipt, "create")
         artifacts = []
         for i, approval in enumerate(state.approvals):
             source = self._resolve(approval.artifact_id)
             if approval.digest != self._digest(source, state.approvals[:i]):
                 raise PlanningError("approval_changed")
             artifacts.append(source)
-        self._guard()
+        # Artifact resolution may outlive the permission checked by _context.
+        if not self.permitted("create"):
+            raise PlanningError("action_not_allowed")
+        self._live(expiry, client_expiry)
         return tuple(artifacts)
 
     def authorise_creation(self, view: PlanView, digest: str) -> Artifact:

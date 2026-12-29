@@ -60,6 +60,26 @@ def record_reads(
     return local
 
 
+def snapshot_report(
+    records: ProjectRecords,
+    controls: ControlChannel,
+    phase: ControlChannel,
+    tx: Operations,
+    key: str,
+) -> Report:
+    """Recheck a separate book's grant without borrowing the reader's authority."""
+    provider = record_reads(records, controls, phase)
+    if not isinstance(provider, ProjectBook) or provider.controls is phase:
+        return provider.report(tx, key)
+    source = provider.controls
+    result = provider.report(tx, key)
+    if provider.controls is not source or source.current() != provider.binding:
+        raise TrackerError("authority_mismatch")
+    if source.readback is None:
+        provider._guard(tx)
+    return result
+
+
 @dataclass(frozen=True)
 class ClosureReads:
     """Read the initial report and check closure, then read the final report."""
@@ -408,7 +428,30 @@ class ProjectBook:
                     if isinstance(event, Observation) and event.key == key
                 )
                 records.append(IssueRecord(n, f"{self.home}/{name}", digest(files[name]), facts))
-        return Report(numbers, blocking, digest(book.pack().encode()), versions, tuple(records))
+        return Report(
+            numbers,
+            blocking,
+            digest(book.pack().encode()),
+            versions,
+            tuple(records),
+            self._item_digest(book, files, key, numbers) if key is not None else "",
+        )
+
+    @staticmethod
+    def _item_digest(
+        book: Book, files: dict[str, bytes], key: str, numbers: tuple[int, ...]
+    ) -> str:
+        """Pin the milestone, shared history and every reachable duplicate target."""
+        relevant = set(numbers)
+        for n in numbers:
+            if book.entries[n].status == "duplicate":
+                relevant.update(entry.number for entry in book.chain(n))
+        item = replace(
+            book, work={key: book.work[key]}, entries={n: book.entries[n] for n in relevant}
+        )
+        # Rendered bodies also bind the task IDs of other work sharing an issue.
+        bodies = [digest(files[f"Issues/{n:04d}.md"]) for n in sorted(relevant)]
+        return digest(canonical((asdict(item), bodies)).encode())
 
     def require_close(self, key: str, candidate: str) -> None:
         with self.store.locked() as tx:

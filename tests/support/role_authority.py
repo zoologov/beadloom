@@ -2,12 +2,21 @@
 
 from __future__ import annotations
 
+from collections.abc import MutableSet
 from dataclasses import replace
+from threading import RLock
+from weakref import WeakSet
 
 from beadloom.application.waves.models import Wave, WavePlan
 from beadloom.application.work.authority import Evidence
 from beadloom.application.work.coordinator import Coordinator
-from beadloom.application.work.role_model import Finish, Review, RoleSource, Witness
+from beadloom.application.work.role_model import (
+    CompletionGrant,
+    Finish,
+    Review,
+    RoleSource,
+    Witness,
+)
 from beadloom.application.work.transfer_model import Candidate, Take
 from tests.support.project_records import book
 from tests.support.transfer_authority import Workspaces, checkpoint, executor, prepared
@@ -39,6 +48,46 @@ class Rooms(Workspaces):
         )
 
 
+class _Withdrawals(MutableSet):
+    """The test host owns grants and role changes under the same policy lock."""
+
+    def __init__(self):
+        self.items = set()
+        self.grants = WeakSet()
+        self.lock = RLock()
+
+    def __contains__(self, action):
+        with self.lock:
+            return action in self.items
+
+    def __iter__(self):
+        with self.lock:
+            return iter(tuple(self.items))
+
+    def __len__(self):
+        with self.lock:
+            return len(self.items)
+
+    def add(self, action):
+        with self.lock:
+            self.items.add(action)
+            if action in {"complete", "certify"}:
+                for grant in tuple(self.grants):
+                    grant.revoke()
+
+    def discard(self, action):
+        with self.lock:
+            self.items.discard(action)
+
+    def issue(self, binding, request):
+        with self.lock:
+            if self.items.intersection({"complete", "certify"}):
+                return None
+            grant = CompletionGrant(binding, request)
+            self.grants.add(grant)
+            return grant
+
+
 class Scenario:
     def __init__(self, tmp_path, kind="task", *, extra=False, project=None, activate=True):
         self.project = project or prepared(tmp_path, kind, issues=(), extra_dev=extra)
@@ -51,7 +100,7 @@ class Scenario:
         self.revision = self.rig.controls.binding.base
         self.missing = set()
         self.stale = set()
-        self.denied = set()
+        self.denied = _Withdrawals()
         self.separated = True
         self.steps = 0
         self.channel = None
@@ -63,6 +112,7 @@ class Scenario:
             lambda b: self.separated,
             lambda actor, n: self.steps,
             lambda tasks: WavePlan((Wave(1, tasks, tasks[0]),), (), (), (), (), ()),
+            completion_grant=self.denied.issue,
         )
         self.number = 0
 

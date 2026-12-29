@@ -262,6 +262,7 @@ def activate(
     ports: WorkflowPorts,
     *,
     wire: str = "",
+    client_expiry: int | None = None,
 ) -> Creation:
     """Allocate the graph once. An unverified earlier effect always stops recovery."""
     with planner.creation_lock() as (binding, tx):
@@ -278,10 +279,16 @@ def activate(
         request = Request(request_id, view.key, binding.principal, view.version, intent)
         previous = tx.find(request)
         try:
-            inputs = planner.approved_inputs(tx, view, approved_digest, request_id)
+
+            def read_inputs() -> tuple[Artifact, ...]:
+                return planner.approved_inputs(
+                    tx, view, approved_digest, request_id, client_expiry=client_expiry
+                )
+
+            inputs = read_inputs()
 
             def check() -> bool:
-                return planner.approved_inputs(tx, view, approved_digest, request_id) == inputs
+                return read_inputs() == inputs
 
             docs = {kind: data for item in inputs[1:] for kind, data in item.documents}
             activation = _Activation(

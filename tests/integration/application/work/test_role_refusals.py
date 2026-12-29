@@ -66,6 +66,66 @@ def test_forged_finish_or_a_stale_grant_cannot_close_a_task(tmp_path):
     assert "close" not in s.project.tracker.events
 
 
+@pytest.mark.parametrize("withdraw", ["dev", "records", "checkpoint"])
+def test_dev_cannot_read_after_revocation_during_final_report(tmp_path, monkeypatch, withdraw):
+    from tests.support.project_records import problem
+    from tests.support.work_protocol import role_host
+
+    from beadloom.application.work import bridge
+    from beadloom.application.work.protocol import dispatch
+    from beadloom.application.work.tracker import ProjectChange
+
+    s = Scenario(tmp_path)
+    s.take("dev")
+    s.records.intake(
+        "notice",
+        ProjectChange(
+            "shop", "ORD-17", "accurate-order-counts", (), "intake", observations=(problem(),)
+        ),
+    )
+    host = role_host(s, "dev")
+    live = True
+    channel = host.controls if withdraw == "dev" else s.records.controls
+    revocable = replace(channel, current=lambda: channel.current() if live else None)
+    if withdraw == "dev":
+        host = replace(host, controls=revocable)
+    elif withdraw == "records":
+        monkeypatch.setattr(s.records, "controls", revocable)
+    report = s.records.report
+    instructions = bridge.instructions
+
+    def revoke_during_report(tx, key):
+        nonlocal live
+        result = report(tx, key)
+        live = False
+        if withdraw == "checkpoint":
+            s.denied.add("checkpoint")
+        return result
+
+    def before_final_read(*args):
+        monkeypatch.setattr(s.records, "report", revoke_during_report)
+        return instructions(*args)
+
+    monkeypatch.setattr(bridge, "instructions", before_final_read)
+    answer = dispatch(
+        s.rig.controls.root, {"task": s.ids["dev"]}, write=False, tracker=lambda _: (), host=host
+    )
+    assert not live
+    assert answer["outcome"] == ("refused" if withdraw == "checkpoint" else "conflict")
+    assert (
+        answer["reason"]
+        == {
+            "dev": "stale_binding",
+            "records": "authority_mismatch",
+            "checkpoint": "not_authorised",
+        }[withdraw]
+    )
+    assert not answer["allowed_actions"]
+    assert {"issue_records", "checkpoint", "decisions", "requests", "context_receipt"}.isdisjoint(
+        answer
+    )
+
+
 def test_repair_after_partial_reopen_preserves_the_review_and_all_ids(tmp_path):
     s = Scenario(tmp_path)
     s.through_test()
@@ -234,3 +294,330 @@ def test_permission_revoked_during_settlement_prevents_claim(tmp_path):
         actor.apply(actor.inspect(), Take(s.revision), "claim-revoked")
     assert str(err.value.__cause__) == "not_authorised"
     assert s.project.tracker.events == before
+
+
+def _long_lived_controls(rig):
+    for name in ("transitions", "integration", "isolation"):
+        proof = getattr(rig.controls, name)
+        setattr(
+            rig.controls,
+            name,
+            replace(proof, observation=replace(proof.observation, expires_at=900)),
+        )
+
+
+@pytest.mark.parametrize("action", ["create", "finish_role"])
+def test_settlement_must_fit_remaining_client_lifetime(tmp_path, action):
+    from tests.support.work_protocol import planning_host, role_host
+
+    from beadloom.application.work.inspection import Selection
+
+    if action == "create":
+        project, host = planning_host(tmp_path)
+        selector = Selection(key="ORD-17")
+    else:
+        s = Scenario(tmp_path)
+        s.take("dev", at=B)
+        project = s.project
+        _long_lived_controls(project.rig)
+        host = role_host(s, "dev")
+        # Role sessions copy the rig. Drive the session and the record source together.
+        host = replace(
+            host, controls=replace(host.controls, clock=lambda: project.rig.controls.now)
+        )
+        selector = Selection(task=s.ids["dev"])
+    rig = project.rig
+    _long_lived_controls(rig)
+    root = rig.controls.root
+    before = host.inspect(root, selector)
+    command = dict(before["requests"][action], request_id="late-effect")
+    deadline = int(command["context_receipt"].partition(".")[0])
+    rig.controls.now = deadline - 1
+    events = list(project.tracker.events)
+
+    def settle(_):
+        rig.controls.now = deadline
+        return True
+
+    delayed = replace(host, ports=replace(host.ports, settled=settle))
+    with pytest.raises(PartialOperationError):
+        delayed.apply(root, command)
+    assert rig.controls.now == deadline
+    assert project.tracker.events == events
+    pending = host.inspect(root, selector)
+    assert pending["pending_request"] == "late-effect"
+    assert host.apply(root, pending["requests"][action])["outcome"] == "ok"
+    assert (
+        project.tracker.events[len(events) :].count("allocate" if action == "create" else "close")
+        == 1
+    )
+
+
+def test_activated_creator_loses_read_permission_during_last_report(tmp_path, monkeypatch):
+    from tests.support.work_protocol import planning_host
+
+    from beadloom.application.work import bridge
+    from beadloom.application.work.inspection import Selection
+
+    project, host = planning_host(tmp_path)
+    root = project.rig.controls.root
+    key = Selection(key="ORD-17")
+    create = host.inspect(root, key)["requests"]["create"]
+    host.apply(root, dict(create, request_id="make"))
+    assert host.inspect(root, key)["tasks"]
+    report = project.records.report
+    instructions = bridge.instructions
+
+    def revoke(tx, item):
+        result = report(tx, item)
+        monkeypatch.setattr(host.planner, "_permissions", lambda _: frozenset())
+        return result
+
+    def arm(*args):
+        monkeypatch.setattr(project.records, "report", revoke)
+        return instructions(*args)
+
+    monkeypatch.setattr(bridge, "instructions", arm)
+    with pytest.raises(TrackerError, match="not_authorised"):
+        host.inspect(root, key)
+
+
+def test_plan_cannot_extend_public_deadline_under_a_fresh_native_ticket(tmp_path, monkeypatch):
+    from tests.support.project_records import book
+    from tests.support.transfer_authority import prepared
+
+    from beadloom.application.work.bridge import WorkHost
+    from beadloom.application.work.inspection import Selection
+    from beadloom.application.work.plan_model import PlanningError
+
+    f = prepared(tmp_path, issues=(), approve=False)
+    f.records = book(f.rig)
+    f.records.initialise()
+    rig = f.rig
+    _long_lived_controls(rig)
+    planner = rig.service()
+    host = WorkHost(rig.journal, rig.controls.channel(), f.ports(), b"k" * 32, planner=planner)
+    root = rig.controls.root
+    selector = Selection(key="ORD-17")
+    view = host.inspect(root, selector)
+    command = dict(
+        view["requests"]["submit_plan"],
+        request_id="late-plan",
+        input=dict(
+            key="ORD-17", stage="scope", artifact_id="scope", digest=planner.digest("scope")
+        ),
+    )
+    deadline = int(command["context_receipt"].partition(".")[0])
+    rig.controls.now = deadline - 1
+    advance = planner._advance
+
+    def slow(*args):
+        result = advance(*args)
+        rig.controls.now = deadline
+        return result
+
+    monkeypatch.setattr(planner, "_advance", slow)
+    with pytest.raises(PlanningError, match="stale_context"):
+        host.apply(root, command)
+    assert rig.controls.now == deadline
+    assert host.inspect(root, selector)["version"] == view["version"]
+
+
+def test_no_allocation_after_revocation_inside_final_artifact_lookup(tmp_path, monkeypatch):
+    from tests.support.work_protocol import planning_host
+
+    from beadloom.application.work.inspection import Selection
+
+    project, host = planning_host(tmp_path)
+    root = project.rig.controls.root
+    selector = Selection(key="ORD-17")
+    create = host.inspect(root, selector)["requests"]["create"]
+    original = host.planner._artifact
+    permissions = host.planner._permissions
+    revoked = False
+
+    def lookup(name):
+        nonlocal revoked
+        artifact = original(name)
+        revoked = True
+        monkeypatch.setattr(host.planner, "_permissions", lambda _: frozenset())
+        return artifact
+
+    validate = host.planner._context
+
+    def after_context(*args):
+        expiry = validate(*args)
+        monkeypatch.setattr(host.planner, "_artifact", lookup)
+        return expiry
+
+    def settle(_):
+        monkeypatch.setattr(host.planner, "_context", after_context)
+        return True
+
+    delayed = replace(host, ports=replace(host.ports, settled=settle))
+    with pytest.raises(PartialOperationError):
+        delayed.apply(root, dict(create, request_id="withdraw-create"))
+    assert revoked and not project.tracker.events
+    monkeypatch.setattr(host.planner, "_context", validate)
+    monkeypatch.setattr(host.planner, "_artifact", original)
+    monkeypatch.setattr(host.planner, "_permissions", permissions)
+    retry = host.inspect(root, selector)["requests"]["create"]
+    assert host.apply(root, retry)["outcome"] == "ok"
+    assert project.tracker.events == ["allocate"]
+
+
+@pytest.mark.parametrize("damage", ["expiry", "binding", "permission", "certify"])
+@pytest.mark.parametrize("read_number", [1, 2])
+def test_completion_final_marker_read_cannot_outlive_grant(
+    tmp_path, monkeypatch, damage, read_number
+):
+    s = Scenario(tmp_path)
+    cert = s.through_docs()
+    s.channel = publication(cert)
+    s.remote = green(cert)
+    actor = s.coordinator()
+    view = actor.inspect()
+    expiry = int(view.context_receipt.partition(".")[0])
+    tracker = s.project.tracker
+    events = list(tracker.events)
+    original = tracker.comments
+    confirm = actor._confirm_access
+    settled = actor.ports.settled
+    ready = False
+    fired = False
+
+    def settle(token):
+        nonlocal ready
+        ready = True
+        return settled(token)
+
+    def verify(*args, **kwargs):
+        confirm(*args, **kwargs)
+        if ready:
+            monkeypatch.setattr(tracker, "comments", delayed)
+
+    reads = 0
+
+    def delayed(task):
+        nonlocal fired, reads
+        result = original(task)
+        reads += 1
+        if reads != read_number:
+            return result
+        fired = True
+        if damage in {"permission", "certify"}:
+            s.denied.add("complete" if damage == "permission" else "certify")
+        elif damage == "expiry":
+            actor.controls = replace(actor.controls, clock=lambda: expiry)
+        else:
+            actor.controls = replace(actor.controls, current=lambda: None)
+        return result
+
+    monkeypatch.setattr(actor, "_confirm_access", verify)
+    actor.ports = replace(actor.ports, settled=settle)
+    with pytest.raises(PartialOperationError):
+        actor.apply(view, Complete(B), "end")
+    assert fired
+    assert tracker.events == events
+    monkeypatch.setattr(tracker, "comments", original)
+    s.denied.clear()
+    fresh = s.coordinator()
+    assert fresh.retry_pending().action == "complete"
+    assert tracker.events == [*events, "comment"]
+
+
+@pytest.mark.parametrize("appearance", ["matching", "duplicate", "mismatched"])
+def test_completion_visible_during_last_grant_read_is_never_appended(
+    tmp_path, monkeypatch, appearance
+):
+    s = Scenario(tmp_path)
+    cert = s.through_docs()
+    s.channel = publication(cert)
+    s.remote = green(cert)
+    actor = s.coordinator()
+    view = actor.inspect()
+    tracker = s.project.tracker
+    events = list(tracker.events)
+    original = tracker.comments
+    confirm = actor._confirm_access
+    permit = actor.source.permit
+    settled = actor.ports.settled
+    token = None
+    target = None
+    revealed = False
+
+    def settle(value):
+        nonlocal token
+        token = value
+        return settled(value)
+
+    def verify(*args, **kwargs):
+        confirm(*args, **kwargs)
+        if token:
+            monkeypatch.setattr(tracker, "comments", remember)
+
+    def remember(task):
+        nonlocal target
+        target = task
+        return original(task)
+
+    def grant(binding, action):
+        nonlocal revealed
+        if target and action == "complete" and not revealed:
+            revealed = True
+            marker = f"WORK COMPLETE [flow:{token}] ORD-17 {cert.candidate}"
+            messages = tracker._task(target).setdefault("messages", [])
+            messages.append(marker + " altered" if appearance == "mismatched" else marker)
+            if appearance == "duplicate":
+                messages.append(marker)
+        return permit(binding, action)
+
+    monkeypatch.setattr(actor, "_confirm_access", verify)
+    actor.ports = replace(actor.ports, settled=settle)
+    actor.source = replace(actor.source, permit=grant)
+    if appearance == "matching":
+        assert actor.apply(view, Complete(B), "end").action == "complete"
+    else:
+        with pytest.raises(PartialOperationError):
+            actor.apply(view, Complete(B), "end")
+    assert revealed
+    assert tracker.events == events
+
+
+def test_completion_requires_a_revocable_local_grant_even_with_valid_permissions(tmp_path):
+    s = Scenario(tmp_path)
+    cert = s.through_docs()
+    s.channel = publication(cert)
+    s.remote = green(cert)
+    actor = s.coordinator()
+    view = actor.inspect()
+    events = list(s.project.tracker.events)
+    actor.source = replace(actor.source, completion_grant=None)
+    with pytest.raises(TrackerError, match="not_authorised"):
+        actor.inspect()
+    with pytest.raises(TrackerError, match="not_authorised"):
+        actor.apply(view, Complete(B), "end")
+    assert s.project.tracker.events == events
+    assert s.coordinator().inspect().pending is None
+
+
+def test_completion_grant_is_bound_revocable_and_spent_before_an_uncertain_reply(tmp_path):
+    s = Scenario(tmp_path)
+    b = s.coordinator().b
+    seen = []
+
+    def send():
+        seen.append("sent")
+        raise OSError("lost reply")
+
+    grant = s.sources.completion_grant(b, "end")
+    assert not grant.consume(replace(b, generation="other"), "end", lambda: None, send)
+    assert not grant.consume(b, "other", lambda: None, send)
+    s.denied.add("certify")
+    s.denied.clear()
+    assert not grant.consume(b, "end", lambda: None, send)
+    replacement = s.sources.completion_grant(b, "end")
+    with pytest.raises(OSError, match="lost reply"):
+        replacement.consume(b, "end", lambda: None, send)
+    assert not replacement.consume(b, "end", lambda: None, send)
+    assert seen == ["sent"]

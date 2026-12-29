@@ -1032,21 +1032,46 @@ def test_check_run_is_bound_to_publication_response_or_unique_readback(app, monk
         assert not (app.path / "verified-17.json").exists()
 
 
-def test_a_refused_order_stays_spent_after_unpause_but_fresh_consent_is_distinct(app, monkeypatch):
+@pytest.mark.parametrize(
+    "stage", ["first-read", "before-lease", "authorize", "final-sources", "before-send", "last"]
+)
+def test_a_refused_order_stays_spent_after_unpause_but_fresh_consent_is_distinct(
+    app, monkeypatch, stage
+):
     assert app.inspect() == "accepted"
     order = app.order()
     read = handoff.read
 
+    checks = []
+    targets = []
+
+    def observe(route):
+        if "/check-runs?" in route:
+            checks.append(route)
+        if route == "/pulls/17":
+            targets.append(route)
+
     def pause(*args, **kwargs):
-        if _attempts(app, "merges"):
+        if stage == {
+            (0, 0): "first-read",
+            (1, 0): "before-lease",
+            (1, 1): "authorize",
+            (2, 2): "final-sources",
+            (3, 3): "before-send",
+            (4, 3): "last",
+        }.get((len(checks), len(targets))):
             app.mode.write_bytes(b"paused\n")
         return read(*args, **kwargs)
 
     with monkeypatch.context() as patch:
+        patch.setattr(app, "hook", observe)
         patch.setattr(handoff, "read", pause)
         with pytest.raises(ValueError, match="transition_disabled"):
             app.apply(order)
     assert app.calls == 0
+    assert not _attempts(app, "merges")
+    if stage in ("first-read", "before-lease"):
+        assert merge_host.WRITE not in app.leases
     app.mode.write_bytes(b"owner-review-v1\n")
     for replay in (order, dict(order, signature=order["signature"].upper())):
         with pytest.raises(ValueError, match="order_retired"):
@@ -1057,6 +1082,38 @@ def test_a_refused_order_stays_spent_after_unpause_but_fresh_consent_is_distinct
     assert replacement["claims"]["order_id"] != order["claims"]["order_id"]
     assert app.apply(replacement) == app.merge
     assert app.calls == 1
+
+
+def test_bad_signature_cannot_consume_the_authentic_order(app):
+    assert app.inspect() == "accepted"
+    order = app.order()
+    with pytest.raises(ValueError, match="invalid_merge_signature"):
+        app.apply(dict(order, signature="00" * 64))
+    assert merge_host.WRITE not in app.leases
+    assert app.apply(order) == app.merge
+    assert app.calls == 1
+
+
+def test_unrecorded_early_refusal_blocks_writes_without_claiming_dispatch(app, monkeypatch):
+    assert app.inspect() == "accepted"
+    order = app.order()
+    app.mode.write_bytes(b"paused\n")
+
+    def unavailable(*args, **kwargs):
+        raise OSError("archive unavailable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(integration, "_record_unsent", unavailable)
+        with pytest.raises(OSError, match="archive unavailable"):
+            app.apply(order)
+    assert not _attempts(app, "merges")
+    app.mode.write_bytes(b"owner-review-v1\n")
+    for attempt in (order, app.order()):
+        with pytest.raises(ValueError, match="incomplete_order_checks"):
+            app.apply(attempt)
+    with pytest.raises(ValueError, match="execution_unconfirmed"):
+        merge_host.export_receipt(app.path, app.merge_cfg, order)
+    assert app.calls == 0 and merge_host.WRITE not in app.leases
 
 
 def test_missing_known_check_does_not_authorize_another_post(app):
@@ -1558,6 +1615,7 @@ def test_disputed_result_cannot_revalidate_the_same_owner_generation(
 
     assert app.inspect() == "accepted"
     order = app.order()
+    unused = app.order()
     original = deepcopy(app.checks["check_runs"][-1])
 
     def dispute():
@@ -1608,7 +1666,129 @@ def test_disputed_result_cannot_revalidate_the_same_owner_generation(
             app.apply(order)
     _renew_transition(app)
     assert app.inspect() == "accepted"
+    with pytest.raises(ValueError, match="order_retired"):
+        app.apply(order)
     with pytest.raises(ValueError, match="handoff_changed"):
+        app.apply(unused)
+    assert app.apply(app.order()) == app.merge
+    assert app.calls == 1
+
+
+@pytest.mark.parametrize("change", ["external_id", "conclusion"])
+@pytest.mark.parametrize("sample", [1, 2, 3, 4])
+def test_merge_alone_remembers_a_disputed_generation(app, change, sample):
+    import sqlite3
+    from contextlib import closing
+
+    assert app.inspect() == "accepted"
+    order = app.order()
+    original = dict(app.checks["check_runs"][-1])
+    samples = []
+
+    def dispute(route):
+        if "/check-runs?" in route:
+            samples.append(route)
+            if len(samples) == sample:
+                app.checks["check_runs"][-1][change] = (
+                    "failure" if change == "conclusion" else "sha256:" + "9" * 64
+                )
+
+    app.hook = dispute
+    with pytest.raises(ValueError, match="owner_approval_disputed"):
+        app.apply(order)
+    assert len(samples) == sample and app.calls == 0
+    assert not _attempts(app, "merges")
+    with closing(sqlite3.connect(app.path / "integration.db")) as db:
+        proof = order["claims"]["intent"]["proof"]
+        row = db.execute(
+            "SELECT repository,number,generation,serial,fingerprint,receipt,observed "
+            "FROM disputed_approvals"
+        ).fetchone()
+        assert row[:6] == (
+            p.RID,
+            17,
+            proof["version"],
+            proof["publication_serial"],
+            p.digest(order["claims"]),
+            original["external_id"],
+        )
+        observed = json.loads(row[6])
+        assert observed["id"] == original["id"]
+        assert observed[change] == app.checks["check_runs"][-1][change]
+    app.hook = lambda _: None
+    app.checks["check_runs"][-1] = original
+    # Each invocation reopens the private Merge store. Neither of the other
+    # services has observed the contradiction, even on a read-only refresh.
+    assert app.inspect() == "accepted"
+    with pytest.raises(ValueError, match="owner_approval_disputed"):
+        app.apply(app.order())
+    assert app.calls == 0
+    _renew_transition(app)
+    assert app.inspect() == "accepted"
+    assert app.apply(app.order()) == app.merge
+    assert app.calls == 1
+
+
+def _restart_disputed_order(path, cfg, order):
+    from unittest.mock import patch
+
+    with patch.object(merge_host.time, "time", return_value=order["claims"]["issued"]):
+        return _read_only_restart(path, cfg, order, {})
+
+
+def test_merge_dispute_survives_republication_and_process_restart(app, monkeypatch):
+    from concurrent.futures import ProcessPoolExecutor
+    from multiprocessing import get_context
+
+    assert app.inspect() == "accepted"
+    order = app.order()
+    app.checks["check_runs"][-1]["conclusion"] = "failure"
+    with pytest.raises(ValueError, match="owner_approval_disputed"):
+        app.apply(order)
+    app.checks["check_runs"][-1]["conclusion"] = "success"
+    app.mode.write_bytes(b"paused\n")
+    assert app.inspect() == "refused"
+    app.mode.write_bytes(b"owner-review-v1\n")
+    assert app.inspect() == "accepted"
+    replacement = app.order()
+    initial = order["claims"]["intent"]["proof"]
+    refreshed = replacement["claims"]["intent"]["proof"]
+    assert refreshed["version"] == initial["version"]
+    assert refreshed["publication_serial"] > initial["publication_serial"]
+    monkeypatch.setenv("BEADLOOM_APP_PROFILE", "primary")
+    with ProcessPoolExecutor(1, mp_context=get_context("spawn")) as pool:
+        future = pool.submit(_restart_disputed_order, app.path, app.merge_cfg, replacement)
+        with pytest.raises(ValueError, match="owner_approval_disputed"):
+            future.result(timeout=30)
+    assert app.calls == 0
+
+
+@pytest.mark.parametrize("event", ["timeout", "missing", "different-id", "in-progress"])
+def test_merge_does_not_dispute_an_unconfirmed_result(app, event):
+    assert app.inspect() == "accepted"
+    order = app.order()
+    original = dict(app.checks["check_runs"][-1])
+
+    def outage(route):
+        if "/check-runs?" in route:
+            raise TimeoutError
+
+    if event == "timeout":
+        app.hook = outage
+    elif event == "missing":
+        app.checks["check_runs"].pop()
+        app.checks["total_count"] -= 1
+    elif event == "different-id":
+        app.checks["check_runs"][-1].update(id=101, conclusion="failure")
+    else:
+        app.checks["check_runs"][-1].update(status="in_progress", conclusion=None)
+    with pytest.raises((ValueError, TimeoutError)):
+        app.apply(order)
+    assert app.calls == 0
+    app.hook = lambda _: None
+    app.checks["check_runs"][8:] = [original]
+    app.checks["total_count"] = 9
+    with pytest.raises(ValueError, match="order_retired"):
         app.apply(order)
     assert app.apply(app.order()) == app.merge
     assert app.calls == 1

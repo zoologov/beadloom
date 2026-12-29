@@ -172,6 +172,12 @@ retire the handoff and preserve the incident across restarts. Stop
 integration and reconcile the observed discrepancy. Require a higher
 signed owner generation, matching operator state and a fresh order.
 Restoring the original response cannot reinstate the disputed approval.
+Merge records contradictions in its own private `disputed_approvals`
+table, including the observed check, expected receipt and order
+fingerprint. A fresh publication or order cannot clear this restriction
+for the same or a lower generation on that PR. The worker and publisher
+may still see the original response. Reconcile all three ledgers before
+resuming integration.
 A read-only refresh preserves `publication_serial`. A new publication
 changes it and invalidates the previous order even if the numeric ID
 remains the same.
@@ -187,8 +193,8 @@ meantime. Preserve both service stores during restarts and upgrades.
 
 ## Confirm the result and retire the transition
 
-Keep integration paused after the squash. The Merge service records the
-signed order and intent together. Only a confirmed result for that order
+Keep integration paused after the squash. The Merge service binds the
+signed order to the intent before dispatch. Only a confirmed result for that order
 can yield `merge-receipt.json`. Use the narrow signed receipt from Merge
 and the original staging files. The receipt binds the actual order,
 state, repository, branch, candidate, base, tree, check ID and result.
@@ -254,12 +260,17 @@ before attempting another publication.
   check may remain visible while local authorisation is already blocked.
   Withdrawal can take more than one poll. Keep integrations paused
   until the services and the remote state agree.
-- A proven refusal before entering the merge sender retires only that
-  order. The transactional audit releases its reservation. Require
+- Merge claims a valid signed order in `owner_orders` before checking
+  live authority. A failed check before entering the sender retires that
+  order, including a failure before obtaining write access. A missing
+  response alone leaves the approval generation undisputed.
+  The transactional audit releases the reservation. Require
   fresh authority and a new explicit order. A failure to persist the
-  refusal, process loss or any outcome that might have reached the
-  sender keeps the unresolved intent. Reconcile only the actual
-  order by GET. Never resend it to discover the outcome.
+  refusal or process loss keeps the operation blocked. If `owner_orders`
+  has no matching `merges` record, stop for operator investigation.
+  This incomplete check cannot certify a squash. Once the dispatch
+  intent exists, reconcile an uncertain send only by GET for the
+  original order. Never resend it to discover the outcome.
 - If the receipt output is lost, the trusted Merge operator can use
   `merge_host.export_receipt(home, cfg, packet)` with the original
   configuration and signed order as parsed JSON objects. The helper

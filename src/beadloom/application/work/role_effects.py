@@ -64,7 +64,10 @@ def reconcile(
     check: Callable[[], bool],
     *,
     observe_only: bool = False,
-    before_write: Callable[[Callable[[], bool]], bool] | None = None,
+    before_write: Callable[
+        [Callable[[], bool], Callable[[], bool] | None, Callable[[], None]], None
+    ]
+    | None = None,
 ) -> Item:
     before = d.item
     tracker = d.ports.tracker
@@ -94,22 +97,28 @@ def reconcile(
                 raise TrackerError("earlier_writer_unknown")
             return observe(token, name) is ABSENT
 
-        if not absent() or (before_write is not None and not before_write(absent)):
+        def missing_marker() -> bool:
+            return completion_marker(tracker, before, token) is ABSENT
+
+        def publish() -> None:
+            if name == "active":
+                d.files.publish(
+                    "ACTIVE", active(advance_role(before, event, token)), active(before)
+                )
+            elif name == "completion":
+                tracker.comment(completion_anchor(before), _message(before, token))
+            else:
+                task = name.removeprefix("task/")
+                tracker.transition(task, token, closed=preview.claims[task].closed)
+
+        if not absent():
             return
-        if before_write is None and check() is not True:
+        if before_write is not None:
+            before_write(absent, missing_marker if name == "completion" else None, publish)
+        elif name == "completion" or check() is not True:
             raise TrackerError("authority_lost")
-        if name == "active":
-            d.files.publish("ACTIVE", active(advance_role(before, event, token)), active(before))
-        elif name == "completion":
-            task = completion_anchor(before)
-            text = _message(before, token)
-            # Permission checks can outlast the first writer's reply. Keep the
-            # live marker lookup adjacent to the only non-idempotent append.
-            if completion_marker(tracker, before, token) is ABSENT:
-                tracker.comment(task, text)
         else:
-            task = name.removeprefix("task/")
-            tracker.transition(task, token, closed=preview.claims[task].closed)
+            publish()
 
     operation = d.tx.recover(req, steps, authorise=check, observe=observe, write=write)
     after = advance_role(before, event, operation.token)

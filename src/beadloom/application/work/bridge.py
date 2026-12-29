@@ -17,7 +17,7 @@ from beadloom.application.work.item import Item
 from beadloom.application.work.plan_model import canonical
 from beadloom.application.work.policy import instructions, read_policy
 from beadloom.application.work.project_model import identifier
-from beadloom.application.work.project_records import record_reads
+from beadloom.application.work.project_records import snapshot_report
 from beadloom.application.work.projection import WorkingFiles, active, digest
 from beadloom.application.work.protection import read_phase
 from beadloom.application.work.protocol import OWNERS, effects
@@ -391,7 +391,8 @@ class WorkHost:
         phase = read_phase(self.controls, first)
         view, item, pending = self._load(selector)
         b = self.controls.binding
-        if item and self.planner and not b.task and b.role == "explore":
+        creator_read = bool(item and self.planner and not b.task and b.role == "explore")
+        if item and creator_read:
             if item.creator != b.principal or pending or not self._permitted("create"):
                 raise TrackerError("binding_mismatch")
             verified_graph(self.ports.tracker, b.project, item)
@@ -455,7 +456,7 @@ class WorkHost:
             if item and (
                 not pending or (view.recovery and view.recovery["action"] in ROLE_ACTIONS)
             ):
-                current = record_reads(self.ports.records, self.controls, phase).report(tx, b.key)
+                current = snapshot_report(self.ports.records, self.controls, phase, tx, b.key)
                 if view.data.get("record_digest", current.digest) != current.digest:
                     raise TrackerError("stale_context")
                 view.data.update(
@@ -482,12 +483,20 @@ class WorkHost:
                 view.coordinator._confirm_access(item, pending, last)
             else:
                 completion_guard(self.journal, read_phase(self.controls, last))
+            view.verified = last
+        elif item:
+            # The report can stay identical while a grant or action is revoked.
+            if (creator_read and not self._permitted("create")) or any(
+                not self._permitted(name) for name in actions
+            ):
+                raise TrackerError("not_authorised")
+            self._guard(b.root)
+        if item or phase is not self.controls:
             # A concurrent confirmation can change only the pending effects,
             # leaving the sealed prefix and the visible item version intact.
             with self.journal.locked() as tx:
                 if tx.read(b.key).version != view.data["version"] or pending != tx.pending(b.key):
                     raise TrackerError("stale_version")
-            view.verified = last
         return view
 
     def _ticket(self, view: _Snapshot, expiry: int) -> str:
@@ -750,7 +759,7 @@ class WorkHost:
         ):
             raise TrackerError("stale_context")
         try:
-            self._execute(view, body)
+            self._execute(view, body, int(raw))
         except PartialOperationError:
             raise
         except Exception as exc:
@@ -771,7 +780,7 @@ class WorkHost:
             raise TrackerError("unconfirmed_effects")
         return receipt(committed, body)
 
-    def _execute(self, view: _Snapshot, body: dict[str, Any]) -> None:
+    def _execute(self, view: _Snapshot, body: dict[str, Any], client_expiry: int) -> None:
         action = body["action"]
         fields = body["input"]
         request_id = body["request_id"]
@@ -787,12 +796,29 @@ class WorkHost:
                     request_id,
                     self.ports,
                     wire=wire,
+                    client_expiry=client_expiry,
                 )
             else:
-                self.planner.apply(plan_request(body, view.plan.context_receipt), wire=wire)
+                self.planner.apply(
+                    plan_request(body, view.plan.context_receipt),
+                    wire=wire,
+                    client_expiry=client_expiry,
+                )
         elif action in ROLE_ACTIONS and view.coordinator and view.wave:
-            view.coordinator.apply(view.wave, role_command(action, fields), request_id, wire=wire)
+            view.coordinator.apply(
+                view.wave,
+                role_command(action, fields),
+                request_id,
+                wire=wire,
+                client_expiry=client_expiry,
+            )
         elif view.worker and view.task:
-            view.worker.apply(view.task, assignment_command(action, fields), request_id, wire=wire)
+            view.worker._apply(
+                view.task,
+                assignment_command(action, fields),
+                request_id,
+                wire=wire,
+                client_expiry=client_expiry,
+            )
         else:
             raise TrackerError("action_not_allowed")

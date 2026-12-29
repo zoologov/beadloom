@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from threading import RLock
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -106,6 +107,44 @@ class Decision:
     refs: tuple[str, ...] = ()
 
 
+class CompletionGrant:
+    """One local writer admission, invalidated by loss of either required role right.
+
+    The trusted role provider issues this for one binding and request under
+    its policy lock. It must revoke outstanding grants synchronously on any
+    withdrawal, including a revoke followed by a regrant. No remote permission
+    lookup may run between the last marker read and this local admission.
+    """
+
+    def __init__(self, binding: HostBinding, request: str) -> None:
+        self._binding = binding
+        self._request = request
+        self._lock = RLock()
+        self._live = True
+
+    def revoke(self) -> None:
+        with self._lock:
+            self._live = False
+
+    def consume(
+        self,
+        binding: HostBinding,
+        request: str,
+        check: Callable[[], None],
+        publish: Callable[[], None],
+    ) -> bool:
+        with self._lock:
+            if not self._live or binding != self._binding or request != self._request:
+                return False
+            check()
+            if not self._live:
+                return False
+            # Spend before dispatch, including on an uncertain reply.
+            self._live = False
+            publish()
+            return True
+
+
 @dataclass(frozen=True)
 class RoleSource:
     permit: Callable[[HostBinding, str], bool]
@@ -114,6 +153,7 @@ class RoleSource:
     isolated_reviewer: Callable[[HostBinding], bool]
     steps_since: Callable[[HostBinding, int], int | None]
     schedule: Callable[[tuple[str, ...]], WavePlan | None]
+    completion_grant: Callable[[HostBinding, str], CompletionGrant | None] | None = None
 
 
 @dataclass(frozen=True)

@@ -273,25 +273,21 @@ decision for the candidate. Keep the current installation in place while
 any migration, host or protected-check requirement remains unresolved.
 
 For the 10.0.0 candidate, also run the [exact scope check](.claude/development/docs/features/BDL-085/TRANSITION-PLAN.md#exact-scope-for-the-private-1000-delivery)
-from a trusted reference against the reviewed commit. Preserve the two
-original node findings and require both byte-level verifications. Check
-every unowned path separately. Retain the original command, exit code,
-findings and immutable report, including a refusal. The transition plan
-requires a passing scope report before delivery. Record separately any
-owner-authorised comparison for a specific review on its exact base,
-head, tree and CI attempt. It cannot turn a refusal into a passing report.
+from independently verified tools and reference data outside the proposed
+checkout. Keep the original refusal and the exact two-file comparison.
+For PR 114 also require the [final scope check](ops/delivery/check_release_scope.py)
+on the same immutable head, base, test merge, CI run and attempt. Only
+its exit 0 with `scope_pass` and no remaining findings qualifies this
+extended scope. An inspection report or a review-only supplement cannot
+replace that decision.
 
-For PR 114 the raw check on `4e17bafa` left 17 paths after the original
-two verifications. Obtain the operator-held portal, indexing and PR 114
-decisions (`RFC-PORTAL.md`, `RFC-REINDEX.md` and `RFC-PR114.md`) from the
-approved reference. Compare the twelve portal paths and five indexing
-paths with the exact files and revisions those decisions cover. Stop
-if the approvals are missing, ambiguous or stale.
-Record the old and new Git objects, decision, test evidence and independent
-disposition per path. Verify the complete inventory and contributor
-separation independently. Matching display names alone cannot prove
-identity. A changed input requires fresh scope and archive comparisons.
-Keep the operator records private. Neither report grants merge authority.
+Obtain RFC-PORTAL.md, RFC-ADOPTER.md, RFC-REINDEX.md and RFC-PR114.md from
+the approved operator reference. Compare the twelve portal paths and
+five indexing paths with the exact authorised objects and modes. Preserve
+all 19 raw findings. Verify each disposition, including every unowned path,
+and independently confirm contributor separation. Require fresh evidence
+and an owner scope decision for the actual candidate. Keep approvals
+private. Scope verification grants no merge or publication authority.
 
 1. **Decide the version from the public API.** Classify every change since the last
    release against the [Public API](#public-api) list above, by the table in

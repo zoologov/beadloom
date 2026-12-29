@@ -160,8 +160,9 @@ class Destinations:
         elif name == "comment" and isinstance(change, Save):
             # The outgoing writer may have appended while settled() waited.
             if self.observe(change, token, name) is ABSENT:
+                text = comment(change, token)
                 require_live()
-                self.ports.tracker.comment(self.task, comment(change, token))
+                self.ports.tracker.comment(self.task, text)
         elif name == "freeze":
             require_live()
             self.rooms.freeze(token, frozen(after, self.task))

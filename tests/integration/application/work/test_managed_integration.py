@@ -339,6 +339,8 @@ def test_main_candidate_and_approval_are_rechecked_after_last_rule_read(
         jobs={row["name"]: row["id"] for row in jobs["jobs"]},
         receipt="sha256:" + "d" * 64,
         workflow_check_id=88,
+        version=1,
+        publication_serial=1,
         work="beadloom-test",
     )
     checks["check_runs"].append(

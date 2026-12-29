@@ -345,6 +345,17 @@ class Transfers:
         )
 
     def apply(self, view: TaskView, change: Change, request_id: str, *, wire: str = "") -> Receipt:
+        return self._apply(view, change, request_id, wire=wire, client_expiry=None)
+
+    def _apply(
+        self,
+        view: TaskView,
+        change: Change,
+        request_id: str,
+        *,
+        wire: str,
+        client_expiry: int | None,
+    ) -> Receipt:
         self._guard()
         b = self._actor
         if (
@@ -409,6 +420,9 @@ class Transfers:
                 self._sign(view.version, allowed, expiry, view.record_digest), token
             ):
                 raise TrackerError("stale_context")
+            # A native ticket minted during apply cannot extend the caller's receipt.
+            if client_expiry is not None:
+                expiry = min(expiry, client_expiry)
             try:
                 return self._execute(tx, destinations, req, change, expiry)
             except EFFECT_FAILURES as exc:
@@ -536,10 +550,17 @@ class Transfers:
                 raise TrackerError("independent_review_required")
             if reoffer or isinstance(change, (Accept, Withdraw)):
                 d.check_seal()
-            if seal_step in steps:
-                authorisation()
-                return True
-            return self._controls.current() == actor
+            # A slow candidate or seal read can outlive a permission or a
+            # control even when the binding and both tickets are still valid.
+            if roles and roles.permit(actor, ACTIONS[type(change)]) is not True:
+                raise TrackerError("not_authorised")
+            authorisation()
+            if seal_step not in steps and self._controls.current() != actor:
+                return False
+            # Candidate, seal and binding providers can all block.
+            if not self._controls.clock() < expiry:
+                raise TrackerError("stale_context")
+            return True
 
         def write(token: str, name: str) -> None:
             nonlocal d

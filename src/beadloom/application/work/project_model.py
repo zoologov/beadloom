@@ -119,6 +119,7 @@ class Report:
     digest: str
     versions: tuple[tuple[str, str], ...] = ()
     records: tuple[IssueRecord, ...] = ()
+    item_digest: str = ""
 
 
 @dataclass

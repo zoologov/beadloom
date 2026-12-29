@@ -207,6 +207,16 @@ def _sha(value: object) -> str:
     return value
 
 
+class WorkflowDisputeError(ValueError):
+    """A positive conflict with the same completed workflow check."""
+
+    def __init__(self, observed: dict[str, object]) -> None:
+        super().__init__("owner_approval_disputed")
+        self.observed = canonical(
+            {name: observed[name] for name in ("id", "head_sha", "external_id", "conclusion")}
+        )
+
+
 def _record_unsent(
     db: sqlite3.Connection,
     key: str,
@@ -214,6 +224,9 @@ def _record_unsent(
     reason: str,
     order: str | None,
     managed_evidence: bytes | None = None,
+    *,
+    early: bool = False,
+    dispute: WorkflowDisputeError | None = None,
 ) -> None:
     """Archive this reservation while still under the sole writer's lock."""
     with db:
@@ -238,23 +251,113 @@ def _record_unsent(
             )
             require(archived.rowcount == 1, "reservation_changed")
             db.execute("DELETE FROM managed WHERE request=?", (key,))
-        saved = db.execute(
-            "INSERT INTO unsent_merges SELECT request,intent,created,unixepoch(),? "
-            "FROM merges WHERE request=? AND intent=? AND result IS NULL "
-            "AND NOT EXISTS (SELECT 1 FROM managed WHERE request=?)",
-            (reason, key, encoded, key),
-        )
+        if early:
+            saved = db.execute(
+                "INSERT INTO unsent_merges SELECT request,?,unixepoch(),unixepoch(),? "
+                "FROM owner_orders WHERE request=? AND fingerprint=? "
+                "AND NOT EXISTS (SELECT 1 FROM merges WHERE request=?)",
+                (encoded, reason, key, order, key),
+            )
+        else:
+            saved = db.execute(
+                "INSERT INTO unsent_merges SELECT request,intent,created,unixepoch(),? "
+                "FROM merges WHERE request=? AND intent=? AND result IS NULL "
+                "AND NOT EXISTS (SELECT 1 FROM managed WHERE request=?)",
+                (reason, key, encoded, key),
+            )
         require(saved.rowcount == 1, "reservation_changed")
         if order is not None:
+            if dispute is not None:
+                # Bind the observed contradiction to the exact signed order before
+                # releasing it. A later order for this generation cannot clear it.
+                packet = db.execute(
+                    "SELECT packet FROM owner_orders WHERE request=? AND fingerprint=?",
+                    (key, order),
+                ).fetchone()
+                require(packet is not None, "reservation_changed")
+                signed = json.loads(packet[0])["claims"]["intent"]
+                proof = signed["proof"]
+                db.execute(
+                    "INSERT INTO disputed_approvals VALUES(?,?,?,?,?,?,?,unixepoch())",
+                    (
+                        signed["candidate"]["boundary"]["repository"],
+                        signed["candidate"]["number"],
+                        proof["version"],
+                        proof["publication_serial"],
+                        order,
+                        proof["receipt"],
+                        dispute.observed,
+                    ),
+                )
             db.execute("INSERT INTO retired_orders VALUES (?,?)", (order, key))
             removed_order = db.execute(
                 "DELETE FROM owner_orders WHERE request=? AND fingerprint=?", (key, order)
             )
             require(removed_order.rowcount == 1, "reservation_changed")
+        if early:
+            return
         removed = db.execute(
             "DELETE FROM merges WHERE request=? AND intent=? AND result IS NULL", (key, encoded)
         )
         require(removed.rowcount == 1, "reservation_changed")
+
+
+def _claim_order(db, key, encoded, order, receipt_public):
+    """Claim the authenticated order separately from any possible dispatch."""
+    claims = order["claims"]
+    signed = claims["intent"]
+    require(canonical(signed["candidate"]) == encoded, "wrong_intent")
+    fingerprint = digest(claims)
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS retired_orders ("
+        "fingerprint TEXT PRIMARY KEY, request TEXT NOT NULL)"
+    )
+    require(
+        not db.execute(
+            "SELECT 1 FROM retired_orders WHERE fingerprint=?", (fingerprint,)
+        ).fetchone(),
+        "order_retired",
+    )
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS disputed_approvals ("
+        "repository INTEGER NOT NULL, number INTEGER NOT NULL, "
+        "generation INTEGER NOT NULL, serial INTEGER NOT NULL, "
+        "fingerprint TEXT NOT NULL, receipt TEXT NOT NULL, "
+        "observed BLOB NOT NULL, disputed INTEGER NOT NULL, "
+        "PRIMARY KEY(repository, number, generation))"
+    )
+    generation = signed["proof"]["version"]
+    require(type(generation) is int and generation > 0, "invalid_generation")
+    candidate = signed["candidate"]
+    require(
+        not db.execute(
+            "SELECT 1 FROM disputed_approvals WHERE repository=? AND number=? AND generation>=?",
+            (candidate["boundary"]["repository"], candidate["number"], generation),
+        ).fetchone(),
+        "owner_approval_disputed",
+    )
+    with db:
+        db.execute(
+            "INSERT INTO owner_orders VALUES(?,?,?,?)",
+            (key, fingerprint, canonical(order), receipt_public),
+        )
+    return fingerprint
+
+
+@contextmanager
+def _order_checks(db, key, encoded, fingerprint, *, early=False):
+    """Only checks before entering the sender can prove the order was never sent."""
+    try:
+        yield
+    except Exception as exc:
+        if fingerprint is None:
+            raise
+        reason = type(exc).__name__
+        if type(exc) is ValueError and re.fullmatch("[a-z_]{1,48}", str(exc)):
+            reason = str(exc)
+        dispute = exc if isinstance(exc, WorkflowDisputeError) else None
+        _record_unsent(db, key, encoded, reason, fingerprint, early=early, dispute=dispute)
+        raise
 
 
 def _match_order(db, request, order, receipt_public):
@@ -411,6 +514,31 @@ class Merger:
                 db.execute("UPDATE merges SET result=? WHERE request=?", (sha, key))
             return sha
 
+    def _check_candidate(self, intent, encoded, authorize, final_sources, before_send):
+        require(canonical(self.candidate(intent["number"])) == encoded, "stale_candidate")
+        require(authorize() is True, "merge_not_authorized")
+        require(canonical(self.candidate(intent["number"])) == encoded, "stale_candidate")
+        if final_sources is not None:
+            require(final_sources() is True, "integration_sources_changed")
+        if before_send is not None:
+            require(before_send() is True, "final_recheck_failed")
+        # GitHub's PUT compares the head SHA only. Re-read the destination
+        # under the lock and keep the external fence live.
+        final = self.get(f"/pulls/{intent['number']}")
+        require(
+            final["number"] == intent["number"]
+            and final["state"] == "open"
+            and final["draft"] is False
+            and final["merged"] is False
+            and final["base"]["ref"] == self.boundary.branch
+            and final["base"]["repo"]["id"] == self.boundary.repository
+            and final["base"]["sha"] == intent["base"]
+            and final["head"]["sha"] == intent["head"],
+            "retargeted",
+        )
+        if before_send is not None:
+            require(before_send() is True, "final_recheck_failed")
+
     def apply(
         self,
         intent,
@@ -422,11 +550,16 @@ class Merger:
         confirm_reservation=None,
         order=None,
         receipt_public=None,
+        open_sender=None,
     ):
         """Persist intent before the only PUT. Ambiguous writes are reconciled by GET only."""
         require(managed is None or confirm_reservation is None, "managed_reservation")
         require(managed is None or before_send is not None, "managed_recheck_required")
         require(order is None or confirm_reservation is not None, "reservation_check_required")
+        require(
+            order is not None or (confirm_reservation is None and open_sender is None),
+            "order_required",
+        )
         encoded = canonical(intent)
         key = hashlib.sha256(encoded).hexdigest()
         with self.locked() as db:
@@ -442,53 +575,29 @@ class Merger:
                 return previous[0]
             reply = None
             if not previous:
-                fingerprint = None
-                if order is not None:
-                    fingerprint = digest(order["claims"])
-                    db.execute(
-                        "CREATE TABLE IF NOT EXISTS retired_orders ("
-                        "fingerprint TEXT PRIMARY KEY, request TEXT NOT NULL)"
-                    )
-                    require(
-                        not db.execute(
-                            "SELECT 1 FROM retired_orders WHERE fingerprint=?", (fingerprint,)
-                        ).fetchone(),
-                        "order_retired",
-                    )
+                sender = self.send
                 require(
                     not db.execute("SELECT 1 FROM merges WHERE result IS NULL").fetchone(),
                     "unresolved_previous_merge",
                 )
-                require(canonical(self.candidate(intent["number"])) == encoded, "stale_candidate")
-                require(authorize() is True, "merge_not_authorized")
-                require(canonical(self.candidate(intent["number"])) == encoded, "stale_candidate")
-                if final_sources is not None:
-                    require(final_sources() is True, "integration_sources_changed")
-                if before_send is not None:
-                    require(before_send() is True, "final_recheck_failed")
-                # GitHub's PUT compares the head SHA only. Re-read the destination
-                # under the lock before the durable reservation. Keep the external fence live.
-                final = self.get(f"/pulls/{intent['number']}")
+                # A crash or failed refusal transaction can strand an order before
+                # dispatch. It fences new writes but cannot certify a past squash.
                 require(
-                    final["number"] == intent["number"]
-                    and final["state"] == "open"
-                    and final["draft"] is False
-                    and final["merged"] is False
-                    and final["base"]["ref"] == self.boundary.branch
-                    and final["base"]["repo"]["id"] == self.boundary.repository
-                    and final["base"]["sha"] == intent["base"]
-                    and final["head"]["sha"] == intent["head"],
-                    "retargeted",
+                    not db.execute(
+                        "SELECT 1 FROM owner_orders LEFT JOIN merges USING(request) "
+                        "WHERE merges.request IS NULL"
+                    ).fetchone(),
+                    "incomplete_order_checks",
                 )
-                if before_send is not None:
-                    require(before_send() is True, "final_recheck_failed")
+                fingerprint = None
+                if order is not None:
+                    fingerprint = _claim_order(db, key, encoded, order, receipt_public)
+                with _order_checks(db, key, encoded, fingerprint, early=True):
+                    if open_sender is not None:
+                        sender = open_sender()
+                    self._check_candidate(intent, encoded, authorize, final_sources, before_send)
                 with db:
                     db.execute("INSERT INTO merges VALUES(?,?,NULL,unixepoch())", (key, encoded))
-                    if order is not None:
-                        db.execute(
-                            "INSERT INTO owner_orders VALUES(?,?,?,?)",
-                            (key, fingerprint, canonical(order), receipt_public),
-                        )
                     if managed is not None:
                         db.execute(
                             "INSERT INTO managed VALUES(?,?,?,?)",
@@ -504,20 +613,11 @@ class Merger:
                             db, key, encoded, "managed_recheck_failed", None, canonical(managed)
                         )
                         raise
-                if confirm_reservation is not None:
-                    # Only this read-only check can prove that PUT was never entered.
-                    # A crash or failure recording that proof leaves the GET-only fence up.
-                    try:
+                if order is not None:
+                    with _order_checks(db, key, encoded, fingerprint):
                         require(confirm_reservation() is True, "reservation_refused")
-                        require(order is not None, "order_required")
-                    except Exception as exc:
-                        reason = type(exc).__name__
-                        if type(exc) is ValueError and re.fullmatch("[a-z_]{1,48}", str(exc)):
-                            reason = str(exc)
-                        _record_unsent(db, key, encoded, reason, fingerprint)
-                        raise
                 with suppress(OSError, http.client.HTTPException):
-                    reply = self.send(intent["number"], intent["head"])
+                    reply = sender(intent["number"], intent["head"])
             sha = self.boundary.confirm(self.get, intent, reply)
             with db:
                 db.execute("UPDATE merges SET result=? WHERE request=?", (sha, key))
